@@ -6,11 +6,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/Crud-Make/nm2/api/internal/agente/acervo"
 	"github.com/Crud-Make/nm2/api/internal/agente/equipe"
-	"github.com/Crud-Make/nm2/api/internal/agente/jurisprudencia"
-	"github.com/Crud-Make/nm2/api/internal/agente/leis"
-	"github.com/Crud-Make/nm2/api/internal/agente/processos"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
 )
 
@@ -207,12 +203,9 @@ func lerLido(l equipe.Lido) (lido, bool) {
 		return lido{}, false
 	}
 	out := lido{citadas: citacoesDe(texto), normas: normasDe(texto), pedidas: normasDe(l.Entrada), numeros: map[string]bool{},
-		origem: l.Ferramenta, contexto: strings.ToLower(texto + " " + l.Entrada), dias: map[int]bool{}}
+		origem: l.Ferramenta, contexto: strings.ToLower(texto + " " + l.Entrada), dias: diasLidos(texto)}
 	for _, s := range reNumeroLido.FindAllString(texto, -1) {
 		out.numeros[soDigitos.ReplaceAllString(s, "")] = true
-	}
-	for _, d := range diasDe(texto) {
-		out.dias[d.n] = true
 	}
 	return out, true
 }
@@ -259,65 +252,9 @@ const (
 	nomeBuscarTemas   = "buscar_repercussao_geral"
 )
 
-// fonteJuridica diz se a leitura é de lei, de julgado, da internet ou de material que cita norma ou julgado.
-func (l lido) fonteJuridica() bool {
-	daArea := func(f ia.Ferramenta) bool { return f.Nome == l.origem }
-	return slices.ContainsFunc(leis.Ferramentas, daArea) || slices.ContainsFunc(jurisprudencia.Ferramentas, daArea) ||
-		l.origem == ferramentaDaInternet || l.origem == acervo.ConsultarAcervo.Nome && len(l.citadas) > 0
-}
-
-var (
-	reDias = regexp.MustCompile(`(?i)\b(\d{1,3}|cinco|oito|dez|quinze|vinte|trinta|sessenta|noventa|quarenta e cinco|cento e vinte|cento e oitenta)\s*(?:\([^)\n]{1,30}\)\s*)?dias?\b(?:\s+(?:[úu]teis|corridos))?`)
-	// diasPorExtenso são os prazos que a lei costuma escrever.
-	diasPorExtenso = map[string]int{"cinco": 5, "oito": 8, "dez": 10, "quinze": 15, "vinte": 20, "trinta": 30, "quarenta e cinco": 45,
-		"sessenta": 60, "noventa": 90, "cento e vinte": 120, "cento e oitenta": 180}
-	reFalaDePrazo = regexp.MustCompile(`(?i)\bprazos?\b|recorr|recurso|contest|embarg|agrav|apela|impugna|manifesta|intima|[úu]teis|corridos`)
-	reJaCorreu    = regexp.MustCompile(`(?i)\bfaltam?\b|\bh[áa]\s+\S+\s+dias|atras`) // conta de data, não regra
-	reFimDaFrase  = regexp.MustCompile(`[.!?;]\s|\n`)
-)
-
-type diasCitados struct {
-	n     int
-	texto string
-}
-
-func diasDe(texto string) []diasCitados {
-	var ds []diasCitados
-	for _, m := range reDias.FindAllStringSubmatch(texto, -1) {
-		n, err := strconv.Atoi(m[1])
-		if err != nil {
-			n = diasPorExtenso[strings.ToLower(m[1])]
-		}
-		ds = append(ds, diasCitados{n, m[0]})
-	}
-	return ds
-}
-
-// prazosSemFonte são os prazos em dias que a resposta afirma sem que a pergunta tenha lido fonte jurídica alguma, nem o
-// número esteja no que se leu ou no que a pessoa escreveu.
-func prazosSemFonte(resposta string, ls []lido) []string {
-	if slices.ContainsFunc(ls, lido.fonteJuridica) {
-		return nil
-	}
-	var out []string
-	for _, frase := range reFimDaFrase.Split(resposta, -1) {
-		if !reFalaDePrazo.MatchString(frase) || reJaCorreu.MatchString(frase) {
-			continue
-		}
-		for _, d := range diasDe(frase) {
-			// o cálculo de prazo repete os dias que o modelo mandou: não os confirma
-			if texto := "prazo de " + strings.ToLower(d.texto); !slices.Contains(out, texto) &&
-				!slices.ContainsFunc(ls, func(l lido) bool { return l.dias[d.n] && l.origem != processos.CalcularPrazo.Nome }) {
-				out = append(out, texto)
-			}
-		}
-	}
-	return out
-}
-
 // semFonteLida devolve as citações da resposta que não estão no que as ferramentas trouxeram nem no que a pessoa escreveu.
 // shortcut: não confere parágrafo, inciso nem o que a norma diz; se a troca de inciso aparecer, comparar o dispositivo inteiro.
-func semFonteLida(resposta, dito string, lidos []equipe.Lido) []string {
+func semFonteLida(dominio, resposta, dito string, lidos []equipe.Lido) []string {
 	ls := make([]lido, 0, len(lidos)+1)
 	for _, l := range append(slices.Clone(lidos), equipe.Lido{Texto: dito}) {
 		if pronto, ok := lerLido(l); ok {
@@ -330,13 +267,16 @@ func semFonteLida(resposta, dito string, lidos []equipe.Lido) []string {
 			out = append(out, c.texto)
 		}
 	}
+	if !falaDePrazoProcessual(dominio) {
+		return out
+	}
 	return append(out, prazosSemFonte(resposta, ls)...)
 }
 
 const avisoNaoConfirmado = "**Não confirmado na fonte oficial:** "
 
 // conferir põe no fim da resposta, antes do rodapé das fontes, o que ela cita sem ter sido lido nesta pergunta.
-func conferir(texto string, conversa []ia.Mensagem, lidos []equipe.Lido) string {
+func conferir(dominio, texto string, conversa []ia.Mensagem, lidos []equipe.Lido) string {
 	corpo, rodape := texto, ""
 	if i := strings.LastIndex(texto, equipe.RodapeFontes); i >= 0 {
 		corpo, rodape = strings.TrimSpace(texto[:i]), "\n\n"+texto[i:]
@@ -347,15 +287,18 @@ func conferir(texto string, conversa []ia.Mensagem, lidos []equipe.Lido) string 
 			dito = append(dito, m.Texto)
 		}
 	}
-	faltam := semFonteLida(corpo, strings.Join(dito, "\n"), lidos)
+	faltam := semFonteLida(dominio, corpo, strings.Join(dito, "\n"), lidos)
 	if len(faltam) == 0 {
 		return texto
 	}
 	return corpo + "\n\n" + avisoNaoConfirmado + strings.Join(faltam, "; ") + ". Confira antes de usar." + rodape
 }
 
-// conferida é a saída com as citações conferidas; o texto fixo de falha não cita nada.
+// conferida é a saída com as citações conferidas, em toda área menos registros, que só conta tarefa, e ensino, que só monta o
+// cartão (spec 113, item 2); o texto fixo de falha não cita nada.
 func (s saida) conferida(conversa []ia.Mensagem, l *equipe.Leitura) saida {
-	s.texto = conferir(s.texto, conversa, l.Lidos())
+	if s.dominio != dominioRegistros && s.dominio != dominioEnsino {
+		s.texto = conferir(s.dominio, s.texto, conversa, l.Lidos())
+	}
 	return s
 }

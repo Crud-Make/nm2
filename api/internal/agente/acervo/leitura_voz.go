@@ -32,14 +32,14 @@ const trechosNaVoz = 6
 // BuscarPorVoz é a consultar_acervo da voz ao vivo, sem o modelo: a visão, a máscara de credencial, o delimitador e o
 // registro do chat, em texto curto.
 func (a *Agente) BuscarPorVoz(ctx context.Context, quem sessao.Identidade, pergunta string) (string, error) {
-	ts, err := a.buscar(daDirecao(ctx, quem), quem.TenantID, pgtype.UUID{}, "", pergunta)
-	ts = preparar(ts[:min(len(ts), trechosNaVoz)])
+	ts, aviso, err := a.buscarMaterial(ctx, quem, pgtype.UUID{}, "", pergunta)
+	ts = ts[:min(len(ts), trechosNaVoz)]
 	equipe.Registrar(ctx, ConsultarAcervo.Nome, ts, err)
 	if err != nil {
 		return "", fmt.Errorf("buscar no acervo pela voz: %w", err)
 	}
 	if len(ts) == 0 {
-		return "Nada encontrado no acervo.", nil
+		return strings.TrimSpace("Nada encontrado no acervo. " + aviso), nil
 	}
 	var b strings.Builder
 	for _, t := range ts {
@@ -49,5 +49,5 @@ func (a *Agente) BuscarPorVoz(ctx context.Context, quem sessao.Identidade, pergu
 		}
 		fmt.Fprintf(&b, "[%s] %s\n", rotulo, t.Conteudo)
 	}
-	return delimitar(ctx, ts, b.String()), nil
+	return strings.TrimSpace(delimitar(ctx, ts, b.String()) + "\n" + aviso), nil
 }

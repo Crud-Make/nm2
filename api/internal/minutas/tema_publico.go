@@ -142,7 +142,7 @@ func semNumeroPrivado(tema string) string {
 			for j := i; j < fim; j++ {
 				campos[j] = tirado
 			}
-		case n > 6 && !numeroPublico.MatchString(c),
+		case n > 6 && !numeroPublico.MatchString(c) && !recursoPublico(campos, i),
 			n > 1 && n < len(c) && idDoSistema.MatchString(c):
 			campos[i] = tirado
 		}

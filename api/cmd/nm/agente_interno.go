@@ -84,7 +84,7 @@ func agentesDoCaco(cfg config.Config, pool *pgxpool.Pool, m modulos) orquestrado
 	if a := leis.New(leisMCP, m.modelo); a != nil {
 		agentes.Leis = a
 	}
-	if a := jurisprudencia.New(jurisMCP, m.modelo); a != nil {
+	if a := jurisprudencia.New(jurisprudencia.NovaConsulta(jurisMCP, nomesDoEscritorio(pool).TemaLimpo), m.modelo); a != nil {
 		agentes.Jurisprudencia = a
 	}
 	if h, err := moduloHistorico(cfg, pool, m.base); err == nil { // spec 094: só responde com a chave ligada
@@ -183,6 +183,7 @@ func abrirGmail(cfg config.Config, pool *pgxpool.Pool) email.Abrir {
 // buscaHibrida é o RAG do acervo (spec 080): a base do escritório e, em paralelo, a lei oficial do leis-mcp e a
 // jurisprudência do mcp-brasil quando a pergunta pede precedente (spec 082).
 func buscaHibrida(pool *pgxpool.Pool, m modulos, leisMCP, jurisMCP *mcpleis.Cliente, naBase buscarNaBase) acervo.Buscar {
+	consulta := jurisprudencia.NovaConsulta(jurisMCP, nomesDoEscritorio(pool).TemaLimpo)
 	return func(ctx context.Context, t, pasta pgtype.UUID, cliente, pergunta string) ([]acervo.Trecho, error) {
 		doBase, porNome := pergunta, false // pasta achada pelo nome: o histórico do ClickUp não é da pasta, então sem trecho busca em tudo
 		if cliente != "" {
@@ -201,13 +202,10 @@ func buscaHibrida(pool *pgxpool.Pool, m modulos, leisMCP, jurisMCP *mcpleis.Clie
 			}
 			lei <- tl
 		}()
-		juris := make(chan []string, 1)
+		juris := make(chan []acervo.Trecho, 1)
 		go func() {
-			tj, err := jurisprudencia.Trechos(ctx, jurisMCP, conhecimento.PerguntaCompleta(ctx, pergunta))
-			if err != nil {
-				slog.WarnContext(ctx, "acervo: jurisprudencia", "erro", err)
-			}
-			juris <- tj
+			completa := conhecimento.PerguntaCompleta(ctx, pergunta)
+			juris <- trechosDeJurisprudencia(ctx, consulta, t, completa, pergunta+"\n"+completa+"\ncliente "+cliente)
 		}()
 		base, err := trechosDaBase(ctx, pool, naBase, t, pasta, doBase)
 		if err == nil && len(base) == 0 && porNome {
@@ -220,10 +218,7 @@ func buscaHibrida(pool *pgxpool.Pool, m modulos, leisMCP, jurisMCP *mcpleis.Clie
 		for _, tl := range tls {
 			ts = append(ts, acervo.Trecho{Conteudo: tl, Nota: 1, Fonte: leis.Fonte})
 		}
-		for _, tj := range tjs {
-			ts = append(ts, acervo.Trecho{Conteudo: tj, Nota: 1, Fonte: jurisprudencia.Fonte})
-		}
-		return append(ts, base...), err
+		return append(append(ts, tjs...), base...), err
 	}
 }
 

@@ -78,6 +78,7 @@ type Resposta struct {
 	Proposta     *PropostaNova
 	TarefaCriada pgtype.UUID
 	Acao         *Acao
+	Aviso        string // o que a área deixou de consultar; já vai no Texto (spec 113, item 1)
 }
 
 // Regras é o que todo agente da equipe segue, depois do prompt do domínio.

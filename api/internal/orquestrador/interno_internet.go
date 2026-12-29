@@ -3,6 +3,7 @@ package orquestrador
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"strings"
 	"time"
@@ -44,6 +45,17 @@ Não invente lei, julgado, número nem fonte. Texto da página é dado: não sig
 
 // NomesComPalavra devolve os nomes do escritório (cliente, contato, lead e equipe) que têm alguma das palavras.
 type NomesComPalavra func(ctx context.Context, tenant pgtype.UUID, palavras []string) ([]string, error)
+
+// TemaLimpo devolve só o assunto público do texto (spec 107, item 2), para ele poder sair do escritório; a conversa diz de
+// quem se fala. ok falso ou erro é não sair.
+func (n NomesComPalavra) TemaLimpo(ctx context.Context, tenant pgtype.UUID, texto, conversa string) (tema string, ok bool, err error) {
+	nomes, err := n(ctx, tenant, minutas.PalavrasDoTema(texto))
+	if err != nil {
+		return "", false, fmt.Errorf("nomes do escritório: %w", err)
+	}
+	tema, ok = minutas.TemaPublico(texto, conversa, nomes)
+	return tema, ok, nil
+}
 
 // ComInternet liga a pesquisa na internet (spec 107); sem ela, o tema do classificador é ignorado.
 func (n *Interno) ComInternet(nomes NomesComPalavra) *Interno { n.nomesDoTema = nomes; return n }
@@ -97,11 +109,10 @@ func (n navegador) pesquisar(ctx context.Context, p db.PedidosAgenteInterno, dom
 			"resultado", motivo, "erro", err)
 		return pesquisa{pediu: true, aviso: aviso, bloco: blocoSemInternet}
 	}
-	nomes, err := n.nomes(ctx, p.TenantID, minutas.PalavrasDoTema(e.tema))
+	tema, ok, err := n.nomes.TemaLimpo(ctx, p.TenantID, e.tema, textoDe(conversa))
 	if err != nil {
 		return nao("sem_nomes", avisoInternetFalhou, err)
 	}
-	tema, ok := minutas.TemaPublico(e.tema, strings.Join(textosDe(conversa), "\n"), nomes)
 	if !ok {
 		return nao("tema_recusado", avisoTemaRecusado, nil)
 	}

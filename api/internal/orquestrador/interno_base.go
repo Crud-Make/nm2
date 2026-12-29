@@ -134,7 +134,7 @@ func acervoVazio(s saida, dominio string) string {
 		return ""
 	case strings.HasPrefix(s.texto, acervo.SemAcervo):
 		return tituloDaBase + "A base do escritório foi consultada e não trouxe nada para a pergunta; diga isso."
-	case s.texto == acervo.SemBusca:
+	case strings.HasPrefix(s.texto, acervo.SemBusca):
 		return blocoBaseFalhou
 	}
 	return ""

@@ -17,7 +17,11 @@ var (
 	nomesPublicos = regexp.MustCompile(`\b(?:joao pessoa|jose bonifacio|vitoria da conquista|gloria do goita|outubro rosa|nossa senhora aparecida)\b`)
 	codigoInterno = regexp.MustCompile(`(?i)\b(\p{L}{1,12})-(\d+(?:-\d+)*)\b`)
 	// siglasPublicas: "LC-123", "CID-10", "BR-324", "COVID-19" são norma, tributo, tribunal, estrada ou doença.
-	siglasPublicas = conjunto("lc ec lei dl mp pl pec cpc cp cpp clt ctn re resp aresp adi adc adpf hc ms rr nbr nr iso cid rdc in cofins pis icms br covid")
+	siglasPublicas = conjunto("lc ec lei dl mp pl pec cpc cp cpp clt ctn re resp aresp eresp earesp adi adc ado adpf hc rhc ms rms rr airr rcl puil tema sumula nbr nr iso cid rdc in cofins pis icms br covid")
+	// classeDeRecurso em maiúscula quando a sigla também é palavra: "RE", nunca "ré".
+	classeDeRecurso = regexp.MustCompile(`^(?:(?i:a?resp|ea?resp|rhc|rms|airr|adpf|puil)|RE|ARE|HC|MS|RR|ADI|ADC|ADO|Rcl)$`)
+	numeroDeRecurso = regexp.MustCompile(`^(?:\d{1,3}(?:\.\d{3}){1,2}|\d{3,7})(?:[/-][A-Za-z]{2})?$`)
+	abreviaNumero   = regexp.MustCompile(`^(?i:n[º°o.]{0,3})$`)
 )
 
 // semCodigoInterno marca o código que a conversa traz ("ABC-123"), também quando o tema o escreve sem o hífen.
@@ -30,6 +34,16 @@ func semCodigoInterno(tema, conversa string) string {
 		tema = re.ReplaceAllString(tema, " "+tirado+" ")
 	}
 	return tema
+}
+
+// recursoPublico diz se o campo i é o número de um recurso citado pela classe ("REsp 1.061.530/RS", "RE nº 1234567"): é
+// precedente, não o caso de alguém (spec 113, item 1).
+func recursoPublico(campos []string, i int) bool {
+	antes := i - 1
+	if antes > 0 && abreviaNumero.MatchString(campos[antes]) {
+		antes--
+	}
+	return antes >= 0 && numeroDeRecurso.MatchString(aparado(campos[i])) && classeDeRecurso.MatchString(aparado(campos[antes]))
 }
 
 // tirarSemCadastro marca o nome próprio e o logradouro que o tema escreve com maiúscula, e os que a conversa cita, de

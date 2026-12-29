@@ -2,11 +2,15 @@ package main
 
 import (
 	"context"
+	"errors"
+	"log/slog"
 	"slices"
 
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/Crud-Make/nm2/api/internal/agente/acervo"
+	"github.com/Crud-Make/nm2/api/internal/agente/jurisprudencia"
 	"github.com/Crud-Make/nm2/api/internal/contato"
 	"github.com/Crud-Make/nm2/api/internal/controladoria"
 	"github.com/Crud-Make/nm2/api/internal/orquestrador"
@@ -38,4 +42,28 @@ func nomesDoEscritorio(pool *pgxpool.Pool) orquestrador.NomesComPalavra {
 		equipe, err := usuario.NomesDeUsuariosComPalavra(ctx, pool, tenant, palavras)
 		return slices.Concat(clientes, contatos, partes, candidatos, equipe), err
 	}
+}
+
+const (
+	avisoSemTema = "Não consultei a jurisprudência dos tribunais: só o tema jurídico pode sair do escritório, em até 200 caracteres e sem " +
+		"dado de cliente ou de caso. Pergunte só pelo tema que eu busco."
+	avisoSemJurisprudencia = "Não consegui consultar a jurisprudência dos tribunais agora; a resposta vai sem julgado."
+)
+
+// trechosDeJurisprudencia são os julgados para a pergunta; não consultou, vai no lugar deles o aviso que diz isso (spec 113, item 1).
+func trechosDeJurisprudencia(ctx context.Context, c *jurisprudencia.Consulta, tenant pgtype.UUID, pergunta, conversa string) []acervo.Trecho {
+	julgados, err := c.Trechos(ctx, tenant, pergunta, conversa)
+	if err != nil {
+		slog.WarnContext(ctx, "acervo: jurisprudencia", "tenant_id", tenant.String(), "erro", err)
+		aviso := avisoSemJurisprudencia
+		if errors.Is(err, jurisprudencia.ErrTemaRecusado) {
+			aviso = avisoSemTema
+		}
+		return []acervo.Trecho{{Conteudo: aviso, Aviso: true}}
+	}
+	ts := make([]acervo.Trecho, len(julgados))
+	for i, j := range julgados {
+		ts[i] = acervo.Trecho{Conteudo: j, Nota: 1, Fonte: jurisprudencia.Fonte}
+	}
+	return ts
 }

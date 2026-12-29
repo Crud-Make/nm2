@@ -132,18 +132,23 @@ func TestCaco_EntendeAContinuacao(t *testing.T) {
 			if strings.Contains(pedido, "segredo123") {
 				t.Errorf("%s em %s: credencial no pedido", caso.nome, dominio)
 			}
-			// A busca adiantada que a área não usa é cancelada, às vezes antes do embedding dela.
-			if n != caso.embeddings && n != caso.embeddings-1 {
-				t.Errorf("%s em %s: %d embeddings, quero %d ou um a menos", caso.nome, dominio, n, caso.embeddings)
+			// A busca adiantada que a área não usa é cancelada, às vezes antes do embedding dela; na pergunta sem área, a do acervo
+			// também recebe a reformulação (spec 113, item 4).
+			maximo := caso.embeddings
+			if dominio == "nenhum" && caso.embeddings > 2 {
+				maximo++
+			}
+			if n > maximo || n < caso.embeddings-1 {
+				t.Errorf("%s em %s: %d embeddings, quero de %d a %d", caso.nome, dominio, n, caso.embeddings-1, maximo)
 			}
 		}
 	}
 }
 
-// Spec 104: a jurisprudência recebe a pergunta completa, numa chamada só.
-func TestBuscaHibrida_JurisprudenciaComAPerguntaCompleta(t *testing.T) {
+// tribunaisFalsos é o servidor de jurisprudência que guarda as consultas que recebeu.
+func tribunaisFalsos(t *testing.T, consultas *[]string) *mcpleis.Cliente {
+	t.Helper()
 	var mu sync.Mutex
-	var consultas []string
 	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var m struct {
 			Method string
@@ -156,14 +161,21 @@ func TestBuscaHibrida_JurisprudenciaComAPerguntaCompleta(t *testing.T) {
 		}
 		mu.Lock()
 		defer mu.Unlock()
-		consultas = append(consultas, m.Params.Arguments.Query)
+		*consultas = append(*consultas, m.Params.Arguments.Query)
 		_, _ = w.Write([]byte(`{"jsonrpc":"2.0","id":1,"result":{"content":[{"type":"text","text":"ementa"}]}}`))
 	}))
 	t.Cleanup(s.Close)
-	semBase := func(context.Context, pgtype.UUID, pgtype.UUID, string, int) (conhecimento.Resultado, error) {
-		return conhecimento.Resultado{}, nil
-	}
-	buscar := buscaHibrida(testebanco.Pool(t), modulos{}, nil, mcpleis.Novo(s.URL, s.Client()), semBase)
+	return mcpleis.Novo(s.URL, s.Client())
+}
+
+func semBase(context.Context, pgtype.UUID, pgtype.UUID, string, int) (conhecimento.Resultado, error) {
+	return conhecimento.Resultado{}, nil
+}
+
+// Spec 104: a jurisprudência recebe a pergunta completa, numa chamada só.
+func TestBuscaHibrida_JurisprudenciaComAPerguntaCompleta(t *testing.T) {
+	var consultas []string
+	buscar := buscaHibrida(testebanco.Pool(t), modulos{}, nil, tribunaisFalsos(t, &consultas), semBase)
 	ctx, r := conhecimento.ComReformulacao(t.Context(), true)
 	const inteira = "qual a jurisprudência sobre atraso de voo?"
 	go r.Entregar(inteira, []string{inteira})
@@ -172,5 +184,26 @@ func TestBuscaHibrida_JurisprudenciaComAPerguntaCompleta(t *testing.T) {
 	}
 	if len(consultas) != 1 || consultas[0] != inteira {
 		t.Errorf("consultas = %q, quero uma, com a pergunta completa", consultas)
+	}
+}
+
+// Spec 113, item 1: a busca do acervo, a mesma no chat e na voz, manda aos tribunais só o tema, sem a cliente cadastrada; sem tema que
+// sobre, não consulta e volta o aviso.
+func TestBuscaHibrida_JurisprudenciaSoComOTema(t *testing.T) {
+	pool := testebanco.Pool(t)
+	var tenant pgtype.UUID
+	if err := pool.QueryRow(t.Context(), `WITH e AS (INSERT INTO tenants (nome) VALUES ('Escritório 113') RETURNING id)
+		INSERT INTO clientes (tenant_id, nome) SELECT id, 'Conceição Quixabeira' FROM e RETURNING tenant_id`).Scan(&tenant); err != nil {
+		t.Fatal(err)
+	}
+	var consultas []string
+	buscar := buscaHibrida(pool, modulos{}, nil, tribunaisFalsos(t, &consultas), semBase)
+	ts, err := buscar(t.Context(), tenant, pgtype.UUID{}, "", "jurisprudência sobre atraso de voo da conceicao quixabeira")
+	if err != nil || len(ts) != 1 || ts[0].Aviso || len(consultas) != 1 || consultas[0] != "jurisprudência sobre atraso de voo" {
+		t.Fatalf("trechos = %+v (%v), consultas = %q", ts, err, consultas)
+	}
+	ts, err = buscar(t.Context(), tenant, pgtype.UUID{}, "", "julgado da conceicao quixabeira")
+	if err != nil || len(ts) != 1 || !ts[0].Aviso || ts[0].Conteudo != avisoSemTema || len(consultas) != 1 {
+		t.Fatalf("trechos = %+v (%v), consultas = %q", ts, err, consultas)
 	}
 }

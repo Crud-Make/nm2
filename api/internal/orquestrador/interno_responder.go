@@ -50,6 +50,7 @@ type saida struct {
 	acao                      *equipe.Acao
 	tarefa                    pgtype.UUID
 	entrada                   string // voz ou texto, só para a medição (spec 063)
+	aviso                     string // o que a área não consultou: vale também para quem responde no lugar dela
 }
 
 // Responder é o assinante em job de chat.pergunta_ao_agente.v1: o mesmo evento duas vezes responde uma vez só
@@ -173,7 +174,7 @@ func (n *Interno) responderConversa(ctx context.Context, p db.PedidosAgenteInter
 	}
 	a.juntarMaterial(ctx, base)
 	if a.dominio == dominioNenhum {
-		return a.responderLivre(ctx)
+		return a.responderSemArea(ctx, acervoPronto)
 	}
 	return a.responderPelaArea(ctx, acervoPronto)
 }
@@ -184,10 +185,10 @@ func (a *pergunta) escolherArea(ctx context.Context, reformularAcervo func(compl
 	e, uso, err := classificar(ctx, a.modelo, a.conversa, a.registros, a.coordena)
 	logDuracao(ctx, a.pedido, "classificar", inicio)
 	a.escolha, a.dominio, a.custo = e, a.agentes.areaDe(e.dominio, a.conversa), uso.CustoCentavos
-	if a.dominio != dominioAcervo {
-		reformularAcervo("", nil)
-	} else {
+	if a.dominio == dominioAcervo || a.podeIrAoAcervo() {
 		reformularAcervo(e.completa, e.buscas)
+	} else {
+		reformularAcervo("", nil)
 	}
 	if err != nil {
 		logFalha(ctx, a.pedido, "classificar", err)
@@ -230,12 +231,10 @@ func (a *pergunta) responderPelaArea(ctx context.Context, acervoPronto func(cont
 	s.dominio, s.ferramentas, s.custo = a.dominio, resp.Ferramentas, a.custo+resp.Uso.CustoCentavos
 	if vazio := acervoVazio(s, a.dominio); vazio != "" && len(a.internet.fontes) > 0 { // o acervo não responde sem trecho seu
 		s = a.conversaLivre(a.comParcial(ctx, a.pedido, a.internet.parcial), a.pedido, a.quem, a.conversa, vazio+a.internet.bloco, s.custo, false)
-		s.dominio, s.ferramentas = a.dominio, resp.Ferramentas
-		s = s.conferida(a.conversa, a.leitura)
+		s.dominio, s.ferramentas, s.texto = a.dominio, resp.Ferramentas, comAviso(resp.Aviso, s.texto)
 	}
-	if a.dominio == dominioCoord || a.dominio == dominioLeis || a.dominio == dominioJurisp {
-		s = s.conferida(a.conversa, a.leitura)
-	}
+	s.aviso = resp.Aviso
+	s = s.conferida(a.conversa, a.leitura)
 	s = a.internet.comLinksDe(linksPossiveis(a.leitura)...).aplicar(s, time.Now())
 	s.dominio = dominioGravado(a.dominio, principal)
 	return s
