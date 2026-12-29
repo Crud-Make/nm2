@@ -21,20 +21,20 @@ type executorFalso struct {
 	mu        sync.Mutex
 	execucoes []equipe.Acao
 	erroExec  error
-	depois    func() // roda com a ação já feita, antes de o aceite ser gravado
+	durante   func() // roda no meio da ação, como a página que fecha
 }
 
-func (f *executorFalso) ExecutarAcao(_ context.Context, _ sessao.Identidade, a equipe.Acao) (string, error) {
-	if f.depois != nil {
-		defer f.depois()
-	}
+func (f *executorFalso) ExecutarAcao(ctx context.Context, _ sessao.Identidade, a equipe.Acao) (string, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.durante != nil {
+		f.durante()
+	}
 	if f.erroExec != nil {
 		return "", f.erroExec
 	}
 	f.execucoes = append(f.execucoes, a)
-	return "Marquei a reunião.", nil
+	return "Marquei a reunião.", ctx.Err() // como o dono de verdade: cancelado no fim, dá erro mesmo tendo feito
 }
 
 func (f *executorFalso) executou() int { f.mu.Lock(); defer f.mu.Unlock(); return len(f.execucoes) }
@@ -94,13 +94,13 @@ func TestInterno_AcaoQueFalhaSegueAberta(t *testing.T) {
 	}
 }
 
-// A pessoa fecha a página com a ação já feita: o aceite é gravado assim mesmo e confirmar de novo não repete.
+// A pessoa fecha a página no meio da ação: ela termina, o aceite é gravado e confirmar de novo não repete.
 func TestInterno_AcaoFeitaComPaginaFechadaNaoRepete(t *testing.T) {
 	a := novoInterno(t, classificou("agenda", 0.9))
 	e := a.equipe(t)
 	ex, id := a.propostaDeAcao(t, e)
 	ctx, fecharPagina := context.WithCancel(t.Context())
-	ex.depois = fecharPagina
+	ex.durante = fecharPagina
 	_, primeiro := a.cartoes().AceitarProposta(ctx, quem(e.tenant, e.usuario), id, Complemento{})
 	status := a.status(t, e, id)
 	_, segundo := a.cartoes().AceitarProposta(t.Context(), quem(e.tenant, e.usuario), id, Complemento{})
@@ -162,11 +162,11 @@ func TestInterno_AcaoQueFalhouExecutaNaProxima(t *testing.T) {
 	e := a.equipe(t)
 	ex, id := a.propostaDeAcao(t, e)
 	ctx, fecharPagina := context.WithCancel(t.Context())
-	ex.erroExec, ex.depois = errors.New("agenda fora do ar"), fecharPagina
+	ex.erroExec, ex.durante = errors.New("agenda fora do ar"), fecharPagina
 	if _, err := a.cartoes().AceitarProposta(ctx, quem(e.tenant, e.usuario), id, Complemento{}); !errors.Is(err, ex.erroExec) || a.status(t, e, id) != internaAberta {
 		t.Fatalf("falha = %v, status = %q", err, a.status(t, e, id))
 	}
-	ex.erroExec, ex.depois = nil, nil
+	ex.erroExec, ex.durante = nil, nil
 	if _, err := a.cartoes().AceitarProposta(t.Context(), quem(e.tenant, e.usuario), id, Complemento{}); err != nil || ex.executou() != 1 {
 		t.Fatalf("próxima = %v, execuções = %d", err, ex.executou())
 	}

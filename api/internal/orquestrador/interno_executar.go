@@ -44,9 +44,9 @@ func comecarNa(ctx context.Context, tx pgx.Tx, p db.PropostasAgenteInterno) (ace
 // executarComecada roda a ação pelo agente dono (prefixo do tipo), sem transação aberta, e grava o desfecho: feita, a
 // proposta vira aceita; com erro, volta a poder ser aceita.
 func (n Cartoes) executarComecada(ctx context.Context, quem sessao.Identidade, p db.PropostasAgenteInterno) (aceito, error) {
+	ctx = context.WithoutCancel(ctx) // quem fecha a página não corta a ação no meio nem apaga o que já aconteceu
 	texto, erroDaAcao := n.executar(ctx, quem, p)
-	// Quem fechou a página não pode apagar o que já aconteceu.
-	ctx, cancelar := context.WithTimeout(context.WithoutCancel(ctx), prazoFechar)
+	ctx, cancelar := context.WithTimeout(ctx, prazoFechar)
 	defer cancelar()
 	if erroDaAcao != nil {
 		if err := db.New(n.pool).LiberarAcaoInterna(ctx, db.LiberarAcaoInternaParams{TenantID: p.TenantID, ID: p.ID,
