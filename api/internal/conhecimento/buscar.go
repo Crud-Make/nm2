@@ -91,6 +91,11 @@ func (s *Servico) buscarHibrido(ctx context.Context, b *busca) (Resultado, error
 	}
 	s.gastarEmbedding(ctx, b.tenant, r.Tokens)
 	b.vetor = vetorTexto(r.Vetores[0])
+	return s.juntarBuscas(ctx, b)
+}
+
+// juntarBuscas roda a busca híbrida de um texto já embedado.
+func (s *Servico) juntarBuscas(ctx context.Context, b *busca) (Resultado, error) {
 	if err := s.consultar(ctx, b); err != nil {
 		return Resultado{}, err
 	}

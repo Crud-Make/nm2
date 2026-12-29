@@ -29,5 +29,6 @@ func (s *Servico) BuscarInstitucional(ctx context.Context, tenant pgtype.UUID, p
 	if err != nil {
 		return Resultado{}, err
 	}
-	return s.ampliar(ctx, &b, res, TetoInstitucional), nil
+	_, inteiro := s.ampliarReformulada(ctx, &b, res, TetoInstitucional)
+	return inteiro, nil
 }
