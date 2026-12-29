@@ -21733,7 +21733,7 @@ paths:
       x-tenant: sessao
       x-limites: { rate-limit: "30/min por sessao", corpo-max: 256 }
       x-externos: []
-      x-agente: { ferramenta: vincular_tarefa_a_pasta, autonomia: executar, descricao: "Liga a tarefa, com os anexos, à pasta do cliente que a pessoa disse; nunca escolhe o cliente sozinho; depois do aceite no cartão, fica em Ações do Caco com Desfazer (spec 100)", evento: tarefa.vinculada_pasta.v1 }
+      x-agente: { ferramenta: vincular_tarefa_a_pasta, autonomia: executar, descricao: "Liga a tarefa à pasta do cliente que a pessoa disse (nome, CPF ou CNPJ), com os anexos; nunca escolhe o cliente sozinho: com mais de um, pergunta qual; depois do aceite no cartão, fica em Ações do Caco com Desfazer (spec 100)", evento: tarefa.vinculada_pasta.v1 }
       parameters:
         - { name: Idempotency-Key, in: header, schema: { type: string, format: uuid } }
       requestBody:

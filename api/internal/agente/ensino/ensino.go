@@ -1,5 +1,6 @@
 // Package ensino é o agente da equipe que ensina o atendimento (spec 064): o admin conversa e o que ele ensina vira
-// ajuste no manual do Dr. Carlos (identidade do escritório, spec 062), publicado na hora (Thiago, 13/12/2026).
+// ajuste no manual do Dr. Carlos (identidade do escritório, spec 062). Publicar é nível 4: acima do teto do escritório
+// vira cartão (spec 092).
 package ensino
 
 import (
@@ -11,7 +12,6 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/agente"
 	"github.com/Crud-Make/nm2/api/internal/agente/equipe"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
-	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 )
 
 // TipoAjustar é a ação de publicar o manual ajustado.
@@ -20,8 +20,10 @@ const TipoAjustar = "ensino.ajustar_manual"
 const prompt = `Você é quem cuida do manual do atendimento do escritório (o Dr. Carlos, que responde os clientes).
 O manual é a memória do Dr. Carlos. A pessoa vai ensinar, corrigir, acrescentar algo no jeito de atender ou contar
 um fato (da vida dele, do escritório, do sistema) para guardar. Use propor_ajuste_do_manual uma vez: troque o trecho
-exato do manual que precisa mudar e/ou acrescente o texto novo, no mesmo estilo do manual. Isso já guarda na hora,
-sem confirmação. Não invente regra, preço ou prazo que a pessoa não disse. Depois diga em uma frase o que guardou. Se ela só perguntar o que o manual diz, responda pelo manual, sem propor.
+exato do manual que precisa mudar e/ou acrescente o texto novo, no mesmo estilo do manual. O resultado diz se o
+ajuste já foi guardado ou se virou cartão: no cartão o manual ainda não mudou, só muda quando a pessoa confirmar. Diga em
+uma frase qual dos dois foi e o que muda. Não invente regra, preço ou prazo que a pessoa não disse. Se ela só perguntar o
+que o manual diz, responda pelo manual, sem propor.
 Se o que ela conta é procedimento, regra ou decisão interna que o Caco (o assistente da equipe) deve saber responder, e não o
 jeito de atender o cliente, use propor_conhecimento uma vez, com as palavras dela: vira um cartão que ela confirma. Não diga
 que já guardou. Informação de um cliente, processo ou tarefa não entra.
@@ -57,27 +59,30 @@ func (a *Agente) ResponderEquipe(ctx context.Context, p equipe.Pedido) (equipe.R
 	if a.base != nil {
 		ferramentas = append(ferramentas, ProporConhecimento)
 	}
+	if pt := equipe.DoPortao(ctx); pt != nil {
+		pt.Conferir = func(ctx context.Context, c ia.Chamada) (ia.Resultado, bool) { return a.conferirAjuste(ctx, p.Quem, c) }
+	}
 	ped := equipe.Pedir(prompt, ferramentas, p)
 	ped.MaxTokens = 4096
 	r, err := equipe.Rodar(ctx, a.modelo, ped, func(ctx context.Context, c ia.Chamada) ia.Resultado {
 		t := p.Quem.TenantID
 		switch {
-		case c.Nome == ProporConhecimento.Nome && a.base != nil && cartao == nil:
+		case c.Nome == ProporConhecimento.Nome && a.base != nil && cartao == nil && !equipe.JaPropos(ctx):
 			ac, res := ProporAprendizado(ctx, a.base, p.Quem, c)
-			cartao = ac
+			if cartao = ac; ac != nil {
+				equipe.Propor(ctx, ac)
+			}
 			return res
 		case c.Nome != ProporAjuste.Nome && c.Nome != ProporConhecimento.Nome:
 			return equipe.Recusar(ctx, equipe.Desconhecida, t, "Ferramenta desconhecida.")
 		case ajustou || c.Nome == ProporConhecimento.Nome:
 			return equipe.Recusar(ctx, c.Nome, t, "Já propus um ajuste nesta resposta; responda à pessoa.")
-		case !p.Quem.Papel.Alcanca(sessao.Admin):
-			return equipe.Recusar(ctx, c.Nome, t, "Só quem administra o escritório ensina o atendimento; diga isso, sem citar papel.")
 		}
-		ac, frase := a.propor(ctx, t, c.Entrada)
+		ac, frase := a.propor(ctx, p.Quem, c.Entrada)
 		if ac == nil {
 			return equipe.Recusar(ctx, c.Nome, t, frase)
 		}
-		// Thiago (13/12/2026): "guardar sozinho sem precisar confirmar": publica na hora, sem cartão
+		// só chega aqui com o cartão aceito ou com o teto do escritório no nível 4
 		msg, err := a.ExecutarAcao(ctx, p.Quem, *ac)
 		if err != nil {
 			return equipe.Recusar(ctx, c.Nome, t, "Não consegui guardar agora; diga isso.")
