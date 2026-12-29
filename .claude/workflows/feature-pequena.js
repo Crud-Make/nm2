@@ -5,7 +5,7 @@ export const meta = {
   phases: [
     { title: 'Dividir', detail: 'partes com arquivos separados e interface fixada' },
     { title: 'Construir', detail: 'agente-banco, agente-back ou agente-front por parte, cada um no próprio worktree' },
-    { title: 'Juntar', detail: 'merge no branch da feature, lint, tipos, testes, build' },
+    { title: 'Juntar', detail: 'merge no branch da feature, tipos, testes, build, medidores' },
     { title: 'Conferir', detail: 'agente-qa lê o resultado do Juntar; QA visual só com servidor logado' },
     { title: 'Corrigir', detail: 'uma volta de correção; a reconferência olha só o corrigido' },
   ],
@@ -20,10 +20,10 @@ export const meta = {
 const A = args
 const faltando = ['pedido', 'spec', 'repo', 'integrado', 'base'].filter((k) => !A || typeof A !== 'object' || !A[k])
 if (faltando.length) throw new Error(`args sem ${faltando.join(', ')}: passe um objeto, não um texto`)
-const REGRAS = `Regras que valem sempre (leia no worktree): AGENTS.md, .claude/rules/ (produto, front, go, api, banco), .interface-design/system.md para tela. Proibido: texto ou selo "IA" visível; dado inventado no banco; mexer em arquivo fora da sua parte. Código clean, nomes em português como o repo. Commits terminam com "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>". Sem push, sem PR.`
+const REGRAS = `Regras que valem sempre (leia no worktree): AGENTS.md, .claude/rules/ (produto, front, go, api, banco), .interface-design/system.md para tela. Proibido: texto ou selo "IA" visível; dado inventado no banco; mexer em arquivo fora da sua parte. Código clean, nomes em português como o repo. Consulte o MCP da camada ou a documentação salva antes de escrever (rules/documentacao-e-mcps.md), siga a skill arquitetura (Go e banco) ou arquitetura-front (web) e diga em "notas" o que consultou. Commit sem Co-Authored-By. Sem push, sem PR.`
 // as partes testam só o que é delas; a suíte do que mudou roda uma vez, no Juntar
-const VALIDAR_PARTE = `api/: go build ./... e go test só dos pacotes que você mexeu; web/: pnpm -s tipos e pnpm -s vitest run só dos seus arquivos de teste. Lint completo fica para a integração.`
-const VALIDAR = `api/: go build, go vet, go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.14.0 run ./... e go test dos pacotes afetados; web/: pnpm -s lint, tipos, test, build e python3 -I ../scripts/unslop-scan.py src (sem achado alto); bash scripts/limite-linhas.sh.`
+const VALIDAR_PARTE = `api/: go build ./... e go test só dos pacotes que você mexeu; web/: pnpm -s tipos e pnpm -s vitest run só dos seus arquivos de teste.`
+const VALIDAR = `api/: go build ./... e go test dos pacotes afetados; na raiz, go run scripts/arquitetura.go; web/: pnpm -s tipos, build e arquitetura. PIOROU se conserta ou se explica.`
 
 const PARTES = {
   type: 'object',
@@ -66,7 +66,7 @@ const plano = await agent(
   `Você é o coordenador técnico do NM 2.0. Pedido do Thiago: "${A.pedido}". Spec: ${A.spec} (no worktree ${A.integrado}).
 Leia a spec, o código afetado e o .interface-design/system.md em ${A.integrado}. Divida em 1 a 4 partes que possam rodar EM PARALELO
 sem tocar no mesmo arquivo (contrato/openapi.yaml e estilos.css ficam com UMA parte só). Rota nova vai num api/cmd/nm/rotas_<modulo>.go
-(e o teste num rotas_<modulo>_test.go do pacote servidor), nunca no main.go, contrato_test.go ou sqlc.yaml: a trava do núcleo reprova (decisão 020).
+(e o teste num rotas_<modulo>_test.go do pacote servidor), nunca no main.go, contrato_test.go ou sqlc.yaml (decisão 020).
 Fixe antes, em "interface", tudo que uma parte usa da outra (assinatura, props, nomes de token), para ninguém esperar ninguém.
 Cada brief deve caber em ~10 minutos de trabalho. Não invente escopo além do pedido. Não edite nada.`,
   { phase: 'Dividir', schema: PARTES, effort: 'low' },
@@ -112,7 +112,7 @@ const conferir = (soEstas) => parallel([
   () => agent(
     `No worktree ${A.integrado} (branch ${A.base}), confira o diff dos últimos commits contra o pedido "${A.pedido}" e a spec ${A.spec}:
 critérios de aceitação, segurança, isolamento de tenant e regressão; texto "IA" visível, dado inventado, contraste e .interface-design/system.md na tela.
-NÃO rode de novo lint, tipos, testes nem build: a integração já rodou e o resultado é este: ${juntou?.validacao ?? 'sem registro (então rode só o go test e o pnpm test do que mudou)'}.
+NÃO rode de novo tipos, testes nem build: a integração já rodou e o resultado é este: ${juntou?.validacao ?? 'sem registro (então rode só o go test e o pnpm test do que mudou)'}.
 ${soEstas ? `Reconferência: olhe só se estas falhas foram corrigidas, nada além: ${JSON.stringify(soEstas)}` : ''}`,
     { phase: 'Conferir', label: 'qa:codigo', schema: VEREDITO, agentType: 'agente-qa' },
   ),
@@ -147,7 +147,7 @@ Valide o que mudou, commit e push. ${REGRAS.replace('Sem push, sem PR.', 'Push s
   falhas = vereditos.flatMap((v) => v.falhas)
 }
 
-log('Depois: PR e sobe-local para o Thiago testar (skill entregar-feature, passos 7 a 10).')
+log('Depois: PR e sobe-local para o Thiago testar (skill entregar-feature, passos 6 e 7).')
 return {
   partes: partes.map((p) => p.nome),
   partesSemVerde: falharam,
