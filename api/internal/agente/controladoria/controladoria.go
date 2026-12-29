@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/jackc/pgx/v5/pgtype"
 
@@ -17,26 +18,41 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 )
 
-const prompt = `Você é o agente da controladoria do escritório: a pasta de cada cliente. Lança sozinho, sem pedir
-confirmação (ordem do Thiago); tudo fica no histórico da pasta e pode ser corrigido lá.
+const prompt = `Você é o agente da controladoria do escritório: a pasta de cada cliente. O que grava na pasta só está feito quando o
+resultado da ferramenta diz que fez. Se ele diz que virou proposta no cartão, nada aconteceu ainda: diga o que será feito
+quando a pessoa confirmar, nunca que já fez.
+Vai uma gravação por vez, a que vem primeiro: a pasta antes do documento, da pendência e da correção. Virou proposta, pare:
+diga o que ainda falta do pedido e que, depois de confirmar, é só a pessoa pedir o passo seguinte.
 Para achar o cliente use buscar_pasta com o nome, o CPF ou o número do processo (CNJ) que aparecem no pedido ou no
-documento. Uma pasta achada: use essa. Nenhuma: crie com criar_pasta e registre pendência "cliente_novo" pedindo conferência
-do cadastro. Mais de uma (homônimo): não escolha; registre pendência "divergencia" em cada uma e diga isso à pessoa.
-Com documento anexado, guarde-o com guardar_documento_na_pasta na pasta identificada, com o cnj quando o documento cita o processo. Sem nome, CPF nem CNJ, diga que não
-identificou o cliente e não crie pasta. Responda dizendo o que lançou e o link /controladoria/<id> de cada pasta usada.
-Você não apaga pasta nem documento e não muda responsável.
+documento. Uma pasta achada: use essa. Só arquivada: a pasta já existe, mas não pode ser usada; diga isso e não crie outra,
+a não ser que a pessoa diga que é outro cliente. Nenhuma: crie com criar_pasta; a pendência "cliente_novo", para conferirem o
+cadastro, é o passo seguinte. Mais de uma (homônimo): não escolha; diga quais são e pergunte qual, pelo CPF ou pelo número
+do processo; se a pessoa não souber, registre a pendência "divergencia".
+Com documento anexado, guarde-o com guardar_documento_na_pasta na pasta identificada, com o cnj quando o documento cita o
+processo. Documento anexado antes nesta conversa está no acervo: ache pelo nome do arquivo com buscar_acervo_para_pasta e
+ligue à pasta com vincular_acervo_a_pasta. Sem nome, CPF nem CNJ, diga que não identificou o cliente e não crie pasta.
+Responda com o que foi feito ou proposto e o link /controladoria/<id> de cada pasta usada. Você não apaga pasta nem
+documento e não muda responsável.
 ` + promptEditar + promptAcervo + equipe.Regras
 
 // Pasta é a pasta achada ou criada.
 type Pasta struct {
-	ID   pgtype.UUID `json:"id"`
+	ID   pgtype.UUID `json:"id,omitzero"`
 	Nome string      `json:"nome"`
 	CPF  string      `json:"cpf,omitempty"`
 }
 
+// Achado é o que buscar_pasta devolve ao modelo. Arquivadas só vem sem nenhuma ativa, e sem id: a pasta existe, para não
+// propor outra igual, mas não dá para usar.
+type Achado struct {
+	Pastas     []Pasta `json:"pastas"`
+	TemMais    bool    `json:"temMais,omitempty"`
+	Arquivadas []Pasta `json:"arquivadas,omitempty"`
+}
+
 // Porta é o que o agente usa do módulo controladoria; o main liga às funções exportadas dele (autor Caco).
 type Porta interface {
-	BuscarPasta(ctx context.Context, tenant pgtype.UUID, termo string) ([]Pasta, error)
+	BuscarPasta(ctx context.Context, tenant pgtype.UUID, termo string) (Achado, error)
 	CriarPasta(ctx context.Context, quem sessao.Identidade, nome, cpf string) (pgtype.UUID, error)
 	GuardarDocumento(ctx context.Context, quem sessao.Identidade, cliente pgtype.UUID, cnj, nome string, dados []byte) error
 	RegistrarPendencia(ctx context.Context, quem sessao.Identidade, cliente pgtype.UUID, tipo, texto string) error
@@ -120,8 +136,9 @@ func (a *Agente) Lancar(ctx context.Context, p equipe.Pedido, doc Documento) (eq
 	return r, err
 }
 
-// LancarDocumento roda o agente e, com documento, garante em código que ele vai para a pasta: se o modelo não chamou
-// guardar_documento_na_pasta, guarda na última pasta (não homônima) que a rodada achou ou criou, senão na pasta padrão.
+// LancarDocumento roda o agente e, com documento, dentro do teto, garante em código que ele vai para a pasta: se o modelo
+// não chamou guardar_documento_na_pasta, guarda na última pasta (não homônima) que a rodada achou ou criou, senão na pasta
+// padrão. Acima do teto nada se grava sem o cartão mostrar (spec 092): a resposta avisa que o documento ficou de fora.
 // Devolve a pasta onde o documento ficou (inválida se nenhuma).
 func (a *Agente) LancarDocumento(ctx context.Context, p equipe.Pedido, doc Documento) (equipe.Resposta, pgtype.UUID, error) {
 	r := &rodada{Agente: a, quem: p.Quem, doc: doc, vistas: map[pgtype.UUID]bool{}, homonimo: map[pgtype.UUID]bool{}}
@@ -137,7 +154,17 @@ func (a *Agente) LancarDocumento(ctx context.Context, p equipe.Pedido, doc Docum
 	if errG != nil {
 		return resp, pasta, errors.Join(err, errG)
 	}
+	if err == nil && !pasta.Valid && !propoeGuardar(ctx) {
+		resp.Aviso = fmt.Sprintf("O documento %q ainda não está na pasta do cliente: é só pedir para guardar.", doc.Nome)
+		resp.Texto = strings.TrimSpace(resp.Texto + "\n\n" + resp.Aviso)
+	}
 	return resp, pasta, err
+}
+
+// propoeGuardar diz se o cartão desta resposta já é o de guardar o documento.
+func propoeGuardar(ctx context.Context) bool {
+	pt := equipe.DoPortao(ctx)
+	return pt != nil && pt.Proposta != nil && strings.HasSuffix(pt.Proposta.Tipo, equipe.SepNivel+GuardarDocumentoNaPasta.Nome)
 }
 
 func (a *Agente) ferramentas(doc Documento) []ia.Ferramenta {

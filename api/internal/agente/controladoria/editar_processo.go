@@ -5,8 +5,8 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
 )
 
-// Ferramentas de correção (spec 085): o Caco corrige sozinho o cadastro e o processo; valor preenchido com fonte
-// incerta vira pendência "divergencia" no código (porta), não sobrescreve.
+// Ferramentas de correção (spec 085) do cadastro e do processo; valor preenchido com fonte incerta vira pendência
+// "divergencia" no código (porta), não sobrescreve.
 var (
 	AtualizarCadastroCliente = novaFerramenta(3, "atualizar_cadastro_cliente",
 		"Corrige um campo do cadastro do cliente na pasta (telefone, e-mail, endereço, CEP, CPF/CNPJ, RG, profissão, estado civil)",
@@ -30,7 +30,7 @@ func novaFerramenta(nivel int, nome, desc, esquema string) ia.Ferramenta {
 }
 
 const promptEditar = `
-Corrija sozinho dado errado ou faltando: atualizar_cadastro_cliente e atualizar_processo. Depois de guardar um documento,
-compare o que ele traz (CNJ, vara, tribunal, parte contrária, contato do cliente) com a pasta e corrija o que diverge.
-fonteCerta true só para documento oficial ou pedido explícito da equipe; com fonte incerta e campo já preenchido o sistema
-abre pendência de divergência em vez de sobrescrever. Toda correção pode ser desfeita pela equipe.`
+Dado errado ou faltando no cadastro ou no processo: corrija com atualizar_cadastro_cliente ou atualizar_processo, um campo por
+vez. Com documento, compare o que ele traz (CNJ, vara, tribunal, parte contrária, contato do cliente) com a pasta e diga o que
+diverge. fonteCerta true só para documento oficial ou pedido explícito da equipe; com fonte incerta e campo já preenchido o
+sistema abre pendência de divergência em vez de sobrescrever. Correção feita pode ser desfeita pela equipe.`

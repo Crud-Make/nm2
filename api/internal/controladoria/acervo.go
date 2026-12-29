@@ -37,30 +37,29 @@ const sqlVisivel = `($3::boolean OR NOT f.restrita_direcao) AND ($3::boolean OR 
 // sqlForaDoCanal tira da pasta do cliente a base do canal do Claude (spec 099: material interno, nunca de cliente).
 const sqlForaDoCanal = `id NOT IN (SELECT bc.fonte_id FROM bases_canal_conhecimento bc WHERE bc.tenant_id = $1)`
 
+// maxAcervo é quantas fontes a busca devolve; a consulta pede uma a mais para saber se cortou.
+const maxAcervo = 50
+
 // Busca por nome, nome do arquivo, caminho do Drive e texto; $6 são só os dígitos (CNJ, CPF) quando há 7 ou mais.
 const sqlBuscarAcervo = `SELECT id, nome, criada_em, cliente_id, processo_id, left(texto, 240)
 FROM fontes_conhecimento f
 WHERE tenant_id = $1 AND estado <> 'arquivada' AND ` + sqlVisivel + ` AND ` + sqlForaDoCanal + `
   AND ($2 = '' OR lower(nome || ' ' || coalesce(nome_arquivo, '') || ' ' || texto) LIKE '%' || $2 || '%'
        OR ($6 <> '' AND strpos(regexp_replace(texto, '\D', '', 'g'), $6) > 0))
-ORDER BY (cliente_id = $5) IS TRUE DESC, criada_em DESC LIMIT 50`
+ORDER BY (cliente_id = $5) IS TRUE DESC, criada_em DESC LIMIT $7`
 
-// BuscarAcervo lista as fontes do acervo que quem pede vê e que casam com q; as já vinculadas à pasta vêm primeiro.
-func BuscarAcervo(ctx context.Context, b Transacional, quem sessao.Identidade, cliente pgtype.UUID, q string) ([]FonteAcervo, error) {
+// BuscarAcervo lista as fontes do acervo que quem pede vê e que casam com q; as já vinculadas à pasta vêm primeiro. true
+// diz que há mais do que as devolvidas.
+func BuscarAcervo(ctx context.Context, b Transacional, quem sessao.Identidade, cliente pgtype.UUID, q string) ([]FonteAcervo, bool, error) {
 	q = strings.ToLower(strings.TrimSpace(q))
-	digitos := strings.Map(func(r rune) rune {
-		if r >= '0' && r <= '9' {
-			return r
-		}
-		return -1
-	}, q)
+	digitos := soDigitos(q)
 	if len(digitos) < 7 {
 		digitos = ""
 	}
-	rows, err := b.Query(ctx, sqlBuscarAcervo, quem.TenantID, strings.NewReplacer(`\`, `\\`, "%", `\%`, "_", `\_`).Replace(q),
-		quem.Papel == sessao.Admin, quem.Areas, cliente, digitos)
+	rows, err := b.Query(ctx, sqlBuscarAcervo, quem.TenantID, escaparLike.Replace(q),
+		quem.Papel == sessao.Admin, quem.Areas, cliente, digitos, maxAcervo+1)
 	if err != nil {
-		return nil, fmt.Errorf("buscar acervo: %w", err)
+		return nil, false, fmt.Errorf("buscar acervo: %w", err)
 	}
 	defer rows.Close()
 	itens := []FonteAcervo{}
@@ -71,7 +70,7 @@ func BuscarAcervo(ctx context.Context, b Transacional, quem sessao.Identidade, c
 			f             FonteAcervo
 		)
 		if err := rows.Scan(&id, &f.Nome, &em, &cli, &proc, &f.Trecho); err != nil {
-			return nil, fmt.Errorf("ler acervo: %w", err)
+			return nil, false, fmt.Errorf("ler acervo: %w", err)
 		}
 		f.ID, f.CriadaEm = id.String(), em.Time.Format(timeJSON)
 		f.Origem, f.Caminho = origemDaFonte(f.Nome)
@@ -85,7 +84,7 @@ func BuscarAcervo(ctx context.Context, b Transacional, quem sessao.Identidade, c
 		}
 		itens = append(itens, f)
 	}
-	return itens, rows.Err()
+	return itens[:min(len(itens), maxAcervo)], len(itens) > maxAcervo, rows.Err()
 }
 
 // origemDaFonte lê o prefixo que a importação põe no nome ("Drive · pasta/arquivo", "ClickUp · tarefa").
@@ -171,7 +170,7 @@ func buscarAcervoHTTP(b Transacional) http.HandlerFunc {
 			sessao.Problema(w, http.StatusBadRequest, "busca longa demais")
 			return
 		}
-		itens, err := BuscarAcervo(r.Context(), b, quem, cliente, q)
+		itens, _, err := BuscarAcervo(r.Context(), b, quem, cliente, q)
 		if err != nil {
 			falhar(w, r, "buscar acervo", err)
 			return
