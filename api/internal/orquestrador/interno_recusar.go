@@ -14,7 +14,7 @@ import (
 )
 
 // RecusarProposta descarta a proposta aberta (botão Corrigir); repetir devolve a mesma, a aceita ou expirada é 409.
-func (n *Interno) RecusarProposta(ctx context.Context, quem sessao.Identidade, id pgtype.UUID) (PropostaInterna, error) {
+func (n Cartoes) RecusarProposta(ctx context.Context, quem sessao.Identidade, id pgtype.UUID) (PropostaInterna, error) {
 	var p db.PropostasAgenteInterno
 	err := pgx.BeginFunc(ctx, n.pool, func(tx pgx.Tx) error {
 		q := db.New(tx)

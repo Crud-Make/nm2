@@ -84,7 +84,7 @@ func TestInterno_CartaoMudadoEAceiteSimultaneo(t *testing.T) {
 	e := a.equipe(t)
 	ex, id := a.propostaDeAcao(t, e)
 	aceitar := func() error {
-		_, err := a.n.AceitarProposta(t.Context(), quem(e.tenant, e.usuario), id, Complemento{})
+		_, err := a.cartoes().AceitarProposta(t.Context(), quem(e.tenant, e.usuario), id, Complemento{})
 		return err
 	}
 	trocar := func(inicio string) {

@@ -19,7 +19,7 @@ func TestInterno_CacoSuspensoBloqueiaChatEAceite(t *testing.T) {
 	}
 	chamadas := len(a.modelo.Pedidos())
 
-	if _, err := a.n.AceitarProposta(t.Context(), quem(e.tenant, e.usuario), id, Complemento{}); !errors.Is(err, ErrCacoSuspenso) {
+	if _, err := a.cartoes().AceitarProposta(t.Context(), quem(e.tenant, e.usuario), id, Complemento{}); !errors.Is(err, ErrCacoSuspenso) {
 		t.Fatalf("aceitar = %v, quer ErrCacoSuspenso", err)
 	}
 	a.falar(t, &e, "e o prazo de amanhã?")

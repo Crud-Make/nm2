@@ -145,7 +145,7 @@ func TestInterno_AgenteCriouGravaPropostaAceitaMesmoComErro(t *testing.T) {
 			if _, resultado := a.pedido(t, e); resultado.String != resultadoCriou {
 				t.Fatalf("resultado = %v", resultado)
 			}
-			p, err := a.n.VerProposta(t.Context(), quem(e.tenant, e.usuario), a.propostaDaConversa(t, e))
+			p, err := a.cartoes().VerProposta(t.Context(), quem(e.tenant, e.usuario), a.propostaDaConversa(t, e))
 			if err != nil || p.Status != internaAceita || p.TarefaID != tarefaID.String() || p.Rascunho.Descricao != "Ligar para o perito" ||
 				p.Rascunho.Responsavel == nil || p.Rascunho.Responsavel.ID != e.outro.String() {
 				t.Fatalf("cartão = %+v, %v", p, err)
@@ -209,7 +209,7 @@ func TestInterno_AceitarVencidaAntesDaVarredura(t *testing.T) {
 		t.Fatal(err)
 	}
 	resp := e.outro.String()
-	if _, err := a.n.AceitarProposta(t.Context(), quem(e.tenant, e.usuario), id, Complemento{ResponsavelID: &resp}); !errors.Is(err, ErrPropostaFechada) {
+	if _, err := a.cartoes().AceitarProposta(t.Context(), quem(e.tenant, e.usuario), id, Complemento{ResponsavelID: &resp}); !errors.Is(err, ErrPropostaFechada) {
 		t.Fatalf("aceitar vencida = %v, quer 409", err)
 	}
 	if n := a.contar(t, `SELECT count(*) FROM tarefas WHERE tenant_id = $1`, e.tenant); n != 0 {

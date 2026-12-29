@@ -14,7 +14,7 @@ import (
 func TestExecutarNa_HashMudadoFalha(t *testing.T) {
 	p := db.PropostasAgenteInterno{Tipo: "controladoria.nivel.criar_pasta", Resumo: "Cria a pasta: {}", Rascunho: []byte(`{"chamadas":[]}`)}
 	p.HashConteudo = pgtype.Text{String: hashConteudo(p.Tipo, p.Resumo, []byte(`{"outro":1}`)), Valid: true}
-	_, err := (&Interno{}).executarNa(t.Context(), nil, sessao.Identidade{}, p)
+	_, err := Cartoes{}.executarNa(t.Context(), nil, sessao.Identidade{}, p)
 	if !errors.Is(err, ErrPropostaMudou) || !errors.Is(err, ErrPropostaFechada) {
 		t.Fatalf("err = %v", err)
 	}

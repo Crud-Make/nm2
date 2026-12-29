@@ -70,7 +70,7 @@ func TestCoordenador_AcaoSaiNoCartaoEOAceiteGravaUmaVez(t *testing.T) {
 		t.Errorf("a área recebeu %+v", ms)
 	}
 	id := a.propostaDaConversa(t, e)
-	p, err := a.n.VerProposta(t.Context(), quem(e.tenant, e.usuario), id)
+	p, err := a.cartoes().VerProposta(t.Context(), quem(e.tenant, e.usuario), id)
 	if err != nil || !strings.HasPrefix(p.Tipo, "tarefas.") || !strings.Contains(p.Resumo, "Recurso da Maria Teste") {
 		t.Fatalf("cartão = %+v, %v", p, err)
 	}
@@ -92,7 +92,7 @@ func TestCoordenador_AcaoComDadoFaltando(t *testing.T) {
 	a := novoInterno(t, comAcao("tarefas"), iateste.Chamadas(acaoEm(dominioTarefas, "criar tarefa")), iateste.Texto("Falta o prazo."))
 	e, _ := a.comTarefas(t, criarTarefa(`{"descricao":"Recurso","responsavel":"Caio"}`), iateste.Texto("Falta o prazo."))
 	a.perguntar(t, e)
-	p, err := a.n.VerProposta(t.Context(), quem(e.tenant, e.usuario), a.propostaDaConversa(t, e))
+	p, err := a.cartoes().VerProposta(t.Context(), quem(e.tenant, e.usuario), a.propostaDaConversa(t, e))
 	if err != nil || p.Tipo != tipoTarefa || !slices.Equal(p.Faltando, []string{equipe.FaltaPrazo}) {
 		t.Errorf("cartão = %+v, %v", p, err)
 	}

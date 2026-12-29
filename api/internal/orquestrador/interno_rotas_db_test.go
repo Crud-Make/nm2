@@ -26,7 +26,7 @@ func TestInterno_AceitarComRegraRecusadaDa422SemLog(t *testing.T) {
 		http.MethodPost, "/v1/agente-interno/propostas/"+id.String()+"/aceitar", strings.NewReader(corpo))
 	r.SetPathValue("id", id.String())
 	w := httptest.NewRecorder()
-	a.n.aceitarHTTP(w, r)
+	a.cartoes().aceitarHTTP(w, r)
 
 	if w.Code != http.StatusUnprocessableEntity || !strings.Contains(w.Body.String(), `"title"`) {
 		t.Fatalf("status %d, corpo %s; quer 422 com o título da regra", w.Code, w.Body.String())
