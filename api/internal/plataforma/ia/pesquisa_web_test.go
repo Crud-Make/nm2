@@ -139,4 +139,7 @@ func TestFontes(t *testing.T) {
 	if len(got) != 2 || got[0].Titulo != "Um" || got[1] != (Citacao{URL: "http://b.org", Titulo: "http://b.org"}) {
 		t.Errorf("Fontes = %+v", got)
 	}
+	if got = Fontes([]Citacao{{URL: "https://a.gov.br/1", Titulo: ` <table id="e1">`}}, 1); got[0].Titulo != "https://a.gov.br/1" {
+		t.Errorf("título com marcação HTML = %q, quero o endereço", got[0].Titulo)
+	}
 }

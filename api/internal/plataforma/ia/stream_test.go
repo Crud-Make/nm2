@@ -1,6 +1,7 @@
 package ia
 
 import (
+	"context"
 	"errors"
 	"io"
 	"net/http"
@@ -78,6 +79,44 @@ func TestConversar_StreamFalhouCaiNaChamadaInteira(t *testing.T) {
 		if err != nil || r.Texto != "Olá, mundo" || !slices.Equal(comStream, []bool{true, false}) {
 			t.Errorf("%s: texto = %q, erro = %v, chamadas com stream = %v; quero a resposta inteira na segunda", nome, r.Texto, err, comStream)
 		}
+	}
+}
+
+func TestConversar_StreamMudoCaiNaChamadaInteira(t *testing.T) {
+	casos := map[string]http.HandlerFunc{
+		"antes do cabeçalho": mudo,
+		"depois do evento": func(w http.ResponseWriter, r *http.Request) {
+			_, _ = io.WriteString(w, eventoOla)
+			w.(http.Flusher).Flush()
+			mudo(w, r)
+		},
+	}
+	for nome, h := range casos {
+		ctx, cancelar := context.WithTimeout(t.Context(), 3*time.Second)
+		defer cancelar()
+		o, chamadas := emOrdem(t, h, responde(http.StatusOK, respostaOla))
+		o.silencio = 50 * time.Millisecond
+		r, err := o.Conversar(ComParcial(ctx, func(string) {}), pedidoSimples())
+		if err != nil || r.Texto != "Olá, mundo" || r.Uso.Entrada != 10 || chamadas.Load() != 2 {
+			t.Errorf("%s: resposta = %+v, erro = %v, chamadas = %d; quero a da chamada inteira", nome, r, err, chamadas.Load())
+		}
+	}
+}
+
+// O silêncio conta do último evento: o stream dura mais que ele e não é cortado, nem quando só chega keepalive.
+func TestConversar_StreamLentoMasVivoNaoECortado(t *testing.T) {
+	o, chamadas := emOrdem(t, func(w http.ResponseWriter, _ *http.Request) {
+		for range 5 {
+			_, _ = io.WriteString(w, `data: {"type":"keepalive","sequence_number":3}`+"\n\n")
+			w.(http.Flusher).Flush()
+			time.Sleep(80 * time.Millisecond)
+		}
+		_, _ = io.WriteString(w, `data: {"type":"response.completed","response":`+respostaOla+"}\n\n")
+	})
+	o.silencio = 250 * time.Millisecond
+	r, err := o.Conversar(ComParcial(t.Context(), func(string) {}), pedidoSimples())
+	if err != nil || r.Texto != "Olá, mundo" || chamadas.Load() != 1 {
+		t.Errorf("texto = %q, erro = %v, chamadas = %d; quero a resposta do próprio stream", r.Texto, err, chamadas.Load())
 	}
 }
 

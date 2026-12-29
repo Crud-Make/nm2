@@ -43,7 +43,7 @@ const (
 )
 
 // Fontes são as citações que podem virar link: sem repetir endereço, na ordem do texto, até o máximo, com título (o
-// endereço, na falta dele). Só http e https com site e sem credencial.
+// endereço, na falta dele ou se vier marcação HTML). Só http e https com site e sem credencial.
 func Fontes(cs []Citacao, maximo int) []Citacao {
 	fontes := make([]Citacao, 0, min(len(cs), maximo))
 	for _, c := range cs {
@@ -59,7 +59,9 @@ func Fontes(cs []Citacao, maximo int) []Citacao {
 		if r := []rune(c.Titulo); len(r) > maxTituloFonte {
 			c.Titulo = string(r[:maxTituloFonte])
 		}
-		c.Titulo = cmp.Or(strings.TrimSpace(c.Titulo), c.URL)
+		if c.Titulo = strings.TrimSpace(c.Titulo); c.Titulo == "" || strings.HasPrefix(c.Titulo, "<") {
+			c.Titulo = c.URL
+		}
 		fontes = append(fontes, c)
 	}
 	return fontes
