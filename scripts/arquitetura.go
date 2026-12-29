@@ -106,7 +106,10 @@ func valorAntes(antes, agora map[string]int, nome string) int {
 	return maior
 }
 
-func curto(nome string) string { return nome[strings.LastIndexAny(nome, "./ ")+1:] }
+func curto(nome string) string {
+	nome = strings.TrimSuffix(nome, ".go") // senão todo arquivo viraria "go" e um substituiria o outro
+	return nome[strings.LastIndexAny(nome, "./ ")+1:]
+}
 
 func ordenados(m map[string]int) []string {
 	nomes := make([]string, 0, len(m))
