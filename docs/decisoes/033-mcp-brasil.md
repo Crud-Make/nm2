@@ -21,4 +21,12 @@ Os tribunais podem mudar as APIs públicas; a falha vira "não consegui consulta
 
 **29/12/2026:** nesta versão nenhum tribunal responde (STJ 403, STF e TST 404), e o servidor devolve "Nenhum ... encontrado" em vez de erro.
 O Caco passou a tratar busca vazia como não consultada e a pesquisar julgado na internet, só em site oficial (spec 114, item 30). O projeto
-corrigiu os endereços em 21/12 (`6ce82ea7`); trocar a versão espera o ok do Thiago.
+corrigiu os endereços em 21/12 (`6ce82ea7`).
+
+**29/12/2026, com o ok do Thiago:** versão trocada para a 0.16.0 (`0ac8e1f0`), só com a feature `jurisprudencia` ligada
+(`MCP_BRASIL_FEATURES`). STF e TST respondem pelo endereço dos próprios portais; o STJ vem dos dados abertos (CC-BY) e só do último
+mês publicado. Tribunal fora do ar agora volta como erro, e "Nenhum ... encontrado" quer dizer que ele respondeu sem nada.
+A busca exige todas as palavras, então o Caco manda só os termos do tema (`jurisprudencia/consultar.go`, `soOsTermos`).
+Limites: a ementa vem cortada em 300 caracteres; a primeira busca no STJ depois de o serviço subir baixa ~11 MB e pode passar
+dos 15 s; o serviço usa ~450 MB dos 512 MB. O `robots.txt` do portal do TST pede que robôs não o varram: só vai uma
+consulta por pergunta de pessoa, nunca varredura.
