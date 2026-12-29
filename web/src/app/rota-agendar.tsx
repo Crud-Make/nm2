@@ -1,6 +1,4 @@
-import { createRoute } from "@tanstack/react-router";
-
-import { PaginaDeAgendar } from "@/features/agendar";
+import { createRoute, lazyRouteComponent } from "@tanstack/react-router";
 
 import { raiz } from "./rota-autenticada";
 
@@ -8,8 +6,5 @@ import { raiz } from "./rota-autenticada";
 export const agendar = createRoute({
   getParentRoute: () => raiz,
   path: "/agendar/$token",
-  component: function RotaAgendar() {
-    const { token } = agendar.useParams();
-    return <PaginaDeAgendar token={token} />;
-  },
+  component: lazyRouteComponent(() => import("./telas/agendar"), "RotaAgendar"),
 });

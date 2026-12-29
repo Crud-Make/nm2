@@ -1,10 +1,9 @@
-import { createRoute, redirect } from "@tanstack/react-router";
-
-import { AssistenteDoEscritorio } from "@/features/chat";
+import { createRoute, lazyRouteComponent, redirect } from "@tanstack/react-router";
 
 import { opcoesSessao } from "@/features/login";
 
-import { raiz, VOLTA } from "./rota-autenticada";
+import { raiz } from "./rota-autenticada";
+import { VOLTA } from "./telas/volta-do-login";
 
 // abertura do app do celular (manifest.webmanifest): só o Agente da equipe, sem o menu do sistema,
 // que responde, faz e aprende (specs 057, 063 e 064)
@@ -17,9 +16,5 @@ export const treinar = createRoute({
       throw redirect({ to: "/login" });
     }
   },
-  component: () => (
-    <main className="h-dvh bg-background">
-      <AssistenteDoEscritorio />
-    </main>
-  ),
+  component: lazyRouteComponent(() => import("./telas/treinar"), "RotaTreinar"),
 });
