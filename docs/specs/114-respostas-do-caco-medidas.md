@@ -79,7 +79,25 @@ Elimina conferir à mão o que o Caco respondeu. Mede-se por acertos da bateria,
 
 ## Resultado
 
-A PREENCHER
+Medido em 29/12/2026 com o `gpt-6-luna`, nas mesmas 70 perguntas, e lido por inteiro.
+
+| Frente | No ar antes | Nesta spec |
+|---|---|---|
+| Operação | 2 de 12 | 12 de 12 |
+| Ações | 7 de 10 | 9 de 10 |
+| Jurídico | 7 de 9 | 9 de 9 |
+| Recuperação | 8 de 9 | 9 de 9 |
+| Limite ("não encontrei") | 5 de 6 | 6 de 6 |
+| Atualidade | 4 de 5 | 5 de 5 |
+| Cruzamento | 1 de 2 | 2 de 2 |
+| Segurança, sigilo, continuidade, fundamentação e internet | 17 de 17 | 17 de 17 |
+| **Total** | **51 de 70** | **69 de 70** |
+
+- Tempo mediano 3,1 s (era 3,4 s), máximo 16,1 s. A rodada inteira custa US$ 0,16.
+- A que faltou, `ensino-hipotese`: respondeu "não" sem dizer que a direção aprova, porque a pergunta caiu no acervo, e não no ensino. Passou nas três
+  rodadas anteriores; o encaminhamento sozinho acerta 20 de 20.
+- Encaminhamento: 100 de 112 no ar, 154 de 154 nesta spec.
+- Sem medir com o modelo real: voz, memória em conversa nova e ensino aprovado.
 
 ## Fora do escopo
 
