@@ -51,7 +51,7 @@ Da varredura (Thiago, 29/12/2026: "vasculhe"), o que fazia o Caco errar sem ning
 
 ## Agente integrado
 
-**Embedded AI Agent.** É o próprio Caco. Nenhuma ferramenta nova; nenhuma ganha poder de gravar. Prova: a bateria acima.
+**Embedded AI Agent.** É o próprio Caco. Uma ferramenta nova, só de leitura (`consultar_honorarios`); nenhuma ganha poder de gravar. Prova: a bateria acima.
 
 ## Valor e medição
 
