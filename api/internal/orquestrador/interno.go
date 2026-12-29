@@ -30,21 +30,22 @@ const NomeAssinanteInterno = "orquestrador.agente_interno"
 
 // Domínios que o classificador escolhe (spec 057, Fluxo item 2).
 const (
-	dominioFinanceiro = "financeiro"
-	dominioAnalise    = "analise"
-	dominioTarefas    = "tarefas"
-	dominioAgenda     = "agenda"
-	dominioProcessos  = "processos"
-	dominioComercial  = "comercial"
-	dominioAtend      = "atendimento"
-	dominioEnsino     = "ensino"
-	dominioAcervo     = "acervo"
-	dominioEmail      = "email"
-	dominioControl    = "controladoria"
-	dominioLeis       = "leis"
-	dominioJurisp     = "jurisprudencia"
-	dominioRegistros  = "registros" // consulta estruturada (spec 094)
-	dominioNenhum     = "nenhum"
+	dominioFinanceiro  = "financeiro"
+	dominioAnalise     = "analise"
+	dominioTarefas     = "tarefas"
+	dominioAgenda      = "agenda"
+	dominioProcessos   = "processos"
+	dominioComercial   = "comercial"
+	dominioAtend       = "atendimento"
+	dominioEnsino      = "ensino"
+	dominioAcervo      = "acervo"
+	dominioEmail       = "email"
+	dominioControl     = "controladoria"
+	dominioLeis        = "leis"
+	dominioJurisp      = "jurisprudencia"
+	dominioRegistros   = "registros"   // consulta estruturada (spec 094)
+	dominioCoordenador = "coordenador" // mais de uma área ou problema jurídico concreto (spec 109); só com a chave ligada
+	dominioNenhum      = "nenhum"
 )
 
 // tipoTarefa é o tipo da proposta de tarefa da 057; os outros são ações "<dominio>.<acao>" da spec 063.
@@ -150,6 +151,8 @@ type Interno struct {
 
 	// nomesDoTema acha os nomes do escritório que o tema da pesquisa na internet pode citar (spec 107); nil = não pesquisa.
 	nomesDoTema NomesComPalavra
+
+	coordena bool // o classificador conhece o coordenador das áreas (spec 109)
 
 	anotarCorrecao func(ctx context.Context, quem sessao.Identidade, pergunta, resposta string) error
 }

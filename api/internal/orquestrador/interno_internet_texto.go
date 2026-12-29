@@ -66,12 +66,12 @@ func (pq pesquisa) aplicar(s saida, agora time.Time) saida {
 	return s
 }
 
-// comRodape separa o rodapé que o código do acervo já pôs; nas outras áreas, o que há é do modelo e sai.
+// comRodape separa o rodapé que o código do acervo ou do coordenador já pôs; nas outras áreas, o que há é do modelo e sai.
 func (pq pesquisa) comRodape(texto, dominio string, agora time.Time) string {
 	corpo, rodape := texto, ""
 	if i := strings.LastIndex(texto, equipe.RodapeFontes); i >= 0 {
 		corpo = texto[:i]
-		if dominio == dominioAcervo {
+		if dominio == dominioAcervo || dominio == dominioCoordenador {
 			rodape = strings.TrimRight(texto[i:], "\n")
 		}
 	}
