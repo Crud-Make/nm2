@@ -218,6 +218,11 @@ func TestEditar_SituacaoSoAdminERegistrada(t *testing.T) {
 	if w := pedir("adm", `{"situacao":"automatica"}`); w.Code != 200 || strings.Contains(w.Body.String(), "situacaoMarcada") {
 		t.Fatalf("voltar à automática = %d %s", w.Code, w.Body)
 	}
+	conferirRegistro(t, b, id)
+}
+
+func conferirRegistro(t *testing.T, b base, id pgtype.UUID) {
+	t.Helper()
 	var registros []string
 	if err := b.pool.QueryRow(t.Context(), `SELECT array_agg(concat_ws(' ', dados->>'de', dados->>'valiaAte', '>', dados->>'para', dados->>'valeAte') ORDER BY id)
 		FROM eventos WHERE tenant_id = $1 AND nome = $2 AND dados->>'usuarioId' = $3 AND dados->>'fonteId' = $4`,
