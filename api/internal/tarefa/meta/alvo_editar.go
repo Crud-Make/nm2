@@ -1,4 +1,4 @@
-package tarefa
+package meta
 
 import (
 	"context"
@@ -11,13 +11,14 @@ import (
 
 	"github.com/Crud-Make/nm2/api/internal/plataforma/eventos"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
+	"github.com/Crud-Make/nm2/api/internal/tarefa"
 	"github.com/Crud-Make/nm2/api/internal/tarefa/internal/db"
 )
 
 // alvoParaMexer lê o alvo pela regra da meta privada (404) e confere quem mexe na meta dele (403).
 func alvoParaMexer(ctx context.Context, q *db.Queries, quem sessao.Identidade, id pgtype.UUID) (db.MetasAlvo, error) {
 	a, err := q.BuscarAlvo(ctx, db.BuscarAlvoParams{
-		TenantID: quem.TenantID, ID: id, UsuarioID: quem.UsuarioID, VeMetasPrivadas: veMetasPrivadas(quem),
+		TenantID: quem.TenantID, ID: id, UsuarioID: quem.UsuarioID, VeMetasPrivadas: tarefa.VeMetasPrivadas(quem),
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return a.MetasAlvo, ErrAlvoNaoEncontrado
@@ -32,7 +33,7 @@ func alvoParaMexer(ctx context.Context, q *db.Queries, quem sessao.Identidade, i
 }
 
 // EditarAlvoMeta muda nome, ordem e os campos do tipo; em Tarefas, a lista tira as escolhidas e o contrário.
-func EditarAlvoMeta(ctx context.Context, b Transacional, quem sessao.Identidade, id pgtype.UUID, e EdicaoAlvoMeta) (AlvoMeta, error) {
+func EditarAlvoMeta(ctx context.Context, b tarefa.Transacional, quem sessao.Identidade, id pgtype.UUID, e EdicaoAlvoMeta) (tarefa.AlvoMeta, error) {
 	var a db.MetasAlvo
 	err := eventos.EmTransacao(ctx, b, func(tx pgx.Tx) error {
 		q := db.New(tx)
@@ -44,8 +45,8 @@ func EditarAlvoMeta(ctx context.Context, b Transacional, quem sessao.Identidade,
 			return err
 		}
 		p := db.EditarAlvoParams{
-			TenantID: quem.TenantID, ID: id, Nome: textoDe(e.Nome), Ordem: inteiroDe(e.Ordem),
-			Inicio: numericMeta(e.Inicio), Alvo: numericMeta(e.Alvo), Unidade: textoDe(e.Unidade),
+			TenantID: quem.TenantID, ID: id, Nome: tarefa.TextoDe(e.Nome), Ordem: inteiroDe(e.Ordem),
+			Inicio: numericMeta(e.Inicio), Alvo: numericMeta(e.Alvo), Unidade: tarefa.TextoDe(e.Unidade),
 			MudarLista: e.ListaID != nil || e.TarefaIDs != nil, ListaID: ouPadrao(e.ListaID, pgtype.UUID{}),
 		}
 		if a, err = q.EditarAlvo(ctx, p); err != nil {
@@ -57,13 +58,13 @@ func EditarAlvoMeta(ctx context.Context, b Transacional, quem sessao.Identidade,
 		return trocarTarefasDoAlvo(ctx, q, quem.TenantID, id, *e.TarefaIDs)
 	})
 	if err != nil {
-		return AlvoMeta{}, err
+		return tarefa.AlvoMeta{}, err
 	}
 	return alvoMontado(ctx, db.New(b), quem, a, false)
 }
 
 // ApagarAlvoMeta apaga o alvo e o histórico dele.
-func ApagarAlvoMeta(ctx context.Context, b Banco, quem sessao.Identidade, id pgtype.UUID) error {
+func ApagarAlvoMeta(ctx context.Context, b tarefa.Banco, quem sessao.Identidade, id pgtype.UUID) error {
 	q := db.New(b)
 	if _, err := alvoParaMexer(ctx, q, quem, id); err != nil {
 		return err
@@ -79,7 +80,7 @@ func ApagarAlvoMeta(ctx context.Context, b Banco, quem sessao.Identidade, id pgt
 }
 
 // ApagarMeta apaga a meta com os alvos e o histórico.
-func ApagarMeta(ctx context.Context, b Banco, quem sessao.Identidade, id pgtype.UUID) error {
+func ApagarMeta(ctx context.Context, b tarefa.Banco, quem sessao.Identidade, id pgtype.UUID) error {
 	q := db.New(b)
 	if _, err := metaParaMexer(ctx, q, quem, id); err != nil {
 		return err
@@ -94,7 +95,7 @@ func ApagarMeta(ctx context.Context, b Banco, quem sessao.Identidade, id pgtype.
 	return nil
 }
 
-func editarAlvoMetaHTTP(b Transacional) http.HandlerFunc {
+func editarAlvoMetaHTTP(b tarefa.Transacional) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		id, ok := idMetaDoCaminho(w, r, tituloAlvoSumiu)
 		if !ok {
@@ -106,8 +107,8 @@ func editarAlvoMetaHTTP(b Transacional) http.HandlerFunc {
 			return
 		}
 		var e EdicaoAlvoMeta
-		if err := lerCorpo(r, &e); err != nil {
-			recusarCorpo(w, err)
+		if err := tarefa.LerCorpo(r, &e); err != nil {
+			tarefa.RecusarCorpo(w, err)
 			return
 		}
 		a, err := EditarAlvoMeta(r.Context(), b, quem, id, e)
@@ -115,7 +116,7 @@ func editarAlvoMetaHTTP(b Transacional) http.HandlerFunc {
 	}
 }
 
-func apagarAlvoMetaHTTP(b Banco) http.HandlerFunc {
+func apagarAlvoMetaHTTP(b tarefa.Banco) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		id, ok := idMetaDoCaminho(w, r, tituloAlvoSumiu)
 		if !ok {
@@ -126,7 +127,7 @@ func apagarAlvoMetaHTTP(b Banco) http.HandlerFunc {
 	}
 }
 
-func apagarMetaHTTP(b Banco) http.HandlerFunc {
+func apagarMetaHTTP(b tarefa.Banco) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		id, ok := idMetaDoCaminho(w, r, tituloMetaSumiu)
 		if !ok {

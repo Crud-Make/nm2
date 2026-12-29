@@ -60,7 +60,7 @@ func ehNulo(bruto []byte) bool {
 
 func textoValido(s string, maximo int) bool {
 	n := utf8.RuneCountInString(s)
-	return strings.TrimSpace(s) != "" && n <= maximo && !temNUL(s)
+	return strings.TrimSpace(s) != "" && n <= maximo && !TemNUL(s)
 }
 
 func textoAte(maximo int) conferidor {

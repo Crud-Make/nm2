@@ -139,7 +139,7 @@ func TestAjustarStatusExigeMapaELevaAsTarefas(t *testing.T) {
 		t.Fatalf("esperado 422 com faltam [%s], veio %v", st["Em andamento"], err)
 	}
 	w := httptest.NewRecorder()
-	falharClickNM(w, httptest.NewRequestWithContext(ctx, http.MethodPut, "/", nil), "ajustar status", err)
+	FalharClickNM(w, httptest.NewRequestWithContext(ctx, http.MethodPut, "/", nil), "ajustar status", err)
 	var corpo struct {
 		Faltam []string `json:"faltam"`
 	}

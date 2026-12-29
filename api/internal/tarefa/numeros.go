@@ -67,6 +67,6 @@ func numerosHTTP(b Banco) http.HandlerFunc {
 			falhar(w, r, "números da agenda", err)
 			return
 		}
-		responder(w, http.StatusOK, n)
+		Responder(w, http.StatusOK, n)
 	}
 }

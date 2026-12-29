@@ -29,7 +29,7 @@ type NovaVisualizacao struct {
 
 func nomeVisualizacao(nome string) (string, bool) {
 	n := strings.TrimSpace(nome)
-	return n, n != "" && utf8.RuneCountInString(n) <= 60 && !temNUL(n)
+	return n, n != "" && utf8.RuneCountInString(n) <= 60 && !TemNUL(n)
 }
 
 // CriarVisualizacao cria a visualização no nó; padrão tira a anterior na mesma transação e a mesma Idempotency-Key

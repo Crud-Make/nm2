@@ -79,7 +79,7 @@ func conferirAparencia(c *ConfigFormulario) error {
 
 func httpsValido(s string) bool {
 	u, err := url.Parse(s)
-	return err == nil && len(s) <= 2048 && u.Scheme == "https" && u.Host != "" && !temNUL(s)
+	return err == nil && len(s) <= 2048 && u.Scheme == "https" && u.Host != "" && !TemNUL(s)
 }
 
 // textosDoFormulario apara e confere o nome e a descrição; nil é "não mudou" na edição.

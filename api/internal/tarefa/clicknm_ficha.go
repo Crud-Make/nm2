@@ -151,6 +151,6 @@ func verTarefaCompletaHTTP(b Banco) http.HandlerFunc {
 			falhar(w, r, "ver tarefa completa", err)
 			return
 		}
-		responder(w, http.StatusOK, f)
+		Responder(w, http.StatusOK, f)
 	}
 }

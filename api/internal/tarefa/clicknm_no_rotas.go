@@ -25,13 +25,13 @@ func RotasClickNMNo(v sessao.Validador, b Transacional) []rota.Rota {
 	const no = "/v1/clicknm/{donoTipo}/{id}"
 	return []rota.Rota{
 		{Metodo: http.MethodGet, Caminho: no + "/funcoes", Handler: proteger(sessao.Atendente, 120, verFuncoesHTTP(b))},
-		{Metodo: http.MethodPut, Caminho: no + "/funcoes", Handler: limitarCorpo(corpoMaxFuncoes, gerir(ajustarFuncoesHTTP(b)))},
+		{Metodo: http.MethodPut, Caminho: no + "/funcoes", Handler: LimitarCorpo(corpoMaxFuncoes, gerir(ajustarFuncoesHTTP(b)))},
 		{Metodo: http.MethodPut, Caminho: no + "/arquivar", Handler: gerir(arquivarNoHTTP(b, true))},
 		{Metodo: http.MethodPut, Caminho: no + "/desarquivar", Handler: gerir(arquivarNoHTTP(b, false))},
 		{Metodo: http.MethodDelete, Caminho: no, Handler: gerir(apagarNoHTTP(b))},
 		{Metodo: http.MethodPost, Caminho: no + "/restaurar", Handler: gerir(restaurarNoHTTP(b))},
-		{Metodo: http.MethodPost, Caminho: no + "/duplicar", Handler: limitarCorpo(corpoMaxCopiaNo, proteger(sessao.Gestor, 10, duplicarNoHTTP(b)))},
-		{Metodo: http.MethodPost, Caminho: no + "/salvar-como-template", Handler: limitarCorpo(corpoMaxCopiaNo, proteger(sessao.Gestor, 10, salvarTemplateHTTP(b)))},
+		{Metodo: http.MethodPost, Caminho: no + "/duplicar", Handler: LimitarCorpo(corpoMaxCopiaNo, proteger(sessao.Gestor, 10, duplicarNoHTTP(b)))},
+		{Metodo: http.MethodPost, Caminho: no + "/salvar-como-template", Handler: LimitarCorpo(corpoMaxCopiaNo, proteger(sessao.Gestor, 10, salvarTemplateHTTP(b)))},
 		{Metodo: http.MethodGet, Caminho: "/v1/clicknm/modelos-estrutura", Handler: proteger(sessao.Atendente, 120, listarModelosEstruturaHTTP(b))},
 		{Metodo: http.MethodGet, Caminho: "/v1/clicknm/lixeira", Handler: proteger(sessao.Gestor, 60, lixeiraHTTP(b))},
 	}
@@ -46,17 +46,17 @@ func verFuncoesHTTP(b Transacional) http.HandlerFunc {
 		quem, _ := sessao.Ler(r.Context())
 		f, err := VerFuncoes(r.Context(), b, quem, tipo, id)
 		if err != nil {
-			falharClickNM(w, r, "ver funções", err)
+			FalharClickNM(w, r, "ver funções", err)
 			return
 		}
-		responder(w, http.StatusOK, f)
+		Responder(w, http.StatusOK, f)
 	}
 }
 
 // O PUT é idempotente pela semântica (o mesmo corpo não grava de novo); a Idempotency-Key só tem o formato conferido.
 func ajustarFuncoesHTTP(b Transacional) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if _, ok := chaveValidaOuRecusa(w, r); !ok {
+		if _, ok := ChaveValidaOuRecusa(w, r); !ok {
 			return
 		}
 		tipo, id, ok := donoVisivel(w, r, b)
@@ -64,23 +64,23 @@ func ajustarFuncoesHTTP(b Transacional) http.HandlerFunc {
 			return
 		}
 		var pedido map[string]bool
-		if err := lerCorpo(r, &pedido); err != nil || len(pedido) == 0 {
-			recusarCorpo(w, err)
+		if err := LerCorpo(r, &pedido); err != nil || len(pedido) == 0 {
+			RecusarCorpo(w, err)
 			return
 		}
 		quem, _ := sessao.Ler(r.Context())
 		f, err := AjustarFuncoes(r.Context(), b, quem, tipo, id, pedido)
 		if err != nil {
-			falharClickNM(w, r, "ajustar funções", err)
+			FalharClickNM(w, r, "ajustar funções", err)
 			return
 		}
-		responder(w, http.StatusOK, f)
+		Responder(w, http.StatusOK, f)
 	}
 }
 
 func arquivarNoHTTP(b Transacional, arquivar bool) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if _, ok := chaveValidaOuRecusa(w, r); !ok {
+		if _, ok := ChaveValidaOuRecusa(w, r); !ok {
 			return
 		}
 		tipo, id, ok := donoDoCaminho(w, r)
@@ -90,16 +90,16 @@ func arquivarNoHTTP(b Transacional, arquivar bool) http.HandlerFunc {
 		quem, _ := sessao.Ler(r.Context())
 		n, err := ArquivarNo(r.Context(), b, quem, tipo, id, arquivar)
 		if err != nil {
-			falharClickNM(w, r, "arquivar nó", err)
+			FalharClickNM(w, r, "arquivar nó", err)
 			return
 		}
-		responder(w, http.StatusOK, n)
+		Responder(w, http.StatusOK, n)
 	}
 }
 
 func restaurarNoHTTP(b Transacional) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if _, ok := chaveValidaOuRecusa(w, r); !ok {
+		if _, ok := ChaveValidaOuRecusa(w, r); !ok {
 			return
 		}
 		tipo, id, ok := donoDoCaminho(w, r)
@@ -109,10 +109,10 @@ func restaurarNoHTTP(b Transacional) http.HandlerFunc {
 		quem, _ := sessao.Ler(r.Context())
 		n, err := RestaurarNo(r.Context(), b, quem, tipo, id)
 		if err != nil {
-			falharClickNM(w, r, "restaurar nó", err)
+			FalharClickNM(w, r, "restaurar nó", err)
 			return
 		}
-		responder(w, http.StatusOK, n)
+		Responder(w, http.StatusOK, n)
 	}
 }
 
@@ -121,9 +121,9 @@ func lixeiraHTTP(b Transacional) http.HandlerFunc {
 		tenant, _ := sessao.TenantID(r.Context())
 		itens, err := ListarLixeira(r.Context(), b, tenant, time.Now())
 		if err != nil {
-			falharClickNM(w, r, "lixeira", err)
+			FalharClickNM(w, r, "lixeira", err)
 			return
 		}
-		responder(w, http.StatusOK, map[string]any{"itens": itens})
+		Responder(w, http.StatusOK, map[string]any{"itens": itens})
 	}
 }

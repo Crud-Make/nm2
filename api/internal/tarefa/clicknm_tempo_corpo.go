@@ -48,7 +48,7 @@ func notasDoTempo(s *string) (pgtype.Text, error) {
 	if s == nil {
 		return pgtype.Text{}, nil
 	}
-	if utf8.RuneCountInString(*s) > notasTempoMax || temNUL(*s) {
+	if utf8.RuneCountInString(*s) > notasTempoMax || TemNUL(*s) {
 		return pgtype.Text{}, recusaDoCampo("Notas com até 1000 caracteres", "notas")
 	}
 	return pgtype.Text{String: *s, Valid: true}, nil
@@ -65,7 +65,7 @@ func tagsDoTempo(ts []string) ([]string, error) {
 	out, vistas := make([]string, 0, len(ts)), map[string]bool{}
 	for _, t := range ts {
 		t = strings.TrimSpace(t)
-		if n := utf8.RuneCountInString(t); n < 1 || n > tagTempoMax || temNUL(t) {
+		if n := utf8.RuneCountInString(t); n < 1 || n > tagTempoMax || TemNUL(t) {
 			return nil, recusaDoCampo("Cada tag com 1 a 40 caracteres", "tags")
 		}
 		if !vistas[t] {

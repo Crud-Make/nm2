@@ -20,12 +20,12 @@ import (
 type corpoEditarCampo struct {
 	Nome        *string      `json:"nome"`
 	Config      *ConfigCampo `json:"config"`
-	Descricao   opcional     `json:"descricao"`
+	Descricao   Opcional     `json:"descricao"`
 	Obrigatorio *bool        `json:"obrigatorio"`
 }
 
 func (c corpoEditarCampo) vazio() bool {
-	return c.Nome == nil && c.Config == nil && !c.Descricao.presente && c.Obrigatorio == nil
+	return c.Nome == nil && c.Config == nil && !c.Descricao.Presente && c.Obrigatorio == nil
 }
 
 // EditarCampo edita o campo fora da lixeira; a opção que sai limpa os valores, com histórico e evento, na mesma transação.
@@ -51,8 +51,8 @@ func gravarEdicaoCampo(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, i
 	if err != nil {
 		return antes, fmt.Errorf("travar campo: %w", err)
 	}
-	p := db.EditarCampoParams{TenantID: quem.TenantID, ID: id, Nome: textoDe(c.Nome), MudarDescricao: c.Descricao.presente,
-		Descricao: textoDe(c.Descricao.valor)}
+	p := db.EditarCampoParams{TenantID: quem.TenantID, ID: id, Nome: TextoDe(c.Nome), MudarDescricao: c.Descricao.Presente,
+		Descricao: TextoDe(c.Descricao.Valor)}
 	if c.Obrigatorio != nil {
 		p.Obrigatorio = pgtype.Bool{Bool: *c.Obrigatorio, Valid: true}
 	}
@@ -119,23 +119,23 @@ func editarCampoHTTP(b Transacional) http.HandlerFunc {
 		}
 		quem, _ := sessao.Ler(r.Context())
 		if _, err := buscarCampo(r.Context(), db.New(b), quem.TenantID, id, false); err != nil {
-			falharClickNM(w, r, "achar campo", err)
+			FalharClickNM(w, r, "achar campo", err)
 			return
 		}
 		var c corpoEditarCampo
-		if err := lerCorpo(r, &c); err != nil || c.vazio() {
-			recusarCorpo(w, err)
+		if err := LerCorpo(r, &c); err != nil || c.vazio() {
+			RecusarCorpo(w, err)
 			return
 		}
-		if t := conferirNomeDescricao(c.Nome, c.Descricao.valor); t != "" {
+		if t := conferirNomeDescricao(c.Nome, c.Descricao.Valor); t != "" {
 			sessao.Problema(w, http.StatusUnprocessableEntity, t)
 			return
 		}
 		campo, err := EditarCampo(r.Context(), b, quem, id, c)
 		if err != nil {
-			falharClickNM(w, r, "editar campo", err)
+			FalharClickNM(w, r, "editar campo", err)
 			return
 		}
-		responder(w, http.StatusOK, campo)
+		Responder(w, http.StatusOK, campo)
 	}
 }

@@ -47,7 +47,7 @@ func CriarPasta(ctx context.Context, b Transacional, quem sessao.Identidade, esp
 			return err
 		}
 		id, err = q.CriarPasta(ctx, db.CriarPastaParams{
-			TenantID: quem.TenantID, EspacoID: espaco, Nome: *c.Nome, Cor: textoDe(c.Cor), Ordem: ordem, Chave: c.Chave,
+			TenantID: quem.TenantID, EspacoID: espaco, Nome: *c.Nome, Cor: TextoDe(c.Cor), Ordem: ordem, Chave: c.Chave,
 		})
 		if errors.Is(err, pgx.ErrNoRows) && c.Chave.Valid {
 			var p db.PastaPorChaveRow
@@ -81,10 +81,10 @@ func pastaUnica(ctx context.Context, q *db.Queries, quem sessao.Identidade, espa
 
 func lerCorpoPasta(w http.ResponseWriter, r *http.Request, criar bool) (corpoPasta, bool) {
 	var c corpoPasta
-	err := lerCorpo(r, &c)
+	err := LerCorpo(r, &c)
 	if err != nil || (criar && (c.Nome == nil || c.Posicao != nil)) || (!criar && c.ModeloEstruturaID != nil) ||
 		(!criar && c.Nome == nil && c.Cor == nil && c.Posicao == nil) {
-		recusarCorpo(w, err)
+		RecusarCorpo(w, err)
 		return c, false
 	}
 	if t := conferirNomeCor(c.Nome, c.Cor); t != "" {
@@ -100,7 +100,7 @@ func criarPastaHTTP(b Transacional) http.HandlerFunc {
 		if !ok {
 			return
 		}
-		chave, ok := chaveValidaOuRecusa(w, r)
+		chave, ok := ChaveValidaOuRecusa(w, r)
 		if !ok {
 			return
 		}
@@ -112,9 +112,9 @@ func criarPastaHTTP(b Transacional) http.HandlerFunc {
 		quem, _ := sessao.Ler(r.Context())
 		p, err := CriarPasta(r.Context(), b, quem, espaco, c)
 		if err != nil {
-			falharClickNM(w, r, "criar pasta", err)
+			FalharClickNM(w, r, "criar pasta", err)
 			return
 		}
-		responder(w, http.StatusCreated, p)
+		Responder(w, http.StatusCreated, p)
 	}
 }

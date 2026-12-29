@@ -103,7 +103,7 @@ type corpoLancarTempo struct {
 // novo confere o formato (400) e as regras (422 com o campo).
 func (c corpoLancarTempo) novo(agora time.Time) (NovoTempo, error) {
 	var n NovoTempo
-	if (c.Duracao != nil && c.Inicio != nil && c.Fim != nil) || !uuidOpcional(c.UsuarioID, &n.Usuario) {
+	if (c.Duracao != nil && c.Inicio != nil && c.Fim != nil) || !UUIDOpcional(c.UsuarioID, &n.Usuario) {
 		return n, ErrPedidoInvalido
 	}
 	var err error
@@ -126,13 +126,13 @@ func lancarTempoHTTP(b Transacional, d Donos) http.HandlerFunc {
 		if !ok {
 			return
 		}
-		chave, ok := chaveValidaOuRecusa(w, r)
+		chave, ok := ChaveValidaOuRecusa(w, r)
 		if !ok {
 			return
 		}
 		var c corpoLancarTempo
-		if err := lerCorpo(r, &c); err != nil {
-			recusarCorpo(w, err)
+		if err := LerCorpo(r, &c); err != nil {
+			RecusarCorpo(w, err)
 			return
 		}
 		quem, _ := sessao.Ler(r.Context())
@@ -141,7 +141,7 @@ func lancarTempoHTTP(b Transacional, d Donos) http.HandlerFunc {
 			n.Chave = chave
 			var l LancamentoTempo
 			if l, err = LancarTempo(r.Context(), b, d, quem, id, n); err == nil {
-				responder(w, http.StatusCreated, l)
+				Responder(w, http.StatusCreated, l)
 				return
 			}
 		}

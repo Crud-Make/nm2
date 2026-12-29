@@ -1,4 +1,4 @@
-package tarefa
+package meta
 
 import (
 	"context"
@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
+	"github.com/Crud-Make/nm2/api/internal/tarefa"
 	"github.com/Crud-Make/nm2/api/internal/tarefa/internal/db"
 )
 
@@ -24,7 +25,7 @@ func pastaMetasDe(p db.MetasPasta) PastaMetas {
 }
 
 // ListarPastasMetas devolve as pastas do escritório pela ordem (até 200).
-func ListarPastasMetas(ctx context.Context, b Banco, quem sessao.Identidade) ([]PastaMetas, error) {
+func ListarPastasMetas(ctx context.Context, b tarefa.Banco, quem sessao.Identidade) ([]PastaMetas, error) {
 	ps, err := db.New(b).ListarMetasPastas(ctx, db.ListarMetasPastasParams{TenantID: quem.TenantID, Limite: maxListaMetas})
 	if err != nil {
 		return nil, fmt.Errorf("listar pastas de metas: %w", err)
@@ -37,7 +38,7 @@ func ListarPastasMetas(ctx context.Context, b Banco, quem sessao.Identidade) ([]
 }
 
 // CriarPastaMetas cria a pasta no fim da ordem; a mesma chave devolve a já criada.
-func CriarPastaMetas(ctx context.Context, b Banco, quem sessao.Identidade, nome string, chave pgtype.UUID) (PastaMetas, error) {
+func CriarPastaMetas(ctx context.Context, b tarefa.Banco, quem sessao.Identidade, nome string, chave pgtype.UUID) (PastaMetas, error) {
 	q := db.New(b)
 	ordem, err := q.ProximaOrdemMetaPasta(ctx, quem.TenantID)
 	if err != nil {
@@ -54,9 +55,9 @@ func CriarPastaMetas(ctx context.Context, b Banco, quem sessao.Identidade, nome 
 }
 
 // EditarPastaMetas muda o nome ou a ordem da pasta.
-func EditarPastaMetas(ctx context.Context, b Banco, quem sessao.Identidade, id pgtype.UUID, c corpoPastaMetas) (PastaMetas, error) {
+func EditarPastaMetas(ctx context.Context, b tarefa.Banco, quem sessao.Identidade, id pgtype.UUID, c corpoPastaMetas) (PastaMetas, error) {
 	p, err := db.New(b).EditarMetaPasta(ctx, db.EditarMetaPastaParams{
-		TenantID: quem.TenantID, ID: id, Nome: textoDe(c.Nome), Ordem: inteiroDe(c.Ordem),
+		TenantID: quem.TenantID, ID: id, Nome: tarefa.TextoDe(c.Nome), Ordem: inteiroDe(c.Ordem),
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return PastaMetas{}, ErrPastaMetaSumiu
@@ -68,7 +69,7 @@ func EditarPastaMetas(ctx context.Context, b Banco, quem sessao.Identidade, id p
 }
 
 // ApagarPastaMetas apaga a pasta; as metas dela ficam sem pasta (FK ON DELETE SET NULL).
-func ApagarPastaMetas(ctx context.Context, b Banco, quem sessao.Identidade, id pgtype.UUID) error {
+func ApagarPastaMetas(ctx context.Context, b tarefa.Banco, quem sessao.Identidade, id pgtype.UUID) error {
 	n, err := db.New(b).ApagarMetaPasta(ctx, db.ApagarMetaPastaParams{TenantID: quem.TenantID, ID: id})
 	if err != nil {
 		return fmt.Errorf("apagar pasta de metas: %w", err)
@@ -89,9 +90,9 @@ func inteiroDe(v *int32) pgtype.Int4 {
 // lerCorpoPastaMetas lê e confere o corpo: no POST o nome é obrigatório e a ordem não vem.
 func lerCorpoPastaMetas(w http.ResponseWriter, r *http.Request, criar bool) (corpoPastaMetas, bool) {
 	var c corpoPastaMetas
-	err := lerCorpo(r, &c)
+	err := tarefa.LerCorpo(r, &c)
 	if err != nil || (criar && (c.Nome == nil || c.Ordem != nil)) || (c.Nome == nil && c.Ordem == nil) {
-		recusarCorpo(w, err)
+		tarefa.RecusarCorpo(w, err)
 		return c, false
 	}
 	if conferirTextoMeta(c.Nome, "nome", 1, 80) != nil || (c.Ordem != nil && *c.Ordem < 0) {
@@ -101,7 +102,7 @@ func lerCorpoPastaMetas(w http.ResponseWriter, r *http.Request, criar bool) (cor
 	return c, true
 }
 
-func listarPastasMetasHTTP(b Banco) http.HandlerFunc {
+func listarPastasMetasHTTP(b tarefa.Banco) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		quem, _ := sessao.Ler(r.Context())
 		ps, err := ListarPastasMetas(r.Context(), b, quem)
@@ -109,9 +110,9 @@ func listarPastasMetasHTTP(b Banco) http.HandlerFunc {
 	}
 }
 
-func criarPastaMetasHTTP(b Banco) http.HandlerFunc {
+func criarPastaMetasHTTP(b tarefa.Banco) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		chave, ok := chaveValidaOuRecusa(w, r)
+		chave, ok := tarefa.ChaveValidaOuRecusa(w, r)
 		if !ok {
 			return
 		}
@@ -125,7 +126,7 @@ func criarPastaMetasHTTP(b Banco) http.HandlerFunc {
 	}
 }
 
-func editarPastaMetasHTTP(b Banco) http.HandlerFunc {
+func editarPastaMetasHTTP(b tarefa.Banco) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		id, ok := idMetaDoCaminho(w, r, tituloPastaSumiu)
 		if !ok {
@@ -145,7 +146,7 @@ func editarPastaMetasHTTP(b Banco) http.HandlerFunc {
 	}
 }
 
-func apagarPastaMetasHTTP(b Banco) http.HandlerFunc {
+func apagarPastaMetasHTTP(b tarefa.Banco) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		id, ok := idMetaDoCaminho(w, r, tituloPastaSumiu)
 		if !ok {
@@ -157,7 +158,7 @@ func apagarPastaMetasHTTP(b Banco) http.HandlerFunc {
 }
 
 // pastaMetasExiste é o 404 da pasta de outro tenant antes de ler o corpo.
-func pastaMetasExiste(ctx context.Context, b Banco, quem sessao.Identidade, id pgtype.UUID) error {
+func pastaMetasExiste(ctx context.Context, b tarefa.Banco, quem sessao.Identidade, id pgtype.UUID) error {
 	_, err := db.New(b).BuscarMetaPasta(ctx, db.BuscarMetaPastaParams{TenantID: quem.TenantID, ID: id})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return ErrPastaMetaSumiu

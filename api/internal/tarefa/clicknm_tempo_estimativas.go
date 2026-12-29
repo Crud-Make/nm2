@@ -89,8 +89,8 @@ func gravarEstimativasHTTP(b Transacional) http.HandlerFunc {
 			return
 		}
 		var c corpoEstimativas
-		if err := lerCorpo(r, &c); err != nil {
-			recusarCorpo(w, err)
+		if err := LerCorpo(r, &c); err != nil {
+			RecusarCorpo(w, err)
 			return
 		}
 		itens, ok := c.estimativas()
@@ -104,6 +104,6 @@ func gravarEstimativasHTTP(b Transacional) http.HandlerFunc {
 			falharTempo(w, r, "gravar estimativas", err)
 			return
 		}
-		responder(w, http.StatusOK, t)
+		Responder(w, http.StatusOK, t)
 	}
 }

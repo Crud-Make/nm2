@@ -3,7 +3,6 @@ package tarefa
 import (
 	"context"
 	"fmt"
-	"strconv"
 
 	"github.com/jackc/pgx/v5/pgtype"
 
@@ -17,8 +16,8 @@ type progressoTarefasAlvo struct{ concluidas, total int }
 // dataMeta é o formato do prazo (format: date).
 const dataMeta = "2006-01-02"
 
-// montarMetas monta as metas já filtradas pela regra da privada; comHistorico traz o histórico de cada alvo (verMeta).
-func montarMetas(ctx context.Context, b Banco, d Donos, quem sessao.Identidade, ms []db.Meta, comHistorico bool) ([]Meta, error) {
+// MontarMetas monta as metas já filtradas pela regra da privada; comHistorico traz o histórico de cada alvo (verMeta).
+func MontarMetas(ctx context.Context, b Banco, d Donos, quem sessao.Identidade, ms []db.Meta, comHistorico bool) ([]Meta, error) {
 	ids, criadores := make([]pgtype.UUID, 0, len(ms)), make([]pgtype.UUID, 0, len(ms))
 	for _, m := range ms {
 		ids, criadores = append(ids, m.ID), append(criadores, m.CriadoPor)
@@ -36,7 +35,7 @@ func montarMetas(ctx context.Context, b Banco, d Donos, quem sessao.Identidade, 
 	if err != nil {
 		return nil, fmt.Errorf("alvos das metas: %w", err)
 	}
-	alvos, err := montarAlvos(ctx, q, quem, as, comHistorico)
+	alvos, err := MontarAlvos(ctx, q, quem, as, comHistorico)
 	if err != nil {
 		return nil, err
 	}
@@ -63,9 +62,9 @@ func donosDasMetas(ctx context.Context, q *db.Queries, tenant pgtype.UUID, ids [
 	return out, nil
 }
 
-// montarAlvos põe nos alvos as tarefas escolhidas, o progresso (o do Tarefas conta só as tarefas que a pessoa vê) e,
+// MontarAlvos põe nos alvos as tarefas escolhidas, o progresso (o do Tarefas conta só as tarefas que a pessoa vê) e,
 // com comHistorico, as 50 atualizações mais recentes de cada um (vazio no Tarefas).
-func montarAlvos(ctx context.Context, q *db.Queries, quem sessao.Identidade, as []db.MetasAlvo, comHistorico bool) ([]AlvoMeta, error) {
+func MontarAlvos(ctx context.Context, q *db.Queries, quem sessao.Identidade, as []db.MetasAlvo, comHistorico bool) ([]AlvoMeta, error) {
 	escolhidas, contas, err := tarefasDosAlvos(ctx, q, quem, as)
 	if err != nil {
 		return nil, err
@@ -92,7 +91,7 @@ func tarefasDosAlvos(ctx context.Context, q *db.Queries, quem sessao.Identidade,
 	escolhidas, contas := map[pgtype.UUID][]string{}, map[pgtype.UUID]progressoTarefasAlvo{}
 	var ids []pgtype.UUID
 	for _, a := range as {
-		if a.Tipo == alvoTarefas {
+		if a.Tipo == AlvoTarefas {
 			ids = append(ids, a.ID)
 		}
 	}
@@ -138,13 +137,13 @@ func historicoDosAlvos(ctx context.Context, q *db.Queries, tenant pgtype.UUID, a
 func alvoDe(a db.MetasAlvo, tarefas []string, c progressoTarefasAlvo) AlvoMeta {
 	r := AlvoMeta{ID: a.ID.String(), MetaID: a.MetaID.String(), Nome: a.Nome, Tipo: a.Tipo, Ordem: a.Ordem}
 	switch a.Tipo {
-	case alvoNumero, alvoMoeda:
+	case AlvoNumero, AlvoMoeda:
 		r.Inicio, r.Alvo, r.Atual = numeroMeta(a.Inicio), numeroMeta(a.Alvo), numeroMeta(a.Atual)
 		if a.Unidade.Valid {
 			r.Unidade = &a.Unidade.String
 		}
 		r.Progresso = progressoValor(valorOuZero(r.Inicio), valorOuZero(r.Alvo), valorOuZero(r.Atual))
-	case alvoSimNao:
+	case AlvoSimNao:
 		r.Feito = &a.Feito.Bool
 		r.Progresso = progressoFeito(a.Feito.Bool)
 	default:
@@ -200,15 +199,6 @@ func numeroMeta(n pgtype.Numeric) *float64 {
 		return nil
 	}
 	return &f.Float64
-}
-
-// numericMeta grava o número do corpo; nil é nulo.
-func numericMeta(f *float64) pgtype.Numeric {
-	var n pgtype.Numeric
-	if f != nil {
-		_ = n.Scan(strconv.FormatFloat(*f, 'f', -1, 64)) // o float finito do JSON sempre vira numeric
-	}
-	return n
 }
 
 func valorOuZero(f *float64) float64 {

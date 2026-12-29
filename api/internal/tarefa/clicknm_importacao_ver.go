@@ -79,7 +79,7 @@ func (im Importacoes) listarHTTP(w http.ResponseWriter, r *http.Request) {
 	for _, l := range linhas {
 		itens = append(itens, importacaoDe(l, nil))
 	}
-	responder(w, http.StatusOK, map[string]any{"itens": itens})
+	Responder(w, http.StatusOK, map[string]any{"itens": itens})
 }
 
 func (im Importacoes) verHTTP(w http.ResponseWriter, r *http.Request) {
@@ -93,7 +93,7 @@ func (im Importacoes) verHTTP(w http.ResponseWriter, r *http.Request) {
 		falharImportacao(w, r, "ver importação", err)
 		return
 	}
-	responder(w, http.StatusOK, imp)
+	Responder(w, http.StatusOK, imp)
 }
 
 // importacaoDoCaminho lê o {id}; inválido é 404, como o inexistente.

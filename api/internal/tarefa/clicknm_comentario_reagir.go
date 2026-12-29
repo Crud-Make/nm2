@@ -65,6 +65,6 @@ func reagirComentarioHTTP(b Transacional, d Donos, tirar bool) http.HandlerFunc 
 			falharConversa(w, r, "reagir ao comentário", err)
 			return
 		}
-		responder(w, http.StatusOK, c)
+		Responder(w, http.StatusOK, c)
 	}
 }

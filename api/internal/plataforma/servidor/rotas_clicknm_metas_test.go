@@ -7,13 +7,14 @@ import (
 
 	"github.com/Crud-Make/nm2/api/internal/plataforma/rota"
 	"github.com/Crud-Make/nm2/api/internal/tarefa"
+	"github.com/Crud-Make/nm2/api/internal/tarefa/meta"
 )
 
 // Metas do ClickNM (spec 055-H), como o api/cmd/nm/rotas_clicknm_metas.go; a pasta, a meta e o alvo do B dão 404 antes
 // de ler o corpo.
 func init() {
 	registrar(func(_ *testing.T, b baseDoGate) []rota.Rota {
-		return tarefa.RotasClickNMMetas(b.usuarios.Validador(), b.pool, tarefa.Donos{Nomes: b.usuarios.Nomes})
+		return meta.RotasClickNMMetas(b.usuarios.Validador(), b.pool, tarefa.Donos{Nomes: b.usuarios.Nomes})
 	})
 	fabricas["/v1/clicknm/metas/pastas/{id}"] = pastaMetasDoB
 	fabricas["/v1/clicknm/metas/{id}"] = metaClickNMDoB

@@ -166,7 +166,7 @@ func recusaDoCampo(titulo, campo string) error {
 
 func textoComentarioValido(s string) bool {
 	n := utf8.RuneCountInString(s)
-	return strings.TrimSpace(s) != "" && n >= 1 && n <= textoComentarioMax && !temNUL(s)
+	return strings.TrimSpace(s) != "" && n >= 1 && n <= textoComentarioMax && !TemNUL(s)
 }
 
 type corpoComentario struct {
@@ -183,7 +183,7 @@ func (c corpoComentario) novo() (NovoComentario, int) {
 	var ok1, ok2 bool
 	n.Mencionados, ok1 = uuidsUnicos(c.Mencionados, mencionadosMax)
 	n.AnexoIDs, ok2 = uuidsUnicos(c.AnexoIDs, anexosPorComentario)
-	if c.Texto == nil || !ok1 || !ok2 || !uuidOpcional(c.PaiID, &n.PaiID) || !uuidOpcional(c.AtribuidoA, &n.AtribuidoA) {
+	if c.Texto == nil || !ok1 || !ok2 || !UUIDOpcional(c.PaiID, &n.PaiID) || !UUIDOpcional(c.AtribuidoA, &n.AtribuidoA) {
 		return n, http.StatusBadRequest
 	}
 	if n.Texto = *c.Texto; !textoComentarioValido(n.Texto) {
@@ -216,13 +216,13 @@ func criarComentarioHTTP(b Transacional, d Donos) http.HandlerFunc {
 		if !ok {
 			return
 		}
-		chave, ok := chaveValidaOuRecusa(w, r)
+		chave, ok := ChaveValidaOuRecusa(w, r)
 		if !ok {
 			return
 		}
 		var c corpoComentario
-		if err := lerCorpo(r, &c); err != nil {
-			recusarCorpo(w, err)
+		if err := LerCorpo(r, &c); err != nil {
+			RecusarCorpo(w, err)
 			return
 		}
 		n, status := c.novo()
@@ -237,6 +237,6 @@ func criarComentarioHTTP(b Transacional, d Donos) http.HandlerFunc {
 			falharConversa(w, r, "criar comentário", err)
 			return
 		}
-		responder(w, http.StatusCreated, com)
+		Responder(w, http.StatusCreated, com)
 	}
 }

@@ -1,4 +1,4 @@
-package tarefa
+package meta
 
 import (
 	"context"
@@ -11,14 +11,15 @@ import (
 
 	"github.com/Crud-Make/nm2/api/internal/plataforma/eventos"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
+	"github.com/Crud-Make/nm2/api/internal/tarefa"
 	"github.com/Crud-Make/nm2/api/internal/tarefa/internal/db"
 )
 
 // CriarAlvoMeta cria o alvo no fim da meta (até 50, contados com a meta travada); a mesma chave na meta devolve o já
 // criado. Lista ou tarefa de fora do escritório é 422 com o campo.
-func CriarAlvoMeta(ctx context.Context, b Transacional, quem sessao.Identidade, meta pgtype.UUID, e EntradaAlvoMeta) (AlvoMeta, error) {
+func CriarAlvoMeta(ctx context.Context, b tarefa.Transacional, quem sessao.Identidade, meta pgtype.UUID, e EntradaAlvoMeta) (tarefa.AlvoMeta, error) {
 	if err := e.conferir(); err != nil {
-		return AlvoMeta{}, err
+		return tarefa.AlvoMeta{}, err
 	}
 	var a db.MetasAlvo
 	err := eventos.EmTransacao(ctx, b, func(tx pgx.Tx) error {
@@ -41,7 +42,7 @@ func CriarAlvoMeta(ctx context.Context, b Transacional, quem sessao.Identidade, 
 		return err
 	})
 	if err != nil {
-		return AlvoMeta{}, err
+		return tarefa.AlvoMeta{}, err
 	}
 	return alvoMontado(ctx, db.New(b), quem, a, false)
 }
@@ -67,8 +68,8 @@ func gravarAlvoNovo(ctx context.Context, q *db.Queries, tenant, meta pgtype.UUID
 	}
 	a, err := q.CriarAlvo(ctx, db.CriarAlvoParams{
 		TenantID: tenant, MetaID: meta, Nome: *e.Nome, Tipo: *e.Tipo, Ordem: o.Ordem,
-		Inicio: numericMeta(e.Inicio), Alvo: numericMeta(e.Alvo), Atual: numericMeta(e.Atual), Unidade: textoDe(e.Unidade),
-		Feito: boolDe(e.Feito), ListaID: ouPadrao(e.ListaID, pgtype.UUID{}), Chave: e.Chave,
+		Inicio: numericMeta(e.Inicio), Alvo: numericMeta(e.Alvo), Atual: numericMeta(e.Atual), Unidade: tarefa.TextoDe(e.Unidade),
+		Feito: tarefa.BoolDe(e.Feito), ListaID: ouPadrao(e.ListaID, pgtype.UUID{}), Chave: e.Chave,
 	})
 	if err != nil {
 		return a, campoDaFK(fmt.Errorf("criar alvo: %w", err), "listaId")
@@ -88,15 +89,15 @@ func trocarTarefasDoAlvo(ctx context.Context, q *db.Queries, tenant, alvo pgtype
 }
 
 // alvoMontado monta um alvo só (resposta das escritas); comHistorico no atualizarAlvoMeta.
-func alvoMontado(ctx context.Context, q *db.Queries, quem sessao.Identidade, a db.MetasAlvo, comHistorico bool) (AlvoMeta, error) {
-	as, err := montarAlvos(ctx, q, quem, []db.MetasAlvo{a}, comHistorico)
+func alvoMontado(ctx context.Context, q *db.Queries, quem sessao.Identidade, a db.MetasAlvo, comHistorico bool) (tarefa.AlvoMeta, error) {
+	as, err := tarefa.MontarAlvos(ctx, q, quem, []db.MetasAlvo{a}, comHistorico)
 	if err != nil {
-		return AlvoMeta{}, err
+		return tarefa.AlvoMeta{}, err
 	}
 	return as[0], nil
 }
 
-func criarAlvoMetaHTTP(b Transacional) http.HandlerFunc {
+func criarAlvoMetaHTTP(b tarefa.Transacional) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		meta, ok := idMetaDoCaminho(w, r, tituloMetaSumiu)
 		if !ok {
@@ -107,13 +108,13 @@ func criarAlvoMetaHTTP(b Transacional) http.HandlerFunc {
 			falharMeta(w, r, "ver meta", err)
 			return
 		}
-		chave, ok := chaveValidaOuRecusa(w, r)
+		chave, ok := tarefa.ChaveValidaOuRecusa(w, r)
 		if !ok {
 			return
 		}
 		var e EntradaAlvoMeta
-		if err := lerCorpo(r, &e); err != nil {
-			recusarCorpo(w, err)
+		if err := tarefa.LerCorpo(r, &e); err != nil {
+			tarefa.RecusarCorpo(w, err)
 			return
 		}
 		e.Chave = chave

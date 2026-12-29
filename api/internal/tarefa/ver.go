@@ -46,6 +46,6 @@ func verHTTP(b Banco) http.HandlerFunc {
 			falhar(w, r, "ver tarefa", err)
 			return
 		}
-		responder(w, http.StatusOK, t)
+		Responder(w, http.StatusOK, t)
 	}
 }

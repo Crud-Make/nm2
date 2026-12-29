@@ -57,6 +57,6 @@ func listarTempoHTTP(b Banco, d Donos) http.HandlerFunc {
 			falharTempo(w, r, "listar tempo", err)
 			return
 		}
-		responder(w, http.StatusOK, map[string][]LancamentoTempo{"itens": ls})
+		Responder(w, http.StatusOK, map[string][]LancamentoTempo{"itens": ls})
 	}
 }

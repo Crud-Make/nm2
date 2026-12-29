@@ -25,10 +25,10 @@ func RotasClickNMTempo(v sessao.Validador, b Transacional, d Donos) []rota.Rota 
 		{Metodo: http.MethodPost, Caminho: "/v1/clicknm/cronometro/parar", Handler: p(30, pararCronometroHTTP(b, d))},
 		{Metodo: http.MethodPost, Caminho: "/v1/tarefas/{id}/cronometro", Handler: p(30, iniciarCronometroHTTP(b, d))},
 		{Metodo: http.MethodGet, Caminho: "/v1/tarefas/{id}/tempo", Handler: p(120, listarTempoHTTP(b, d))},
-		{Metodo: http.MethodPost, Caminho: "/v1/tarefas/{id}/tempo", Handler: limitarCorpo(corpoMaxTempo, p(30, lancarTempoHTTP(b, d)))},
-		{Metodo: http.MethodPatch, Caminho: "/v1/clicknm/tempo/{id}", Handler: limitarCorpo(corpoMaxTempo, p(30, editarTempoHTTP(b, d)))},
+		{Metodo: http.MethodPost, Caminho: "/v1/tarefas/{id}/tempo", Handler: LimitarCorpo(corpoMaxTempo, p(30, lancarTempoHTTP(b, d)))},
+		{Metodo: http.MethodPatch, Caminho: "/v1/clicknm/tempo/{id}", Handler: LimitarCorpo(corpoMaxTempo, p(30, editarTempoHTTP(b, d)))},
 		{Metodo: http.MethodDelete, Caminho: "/v1/clicknm/tempo/{id}", Handler: p(30, apagarTempoHTTP(b))},
-		{Metodo: http.MethodPut, Caminho: "/v1/tarefas/{id}/estimativas", Handler: limitarCorpo(corpoMaxTempo, p(30, gravarEstimativasHTTP(b)))},
+		{Metodo: http.MethodPut, Caminho: "/v1/tarefas/{id}/estimativas", Handler: LimitarCorpo(corpoMaxTempo, p(30, gravarEstimativasHTTP(b)))},
 		{Metodo: http.MethodGet, Caminho: "/v1/clicknm/folha", Handler: p(60, verFolhaHTTP(b, d))},
 		{Metodo: http.MethodGet, Caminho: "/v1/clicknm/folha.csv", Handler: p(20, exportarFolhaHTTP(b, d))},
 	}
@@ -62,6 +62,6 @@ func falharTempo(w http.ResponseWriter, r *http.Request, onde string, err error)
 	case errors.Is(err, ErrSoGestorTempo):
 		sessao.Problema(w, http.StatusForbidden, "Só o gestor ou o admin mexe no tempo de outra pessoa")
 	default:
-		falharClickNM(w, r, onde, err)
+		FalharClickNM(w, r, onde, err)
 	}
 }

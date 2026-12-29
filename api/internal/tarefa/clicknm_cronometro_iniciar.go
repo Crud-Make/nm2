@@ -72,6 +72,6 @@ func iniciarCronometroHTTP(b Transacional, d Donos) http.HandlerFunc {
 			falharTempo(w, r, "iniciar cronômetro", err)
 			return
 		}
-		responder(w, http.StatusCreated, c)
+		Responder(w, http.StatusCreated, c)
 	}
 }

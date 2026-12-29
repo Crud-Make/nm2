@@ -322,7 +322,7 @@ func TestProgressoDoAlvoTarefasContaSoAsVisiveis(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	solta := tarefaFilha(t, pool, e, pgtype.UUID{}, 10)
+	solta := tarefaNaLista(t, pool, e, pgtype.UUID{}, false, false)
 	if err := q.TrocarTarefasDoAlvo(ctx, db.TrocarTarefasDoAlvoParams{TenantID: e.tenant, AlvoID: escolhidas.ID,
 		TarefaIds: []pgtype.UUID{solta, aberta}}); err != nil {
 		t.Fatal(err)

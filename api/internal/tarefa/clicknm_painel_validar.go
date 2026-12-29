@@ -88,7 +88,7 @@ func (c *conferencia) card(caminho string, k *CardPainel) error {
 
 // textoCurto: de 1 a maximo caracteres, sem só espaço e sem NUL.
 func textoCurto(s string, maximo int) bool {
-	return strings.TrimSpace(s) != "" && utf8.RuneCountInString(s) <= maximo && !temNUL(s)
+	return strings.TrimSpace(s) != "" && utf8.RuneCountInString(s) <= maximo && !TemNUL(s)
 }
 
 func (c *conferencia) configDoCard(caminho string, k *CardPainel) error {
@@ -110,7 +110,7 @@ func (c *conferencia) configDoCard(caminho string, k *CardPainel) error {
 		}
 		return exigir(periodosTempo[k.Periodo], caminho+".periodo")
 	case cardTexto:
-		return exigir(utf8.RuneCountInString(k.Texto) <= 2000 && !temNUL(k.Texto), caminho+".texto")
+		return exigir(utf8.RuneCountInString(k.Texto) <= 2000 && !TemNUL(k.Texto), caminho+".texto")
 	case cardLink:
 		if err := exigir(textoCurto(k.Rotulo, 80), caminho+".rotulo"); err != nil {
 			return err
@@ -134,7 +134,7 @@ func exigir(ok bool, caminho string) error {
 // urlHTTPS: só https, com host, até 2000 caracteres.
 func urlHTTPS(s string) bool {
 	u, err := url.Parse(s)
-	return err == nil && len(s) <= 2000 && strings.HasPrefix(s, "https://") && u.Host != "" && !temNUL(s) &&
+	return err == nil && len(s) <= 2000 && strings.HasPrefix(s, "https://") && u.Host != "" && !TemNUL(s) &&
 		!strings.ContainsAny(s, " \t\r\n")
 }
 

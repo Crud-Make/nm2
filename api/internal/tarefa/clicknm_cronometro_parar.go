@@ -51,6 +51,6 @@ func pararCronometroHTTP(b Transacional, d Donos) http.HandlerFunc {
 			falharTempo(w, r, "parar cronômetro", err)
 			return
 		}
-		responder(w, http.StatusOK, l)
+		Responder(w, http.StatusOK, l)
 	}
 }

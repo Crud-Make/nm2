@@ -180,7 +180,7 @@ func valorInstante(_ ConfigCampo, bruto json.RawMessage) bool {
 
 func valorTexto(_ ConfigCampo, bruto json.RawMessage) bool {
 	s, ok := texto(bruto)
-	return ok && strings.TrimSpace(s) != "" && utf8.RuneCountInString(s) <= 200 && !temNUL(s)
+	return ok && strings.TrimSpace(s) != "" && utf8.RuneCountInString(s) <= 200 && !TemNUL(s)
 }
 
 func valorNumero(cfg ConfigCampo, bruto json.RawMessage) bool {

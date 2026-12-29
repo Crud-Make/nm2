@@ -29,8 +29,8 @@ func gravarEdicaoEspaco(ctx context.Context, q *db.Queries, quem sessao.Identida
 		return err
 	}
 	p := db.EditarEspacoParams{
-		TenantID: quem.TenantID, ID: id, Nome: textoDe(c.Nome), Cor: textoDe(c.Cor),
-		MudarIcone: c.Icone != nil, Icone: textoDe(c.Icone),
+		TenantID: quem.TenantID, ID: id, Nome: TextoDe(c.Nome), Cor: TextoDe(c.Cor),
+		MudarIcone: c.Icone != nil, Icone: TextoDe(c.Icone),
 	}
 	if c.Privado != nil {
 		p.Privado = pgtype.Bool{Bool: *c.Privado, Valid: true}
@@ -60,8 +60,8 @@ func editarEspacoHTTP(b Transacional) http.HandlerFunc {
 			return
 		}
 		var c corpoEspaco
-		if err := lerCorpo(r, &c); err != nil || c.ModeloStatusID != nil || c.ModeloEstruturaID != nil || c.vazio() {
-			recusarCorpo(w, err)
+		if err := LerCorpo(r, &c); err != nil || c.ModeloStatusID != nil || c.ModeloEstruturaID != nil || c.vazio() {
+			RecusarCorpo(w, err)
 			return
 		}
 		if t := c.conferir(); t != "" {
@@ -71,10 +71,10 @@ func editarEspacoHTTP(b Transacional) http.HandlerFunc {
 		quem, _ := sessao.Ler(r.Context())
 		e, err := EditarEspaco(r.Context(), b, quem, id, c)
 		if err != nil {
-			falharClickNM(w, r, "editar espaço", err)
+			FalharClickNM(w, r, "editar espaço", err)
 			return
 		}
-		responder(w, http.StatusOK, e)
+		Responder(w, http.StatusOK, e)
 	}
 }
 

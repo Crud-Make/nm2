@@ -111,8 +111,8 @@ func statusHTTP(b Transacional) http.HandlerFunc {
 		var c struct {
 			Status *string `json:"status"`
 		}
-		if err := lerCorpo(r, &c); err != nil || c.Status == nil {
-			recusarCorpo(w, err)
+		if err := LerCorpo(r, &c); err != nil || c.Status == nil {
+			RecusarCorpo(w, err)
 			return
 		}
 		if !statusValidos[*c.Status] {
@@ -129,6 +129,6 @@ func statusHTTP(b Transacional) http.HandlerFunc {
 			falhar(w, r, "mudar status da tarefa", err)
 			return
 		}
-		responder(w, http.StatusOK, t)
+		Responder(w, http.StatusOK, t)
 	}
 }

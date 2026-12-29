@@ -17,7 +17,7 @@ import (
 
 // corpo-max das escritas no contrato.
 const (
-	corpoMaxEscrita = 4096
+	CorpoMaxEscrita = 4096
 	corpoMaxTarefa  = 262144 // a descrição rica (spec 055-B)
 	corpoMaxStatus  = 1024
 )
@@ -32,19 +32,19 @@ func Rotas(v sessao.Validador, b Transacional, d Donos) []rota.Rota {
 	}
 	return []rota.Rota{
 		{Metodo: http.MethodGet, Caminho: "/v1/tarefas", Handler: proteger(120, listarHTTP(b))},
-		{Metodo: http.MethodPost, Caminho: "/v1/tarefas", Handler: limitarCorpo(corpoMaxTarefa, proteger(30, criarHTTP(b, d)))},
+		{Metodo: http.MethodPost, Caminho: "/v1/tarefas", Handler: LimitarCorpo(corpoMaxTarefa, proteger(30, criarHTTP(b, d)))},
 		{Metodo: http.MethodGet, Caminho: "/v1/tarefas/{id}", Handler: proteger(120, verHTTP(b))},
-		{Metodo: http.MethodPatch, Caminho: "/v1/tarefas/{id}", Handler: limitarCorpo(corpoMaxTarefa, proteger(30, editarHTTP(b, d)))},
+		{Metodo: http.MethodPatch, Caminho: "/v1/tarefas/{id}", Handler: LimitarCorpo(corpoMaxTarefa, proteger(30, editarHTTP(b, d)))},
 		{Metodo: http.MethodDelete, Caminho: "/v1/tarefas/{id}", Handler: proteger(30, apagarHTTP(b))},
-		{Metodo: http.MethodPut, Caminho: "/v1/tarefas/{id}/status", Handler: limitarCorpo(corpoMaxStatus, proteger(30, statusHTTP(b)))},
+		{Metodo: http.MethodPut, Caminho: "/v1/tarefas/{id}/status", Handler: LimitarCorpo(corpoMaxStatus, proteger(30, statusHTTP(b)))},
 		{Metodo: http.MethodGet, Caminho: "/v1/agenda/numeros", Handler: proteger(120, numerosHTTP(b))},
 		{Metodo: http.MethodGet, Caminho: "/v1/tarefas/{id}/observacoes", Handler: proteger(120, listarObservacoesHTTP(b))},
-		{Metodo: http.MethodPost, Caminho: "/v1/tarefas/{id}/observacoes", Handler: limitarCorpo(corpoMaxEscrita, proteger(30, criarObservacaoHTTP(b)))},
+		{Metodo: http.MethodPost, Caminho: "/v1/tarefas/{id}/observacoes", Handler: LimitarCorpo(CorpoMaxEscrita, proteger(30, criarObservacaoHTTP(b)))},
 	}
 }
 
-// limitarCorpo recusa com 413 o corpo grande antes da sessão; o sem Content-Length para na leitura (lerCorpo).
-func limitarCorpo(maximo int64, h http.HandlerFunc) http.HandlerFunc {
+// LimitarCorpo recusa com 413 o corpo grande antes da sessão; o sem Content-Length para na leitura (LerCorpo).
+func LimitarCorpo(maximo int64, h http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if r.ContentLength > maximo {
 			sessao.Problema(w, http.StatusRequestEntityTooLarge, "corpo grande demais")
@@ -55,8 +55,8 @@ func limitarCorpo(maximo int64, h http.HandlerFunc) http.HandlerFunc {
 	}
 }
 
-// lerCorpo decodifica o JSON recusando campo fora do contrato (additionalProperties: false).
-func lerCorpo(r *http.Request, destino any) error {
+// LerCorpo decodifica o JSON recusando campo fora do contrato (additionalProperties: false).
+func LerCorpo(r *http.Request, destino any) error {
 	dec := json.NewDecoder(r.Body)
 	dec.DisallowUnknownFields()
 	err := dec.Decode(destino)
@@ -66,8 +66,8 @@ func lerCorpo(r *http.Request, destino any) error {
 	return err
 }
 
-// recusarCorpo responde 413 ao corpo que passou do limite e 400 ao resto.
-func recusarCorpo(w http.ResponseWriter, err error) {
+// RecusarCorpo responde 413 ao corpo que passou do limite e 400 ao resto.
+func RecusarCorpo(w http.ResponseWriter, err error) {
 	if errors.Is(err, errCorpoGrande) {
 		sessao.Problema(w, http.StatusRequestEntityTooLarge, "corpo grande demais")
 		return
@@ -100,7 +100,7 @@ func tarefaDoCaminho(w http.ResponseWriter, r *http.Request, b Banco) (pgtype.UU
 	return id, true
 }
 
-func responder(w http.ResponseWriter, status int, corpo any) {
+func Responder(w http.ResponseWriter, status int, corpo any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
 	if err := json.NewEncoder(w).Encode(corpo); err != nil {

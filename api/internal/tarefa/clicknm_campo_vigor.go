@@ -79,9 +79,9 @@ func listarCamposDaListaHTTP(b Banco) http.HandlerFunc {
 		quem, _ := sessao.Ler(r.Context())
 		cs, err := ListarCamposDaLista(r.Context(), b, quem, id)
 		if err != nil {
-			falharClickNM(w, r, "listar campos da lista", err)
+			FalharClickNM(w, r, "listar campos da lista", err)
 			return
 		}
-		responder(w, http.StatusOK, map[string]any{"itens": cs})
+		Responder(w, http.StatusOK, map[string]any{"itens": cs})
 	}
 }

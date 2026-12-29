@@ -94,9 +94,9 @@ func tarefasDaListaHTTP(b Banco) http.HandlerFunc {
 		quem, _ := sessao.Ler(r.Context())
 		p, err := TarefasDaListaClickNM(r.Context(), b, quem, id, fechadas, pagina)
 		if err != nil {
-			falharClickNM(w, r, "tarefas da lista", err)
+			FalharClickNM(w, r, "tarefas da lista", err)
 			return
 		}
-		responder(w, http.StatusOK, p)
+		Responder(w, http.StatusOK, p)
 	}
 }

@@ -159,10 +159,10 @@ func arvoreHTTP(b Transacional) http.HandlerFunc {
 		quem, _ := sessao.Ler(r.Context())
 		es, err := Arvore(r.Context(), b, quem, r.URL.Query().Get("incluirArquivados") == "true")
 		if err != nil {
-			falharClickNM(w, r, "árvore", err)
+			FalharClickNM(w, r, "árvore", err)
 			return
 		}
-		responder(w, http.StatusOK, map[string]any{"espacos": es})
+		Responder(w, http.StatusOK, map[string]any{"espacos": es})
 	}
 }
 

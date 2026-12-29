@@ -92,6 +92,6 @@ func listarComentariosHTTP(b Banco, d Donos) http.HandlerFunc {
 			falharConversa(w, r, "listar comentários", err)
 			return
 		}
-		responder(w, http.StatusOK, map[string][]ComentarioTarefa{"itens": cs})
+		Responder(w, http.StatusOK, map[string][]ComentarioTarefa{"itens": cs})
 	}
 }

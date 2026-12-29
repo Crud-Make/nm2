@@ -88,8 +88,8 @@ func criarRelacaoHTTP(b Transacional) http.HandlerFunc {
 			TarefaID *string `json:"tarefaId"`
 		}
 		var outra pgtype.UUID
-		if err := lerCorpo(r, &c); err != nil || c.TarefaID == nil || outra.Scan(*c.TarefaID) != nil {
-			recusarCorpo(w, err)
+		if err := LerCorpo(r, &c); err != nil || c.TarefaID == nil || outra.Scan(*c.TarefaID) != nil {
+			RecusarCorpo(w, err)
 			return
 		}
 		quem, _ := sessao.Ler(r.Context())
@@ -98,7 +98,7 @@ func criarRelacaoHTTP(b Transacional) http.HandlerFunc {
 			falharConversa(w, r, "relacionar tarefas", err)
 			return
 		}
-		responder(w, http.StatusCreated, t)
+		Responder(w, http.StatusCreated, t)
 	}
 }
 

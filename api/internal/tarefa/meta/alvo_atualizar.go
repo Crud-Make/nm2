@@ -1,4 +1,4 @@
-package tarefa
+package meta
 
 import (
 	"context"
@@ -11,12 +11,13 @@ import (
 
 	"github.com/Crud-Make/nm2/api/internal/plataforma/eventos"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
+	"github.com/Crud-Make/nm2/api/internal/tarefa"
 	"github.com/Crud-Make/nm2/api/internal/tarefa/internal/db"
 )
 
 // AtualizarAlvoMeta grava atual (número e moeda) ou feito (sim/não), com a nota, numa linha nova do histórico, e
 // devolve o alvo com o progresso e o histórico novos; o alvo Tarefas é 422.
-func AtualizarAlvoMeta(ctx context.Context, b Transacional, quem sessao.Identidade, id pgtype.UUID, c AtualizacaoAlvoMeta) (AlvoMeta, error) {
+func AtualizarAlvoMeta(ctx context.Context, b tarefa.Transacional, quem sessao.Identidade, id pgtype.UUID, c AtualizacaoAlvoMeta) (tarefa.AlvoMeta, error) {
 	var a db.MetasAlvo
 	err := eventos.EmTransacao(ctx, b, func(tx pgx.Tx) error {
 		q := db.New(tx)
@@ -28,8 +29,8 @@ func AtualizarAlvoMeta(ctx context.Context, b Transacional, quem sessao.Identida
 			return err
 		}
 		_, err = q.AtualizarAlvo(ctx, db.AtualizarAlvoParams{
-			TenantID: quem.TenantID, AlvoID: id, Atual: numericMeta(c.Atual), Feito: boolDe(c.Feito),
-			Nota: textoDe(c.Nota), UsuarioID: quem.UsuarioID, Chave: c.Chave,
+			TenantID: quem.TenantID, AlvoID: id, Atual: numericMeta(c.Atual), Feito: tarefa.BoolDe(c.Feito),
+			Nota: tarefa.TextoDe(c.Nota), UsuarioID: quem.UsuarioID, Chave: c.Chave,
 		})
 		if errors.Is(err, pgx.ErrNoRows) && c.Chave.Valid {
 			_, err = q.AtualizacaoPorChave(ctx, db.AtualizacaoPorChaveParams{TenantID: quem.TenantID, AlvoID: id, Chave: c.Chave})
@@ -44,18 +45,18 @@ func AtualizarAlvoMeta(ctx context.Context, b Transacional, quem sessao.Identida
 		return err
 	})
 	if err != nil {
-		return AlvoMeta{}, err
+		return tarefa.AlvoMeta{}, err
 	}
 	return alvoMontado(ctx, db.New(b), quem, a, true)
 }
 
-func atualizarAlvoMetaHTTP(b Transacional) http.HandlerFunc {
+func atualizarAlvoMetaHTTP(b tarefa.Transacional) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		id, ok := idMetaDoCaminho(w, r, tituloAlvoSumiu)
 		if !ok {
 			return
 		}
-		chave, ok := chaveValidaOuRecusa(w, r)
+		chave, ok := tarefa.ChaveValidaOuRecusa(w, r)
 		if !ok {
 			return
 		}
@@ -65,8 +66,8 @@ func atualizarAlvoMetaHTTP(b Transacional) http.HandlerFunc {
 			return
 		}
 		var c AtualizacaoAlvoMeta
-		if err := lerCorpo(r, &c); err != nil {
-			recusarCorpo(w, err)
+		if err := tarefa.LerCorpo(r, &c); err != nil {
+			tarefa.RecusarCorpo(w, err)
 			return
 		}
 		c.Chave = chave

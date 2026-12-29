@@ -54,8 +54,8 @@ func (c corpoCriarClickNM) clicknm() (NovaClickNM, int, string) {
 	n.ObservadorIDs, ok[1] = idsDoCorpo(c.ObservadorIDs, 50)
 	n.TagIDs, ok[2] = idsDoCorpo(c.TagIDs, 50)
 	n.Campos, ok[3] = valoresDoCorpo(c.Campos)
-	if !ok[0] || !ok[1] || !ok[2] || !ok[3] || !uuidOpcional(c.ListaID, &n.ListaID) || !uuidOpcional(c.StatusID, &n.StatusID) ||
-		!uuidOpcional(c.TarefaPaiID, &n.TarefaPaiID) || !uuidOpcional(c.TipoID, &n.TipoID) {
+	if !ok[0] || !ok[1] || !ok[2] || !ok[3] || !UUIDOpcional(c.ListaID, &n.ListaID) || !UUIDOpcional(c.StatusID, &n.StatusID) ||
+		!UUIDOpcional(c.TarefaPaiID, &n.TarefaPaiID) || !UUIDOpcional(c.TipoID, &n.TipoID) {
 		return n, http.StatusBadRequest, "Dados da tarefa inválidos"
 	}
 	if t := numeroInvalido(c.EstimativaMin, c.Pontos); t != "" {

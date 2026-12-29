@@ -140,10 +140,10 @@ func criarDependenciaHTTP(b Transacional) http.HandlerFunc {
 			return
 		}
 		var c corpoDependencia
-		err := lerCorpo(r, &c)
+		err := LerCorpo(r, &c)
 		dep, valida := c.dependencia(id)
 		if err != nil || !valida {
-			recusarCorpo(w, err)
+			RecusarCorpo(w, err)
 			return
 		}
 		quem, _ := sessao.Ler(r.Context())
@@ -152,7 +152,7 @@ func criarDependenciaHTTP(b Transacional) http.HandlerFunc {
 			falharConversa(w, r, "ligar dependência", err)
 			return
 		}
-		responder(w, http.StatusCreated, t)
+		Responder(w, http.StatusCreated, t)
 	}
 }
 

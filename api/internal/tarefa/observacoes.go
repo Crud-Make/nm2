@@ -95,7 +95,7 @@ func listarObservacoesHTTP(b Banco) http.HandlerFunc {
 			falhar(w, r, "listar observações", err)
 			return
 		}
-		responder(w, http.StatusOK, map[string][]Observacao{"itens": obs})
+		Responder(w, http.StatusOK, map[string][]Observacao{"itens": obs})
 	}
 }
 
@@ -108,12 +108,12 @@ func criarObservacaoHTTP(b Transacional) http.HandlerFunc {
 		var c struct {
 			Texto *string `json:"texto"`
 		}
-		if err := lerCorpo(r, &c); err != nil || c.Texto == nil {
-			recusarCorpo(w, err)
+		if err := LerCorpo(r, &c); err != nil || c.Texto == nil {
+			RecusarCorpo(w, err)
 			return
 		}
 		texto := strings.TrimSpace(*c.Texto)
-		if n := utf8.RuneCountInString(texto); n < 1 || n > 2000 || temNUL(texto) {
+		if n := utf8.RuneCountInString(texto); n < 1 || n > 2000 || TemNUL(texto) {
 			sessao.Problema(w, http.StatusUnprocessableEntity, tituloTexto)
 			return
 		}
@@ -123,6 +123,6 @@ func criarObservacaoHTTP(b Transacional) http.HandlerFunc {
 			falhar(w, r, "criar observação", err)
 			return
 		}
-		responder(w, http.StatusCreated, o)
+		Responder(w, http.StatusCreated, o)
 	}
 }

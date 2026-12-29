@@ -1,4 +1,4 @@
-package tarefa
+package meta
 
 import (
 	"context"
@@ -13,6 +13,7 @@ import (
 
 	"github.com/Crud-Make/nm2/api/internal/plataforma/eventos"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
+	"github.com/Crud-Make/nm2/api/internal/tarefa"
 	"github.com/Crud-Make/nm2/api/internal/tarefa/internal/db"
 )
 
@@ -31,24 +32,24 @@ type EntradaMeta struct {
 
 // CriarMeta cria a meta com o próximo número do escritório; sem donoIds, o dono é quem cria. A mesma chave de quem
 // criou devolve a já criada; a de outra pessoa é 422.
-func CriarMeta(ctx context.Context, b Transacional, d Donos, quem sessao.Identidade, e EntradaMeta) (Meta, error) {
+func CriarMeta(ctx context.Context, b tarefa.Transacional, d tarefa.Donos, quem sessao.Identidade, e EntradaMeta) (tarefa.Meta, error) {
 	prazo, err := conferirMeta(e.Nome, e.Descricao, e.Cor, e.Prazo)
 	if err != nil {
-		return Meta{}, err
+		return tarefa.Meta{}, err
 	}
 	donos := []pgtype.UUID{quem.UsuarioID}
 	if e.DonoIDs != nil {
 		donos = *e.DonoIDs
 	}
 	if err := conferirDonos(ctx, d, quem.TenantID, donos); err != nil {
-		return Meta{}, err
+		return tarefa.Meta{}, err
 	}
 	var id pgtype.UUID
 	err = eventos.EmTransacao(ctx, b, func(tx pgx.Tx) error {
 		q := db.New(tx)
 		m, err := q.CriarMeta(ctx, db.CriarMetaParams{
 			TenantID: quem.TenantID, PastaID: ouPadrao(e.PastaID, pgtype.UUID{}), Nome: *e.Nome, Descricao: ouPadrao(e.Descricao, ""),
-			Cor: textoDe(e.Cor), Prazo: prazo, Privada: ouPadrao(e.Privada, false), CriadoPor: quem.UsuarioID, Chave: e.Chave,
+			Cor: tarefa.TextoDe(e.Cor), Prazo: prazo, Privada: ouPadrao(e.Privada, false), CriadoPor: quem.UsuarioID, Chave: e.Chave,
 		})
 		if errors.Is(err, pgx.ErrNoRows) && e.Chave.Valid {
 			id, err = metaDaChave(ctx, q, quem, e.Chave)
@@ -61,7 +62,7 @@ func CriarMeta(ctx context.Context, b Transacional, d Donos, quem sessao.Identid
 		return trocarDonos(ctx, q, quem.TenantID, id, donos)
 	})
 	if err != nil {
-		return Meta{}, err
+		return tarefa.Meta{}, err
 	}
 	return metaMontada(ctx, b, d, quem, id)
 }
@@ -84,14 +85,14 @@ func conferirMeta(nome, descricao, cor, prazo *string) (pgtype.Date, error) {
 	if nome != nil && conferirTextoMeta(nome, "nome", 1, 120) != nil {
 		return p, regraCampoMeta("Nome da meta inválido", "nome")
 	}
-	if descricao != nil && (len([]rune(*descricao)) > 2000 || temNUL(*descricao)) {
+	if descricao != nil && (len([]rune(*descricao)) > 2000 || tarefa.TemNUL(*descricao)) {
 		return p, regraCampoMeta("Descrição grande demais", "descricao")
 	}
-	if cor != nil && !padraoCor.MatchString(*cor) {
+	if cor != nil && !tarefa.PadraoCor.MatchString(*cor) {
 		return p, regraCampoMeta("Cor inválida", "cor")
 	}
 	if prazo != nil {
-		t, err := time.Parse(dataMeta, *prazo)
+		t, err := time.Parse(time.DateOnly, *prazo)
 		if err != nil {
 			return p, regraCampoMeta("Prazo inválido", "prazo")
 		}
@@ -101,7 +102,7 @@ func conferirMeta(nome, descricao, cor, prazo *string) (pgtype.Date, error) {
 }
 
 // conferirDonos: até 20, sem repetir, todos da equipe do escritório (422 em donoIds).
-func conferirDonos(ctx context.Context, d Donos, tenant pgtype.UUID, ids []pgtype.UUID) error {
+func conferirDonos(ctx context.Context, d tarefa.Donos, tenant pgtype.UUID, ids []pgtype.UUID) error {
 	vistos := make(map[pgtype.UUID]bool, len(ids))
 	for _, id := range ids {
 		if !id.Valid || vistos[id] {
@@ -139,14 +140,14 @@ func campoDaFK(err error, campo string) error {
 }
 
 // metaMontada relê a meta para a resposta das escritas, sem o histórico.
-func metaMontada(ctx context.Context, b Banco, d Donos, quem sessao.Identidade, id pgtype.UUID) (Meta, error) {
+func metaMontada(ctx context.Context, b tarefa.Banco, d tarefa.Donos, quem sessao.Identidade, id pgtype.UUID) (tarefa.Meta, error) {
 	m, err := metaVisivel(ctx, db.New(b), quem, id)
 	if err != nil {
-		return Meta{}, err
+		return tarefa.Meta{}, err
 	}
-	ms, err := montarMetas(ctx, b, d, quem, []db.Meta{m.Meta}, false)
+	ms, err := tarefa.MontarMetas(ctx, b, d, quem, []db.Meta{m.Meta}, false)
 	if err != nil {
-		return Meta{}, err
+		return tarefa.Meta{}, err
 	}
 	return ms[0], nil
 }
@@ -158,15 +159,15 @@ func ouPadrao[T any](v *T, padrao T) T {
 	return *v
 }
 
-func criarMetaHTTP(b Transacional, d Donos) http.HandlerFunc {
+func criarMetaHTTP(b tarefa.Transacional, d tarefa.Donos) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		chave, ok := chaveValidaOuRecusa(w, r)
+		chave, ok := tarefa.ChaveValidaOuRecusa(w, r)
 		if !ok {
 			return
 		}
 		var e EntradaMeta
-		if err := lerCorpo(r, &e); err != nil || e.Nome == nil {
-			recusarCorpo(w, err)
+		if err := tarefa.LerCorpo(r, &e); err != nil || e.Nome == nil {
+			tarefa.RecusarCorpo(w, err)
 			return
 		}
 		e.Chave = chave

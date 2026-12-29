@@ -26,20 +26,20 @@ func RotasClickNMConversa(v sessao.Validador, b Transacional, d Donos, arq Arqui
 	}
 	return []rota.Rota{
 		{Metodo: http.MethodGet, Caminho: "/v1/tarefas/{id}/comentarios", Handler: p(120, listarComentariosHTTP(b, d))},
-		{Metodo: http.MethodPost, Caminho: "/v1/tarefas/{id}/comentarios", Handler: limitarCorpo(corpoMaxComentario, p(30, criarComentarioHTTP(b, d)))},
-		{Metodo: http.MethodPatch, Caminho: "/v1/clicknm/comentarios/{id}", Handler: limitarCorpo(corpoMaxComentario, p(30, editarComentarioHTTP(b, d)))},
+		{Metodo: http.MethodPost, Caminho: "/v1/tarefas/{id}/comentarios", Handler: LimitarCorpo(corpoMaxComentario, p(30, criarComentarioHTTP(b, d)))},
+		{Metodo: http.MethodPatch, Caminho: "/v1/clicknm/comentarios/{id}", Handler: LimitarCorpo(corpoMaxComentario, p(30, editarComentarioHTTP(b, d)))},
 		{Metodo: http.MethodDelete, Caminho: "/v1/clicknm/comentarios/{id}", Handler: p(30, apagarComentarioHTTP(b, arq))},
 		{Metodo: http.MethodPut, Caminho: "/v1/clicknm/comentarios/{id}/reacoes/{emoji}", Handler: p(60, reagirComentarioHTTP(b, d, false))},
 		{Metodo: http.MethodDelete, Caminho: "/v1/clicknm/comentarios/{id}/reacoes/{emoji}", Handler: p(60, reagirComentarioHTTP(b, d, true))},
-		{Metodo: http.MethodPost, Caminho: "/v1/tarefas/{id}/anexos", Handler: limitarCorpo(corpoMaxAnexo, p(10, enviarAnexoHTTP(b, arq)))},
+		{Metodo: http.MethodPost, Caminho: "/v1/tarefas/{id}/anexos", Handler: LimitarCorpo(corpoMaxAnexo, p(10, enviarAnexoHTTP(b, arq)))},
 		{Metodo: http.MethodGet, Caminho: "/v1/clicknm/anexos/{id}", Handler: p(120, baixarAnexoHTTP(b, arq))},
 		{Metodo: http.MethodDelete, Caminho: "/v1/clicknm/anexos/{id}", Handler: p(30, apagarAnexoHTTP(b, arq))},
 		{Metodo: http.MethodGet, Caminho: "/v1/tarefas/{id}/atividade", Handler: p(120, atividadeHTTP(b, d))},
-		{Metodo: http.MethodPost, Caminho: "/v1/tarefas/{id}/dependencias", Handler: limitarCorpo(corpoMaxLigacao, p(30, criarDependenciaHTTP(b)))},
+		{Metodo: http.MethodPost, Caminho: "/v1/tarefas/{id}/dependencias", Handler: LimitarCorpo(corpoMaxLigacao, p(30, criarDependenciaHTTP(b)))},
 		{Metodo: http.MethodDelete, Caminho: "/v1/tarefas/{id}/dependencias/{outraId}", Handler: p(30, apagarDependenciaHTTP(b))},
-		{Metodo: http.MethodPost, Caminho: "/v1/tarefas/{id}/relacoes", Handler: limitarCorpo(corpoMaxLigacao, p(30, criarRelacaoHTTP(b)))},
+		{Metodo: http.MethodPost, Caminho: "/v1/tarefas/{id}/relacoes", Handler: LimitarCorpo(corpoMaxLigacao, p(30, criarRelacaoHTTP(b)))},
 		{Metodo: http.MethodDelete, Caminho: "/v1/tarefas/{id}/relacoes/{outraId}", Handler: p(30, apagarRelacaoHTTP(b))},
-		{Metodo: http.MethodPost, Caminho: "/v1/tarefas/lote", Handler: limitarCorpo(corpoMaxLote, p(10, loteHTTP(b, d)))},
+		{Metodo: http.MethodPost, Caminho: "/v1/tarefas/lote", Handler: LimitarCorpo(corpoMaxLote, p(10, loteHTTP(b, d)))},
 	}
 }
 
@@ -67,7 +67,7 @@ func comentarioDoCaminho(w http.ResponseWriter, r *http.Request) (pgtype.UUID, b
 	return id, true
 }
 
-// falharConversa responde 404 do comentário e do anexo, 403 de quem não é o autor e cai no falharClickNM no resto.
+// falharConversa responde 404 do comentário e do anexo, 403 de quem não é o autor e cai no FalharClickNM no resto.
 func falharConversa(w http.ResponseWriter, r *http.Request, onde string, err error) {
 	switch {
 	case errors.Is(err, ErrComentarioNaoEncontrado):
@@ -79,6 +79,6 @@ func falharConversa(w http.ResponseWriter, r *http.Request, onde string, err err
 	case errors.Is(err, ErrSemPermissaoAnexo):
 		sessao.Problema(w, http.StatusForbidden, "Só quem enviou, o gestor ou o admin apaga o anexo")
 	default:
-		falharClickNM(w, r, onde, err)
+		FalharClickNM(w, r, onde, err)
 	}
 }

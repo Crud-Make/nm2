@@ -1,4 +1,4 @@
-package tarefa
+package meta
 
 import (
 	"errors"
@@ -9,7 +9,7 @@ import (
 
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/testebanco"
-	"github.com/Crud-Make/nm2/api/internal/tarefa/internal/db"
+	"github.com/Crud-Make/nm2/api/internal/tarefa"
 )
 
 // Spec 055-H contra o Postgres: o alvo Tarefas muda ao concluir e conta só o que a pessoa vê, a privada só para os
@@ -19,7 +19,7 @@ func txt(s string) *string { return &s }
 
 func numero(f float64) *float64 { return &f }
 
-func metaPelaRegra(t *testing.T, pool *pgxpool.Pool, quem sessao.Identidade, e EntradaMeta) Meta {
+func metaPelaRegra(t *testing.T, pool *pgxpool.Pool, quem sessao.Identidade, e EntradaMeta) tarefa.Meta {
 	t.Helper()
 	m, err := CriarMeta(t.Context(), pool, equipeDoPool(pool), quem, e)
 	if err != nil {
@@ -28,7 +28,7 @@ func metaPelaRegra(t *testing.T, pool *pgxpool.Pool, quem sessao.Identidade, e E
 	return m
 }
 
-func alvoPelaRegra(t *testing.T, pool *pgxpool.Pool, quem sessao.Identidade, meta string, e EntradaAlvoMeta) AlvoMeta {
+func alvoPelaRegra(t *testing.T, pool *pgxpool.Pool, quem sessao.Identidade, meta string, e EntradaAlvoMeta) tarefa.AlvoMeta {
 	t.Helper()
 	a, err := CriarAlvoMeta(t.Context(), pool, quem, uuidDe(t, meta), e)
 	if err != nil {
@@ -41,14 +41,14 @@ func TestAlvoTarefasMudaAoConcluirEContaSoOQueAPessoaVe(t *testing.T) {
 	pool := testebanco.Pool(t)
 	ctx := t.Context()
 	c := novoClickNM(t, pool)
-	a := naEntrada(t, pool, c, db.CriarTarefaParams{Descricao: "A"})
-	naEntrada(t, pool, c, db.CriarTarefaParams{Descricao: "B"})
+	a := naEntrada(t, pool, c, "A")
+	naEntrada(t, pool, c, "B")
 	m := metaPelaRegra(t, pool, c.quem(), EntradaMeta{Nome: txt("Entregas")})
-	alvo := alvoPelaRegra(t, pool, c.quem(), m.ID, EntradaAlvoMeta{Nome: txt("Lista"), Tipo: txt(alvoTarefas), ListaID: &c.lista})
+	alvo := alvoPelaRegra(t, pool, c.quem(), m.ID, EntradaAlvoMeta{Nome: txt("Lista"), Tipo: txt(tarefa.AlvoTarefas), ListaID: &c.lista})
 	if alvo.Progresso != 0 || *alvo.TarefasTotal != 2 {
 		t.Fatalf("antes = %+v, quer 0 de 2", alvo)
 	}
-	if _, err := MudarStatus(ctx, pool, c.quem(), a, "concluida"); err != nil {
+	if _, err := tarefa.MudarStatus(ctx, pool, c.quem(), a, "concluida"); err != nil {
 		t.Fatal(err)
 	}
 	v, err := VerMeta(ctx, pool, equipeDoPool(pool), c.quem(), uuidDe(t, m.ID))
@@ -112,7 +112,7 @@ func TestSoDonoQuemCriouGestorEAdminMexemNaMeta(t *testing.T) {
 	if err := ApagarMeta(ctx, pool, outro, id); !errors.Is(err, ErrSoDonoDaMeta) {
 		t.Fatalf("outro apaga = %v, quer 403", err)
 	}
-	if _, err := CriarAlvoMeta(ctx, pool, outro, id, EntradaAlvoMeta{Nome: txt("A"), Tipo: txt(alvoSimNao)}); !errors.Is(err, ErrSoDonoDaMeta) {
+	if _, err := CriarAlvoMeta(ctx, pool, outro, id, EntradaAlvoMeta{Nome: txt("A"), Tipo: txt(tarefa.AlvoSimNao)}); !errors.Is(err, ErrSoDonoDaMeta) {
 		t.Fatalf("outro cria alvo = %v, quer 403", err)
 	}
 	verdade := true
@@ -133,7 +133,7 @@ func TestAtualizarAlvoGravaHistoricoEProgresso(t *testing.T) {
 	ctx := t.Context()
 	c := novoClickNM(t, pool)
 	m := metaPelaRegra(t, pool, c.quem(), EntradaMeta{Nome: txt("Reduzir custo")})
-	alvo := alvoPelaRegra(t, pool, c.quem(), m.ID, EntradaAlvoMeta{Nome: txt("Custo"), Tipo: txt(alvoMoeda), Inicio: numero(100), Alvo: numero(60)})
+	alvo := alvoPelaRegra(t, pool, c.quem(), m.ID, EntradaAlvoMeta{Nome: txt("Custo"), Tipo: txt(tarefa.AlvoMoeda), Inicio: numero(100), Alvo: numero(60)})
 	if *alvo.Atual != 100 || *alvo.Unidade != moedaPadraoMeta || alvo.Progresso != 0 {
 		t.Fatalf("padrões da moeda = %+v", alvo)
 	}
@@ -168,12 +168,12 @@ func TestMetaRecusaReferenciaDeForaComOCampo(t *testing.T) {
 		t.Fatalf("pasta do B = %v, quer 422 em pastaId", err)
 	}
 	m := metaPelaRegra(t, pool, a.quem(), EntradaMeta{Nome: txt("M")})
-	tarefaB := naEntrada(t, pool, b, db.CriarTarefaParams{Descricao: "do B"})
-	_, err = CriarAlvoMeta(ctx, pool, a.quem(), uuidDe(t, m.ID), EntradaAlvoMeta{Nome: txt("T"), Tipo: txt(alvoTarefas), ListaID: &b.lista})
+	tarefaB := naEntrada(t, pool, b, "do B")
+	_, err = CriarAlvoMeta(ctx, pool, a.quem(), uuidDe(t, m.ID), EntradaAlvoMeta{Nome: txt("T"), Tipo: txt(tarefa.AlvoTarefas), ListaID: &b.lista})
 	if campoDoErro(err) != "listaId" {
 		t.Fatalf("lista do B = %v, quer 422 em listaId", err)
 	}
-	_, err = CriarAlvoMeta(ctx, pool, a.quem(), uuidDe(t, m.ID), EntradaAlvoMeta{Nome: txt("T"), Tipo: txt(alvoTarefas), TarefaIDs: &[]pgtype.UUID{tarefaB}})
+	_, err = CriarAlvoMeta(ctx, pool, a.quem(), uuidDe(t, m.ID), EntradaAlvoMeta{Nome: txt("T"), Tipo: txt(tarefa.AlvoTarefas), TarefaIDs: &[]pgtype.UUID{tarefaB}})
 	if campoDoErro(err) != "tarefaIds" {
 		t.Fatalf("tarefa do B = %v, quer 422 em tarefaIds", err)
 	}
@@ -203,12 +203,12 @@ func TestLimiteDeAlvosEIdempotencia(t *testing.T) {
 		t.Fatalf("chave de outra pessoa = %v, quer 422", err)
 	}
 	for i := range maxAlvosMeta {
-		a := alvoPelaRegra(t, pool, c.quem(), m.ID, EntradaAlvoMeta{Nome: txt("A"), Tipo: txt(alvoSimNao)})
+		a := alvoPelaRegra(t, pool, c.quem(), m.ID, EntradaAlvoMeta{Nome: txt("A"), Tipo: txt(tarefa.AlvoSimNao)})
 		if a.Ordem != int32(i) {
 			t.Fatalf("ordem %d, quer %d", a.Ordem, i)
 		}
 	}
-	if _, err := CriarAlvoMeta(ctx, pool, c.quem(), uuidDe(t, m.ID), EntradaAlvoMeta{Nome: txt("A"), Tipo: txt(alvoSimNao)}); !errors.Is(err, errLimiteAlvosMeta) {
+	if _, err := CriarAlvoMeta(ctx, pool, c.quem(), uuidDe(t, m.ID), EntradaAlvoMeta{Nome: txt("A"), Tipo: txt(tarefa.AlvoSimNao)}); !errors.Is(err, errLimiteAlvosMeta) {
 		t.Fatalf("51º alvo = %v, quer 422", err)
 	}
 }

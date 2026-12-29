@@ -99,10 +99,10 @@ func acrescentarCampoHTTP(b Banco) http.HandlerFunc {
 		quem, _ := sessao.Ler(r.Context())
 		c, err := AcrescentarCampoNaLista(r.Context(), b, quem, lista, campo)
 		if err != nil {
-			falharClickNM(w, r, "acrescentar campo na lista", err)
+			FalharClickNM(w, r, "acrescentar campo na lista", err)
 			return
 		}
-		responder(w, http.StatusOK, c)
+		Responder(w, http.StatusOK, c)
 	}
 }
 
@@ -114,7 +114,7 @@ func tirarCampoHTTP(b Banco) http.HandlerFunc {
 		}
 		quem, _ := sessao.Ler(r.Context())
 		if err := TirarCampoDaLista(r.Context(), b, quem, lista, campo); err != nil {
-			falharClickNM(w, r, "tirar campo da lista", err)
+			FalharClickNM(w, r, "tirar campo da lista", err)
 			return
 		}
 		w.WriteHeader(http.StatusNoContent)

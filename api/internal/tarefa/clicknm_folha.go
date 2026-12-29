@@ -140,6 +140,6 @@ func verFolhaHTTP(b Banco, d Donos) http.HandlerFunc {
 			falharTempo(w, r, "ver folha", err)
 			return
 		}
-		responder(w, http.StatusOK, f)
+		Responder(w, http.StatusOK, f)
 	}
 }

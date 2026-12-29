@@ -60,7 +60,7 @@ func nomeDaCopia(nome string) string {
 
 func duplicarHTTP(b Transacional) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		chave, ok := chaveValidaOuRecusa(w, r)
+		chave, ok := ChaveValidaOuRecusa(w, r)
 		if !ok {
 			return
 		}
@@ -72,8 +72,8 @@ func duplicarHTTP(b Transacional) http.HandlerFunc {
 			Subtarefas bool `json:"subtarefas"`
 			Checklists bool `json:"checklists"`
 		}{Checklists: true}
-		if err := lerCorpo(r, &c); err != nil {
-			recusarCorpo(w, err)
+		if err := LerCorpo(r, &c); err != nil {
+			RecusarCorpo(w, err)
 			return
 		}
 		quem, _ := sessao.Ler(r.Context())
@@ -82,6 +82,6 @@ func duplicarHTTP(b Transacional) http.HandlerFunc {
 			falhar(w, r, "duplicar tarefa", err)
 			return
 		}
-		responder(w, http.StatusCreated, t)
+		Responder(w, http.StatusCreated, t)
 	}
 }

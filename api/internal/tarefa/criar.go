@@ -81,9 +81,9 @@ type corpoCriar struct {
 // nova devolve a tarefa conferida ou o status e o título do erro (400 formato, 422 regra).
 func (c corpoCriar) nova() (Nova, int, string) {
 	n := Nova{Descricao: strings.TrimSpace(c.Descricao), Prioridade: "media"}
-	if !uuidOpcional(c.ResponsavelID, &n.ResponsavelID) || !uuidOpcional(c.ClienteID, &n.ClienteID) ||
-		!uuidOpcional(c.ProcessoID, &n.ProcessoID) || !uuidOpcional(c.AudienciaID, &n.AudienciaID) ||
-		!uuidOpcional(c.MovimentacaoID, &n.MovimentacaoID) || !uuidOpcional(c.TestemunhaID, &n.TestemunhaID) {
+	if !UUIDOpcional(c.ResponsavelID, &n.ResponsavelID) || !UUIDOpcional(c.ClienteID, &n.ClienteID) ||
+		!UUIDOpcional(c.ProcessoID, &n.ProcessoID) || !UUIDOpcional(c.AudienciaID, &n.AudienciaID) ||
+		!UUIDOpcional(c.MovimentacaoID, &n.MovimentacaoID) || !UUIDOpcional(c.TestemunhaID, &n.TestemunhaID) {
 		return n, http.StatusBadRequest, "Dados da tarefa inválidos"
 	}
 	if titulo := descricaoInvalida(n.Descricao); titulo != "" {
@@ -128,14 +128,14 @@ func (n Nova) comClickNM(c corpoCriarClickNM, temResponsavel bool) (Nova, int, s
 }
 
 func descricaoInvalida(s string) string {
-	if n := utf8.RuneCountInString(s); n < 1 || n > 500 || temNUL(s) {
+	if n := utf8.RuneCountInString(s); n < 1 || n > 500 || TemNUL(s) {
 		return tituloDescricao
 	}
 	return ""
 }
 
-// temNUL acusa o byte 0, que o Postgres recusa em text: vira 422 na borda, não 500.
-func temNUL(s string) bool { return strings.IndexByte(s, 0) >= 0 }
+// TemNUL acusa o byte 0, que o Postgres recusa em text: vira 422 na borda, não 500.
+func TemNUL(s string) bool { return strings.IndexByte(s, 0) >= 0 }
 
 func prazoDe(s string, destino *pgtype.Timestamptz) bool {
 	t, err := time.Parse(time.RFC3339, s)
@@ -143,7 +143,7 @@ func prazoDe(s string, destino *pgtype.Timestamptz) bool {
 	return err == nil
 }
 
-func uuidOpcional(s *string, destino *pgtype.UUID) bool {
+func UUIDOpcional(s *string, destino *pgtype.UUID) bool {
 	return s == nil || destino.Scan(*s) == nil
 }
 
@@ -155,8 +155,8 @@ func criarHTTP(b Transacional, d Donos) http.HandlerFunc {
 			return
 		}
 		var c corpoCriar
-		if err := lerCorpo(r, &c); err != nil {
-			recusarCorpo(w, err)
+		if err := LerCorpo(r, &c); err != nil {
+			RecusarCorpo(w, err)
 			return
 		}
 		n, st, titulo := c.nova()
@@ -171,6 +171,6 @@ func criarHTTP(b Transacional, d Donos) http.HandlerFunc {
 			falhar(w, r, "criar tarefa", err)
 			return
 		}
-		responder(w, http.StatusCreated, t)
+		Responder(w, http.StatusCreated, t)
 	}
 }

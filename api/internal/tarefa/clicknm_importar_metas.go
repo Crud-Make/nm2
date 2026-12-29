@@ -201,5 +201,5 @@ func (e *execucao) donosDaMeta(m clickup.Meta) []pgtype.UUID {
 // corDaMeta é a cor do ClickUp em #rrggbb minúsculo; fora do formato, a meta fica sem cor.
 func corDaMeta(cor string) pgtype.Text {
 	c := strings.ToLower(strings.TrimSpace(cor))
-	return pgtype.Text{String: c, Valid: padraoCor.MatchString(c)}
+	return pgtype.Text{String: c, Valid: PadraoCor.MatchString(c)}
 }

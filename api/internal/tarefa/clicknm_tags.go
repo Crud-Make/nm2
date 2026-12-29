@@ -174,12 +174,12 @@ func responderOuFalhar(w http.ResponseWriter, r *http.Request, onde string, stat
 		return
 	}
 	if err != nil {
-		falharClickNM(w, r, onde, err)
+		FalharClickNM(w, r, onde, err)
 		return
 	}
 	if status == http.StatusNoContent {
 		w.WriteHeader(status)
 		return
 	}
-	responder(w, status, corpo)
+	Responder(w, status, corpo)
 }

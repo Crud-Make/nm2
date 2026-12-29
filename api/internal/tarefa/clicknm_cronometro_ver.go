@@ -71,6 +71,6 @@ func verCronometroHTTP(b Banco) http.HandlerFunc {
 			falharTempo(w, r, "ver cronômetro", err)
 			return
 		}
-		responder(w, http.StatusOK, c)
+		Responder(w, http.StatusOK, c)
 	}
 }

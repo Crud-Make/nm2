@@ -158,13 +158,13 @@ func enviarAnexoHTTP(b Transacional, arq Arquivos) http.HandlerFunc {
 		if !ok {
 			return
 		}
-		chave, ok := chaveValidaOuRecusa(w, r)
+		chave, ok := ChaveValidaOuRecusa(w, r)
 		if !ok {
 			return
 		}
 		n, err := lerAnexo(r)
 		if err != nil {
-			recusarCorpo(w, err)
+			RecusarCorpo(w, err)
 			return
 		}
 		n.Chave = chave
@@ -174,6 +174,6 @@ func enviarAnexoHTTP(b Transacional, arq Arquivos) http.HandlerFunc {
 			falharConversa(w, r, "enviar anexo", err)
 			return
 		}
-		responder(w, http.StatusCreated, a)
+		Responder(w, http.StatusCreated, a)
 	}
 }

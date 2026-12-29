@@ -135,6 +135,6 @@ func atividadeHTTP(b Banco, d Donos) http.HandlerFunc {
 			falharConversa(w, r, "atividade da tarefa", err)
 			return
 		}
-		responder(w, http.StatusOK, p)
+		Responder(w, http.StatusOK, p)
 	}
 }

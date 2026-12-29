@@ -29,7 +29,7 @@ const (
 
 func textoInvalido(s string, maximo int) bool {
 	n := utf8.RuneCountInString(s)
-	return n < 1 || n > maximo || temNUL(s)
+	return n < 1 || n > maximo || TemNUL(s)
 }
 
 // CriarChecklist cria o checklist no fim da tarefa, com os itens dados na ordem (spec 055, item 12).

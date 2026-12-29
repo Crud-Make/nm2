@@ -1,10 +1,13 @@
-package tarefa
+package meta
 
 import (
+	"strconv"
 	"strings"
 	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/Crud-Make/nm2/api/internal/tarefa"
 )
 
 // EntradaAlvoMeta é o corpo do POST do alvo (EntradaAlvoMeta).
@@ -50,15 +53,15 @@ func (e *EntradaAlvoMeta) conferir() error {
 	feito := campoPresente{"feito", e.Feito != nil}
 	tarefas := []campoPresente{{"listaId", e.ListaID != nil}, {"tarefaIds", e.TarefaIDs != nil}}
 	switch *e.Tipo {
-	case alvoNumero, alvoMoeda:
+	case tarefa.AlvoNumero, tarefa.AlvoMoeda:
 		return e.conferirValor(append(tarefas, feito)...)
-	case alvoSimNao:
+	case tarefa.AlvoSimNao:
 		if err := campoDeOutroTipo(append(valores, tarefas...)...); err != nil {
 			return err
 		}
 		e.Feito = ptrOu(e.Feito, false)
 		return nil
-	case alvoTarefas:
+	case tarefa.AlvoTarefas:
 		if err := campoDeOutroTipo(append(valores, feito)...); err != nil {
 			return err
 		}
@@ -76,7 +79,7 @@ func (e *EntradaAlvoMeta) conferirValor(outros ...campoPresente) error {
 	}
 	e.Inicio = ptrOu(e.Inicio, 0)
 	e.Atual = ptrOu(e.Atual, *e.Inicio)
-	if e.Unidade == nil && *e.Tipo == alvoMoeda {
+	if e.Unidade == nil && *e.Tipo == tarefa.AlvoMoeda {
 		u := moedaPadraoMeta
 		e.Unidade = &u
 	}
@@ -88,7 +91,7 @@ func conferirUnidade(tipo string, u *string) error {
 	if u == nil {
 		return nil
 	}
-	if conferirTextoMeta(u, "unidade", 0, 20) != nil || (tipo == alvoMoeda && !padraoMoeda.MatchString(*u)) {
+	if conferirTextoMeta(u, "unidade", 0, 20) != nil || (tipo == tarefa.AlvoMoeda && !tarefa.PadraoMoeda.MatchString(*u)) {
 		return regraCampoMeta("Unidade inválida", "unidade")
 	}
 	return nil
@@ -128,8 +131,24 @@ func conferirTextoMeta(s *string, campo string, minimo, maximo int) error {
 		return nil
 	}
 	*s = strings.TrimSpace(*s)
-	if n := utf8.RuneCountInString(*s); n < minimo || n > maximo || temNUL(*s) {
+	if n := utf8.RuneCountInString(*s); n < minimo || n > maximo || tarefa.TemNUL(*s) {
 		return regraCampoMeta("Texto inválido", campo)
 	}
 	return nil
+}
+
+// numericMeta grava o número do corpo; nil é nulo.
+func numericMeta(f *float64) pgtype.Numeric {
+	var n pgtype.Numeric
+	if f != nil {
+		_ = n.Scan(strconv.FormatFloat(*f, 'f', -1, 64)) // o float finito do JSON sempre vira numeric
+	}
+	return n
+}
+
+func ptrOu[T any](v *T, padrao T) *T {
+	if v == nil {
+		return &padrao
+	}
+	return v
 }

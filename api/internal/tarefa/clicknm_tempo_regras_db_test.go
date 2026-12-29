@@ -144,7 +144,7 @@ func TestTempoDeOutraPessoaSoGestor(t *testing.T) {
 	if _, err := EditarTempo(ctx, pool, d, bia, id, EdicaoTempo{Faturavel: ptr(true)}); !errors.Is(err, ErrSoDonoDoTempo) {
 		t.Fatalf("outra atendente edita = %v", err)
 	}
-	e, err := EditarTempo(ctx, pool, d, caio, id, EdicaoTempo{Duracao: ptr("30m"), Notas: opcional{presente: true}})
+	e, err := EditarTempo(ctx, pool, d, caio, id, EdicaoTempo{Duracao: ptr("30m"), Notas: Opcional{Presente: true}})
 	if err != nil || *e.DuracaoSeg != 1800 || !e.Inicio.Equal(l.Inicio) || e.Fim.Sub(e.Inicio) != 30*time.Minute || e.Notas != "" {
 		t.Fatalf("dono edita a duração = %+v, %v", e, err)
 	}

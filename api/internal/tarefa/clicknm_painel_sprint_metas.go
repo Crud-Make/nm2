@@ -12,8 +12,8 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/tarefa/internal/db"
 )
 
-// Cards sprint e metas do painel (spec 055-I2): leem o que a 055-J (VerSprintsDaPasta) e a 055-H (metaVisivel e
-// montarMetas) já calculam, sem query nova.
+// Cards sprint e metas do painel (spec 055-I2): leem o que a 055-J (VerSprintsDaPasta) e a 055-H (VeMetasPrivadas e
+// MontarMetas) já calculam, sem query nova.
 
 var modosSprint = conjunto("burndown", "velocidade")
 
@@ -88,7 +88,7 @@ func metasDoPainel(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, card 
 		ids = append(ids, id)
 	}
 	linhas, err := db.New(tx).MetasPorIds(ctx, db.MetasPorIdsParams{TenantID: quem.TenantID, UsuarioID: quem.UsuarioID,
-		VeMetasPrivadas: veMetasPrivadas(quem), Ids: ids})
+		VeMetasPrivadas: VeMetasPrivadas(quem), Ids: ids})
 	if err != nil {
 		return DadosCard{}, fmt.Errorf("metas do card: %w", err)
 	}
@@ -102,7 +102,7 @@ func metasDoPainel(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, card 
 			ms = append(ms, m)
 		}
 	}
-	metas, err := montarMetas(ctx, tx, Donos{Nomes: semNomes}, quem, ms, false)
+	metas, err := MontarMetas(ctx, tx, Donos{Nomes: semNomes}, quem, ms, false)
 	if err != nil {
 		return DadosCard{}, err
 	}

@@ -120,6 +120,6 @@ func listarHTTP(b Banco) http.HandlerFunc {
 			falhar(w, r, "listar tarefas", err)
 			return
 		}
-		responder(w, http.StatusOK, p)
+		Responder(w, http.StatusOK, p)
 	}
 }

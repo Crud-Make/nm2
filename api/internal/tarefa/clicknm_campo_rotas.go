@@ -21,8 +21,8 @@ func RotasClickNMCampos(v sessao.Validador, b Transacional) []rota.Rota {
 	const campo, daLista = "/v1/clicknm/campos/{id}", "/v1/clicknm/listas/{id}/campos/{campoId}"
 	return []rota.Rota{
 		{Metodo: http.MethodGet, Caminho: "/v1/clicknm/campos", Handler: proteger(sessao.Gestor, 60, listarCamposHTTP(b))},
-		{Metodo: http.MethodPost, Caminho: "/v1/clicknm/campos", Handler: limitarCorpo(corpoMaxCampo, gerir(criarCampoHTTP(b)))},
-		{Metodo: http.MethodPatch, Caminho: campo, Handler: limitarCorpo(corpoMaxCampo, gerir(editarCampoHTTP(b)))},
+		{Metodo: http.MethodPost, Caminho: "/v1/clicknm/campos", Handler: LimitarCorpo(corpoMaxCampo, gerir(criarCampoHTTP(b)))},
+		{Metodo: http.MethodPatch, Caminho: campo, Handler: LimitarCorpo(corpoMaxCampo, gerir(editarCampoHTTP(b)))},
 		{Metodo: http.MethodDelete, Caminho: campo, Handler: gerir(apagarCampoHTTP(b))},
 		{Metodo: http.MethodPost, Caminho: campo + "/restaurar", Handler: gerir(restaurarCampoHTTP(b))},
 		{Metodo: http.MethodGet, Caminho: "/v1/clicknm/listas/{id}/campos", Handler: proteger(sessao.Atendente, 120, listarCamposDaListaHTTP(b))},

@@ -1,9 +1,11 @@
-package tarefa
+package meta
 
 import (
 	"errors"
 
 	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/Crud-Make/nm2/api/internal/tarefa"
 )
 
 // EdicaoAlvoMeta é o corpo do PATCH do alvo; o tipo não muda e campo de outro tipo é 422.
@@ -47,12 +49,12 @@ func (e *EdicaoAlvoMeta) conferir(tipo string) error {
 	valores := []campoPresente{{"inicio", e.Inicio != nil}, {"alvo", e.Alvo != nil}, {"unidade", e.Unidade != nil}}
 	tarefas := []campoPresente{{"listaId", e.ListaID != nil}, {"tarefaIds", e.TarefaIDs != nil}}
 	switch tipo {
-	case alvoNumero, alvoMoeda:
+	case tarefa.AlvoNumero, tarefa.AlvoMoeda:
 		if err := campoDeOutroTipo(tarefas...); err != nil {
 			return err
 		}
 		return conferirUnidade(tipo, e.Unidade)
-	case alvoSimNao:
+	case tarefa.AlvoSimNao:
 		return campoDeOutroTipo(append(valores, tarefas...)...)
 	default:
 		if err := campoDeOutroTipo(valores...); err != nil {
@@ -71,14 +73,14 @@ func (a *AtualizacaoAlvoMeta) conferir(tipo string) error {
 		return err
 	}
 	switch tipo {
-	case alvoNumero, alvoMoeda:
+	case tarefa.AlvoNumero, tarefa.AlvoMoeda:
 		if a.Feito != nil {
 			return regraCampoMeta("Campo de outro tipo de alvo", "feito")
 		}
 		if a.Atual == nil {
 			return regraCampoMeta("Informe o valor atual", "atual")
 		}
-	case alvoSimNao:
+	case tarefa.AlvoSimNao:
 		if a.Atual != nil {
 			return regraCampoMeta("Campo de outro tipo de alvo", "atual")
 		}

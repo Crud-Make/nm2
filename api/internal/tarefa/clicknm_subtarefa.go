@@ -26,7 +26,7 @@ func (c corpoSubtarefa) nova(pai string) (Nova, int, string) {
 // criarSubtarefaHTTP cria na lista da pai, no primeiro não iniciado; acima de 7 níveis é 422 (spec 055, item 11).
 func criarSubtarefaHTTP(b Transacional, d Donos) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		chave, ok := chaveValidaOuRecusa(w, r)
+		chave, ok := ChaveValidaOuRecusa(w, r)
 		if !ok {
 			return
 		}
@@ -35,8 +35,8 @@ func criarSubtarefaHTTP(b Transacional, d Donos) http.HandlerFunc {
 			return
 		}
 		var c corpoSubtarefa
-		if err := lerCorpo(r, &c); err != nil {
-			recusarCorpo(w, err)
+		if err := LerCorpo(r, &c); err != nil {
+			RecusarCorpo(w, err)
 			return
 		}
 		n, st, titulo := c.nova(pai.String())
@@ -51,6 +51,6 @@ func criarSubtarefaHTTP(b Transacional, d Donos) http.HandlerFunc {
 			falhar(w, r, "criar subtarefa", err)
 			return
 		}
-		responder(w, http.StatusCreated, t)
+		Responder(w, http.StatusCreated, t)
 	}
 }

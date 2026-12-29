@@ -115,9 +115,9 @@ func noDoCaminho(w http.ResponseWriter, r *http.Request) (pgtype.UUID, bool) {
 	return id, true
 }
 
-// falharClickNM responde ao erro do caso de uso: regra com o status dela, 404 do nó, 400 do pedido, 422 de
+// FalharClickNM responde ao erro do caso de uso: regra com o status dela, 404 do nó, 400 do pedido, 422 de
 // referência de outro tenant (FK composta), 409 da corrida e cai no falhar do módulo no resto.
-func falharClickNM(w http.ResponseWriter, r *http.Request, onde string, err error) {
+func FalharClickNM(w http.ResponseWriter, r *http.Request, onde string, err error) {
 	if e, ok := errors.AsType[*ErrRegraClickNM](err); ok {
 		ProblemaRegra(w, e)
 		return

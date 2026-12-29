@@ -1,4 +1,4 @@
-package tarefa
+package meta
 
 import (
 	"context"
@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
+	"github.com/Crud-Make/nm2/api/internal/tarefa"
 	"github.com/Crud-Make/nm2/api/internal/tarefa/internal/db"
 )
 
@@ -26,7 +27,7 @@ type FiltroMetas struct {
 // metaVisivel lê a meta pela regra da privada (quem não vê = ErrMetaNaoEncontrada) e diz se a pessoa é dona ou criou.
 func metaVisivel(ctx context.Context, q *db.Queries, quem sessao.Identidade, id pgtype.UUID) (db.BuscarMetaRow, error) {
 	m, err := q.BuscarMeta(ctx, db.BuscarMetaParams{
-		TenantID: quem.TenantID, ID: id, UsuarioID: quem.UsuarioID, VeMetasPrivadas: veMetasPrivadas(quem),
+		TenantID: quem.TenantID, ID: id, UsuarioID: quem.UsuarioID, VeMetasPrivadas: tarefa.VeMetasPrivadas(quem),
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return m, ErrMetaNaoEncontrada
@@ -47,22 +48,22 @@ func metaParaMexer(ctx context.Context, q *db.Queries, quem sessao.Identidade, i
 }
 
 // VerMeta devolve a meta com os alvos, o progresso e o histórico de cada alvo.
-func VerMeta(ctx context.Context, b Banco, d Donos, quem sessao.Identidade, id pgtype.UUID) (Meta, error) {
+func VerMeta(ctx context.Context, b tarefa.Banco, d tarefa.Donos, quem sessao.Identidade, id pgtype.UUID) (tarefa.Meta, error) {
 	m, err := metaVisivel(ctx, db.New(b), quem, id)
 	if err != nil {
-		return Meta{}, err
+		return tarefa.Meta{}, err
 	}
-	ms, err := montarMetas(ctx, b, d, quem, []db.Meta{m.Meta}, true)
+	ms, err := tarefa.MontarMetas(ctx, b, d, quem, []db.Meta{m.Meta}, true)
 	if err != nil {
-		return Meta{}, err
+		return tarefa.Meta{}, err
 	}
 	return ms[0], nil
 }
 
 // ListarMetas devolve as metas que a pessoa vê, até 200, com os alvos e o progresso (sem o histórico).
-func ListarMetas(ctx context.Context, b Banco, d Donos, quem sessao.Identidade, f FiltroMetas) ([]Meta, error) {
+func ListarMetas(ctx context.Context, b tarefa.Banco, d tarefa.Donos, quem sessao.Identidade, f FiltroMetas) ([]tarefa.Meta, error) {
 	linhas, err := db.New(b).ListarMetas(ctx, db.ListarMetasParams{
-		TenantID: quem.TenantID, UsuarioID: quem.UsuarioID, VeMetasPrivadas: veMetasPrivadas(quem),
+		TenantID: quem.TenantID, UsuarioID: quem.UsuarioID, VeMetasPrivadas: tarefa.VeMetasPrivadas(quem),
 		PastaID: f.PastaID, SemPasta: f.SemPasta, Arquivadas: pgtype.Bool{Bool: f.Arquivadas, Valid: true}, Limite: maxListaMetas,
 	})
 	if err != nil {
@@ -72,7 +73,7 @@ func ListarMetas(ctx context.Context, b Banco, d Donos, quem sessao.Identidade, 
 	for _, l := range linhas {
 		ms = append(ms, l.Meta)
 	}
-	return montarMetas(ctx, b, d, quem, ms, false)
+	return tarefa.MontarMetas(ctx, b, d, quem, ms, false)
 }
 
 // filtroMetasDe lê pastaId, semPasta e arquivadas; formato errado ou pastaId com semPasta é 400.
@@ -100,7 +101,7 @@ func booleanoDaQuery(v string) (bool, bool) {
 	return false, false
 }
 
-func listarMetasHTTP(b Banco, d Donos) http.HandlerFunc {
+func listarMetasHTTP(b tarefa.Banco, d tarefa.Donos) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		f, ok := filtroMetasDe(r)
 		if !ok {
@@ -113,7 +114,7 @@ func listarMetasHTTP(b Banco, d Donos) http.HandlerFunc {
 	}
 }
 
-func verMetaHTTP(b Banco, d Donos) http.HandlerFunc {
+func verMetaHTTP(b tarefa.Banco, d tarefa.Donos) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		id, ok := idMetaDoCaminho(w, r, tituloMetaSumiu)
 		if !ok {
