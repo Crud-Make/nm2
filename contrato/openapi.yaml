@@ -19,14 +19,16 @@ components:
         nota: { type: integer, enum: [1, -1] }
         motivo: { type: string, maxLength: 300 }
         respostaCerta: { type: string, maxLength: 2000, description: "só no 👎; da direção (admin) vira par na FAQ 'Correções do Caco' e memória do escritório" }
+        destino: { type: string, enum: [escritorio, proposta, cliente, pessoa], description: "só com respostaCerta: vale para todos, a direção decide, memória do cliente ou só de quem corrigiu (spec 113)" }
     CacoMemoria:
       type: object
       description: "o que o Caco lembra (specs 078 e 108); com usuarioId é da pessoa, com clienteId é do cliente, sem nenhum é do escritório"
-      required: [id, tipo, texto, criadaEm, atualizadaEm]
+      required: [id, tipo, texto, podeEditar, criadaEm, atualizadaEm]
       properties:
         id: { type: string, format: uuid }
         usuarioId: { type: string, format: uuid }
         usuarioNome: { type: string }
+        podeEditar: { type: boolean, description: "falso na do escritório para quem não é da direção (spec 113)" }
         tipo: { type: string, enum: [fato, preferencia, combinado, pendencia, correcao, acerto] }
         texto: { type: string, maxLength: 500 }
         clienteId: { type: string, format: uuid }
@@ -5790,6 +5792,7 @@ paths:
               schema: { $ref: "#/components/schemas/CacoMemoria" }
         "400": { $ref: "#/components/responses/Problema" }
         "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
         "404": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
     delete:
@@ -5806,6 +5809,7 @@ paths:
       responses:
         "204": { description: Esquecida }
         "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
         "404": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
   /v1/erros-front:
@@ -7187,7 +7191,7 @@ paths:
   /v1/caco/voz/ferramenta:
     post:
       operationId: ferramentaVozAoVivoCaco
-      summary: Executa uma ferramenta de leitura pedida pela sessão ao vivo (buscar_acervo, situacao_do_escritorio, memorias), só no tenant da sessão; nome desconhecido 422; falha da fonte vira resultado "Não consegui consultar agora." (spec 081)
+      summary: Executa uma ferramenta pedida pela sessão ao vivo (buscar_acervo, ver_operacao, memorias), só no tenant da sessão; confirmar_acao só grava se a pessoa disse sim depois da proposta (spec 113); nome desconhecido 422; falha da fonte vira resultado "Não consegui consultar agora." (spec 081)
       security: [{ sessao: [] }]
       x-auth: sessao
       x-papel: atendente
