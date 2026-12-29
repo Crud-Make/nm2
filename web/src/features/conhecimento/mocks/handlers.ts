@@ -1,6 +1,7 @@
 import { delay, http, HttpResponse } from "msw";
 
 import type { Edicao, Material } from "../api/conhecimento";
+import { criarHandlersDasPropostas } from "./propostas";
 
 interface Opcoes {
   materiais?: Material[];
@@ -174,5 +175,6 @@ export function criarHandlersDoConhecimento({
     ...handlersDaLista(base, latencia),
     ...handlersDoMaterial(base, latencia),
     handlerDaBusca(latencia),
+    ...criarHandlersDasPropostas(undefined, latencia),
   ];
 }

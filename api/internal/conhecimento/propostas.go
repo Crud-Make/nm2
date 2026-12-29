@@ -1,0 +1,187 @@
+package conhecimento
+
+import (
+	"cmp"
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/Crud-Make/nm2/api/internal/conhecimento/internal/db"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
+)
+
+// Estados do que foi ensinado (CHECK da 0254).
+const (
+	propostaAberta  = "proposta"
+	propostaVencida = "vencida"
+)
+
+// parecidosMaximo é quanto da base a direção vê ao lado da proposta.
+const parecidosMaximo = 5
+
+// Sugestao é o que alguém ensina ao Caco; Mensagem é a resposta dele que foi corrigida, inválida quando não há.
+type Sugestao struct {
+	Pergunta, RespostaDada, Resposta string
+	Mensagem                         pgtype.UUID
+}
+
+// Proposta é o schema PropostaConhecimento do contrato.
+type Proposta struct {
+	ID               string     `json:"id"`
+	Pergunta         string     `json:"pergunta"`
+	RespostaDada     string     `json:"respostaDada,omitempty"`
+	RespostaSugerida string     `json:"respostaSugerida"`
+	Resposta         string     `json:"resposta,omitempty"` // a que a direção aprovou
+	Autores          []string   `json:"autores"`
+	Estado           string     `json:"estado"`
+	DecididaPor      string     `json:"decididaPor,omitempty"`
+	DecididaEm       *time.Time `json:"decididaEm,omitempty"`
+	Motivo           string     `json:"motivo,omitempty"`
+	ValeAte          string     `json:"valeAte,omitempty"`
+	CriadaEm         time.Time  `json:"criadaEm"`
+}
+
+// Parecido é o que a base já diz sobre o assunto; Pergunta só vem no que foi ensinado, que a aprovação pode substituir.
+type Parecido struct {
+	Fonte    string `json:"fonte"`
+	Conteudo string `json:"conteudo"`
+	Situacao string `json:"situacao,omitempty"`
+	Pergunta string `json:"pergunta,omitempty"`
+}
+
+// Sugerir põe a correção na fila da direção e troca a que a pessoa já tinha feito da mesma mensagem; sem resposta certa, só
+// retira a anterior. Devolve false quando não há o que propor ou o texto cita um caso (spec 112, item 7).
+func (s *Servico) Sugerir(ctx context.Context, quem sessao.Identidade, g Sugestao) (bool, error) {
+	pergunta, resposta := limparPergunta(g.Pergunta), limparResposta(g.Resposta)
+	propor := pergunta != "" && resposta != ""
+	if propor {
+		cita, err := s.CitaCaso(ctx, quem.TenantID, g.Pergunta, g.RespostaDada, g.Resposta)
+		if err != nil {
+			return false, err
+		}
+		propor = !cita
+	}
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		if g.Mensagem.Valid {
+			if err := db.New(tx).RetirarSugestao(ctx, db.RetirarSugestaoParams{TenantID: quem.TenantID, AutorID: quem.UsuarioID,
+				MensagemID: g.Mensagem}); err != nil {
+				return fmt.Errorf("retirar sugestão anterior: %w", err)
+			}
+		}
+		if !propor {
+			return nil
+		}
+		g.Pergunta, g.Resposta = pergunta, resposta
+		_, err := sugerirNa(ctx, tx, quem, g)
+		return err
+	})
+	if err == nil && propor {
+		slog.InfoContext(ctx, "conhecimento.proposto", "tenant_id", quem.TenantID.String())
+	}
+	return propor && err == nil, err
+}
+
+func sugerirNa(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, g Sugestao) (pgtype.UUID, error) {
+	id, err := db.New(tx).SugerirConhecimento(ctx, db.SugerirConhecimentoParams{TenantID: quem.TenantID, Pergunta: g.Pergunta,
+		PerguntaChave: chaveDoTexto(g.Pergunta), RespostaDada: g.RespostaDada, RespostaSugerida: g.Resposta,
+		RespostaChave: chaveDoTexto(g.Resposta), AutorID: quem.UsuarioID, MensagemID: g.Mensagem})
+	if err != nil {
+		return id, fmt.Errorf("gravar sugestão: %w", err)
+	}
+	return id, nil
+}
+
+// ListarPropostas devolve a fila da direção (o que espera decisão e o que venceu) ou o histórico.
+func (s *Servico) ListarPropostas(ctx context.Context, tenant pgtype.UUID, historico bool) ([]Proposta, error) {
+	linhas, err := db.New(s.pool).ListarPropostas(ctx, db.ListarPropostasParams{TenantID: tenant, Historico: historico})
+	if err != nil {
+		return nil, fmt.Errorf("listar propostas: %w", err)
+	}
+	var pessoas []pgtype.UUID
+	for _, l := range linhas {
+		pessoas = append(append(pessoas, l.OutrosAutores...), l.AutorID, l.DecididoPor)
+	}
+	pessoas = slices.DeleteFunc(pessoas, func(p pgtype.UUID) bool { return !p.Valid })
+	nomes, err := s.nomes(ctx, tenant, pessoas)
+	if err != nil {
+		return nil, fmt.Errorf("nomes das propostas: %w", err)
+	}
+	itens := make([]Proposta, 0, len(linhas))
+	for _, l := range linhas {
+		itens = append(itens, paraProposta(l, nomes))
+	}
+	return itens, nil
+}
+
+func paraProposta(l db.ConhecimentosProposto, nomes map[pgtype.UUID]string) Proposta {
+	p := Proposta{ID: l.ID.String(), Pergunta: l.Pergunta, RespostaDada: l.RespostaDada, RespostaSugerida: l.RespostaSugerida,
+		Resposta: l.Resposta, Autores: []string{}, Estado: l.Estado, DecididaPor: nomes[l.DecididoPor], DecididaEm: momento(l.DecididoEm),
+		Motivo: l.Motivo, CriadaEm: l.CriadoEm.Time}
+	for _, id := range autoresDe(l) {
+		if nome := nomes[id]; nome != "" {
+			p.Autores = append(p.Autores, nome)
+		}
+	}
+	if l.ValeAte.Valid {
+		p.ValeAte = l.ValeAte.Time.Format(formatoData)
+	}
+	return p
+}
+
+func autoresDe(l db.ConhecimentosProposto) []pgtype.UUID {
+	if !l.AutorID.Valid {
+		return l.OutrosAutores
+	}
+	return append([]pgtype.UUID{l.AutorID}, l.OutrosAutores...)
+}
+
+func lerProposta(ctx context.Context, d db.DBTX, tenant, id pgtype.UUID) (db.ConhecimentosProposto, error) {
+	p, err := db.New(d).LerProposta(ctx, db.LerPropostaParams{TenantID: tenant, ID: id})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return p, ErrNaoEncontrada
+	}
+	if err != nil {
+		return p, fmt.Errorf("ler proposta: %w", err)
+	}
+	return p, nil
+}
+
+// Parecidos busca na base o que já existe sobre a pergunta da proposta, para a direção dizer se é o mesmo assunto.
+func (s *Servico) Parecidos(ctx context.Context, tenant, id pgtype.UUID) ([]Parecido, error) {
+	p, err := lerProposta(ctx, s.pool, tenant, id)
+	if err != nil {
+		return nil, err
+	}
+	r, err := s.Buscar(ComDirecao(ctx), tenant, "", cortarRunas(p.Pergunta, perguntaMaxima), parecidosMaximo, true)
+	if err != nil {
+		return nil, err
+	}
+	itens := make([]Parecido, 0, len(r.Itens))
+	for _, t := range r.Itens {
+		q := Parecido{Fonte: t.Fonte, Conteudo: t.Conteudo, Situacao: t.Situacao}
+		if t.Fonte == FonteCorrecoes {
+			if pergunta, resposta, ok := strings.Cut(strings.TrimPrefix(t.Conteudo, "Pergunta: "), "\nResposta: "); ok {
+				q.Pergunta, q.Conteudo = pergunta, resposta
+			}
+		}
+		itens = append(itens, q)
+	}
+	return itens, nil
+}
+
+func cortarRunas(s string, n int) string {
+	if r := []rune(s); len(r) > n {
+		return string(r[:n]) + "…"
+	}
+	return s
+}
+
+// respostaAtual é a que vale para a proposta sem ajuste: a aprovada antes de vencer ou a sugerida.
+func respostaAtual(p db.ConhecimentosProposto) string { return cmp.Or(p.Resposta, p.RespostaSugerida) }

@@ -81,7 +81,7 @@ export function AvaliarResposta({ id }: { id: string }) {
           <span className="text-[11px] text-muted-foreground">
             {admin.data === true
               ? "Vale para todo o escritório e entra em Correções do Caco. Sobre um cliente, fica só na memória dele."
-              : "Vale só para você. Sobre um cliente, fica na memória dele."}
+              : "Vale para você; se servir a todos, a direção decide. Sobre um cliente, fica na memória dele."}
           </span>
           <button type="submit" disabled={avaliar.isPending} className={botao}>
             Enviar

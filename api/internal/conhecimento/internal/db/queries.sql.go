@@ -85,6 +85,65 @@ func (q *Queries) AcertoDasConsultas(ctx context.Context, arg AcertoDasConsultas
 	return i, err
 }
 
+const adotarPares = `-- name: AdotarPares :exec
+INSERT INTO conhecimentos_propostos (tenant_id, pergunta, pergunta_chave, resposta_sugerida, resposta_chave, resposta, estado)
+SELECT $1, unnest($2::text[]), unnest($3::text[]), unnest($4::text[]), unnest($5::text[]),
+       unnest($4::text[]), 'aprovada'
+`
+
+type AdotarParesParams struct {
+	TenantID        pgtype.UUID
+	Perguntas       []string
+	Chaves          []string
+	Respostas       []string
+	RespostasChaves []string
+}
+
+// Os pares da FAQ que a tabela não conhece: os de antes da spec 112 e os que a direção mudou na tela.
+func (q *Queries) AdotarPares(ctx context.Context, arg AdotarParesParams) error {
+	_, err := q.db.Exec(ctx, adotarPares,
+		arg.TenantID,
+		arg.Perguntas,
+		arg.Chaves,
+		arg.Respostas,
+		arg.RespostasChaves,
+	)
+	return err
+}
+
+const aprovarProposta = `-- name: AprovarProposta :execrows
+UPDATE conhecimentos_propostos
+SET estado = 'aprovada', pergunta = $1, pergunta_chave = $2, resposta = $3, vale_ate = $4,
+    decidido_por = $5, decidido_em = now(), motivo = '', atualizado_em = now()
+WHERE tenant_id = $6 AND id = $7 AND estado IN ('proposta', 'vencida')
+`
+
+type AprovarPropostaParams struct {
+	Pergunta      string
+	PerguntaChave string
+	Resposta      string
+	ValeAte       pgtype.Date
+	Por           pgtype.UUID
+	TenantID      pgtype.UUID
+	ID            pgtype.UUID
+}
+
+func (q *Queries) AprovarProposta(ctx context.Context, arg AprovarPropostaParams) (int64, error) {
+	result, err := q.db.Exec(ctx, aprovarProposta,
+		arg.Pergunta,
+		arg.PerguntaChave,
+		arg.Resposta,
+		arg.ValeAte,
+		arg.Por,
+		arg.TenantID,
+		arg.ID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const arquivarFonte = `-- name: ArquivarFonte :execrows
 UPDATE fontes_conhecimento SET estado = 'arquivada', atualizada_em = now()
 WHERE tenant_id = $1 AND id = $2 AND estado <> 'arquivada'
@@ -800,6 +859,37 @@ func (q *Queries) EditarFonte(ctx context.Context, arg EditarFonteParams) (Fonte
 	return i, err
 }
 
+const ensinamentosVigentes = `-- name: EnsinamentosVigentes :many
+SELECT pergunta, pergunta_chave, resposta FROM conhecimentos_propostos
+WHERE tenant_id = $1 AND estado = 'aprovada' ORDER BY id
+`
+
+type EnsinamentosVigentesRow struct {
+	Pergunta      string
+	PerguntaChave string
+	Resposta      string
+}
+
+func (q *Queries) EnsinamentosVigentes(ctx context.Context, tenantID pgtype.UUID) ([]EnsinamentosVigentesRow, error) {
+	rows, err := q.db.Query(ctx, ensinamentosVigentes, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []EnsinamentosVigentesRow
+	for rows.Next() {
+		var i EnsinamentosVigentesRow
+		if err := rows.Scan(&i.Pergunta, &i.PerguntaChave, &i.Resposta); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const escolherPlanoDaBusca = `-- name: EscolherPlanoDaBusca :exec
 SELECT set_config('enable_sort', CASE WHEN $1::boolean THEN 'off' ELSE 'on' END, true),
        set_config('enable_indexscan', CASE WHEN $1::boolean THEN 'on' ELSE 'off' END, true)
@@ -826,6 +916,28 @@ func (q *Queries) ExisteTokenCanal(ctx context.Context, arg ExisteTokenCanalPara
 	var exists bool
 	err := row.Scan(&exists)
 	return exists, err
+}
+
+const fonteDasCorrecoes = `-- name: FonteDasCorrecoes :one
+SELECT id, texto FROM fontes_conhecimento
+WHERE tenant_id = $1 AND nome = $2 AND tipo = 'faq' AND estado <> 'arquivada' FOR UPDATE
+`
+
+type FonteDasCorrecoesParams struct {
+	TenantID pgtype.UUID
+	Nome     string
+}
+
+type FonteDasCorrecoesRow struct {
+	ID    pgtype.UUID
+	Texto string
+}
+
+func (q *Queries) FonteDasCorrecoes(ctx context.Context, arg FonteDasCorrecoesParams) (FonteDasCorrecoesRow, error) {
+	row := q.db.QueryRow(ctx, fonteDasCorrecoes, arg.TenantID, arg.Nome)
+	var i FonteDasCorrecoesRow
+	err := row.Scan(&i.ID, &i.Texto)
+	return i, err
 }
 
 const fontesDasTarefas = `-- name: FontesDasTarefas :many
@@ -1206,6 +1318,42 @@ func (q *Queries) LerFontesAgente(ctx context.Context, arg LerFontesAgenteParams
 	return items, nil
 }
 
+const lerProposta = `-- name: LerProposta :one
+SELECT tenant_id, id, pergunta, pergunta_chave, resposta_dada, resposta_sugerida, resposta_chave, resposta, autor_id, outros_autores, mensagem_id, estado, decidido_por, decidido_em, motivo, vale_ate, substituido_por, criado_em, atualizado_em FROM conhecimentos_propostos WHERE tenant_id = $1 AND id = $2
+`
+
+type LerPropostaParams struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+func (q *Queries) LerProposta(ctx context.Context, arg LerPropostaParams) (ConhecimentosProposto, error) {
+	row := q.db.QueryRow(ctx, lerProposta, arg.TenantID, arg.ID)
+	var i ConhecimentosProposto
+	err := row.Scan(
+		&i.TenantID,
+		&i.ID,
+		&i.Pergunta,
+		&i.PerguntaChave,
+		&i.RespostaDada,
+		&i.RespostaSugerida,
+		&i.RespostaChave,
+		&i.Resposta,
+		&i.AutorID,
+		&i.OutrosAutores,
+		&i.MensagemID,
+		&i.Estado,
+		&i.DecididoPor,
+		&i.DecididoEm,
+		&i.Motivo,
+		&i.ValeAte,
+		&i.SubstituidoPor,
+		&i.CriadoEm,
+		&i.AtualizadoEm,
+	)
+	return i, err
+}
+
 const ligarBuscaIterativa = `-- name: LigarBuscaIterativa :exec
 SELECT set_config('hnsw.iterative_scan', 'strict_order', true), set_config('hnsw.ef_search', '100', true),
        set_config('plan_cache_mode', 'force_custom_plan', true)
@@ -1395,6 +1543,58 @@ func (q *Queries) ListarParaRefragmentar(ctx context.Context, arg ListarParaRefr
 	for rows.Next() {
 		var i ListarParaRefragmentarRow
 		if err := rows.Scan(&i.TenantID, &i.ID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listarPropostas = `-- name: ListarPropostas :many
+SELECT tenant_id, id, pergunta, pergunta_chave, resposta_dada, resposta_sugerida, resposta_chave, resposta, autor_id, outros_autores, mensagem_id, estado, decidido_por, decidido_em, motivo, vale_ate, substituido_por, criado_em, atualizado_em FROM conhecimentos_propostos
+WHERE tenant_id = $1 AND (estado IN ('proposta', 'vencida')) <> $2::boolean
+ORDER BY atualizado_em DESC, id DESC LIMIT 200
+`
+
+type ListarPropostasParams struct {
+	TenantID  pgtype.UUID
+	Historico bool
+}
+
+// A fila é o que espera decisão (proposta e vencida); o histórico, o resto.
+func (q *Queries) ListarPropostas(ctx context.Context, arg ListarPropostasParams) ([]ConhecimentosProposto, error) {
+	rows, err := q.db.Query(ctx, listarPropostas, arg.TenantID, arg.Historico)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ConhecimentosProposto
+	for rows.Next() {
+		var i ConhecimentosProposto
+		if err := rows.Scan(
+			&i.TenantID,
+			&i.ID,
+			&i.Pergunta,
+			&i.PerguntaChave,
+			&i.RespostaDada,
+			&i.RespostaSugerida,
+			&i.RespostaChave,
+			&i.Resposta,
+			&i.AutorID,
+			&i.OutrosAutores,
+			&i.MensagemID,
+			&i.Estado,
+			&i.DecididoPor,
+			&i.DecididoEm,
+			&i.Motivo,
+			&i.ValeAte,
+			&i.SubstituidoPor,
+			&i.CriadoEm,
+			&i.AtualizadoEm,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -1663,6 +1863,49 @@ func (q *Queries) MarcarSituacao(ctx context.Context, arg MarcarSituacaoParams) 
 	return i, err
 }
 
+const recusarProposta = `-- name: RecusarProposta :execrows
+UPDATE conhecimentos_propostos
+SET estado = 'recusada', motivo = $1, decidido_por = $2, decidido_em = now(), atualizado_em = now()
+WHERE tenant_id = $3 AND id = $4 AND estado IN ('proposta', 'vencida')
+`
+
+type RecusarPropostaParams struct {
+	Motivo   string
+	Por      pgtype.UUID
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+func (q *Queries) RecusarProposta(ctx context.Context, arg RecusarPropostaParams) (int64, error) {
+	result, err := q.db.Exec(ctx, recusarProposta,
+		arg.Motivo,
+		arg.Por,
+		arg.TenantID,
+		arg.ID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const retirarSugestao = `-- name: RetirarSugestao :exec
+DELETE FROM conhecimentos_propostos
+WHERE tenant_id = $1 AND autor_id = $2 AND mensagem_id = $3 AND estado = 'proposta' AND outros_autores = '{}'
+`
+
+type RetirarSugestaoParams struct {
+	TenantID   pgtype.UUID
+	AutorID    pgtype.UUID
+	MensagemID pgtype.UUID
+}
+
+// Reavaliar a mesma resposta do Caco troca a sugestão anterior da pessoa; a que outra pessoa também fez fica.
+func (q *Queries) RetirarSugestao(ctx context.Context, arg RetirarSugestaoParams) error {
+	_, err := q.db.Exec(ctx, retirarSugestao, arg.TenantID, arg.AutorID, arg.MensagemID)
+	return err
+}
+
 const revogarTokenCanal = `-- name: RevogarTokenCanal :execrows
 UPDATE tokens_canal_conhecimento SET revogado_em = now()
 WHERE tenant_id = $1 AND id = $2 AND revogado_em IS NULL
@@ -1716,6 +1959,83 @@ func (q *Queries) SituacoesDasFontes(ctx context.Context, arg SituacoesDasFontes
 		return nil, err
 	}
 	return items, nil
+}
+
+const substituirEnsinamentos = `-- name: SubstituirEnsinamentos :many
+UPDATE conhecimentos_propostos SET estado = 'substituida', substituido_por = $1, atualizado_em = now()
+WHERE tenant_id = $2 AND estado IN ('aprovada', 'vencida') AND pergunta_chave = ANY ($3::text[])
+  AND id IS DISTINCT FROM $1
+RETURNING id, pergunta, pergunta_chave
+`
+
+type SubstituirEnsinamentosParams struct {
+	Por      pgtype.UUID
+	TenantID pgtype.UUID
+	Chaves   []string
+}
+
+type SubstituirEnsinamentosRow struct {
+	ID            pgtype.UUID
+	Pergunta      string
+	PerguntaChave string
+}
+
+func (q *Queries) SubstituirEnsinamentos(ctx context.Context, arg SubstituirEnsinamentosParams) ([]SubstituirEnsinamentosRow, error) {
+	rows, err := q.db.Query(ctx, substituirEnsinamentos, arg.Por, arg.TenantID, arg.Chaves)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []SubstituirEnsinamentosRow
+	for rows.Next() {
+		var i SubstituirEnsinamentosRow
+		if err := rows.Scan(&i.ID, &i.Pergunta, &i.PerguntaChave); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const sugerirConhecimento = `-- name: SugerirConhecimento :one
+INSERT INTO conhecimentos_propostos AS p (tenant_id, pergunta, pergunta_chave, resposta_dada, resposta_sugerida, resposta_chave, autor_id, mensagem_id)
+VALUES ($1, $2, $3, $4, $5,
+        $6, $7, $8)
+ON CONFLICT (tenant_id, pergunta_chave, resposta_chave) WHERE estado = 'proposta' DO UPDATE
+SET outros_autores = CASE WHEN p.autor_id = excluded.autor_id OR excluded.autor_id = ANY (p.outros_autores) THEN p.outros_autores
+        ELSE array_append(p.outros_autores, excluded.autor_id) END, atualizado_em = now()
+RETURNING id
+`
+
+type SugerirConhecimentoParams struct {
+	TenantID         pgtype.UUID
+	Pergunta         string
+	PerguntaChave    string
+	RespostaDada     string
+	RespostaSugerida string
+	RespostaChave    string
+	AutorID          pgtype.UUID
+	MensagemID       pgtype.UUID
+}
+
+// A mesma correção de duas pessoas é uma proposta só (spec 112, item 9): a segunda entra em outros_autores.
+func (q *Queries) SugerirConhecimento(ctx context.Context, arg SugerirConhecimentoParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, sugerirConhecimento,
+		arg.TenantID,
+		arg.Pergunta,
+		arg.PerguntaChave,
+		arg.RespostaDada,
+		arg.RespostaSugerida,
+		arg.RespostaChave,
+		arg.AutorID,
+		arg.MensagemID,
+	)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
 }
 
 const tarefasNoAcervo = `-- name: TarefasNoAcervo :many
@@ -1799,6 +2119,57 @@ func (q *Queries) TemFontes(ctx context.Context, arg TemFontesParams) (bool, err
 	return exists, err
 }
 
+const tenantsComVencidos = `-- name: TenantsComVencidos :many
+SELECT DISTINCT tenant_id FROM conhecimentos_propostos
+WHERE estado = 'aprovada' AND vale_ate < (now() AT TIME ZONE 'America/Sao_Paulo')::date
+`
+
+// Cruza escritórios de propósito: é a lista do job, só ids.
+func (q *Queries) TenantsComVencidos(ctx context.Context) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, tenantsComVencidos)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var tenant_id pgtype.UUID
+		if err := rows.Scan(&tenant_id); err != nil {
+			return nil, err
+		}
+		items = append(items, tenant_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const tirarDaVersaoNoAr = `-- name: TirarDaVersaoNoAr :exec
+WITH f AS (
+    SELECT x.id AS fonte, x.versao_ativa_id AS versao FROM fontes_conhecimento x
+    WHERE x.tenant_id = $1 AND x.id = $2 AND x.versao_ativa_id IS NOT NULL
+), tirados AS (
+    DELETE FROM trechos_conhecimento t USING f
+    WHERE t.tenant_id = $1 AND t.fonte_id = f.fonte AND t.versao_id = f.versao
+      AND EXISTS (SELECT 1 FROM unnest($3::text[]) p WHERE starts_with(t.conteudo, 'Pergunta: ' || p || E'\nResposta: '))
+)
+UPDATE versoes_conhecimento v SET hash_conteudo = '' FROM f WHERE v.tenant_id = $1 AND v.id = f.versao
+`
+
+type TirarDaVersaoNoArParams struct {
+	TenantID  pgtype.UUID
+	FonteID   pgtype.UUID
+	Perguntas []string
+}
+
+// O substituído e o vencido param de responder na hora, sem esperar a indexação, que pode falhar. O hash vazio faz o
+// mesmo texto ser indexado de novo se voltar.
+func (q *Queries) TirarDaVersaoNoAr(ctx context.Context, arg TirarDaVersaoNoArParams) error {
+	_, err := q.db.Exec(ctx, tirarDaVersaoNoAr, arg.TenantID, arg.FonteID, arg.Perguntas)
+	return err
+}
+
 const travarBaseCanal = `-- name: TravarBaseCanal :exec
 SELECT pg_advisory_xact_lock(hashtextextended($1::uuid::text || '/' || $2::text, 95))
 `
@@ -1811,6 +2182,16 @@ type TravarBaseCanalParams struct {
 // Dois envios da mesma chave de base esperam um pelo outro: sem isso, os dois criariam fonte nova.
 func (q *Queries) TravarBaseCanal(ctx context.Context, arg TravarBaseCanalParams) error {
 	_, err := q.db.Exec(ctx, travarBaseCanal, arg.TenantID, arg.Chave)
+	return err
+}
+
+const travarCorrecoes = `-- name: TravarCorrecoes :exec
+SELECT pg_advisory_xact_lock(hashtextextended('correcoes-caco:' || $1::uuid::text, 0))
+`
+
+// Uma mudança por vez na FAQ das correções de cada escritório.
+func (q *Queries) TravarCorrecoes(ctx context.Context, tenantID pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, travarCorrecoes, tenantID)
 	return err
 }
 
@@ -1834,6 +2215,37 @@ func (q *Queries) UsarTokenCanal(ctx context.Context, hash []byte) (UsarTokenCan
 	var i UsarTokenCanalRow
 	err := row.Scan(&i.TenantID, &i.ID, &i.CriadoPor)
 	return i, err
+}
+
+const vencerEnsinamentos = `-- name: VencerEnsinamentos :many
+UPDATE conhecimentos_propostos SET estado = 'vencida', atualizado_em = now()
+WHERE tenant_id = $1 AND estado = 'aprovada' AND vale_ate < (now() AT TIME ZONE 'America/Sao_Paulo')::date
+RETURNING id, pergunta
+`
+
+type VencerEnsinamentosRow struct {
+	ID       pgtype.UUID
+	Pergunta string
+}
+
+func (q *Queries) VencerEnsinamentos(ctx context.Context, tenantID pgtype.UUID) ([]VencerEnsinamentosRow, error) {
+	rows, err := q.db.Query(ctx, vencerEnsinamentos, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []VencerEnsinamentosRow
+	for rows.Next() {
+		var i VencerEnsinamentosRow
+		if err := rows.Scan(&i.ID, &i.Pergunta); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const vincularFontesAgente = `-- name: VincularFontesAgente :execrows

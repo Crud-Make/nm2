@@ -63,7 +63,7 @@ func montarInterno(cfg config.Config, pool *pgxpool.Pool, m modulos) *orquestrad
 		Processos:     processosComRedigir(cfg, pool, m),
 		Comercial:     comercial.New(pool, novoAnalisadorVenda(cfg, pool, m), m.modelo),
 		Atendimento:   atendimento.New(pool, m.conversas, m.automacao, m.modelo),
-		Ensino:        ensino.New(m.agentes, m.modelo),
+		Ensino:        ensino.New(m.agentes, m.modelo).ComBase(m.base),
 		Acervo:        acervoDeQuem{acervoComDrive(cfg, pool, m, acervo.New(buscaHibrida(pool, m, leisMCP, jurisMCP, semCorrecaoPrivada(pool, m.base.BuscarComDocumentos)), m.modelo).ComAuditoria(auditarAcervo(pool, m.base)).ComValidacao(validarFragmentos(pool, m.base)).ComTarefaPorID(verTarefaClickUp(pool)))},
 		Email:         email.New(abrirGmail(cfg, pool), m.modelo),
 		Controladoria: agctl.New(portaControladoria{pool, midiasDoCaco(cfg, pool), m.base}, m.modelo).ComDatajud(novoDatajud(cfg)),
@@ -79,7 +79,7 @@ func montarInterno(cfg config.Config, pool *pgxpool.Pool, m modulos) *orquestrad
 	}
 	chave := agente.NovaConsultaEstruturada(pool, nil)
 	return orquestrador.NovoInterno(pool, m.modelo, tetoInterno(cfg, pool), agentes,
-		orquestrador.Pessoas{Identidade: usuarios.Identidade, Donos: donos}).ComTempoReal(m.hub.Publicar).ComCorrecoes(m.base.AnotarCorrecao).
+		orquestrador.Pessoas{Identidade: usuarios.Identidade, Donos: donos}).ComTempoReal(m.hub.Publicar).ComCorrecoes(m.base.AnotarCorrecao).ComPropostas(m.base.Sugerir).ComEnsino(m.base).
 		ComConsultaEstruturada(chave.Ligada).ComBase(baseInstitucional(pool, m.base)).
 		ComInternet(nomesDoEscritorio(pool)).ComCoordenador()
 }

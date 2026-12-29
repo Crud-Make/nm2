@@ -29,7 +29,7 @@ Domínios:
 - processos: processo, andamento, prazo processual; redigir, minutar ou fazer documento jurídico (petição, contrato, procuração, declaração, ofício, notificação, parecer); cálculo judicial ou planilha de cálculo (atrasados do INSS, alimentos, atualização de débito, verbas trabalhistas, execução penal, prescrição), ver ou anexar um cálculo; relatório de cliente, de processo ou da operação.
 - comercial: funil, leads, etapas, mover lead de etapa.
 - atendimento: conversas com clientes, contatos, etiquetas, notas, automações, mandar mensagem a cliente.
-- ensino: ensinar, corrigir ou mudar o jeito do atendimento automático (Dr. Carlos), o manual dele; ou contar algo para guardar na memória (fato da vida do Dr. Carlos, do escritório ou do sistema).
+- ensino: ensinar, corrigir ou mudar o jeito do atendimento automático (Dr. Carlos), o manual dele; ou contar algo para guardar na memória (fato da vida do Dr. Carlos, do escritório ou do sistema; procedimento, regra ou decisão nova do escritório para o Caco saber). Perguntar qual é o procedimento não é ensino.
 ` + linhasDoAcervo + `
 - email: a caixa de entrada do Gmail agora: e-mails, "o que chegou no e-mail", "algum e-mail de X", não lidos, ler ou resumir um e-mail.
 - controladoria: pasta do cliente na controladoria: achar, abrir ou criar a pasta, lançar documento nela, registrar pendência da pasta.

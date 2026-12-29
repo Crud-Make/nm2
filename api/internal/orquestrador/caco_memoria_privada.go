@@ -42,7 +42,8 @@ var ferramentasSemTarefa = map[string]bool{
 	"listar_reunioes_do_periodo": true, "ler_horarios_livres": true, "propor_marcar_reuniao": true, "propor_desmarcar_reuniao": true,
 	"buscar_processos": true, "ver_processo": true, "ler_prazos_em_aberto": true, "listar_processos_parados": true,
 	"propor_concluir_prazo": true, "fazer_calculo": true, "listar_calculos": true, "listar_tipos_de_calculo": true, "ver_calculo": true,
-	"buscar_pasta": true, "criar_pasta": true, "propor_ajuste_do_manual": true, "estado_drive": true, ferramentaDaInternet: true,
+	"buscar_pasta": true, "criar_pasta": true, "propor_ajuste_do_manual": true, "propor_conhecimento": true, "estado_drive": true, ferramentaDaInternet: true,
+	"calcular_prazo": true, "consultar_area": true, // as ferramentas que a área usou também ficam no pedido
 }
 
 // trocaLeuTarefa diz se a conversa até a mensagem dada pode ter trazido dado de tarefa: alguma ferramenta fora da lista
@@ -64,11 +65,11 @@ func falasParaMemoria(ctx context.Context, b db.DBTX, tenant, conversa, ate pgty
 	if err != nil {
 		return nil, fmt.Errorf("histórico para a memória: %w", err)
 	}
-	ps, err := db.New(b).PedidosDaTroca(ctx, db.PedidosDaTrocaParams{TenantID: tenant, ConversaID: conversa, Ate: ate, Limite: falasDaOrigem})
+	daInternet, err := trocaLeuInternet(ctx, b, tenant, conversa, ate)
 	if err != nil {
-		return nil, fmt.Errorf("pesquisas da troca: %w", err)
+		return nil, err
 	}
-	if slices.ContainsFunc(ps, func(p db.PedidosDaTrocaRow) bool { return slices.Contains(p.Ferramentas, ferramentaDaInternet) }) {
+	if daInternet {
 		falas = slices.DeleteFunc(falas, func(f chat.Fala) bool { return f.DoAgente })
 	}
 	return falas, nil
@@ -214,4 +215,13 @@ func memoriasDoContexto(ctx context.Context, b db.DBTX, leitor sessao.Identidade
 		}
 	}
 	return out, nil
+}
+
+// trocaLeuInternet diz se a troca até a mensagem dada pesquisou na internet.
+func trocaLeuInternet(ctx context.Context, b db.DBTX, tenant, conversa, ate pgtype.UUID) (bool, error) {
+	ps, err := db.New(b).PedidosDaTroca(ctx, db.PedidosDaTrocaParams{TenantID: tenant, ConversaID: conversa, Ate: ate, Limite: falasDaOrigem})
+	if err != nil {
+		return false, fmt.Errorf("pesquisas da troca: %w", err)
+	}
+	return slices.ContainsFunc(ps, func(p db.PedidosDaTrocaRow) bool { return slices.Contains(p.Ferramentas, ferramentaDaInternet) }), nil
 }

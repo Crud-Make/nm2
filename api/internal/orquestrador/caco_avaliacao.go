@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/Crud-Make/nm2/api/internal/conhecimento"
 	"github.com/Crud-Make/nm2/api/internal/orquestrador/internal/db"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 )
@@ -37,10 +38,11 @@ func (n *Interno) ComCorrecoes(anotar func(ctx context.Context, quem sessao.Iden
 // 👎 com motivo ou resposta certa vira memória "correcao"; 👍 vira "acerto" só se a resposta usou ferramenta. Reavaliar troca a anterior.
 // Da direção (admin) com resposta certa, a correção é do escritório: memória sem dono e par na FAQ "Correções do Caco";
 // menos a que veio de tarefa de espaço privado, que fica só com quem corrigiu. A avaliação de resposta sobre um cliente é
-// memória do cliente, de quem quer que seja, e não vai para a FAQ (spec 108).
+// memória do cliente, de quem quer que seja, e não vai para a FAQ (spec 108). A de quem não é da direção vira proposta (112).
 func (n *Interno) AvaliarResposta(ctx context.Context, quem sessao.Identidade, mensagem pgtype.UUID, nota int16, motivo, certa string) (CacoAvaliacao, error) {
-	var pergunta string
 	var doEscritorio bool
+	var sugestao conhecimento.Sugestao
+	daDirecao := quem.Papel.Alcanca(sessao.Admin)
 	err := pgx.BeginFunc(ctx, n.pool, func(tx pgx.Tx) error {
 		q := db.New(tx)
 		m, err := q.MensagemDoCacoParaAvaliar(ctx, db.MensagemDoCacoParaAvaliarParams{TenantID: quem.TenantID,
@@ -51,12 +53,17 @@ func (n *Interno) AvaliarResposta(ctx context.Context, quem sessao.Identidade, m
 		if err != nil {
 			return fmt.Errorf("resposta do Caco para avaliar: %w", err)
 		}
-		pergunta = m.Pergunta
 		var dono donoDaAvaliacao
 		if dono, err = donoDaCorrecao(ctx, tx, quem, mensagem, m, motivo, certa); err != nil {
 			return err
 		}
 		doEscritorio = !dono.usuario.Valid && !dono.cliente.Valid
+		if sugestao, err = sugestaoDe(ctx, tx, quem, mensagem, m, motivo, certa); err != nil {
+			return err
+		}
+		if dono.cliente.Valid { // é de um cliente: não há o que propor à direção
+			sugestao.Resposta = ""
+		}
 		if _, err := q.GravarCacoAvaliacao(ctx, db.GravarCacoAvaliacaoParams{TenantID: quem.TenantID, MensagemID: mensagem,
 			UsuarioID: quem.UsuarioID, Nota: nota, Motivo: pgtype.Text{String: motivo, Valid: motivo != ""}}); err != nil {
 			return fmt.Errorf("gravar avaliação do Caco: %w", err)
@@ -73,8 +80,13 @@ func (n *Interno) AvaliarResposta(ctx context.Context, quem sessao.Identidade, m
 	}
 	// Fora da transação: a base tem a transação dela e põe o job de indexar.
 	if doEscritorio && n.anotarCorrecao != nil {
-		if err := n.anotarCorrecao(ctx, quem, pergunta, certa); err != nil {
+		if err := n.anotarCorrecao(ctx, quem, sugestao.Pergunta, certa); err != nil {
 			return CacoAvaliacao{}, fmt.Errorf("anotar correção na base: %w", err)
+		}
+	}
+	if !daDirecao && n.sugerirConhecimento != nil {
+		if _, err := n.sugerirConhecimento(ctx, quem, sugestao); err != nil {
+			return CacoAvaliacao{}, fmt.Errorf("propor correção à direção: %w", err)
 		}
 	}
 	slog.InfoContext(ctx, "caco.avaliado", "tenant_id", quem.TenantID.String(), "nota", nota, "com_motivo", motivo != "",

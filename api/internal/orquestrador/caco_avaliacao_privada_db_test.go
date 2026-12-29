@@ -18,6 +18,8 @@ func TestAvaliacao_CorrecaoDeTarefaPrivadaNaoVaiParaOEscritorio(t *testing.T) {
 		{"cita a tarefa", "Veja " + tituloPrivado, []string{}, false},
 		{"cita depois do corte da memória", longo(600) + tituloPrivado, []string{}, false},
 		{"leu tarefa", "O sócio sai em março", []string{"listar_tarefas_da_lista"}, false},
+		{"coordenada sem tarefa", "Você recebeu R$ 20", []string{"consultar_area", "consultar_recebimentos", "calcular_prazo"}, true},
+		{"coordenada que leu tarefa", "O sócio sai em março", []string{"consultar_area", "listar_tarefas_da_lista"}, false},
 	} {
 		t.Run(c.nome, func(t *testing.T) {
 			s := novaMemoriaPrivada(t)

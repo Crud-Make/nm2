@@ -12,6 +12,7 @@ import (
 	"github.com/riverqueue/river"
 
 	"github.com/Crud-Make/nm2/api/internal/agente"
+	"github.com/Crud-Make/nm2/api/internal/chat"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/embedding"
 )
 
@@ -68,6 +69,7 @@ type Servico struct {
 	fila     *river.Client[pgx.Tx]
 	midia    LeitorDeMidia
 	gasto    func(ctx context.Context, tenant pgtype.UUID, centavos float64)
+	nomes    chat.Nomes    // de quem sugeriu e de quem decidiu (spec 112)
 	prazoPDF time.Duration // o teste encurta para provar o cenário 6 sem esperar 60 s
 }
 
@@ -107,6 +109,9 @@ func (s *Servico) gastarEmbedding(ctx context.Context, tenant pgtype.UUID, token
 		s.gasto(ctx, tenant, float64(tokens)*embedding.CentavosPorToken)
 	}
 }
+
+// LigarNomes entrega os nomes da equipe (módulo usuario) para a fila das propostas e o recado a quem sugeriu.
+func (s *Servico) LigarNomes(n chat.Nomes) { s.nomes = n }
 
 // LigarFila entrega o cliente do River depois de criado: a fila precisa do worker, e o worker do Servico.
 func (s *Servico) LigarFila(fila *river.Client[pgx.Tx]) { s.fila = fila }

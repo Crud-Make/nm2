@@ -16,6 +16,7 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/plataforma/embedding"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/transcricao"
+	"github.com/Crud-Make/nm2/api/internal/usuario"
 )
 
 // montarConhecimento liga a base de conhecimento ao provedor de embedding (decisão 012), com a chave da Central
@@ -37,6 +38,7 @@ func montarConhecimento(cfg config.Config, pool *pgxpool.Pool, f *chaves.Fonte, 
 	s.LigarGasto(func(ctx context.Context, t pgtype.UUID, c float64) {
 		agente.SomarGastoIA(ctx, pool, t, cfg.IATetoMensalDolares, "embedding", c)
 	})
+	s.LigarNomes(usuario.New(pool).Nomes)
 	return s, nil
 }
 

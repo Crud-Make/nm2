@@ -2370,7 +2370,7 @@ components:
       required: [id, tipo, gravidade, titulo, status, criadoEm, destino]
       properties:
         id: { type: string, format: uuid }
-        tipo: { type: string, enum: [conversa_aguardando, mensagem_presa, conexao_caiu, agenda_desconectada, template_reprovado, agente_falhou, agente_limite, webhook_pausado, minuta_falhou, automacao_falhando, ocr_indisponivel, conhecimento_sem_chave, prazo_vencendo, processo_parado, movimentacao_a_conferir, falar_com_cliente, ligar_processo, aviso_sem_template, consulta_equipe, proposta_do_agente, tarefa_fatal, tarefa_urgente_parada, minuta_pronta, roteiro_pronto, importacao_falhou, sprint_fechou, tarefa_mencao, tarefa_comentario_atribuido, painel_mencao, aviso_caco] }
+        tipo: { type: string, enum: [conversa_aguardando, mensagem_presa, conexao_caiu, agenda_desconectada, template_reprovado, agente_falhou, agente_limite, webhook_pausado, minuta_falhou, automacao_falhando, ocr_indisponivel, conhecimento_sem_chave, prazo_vencendo, processo_parado, movimentacao_a_conferir, falar_com_cliente, ligar_processo, aviso_sem_template, consulta_equipe, proposta_do_agente, tarefa_fatal, tarefa_urgente_parada, minuta_pronta, roteiro_pronto, importacao_falhou, sprint_fechou, tarefa_mencao, tarefa_comentario_atribuido, painel_mencao, aviso_caco, conhecimento_vencido] }
         gravidade: { type: string, enum: [informacao, atencao, critico] }
         titulo: { type: string }
         corpo: { type: string }
@@ -2893,6 +2893,32 @@ components:
         situacao: { type: string, enum: [oficial, historica, nao_validada], description: "a que vale hoje (spec 106): a marca da direção ou, sem ela, a regra automática; oficial com a data passada é historica" }
         situacaoMarcada: { type: string, enum: [oficial, historica, nao_validada], description: "a marca da direção; ausente: automática" }
         valeAte: { type: string, format: date, description: "último dia em que a fonte vale (America/Sao_Paulo); só com marca oficial ou historica" }
+    PropostaConhecimento:
+      type: object
+      description: o que alguém ensinou ao Caco e a decisão da direção (spec 112)
+      required: [id, pergunta, respostaSugerida, autores, estado, criadaEm]
+      properties:
+        id: { type: string, format: uuid }
+        pergunta: { type: string }
+        respostaDada: { type: string, description: o que o Caco tinha respondido; ausente quando a pessoa ensinou sem corrigir }
+        respostaSugerida: { type: string }
+        resposta: { type: string, description: a que a direção aprovou }
+        autores: { type: array, items: { type: string }, description: "nomes de quem sugeriu; vazio no que já estava na base" }
+        estado: { type: string, enum: [proposta, aprovada, recusada, substituida, vencida] }
+        decididaPor: { type: string }
+        decididaEm: { type: string, format: date-time }
+        motivo: { type: string, description: da recusa }
+        valeAte: { type: string, format: date, description: "último dia em que vale (America/Sao_Paulo)" }
+        criadaEm: { type: string, format: date-time }
+    ConhecimentoParecido:
+      type: object
+      description: trecho da base sobre o mesmo assunto da proposta (spec 112)
+      required: [fonte, conteudo]
+      properties:
+        fonte: { type: string }
+        conteudo: { type: string }
+        situacao: { type: string, enum: [oficial, historica, nao_validada] }
+        pergunta: { type: string, description: só no que foi ensinado ao Caco; vai em substitui para trocar }
     RaioXTarefa:
       type: object
       description: o que o PostgreSQL guarda de uma tarefa do ClickUp (spec 091); texto sempre mascarado
@@ -17452,6 +17478,134 @@ paths:
         "400": { $ref: "#/components/responses/Problema" }
         "401": { $ref: "#/components/responses/Problema" }
         "403": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/conhecimento/propostas:
+    get:
+      operationId: listarPropostasConhecimento
+      summary: "O que ensinaram ao Caco e espera a direção, com o que venceu; com historico, o que já foi decidido (spec 112)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: admin
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "quem aprova é a direção, na tela; o Caco só monta a proposta (propor_conhecimento)"
+      parameters:
+        - { name: historico, in: query, required: false, schema: { type: boolean, default: false } }
+      responses:
+        "200":
+          description: Até 200, da mais recente para a mais antiga
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [itens]
+                properties:
+                  itens: { type: array, items: { $ref: "#/components/schemas/PropostaConhecimento" } }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/conhecimento/propostas/{id}/parecidos:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: verParecidosDaProposta
+      summary: "O que a base já diz sobre o assunto da proposta, para a direção decidir se troca (spec 112)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: admin
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 0 }
+      x-externos: [openai]
+      x-agente: nao
+      x-agente-motivo: "é a conferência da direção antes de aprovar; o Caco já busca na base"
+      responses:
+        "200":
+          description: Até 5 trechos
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [itens]
+                properties:
+                  itens: { type: array, items: { $ref: "#/components/schemas/ConhecimentoParecido" } }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "502": { $ref: "#/components/responses/Problema" }
+        "503": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/conhecimento/propostas/{id}/aprovar:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: aprovarPropostaConhecimento
+      summary: "Põe o ensinamento na base como oficial, no lugar do que valia para a mesma pergunta; renova o vencido (spec 112)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: admin
+      x-tenant: sessao
+      x-limites: { rate-limit: "60/min por sessao", corpo-max: 65536 }
+      x-externos: [openai]
+      x-agente: nao
+      x-agente-motivo: "quem aprova é a direção, na tela; o Caco só monta a proposta (propor_conhecimento)"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                pergunta: { type: string, maxLength: 1000, description: "ausente: a da proposta" }
+                resposta: { type: string, maxLength: 8000, description: "ausente: a sugerida" }
+                valeAte: { type: string, format: date, description: "último dia em que vale; ausente: sem data; passada dá 422" }
+                substitui: { type: string, description: "a pergunta já ensinada que trata do mesmo assunto e deixa de valer" }
+            example: { resposta: "RG, CPF e comprovante de residência.", valeAte: "2099-12-31" }
+      responses:
+        "204": { description: Aprovada }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "409": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/conhecimento/propostas/{id}/recusar:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: recusarPropostaConhecimento
+      summary: "Recusa com o motivo, que o Caco conta a quem sugeriu; no vencido, diz que não renova (spec 112)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: admin
+      x-tenant: sessao
+      x-limites: { rate-limit: "60/min por sessao", corpo-max: 65536 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "quem aprova é a direção, na tela; o Caco só monta a proposta (propor_conhecimento)"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [motivo]
+              additionalProperties: false
+              properties:
+                motivo: { type: string, minLength: 1, maxLength: 500 }
+            example: { motivo: "Já existe um material mais completo." }
+      responses:
+        "204": { description: Recusada }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "409": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
   /v1/conhecimento/canal/chaves:
     get:

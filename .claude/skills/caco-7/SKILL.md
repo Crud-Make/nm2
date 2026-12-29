@@ -22,10 +22,9 @@ falhou. É proibido resolver com resposta fixa, palavra da pergunta no código o
 5. **Entrega e propõe:** resposta com fonte e, quando couber, a ação pronta no cartão para aceite.
 6. **Acompanha e aprende:** volta ao que ficou pendente e guarda a correção aprovada.
 
-**Distância de hoje:** o classificador escolhe **uma** área e só o agente dela responde; pergunta que cruza áreas fica pela
-metade. O alvo é um Caco que coordena os agentes de área como ferramentas, no mesmo pedido. Essa troca pede decisão nova em
-`docs/decisoes/`, entra por partes a partir da fase 2 e é obrigatória antes da fase 6. Limite de passos, tempo e custo por
-pergunta, permissão e nível continuam no código, nunca no prompt.
+**Como está (28/12/2026):** as 8 fases têm código na `main` (specs 103 a 112). Pergunta que cruza áreas vai ao coordenador
+(`agente/coordenador`, decisão 040), que consulta os agentes de área só para ler e deixa no máximo um cartão. Limite de
+passos, tempo e custo por pergunta, permissão e nível continuam no código, nunca no prompt. Falta medir tudo com o modelo real.
 
 ## Como usar
 
@@ -40,14 +39,14 @@ pergunta, permissão e nível continuam no código, nunca no prompt.
 
 | # | Fase | Já existe (reusar) | Falta | Pronta quando |
 |---|---|---|---|---|
-| 1 | Segurança, isolamento e permissões | Filtro de tenant, área e direção no SQL (`conhecimento/queries.sql`); nível por ferramenta e botão de suspender (spec 092); credencial mascarada; registro em `consultas_agente_interno` | Rodar os 4 testes da spec 092 e o isolamento nos caminhos de agora: chat, voz, Drive, tarefa por ID, memória | Pessoa sem acesso não recebe trecho, nome de fonte nem link em nenhum caminho |
-| 2 | Recuperação interna | Busca por sentido e por palavra juntas, documento pequeno inteiro (`conhecimento/buscar.go`, `ampliar.go`); busca por ID (spec 091) | Itens da seção "Fase 2" | Bateria interna passa com a mesma pergunta em 3 ou mais jeitos de falar |
+| 1 | Segurança, isolamento e permissões | Filtro de tenant, área e direção no SQL (`conhecimento/queries.sql`); nível por ferramenta e botão de suspender (092); credencial mascarada; Drive só nas pastas escolhidas; registro em `consultas_agente_interno` | Medir com o modelo real | Pessoa sem acesso não recebe trecho, nome de fonte nem link em nenhum caminho |
+| 2 | Recuperação interna | Base em toda área (103); reformulação e pergunta de continuação (104, `conhecimento/reformular.go`); tabela com título e cabeçalho (105); situação da fonte, oficial ou não validada (106) | Medir com o modelo real; reordenar só se a bateria mostrar | Bateria interna passa com a mesma pergunta em 3 ou mais jeitos de falar |
 | 3 | Pesquisa na internet | `web_search` em `plataforma/ia/pesquisa_web.go`; na Produção, só sites oficiais (`producao/pesquisa_oficial.go`, decisão 022); no chat, `orquestrador/interno_internet.go` com o tema limpo por `minutas/tema_publico.go` (spec 107, decisão 039) | Medir com o modelo real (`testdata/classificador/internet.json`); a voz não pesquisa | Os 15 requisitos da seção "Fase 3" têm teste |
-| 4 | Inteligência jurídica | Leis (080), jurisprudência (082), cálculos (094), DataJud (083, desligado por ordem do Thiago) | Juntar lei, julgado, base interna e o caso numa resposta só, a partir do problema e não do nome da lei | Resposta separa fato, interpretação e incerteza, com fonte e vigência; sem fonte, diz que não confirmou |
-| 5 | Memória persistente | `caco_memorias` por pessoa, escritório e cliente; tela "O que o Caco lembra" (078) | Provar a separação pessoal, institucional e por cliente; decisão nova substitui a antiga | Retoma a decisão em conversa nova e nunca mostra memória de outra pessoa |
-| 6 | Inteligência operacional | Tarefas, controladoria, processos, painel e bom dia (093, 095, 096), um agente por área | Cruzar áreas: quem espera atendimento, o que atrasou, qual processo pede atenção, quem responde, o que é para hoje, quais riscos | Cada número bate com a tela de origem e leva à evidência |
-| 7 | Ações supervisionadas | Cartão com aceite (`orquestrador/interno_executar.go`, `interno_aceitar.go`) e registro (092) | Minuta, distribuição de demanda, acompanhamento e relatório pelo mesmo cartão | Nada é gravado sem aceite, e o registro diz quem aceitou |
-| 8 | Aprendizado institucional | "Correções do Caco" (`conhecimento/correcao_caco.go`), avaliação da resposta, canal de conhecimento (099) | Correção vira conhecimento com aprovação, dono e validade; o vigente vence o histórico | A mesma correção não precisa ser ensinada duas vezes |
+| 4 | Inteligência jurídica | Leis (080), jurisprudência (082), cálculos (094), `calcular_prazo`, coordenador e conferência da fonte (109, `orquestrador/interno_conferir.go`); DataJud (083, desligado por ordem do Thiago) | Medir com o modelo real | Resposta separa fato, interpretação e incerteza, com fonte e vigência; sem fonte, diz que não confirmou |
+| 5 | Memória persistente | `caco_memorias` com um dono só: pessoa, escritório ou cliente; decisão nova substitui a antiga (108); tela "O que o Caco lembra" (078) | Medir com o modelo real | Retoma a decisão em conversa nova e nunca mostra memória de outra pessoa |
+| 6 | Inteligência operacional | `ver_operacao` (110, `agente/analise/operacao.go`, `painel/operacao*.go`): espera, atraso, processo que pede atenção, responsável, hoje e riscos | Medir com o modelo real | Cada número bate com a tela de origem e leva à evidência |
+| 7 | Ações supervisionadas | Cartão com aceite (`orquestrador/interno_executar.go`, `interno_aceitar.go`) e registro (092); distribuição, acompanhamento, relatório e `preparar_acao` (111) | Medir com o modelo real | Nada é gravado sem aceite, e o registro diz quem aceitou |
+| 8 | Aprendizado institucional | `conhecimentos_propostos`: correção ou ensinamento vira proposta, a direção aprova na tela Conhecimento, com autor, validade e histórico (112); a FAQ "Correções do Caco" é montada do aprovado | Medir com o modelo real | A mesma correção não precisa ser ensinada duas vezes |
 
 **Conhecimento institucional** (equipe, clientes, procedimentos, honorários, modelos, decisões, responsabilidades,
 padrão de atendimento) atravessa as fases 2, 5 e 8. Toda fonte precisa dizer se é oficial e vigente, histórica ou não
@@ -82,7 +81,7 @@ Pare no primeiro ponto que falhar: a correção é ali. Em produção, só leitu
 
 No relato e no PR vai o ponto, com a evidência, antes de qualquer código.
 
-## Fase 2: por onde começar
+## Fase 2: por onde começar (feita, specs 103 a 106; fica como referência)
 
 **Causa já provada (28/12/2026).** Pergunta sobre o valor de um serviço que está na base, na mesma tabela de outro que ele
 respondeu, foi para `nenhum` e caiu na conversa livre, que não consulta a base. A busca antecipada já tinha rodado e foi
