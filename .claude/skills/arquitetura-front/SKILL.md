@@ -7,15 +7,16 @@ description: Use antes de escrever ou mudar código em web/ do NM 2.0 (tela nova
 
 Thiago (29/12/2026): "não podemos apenas vibe codar, mas sim seguir regras e parâmetros."
 
-Os motivos e as fontes estão na decisão 005. O visual está em `rules/telas.md`. Aqui ficam o lugar do código e o tamanho dele.
+O nome é **arquitetura modular por funcionalidade** (*feature-based*), no modelo do Bulletproof React; o back é o par dela, um
+monólito modular. Os motivos e as fontes estão na decisão 005. O visual está em `rules/telas.md`. Aqui ficam o lugar do código e o tamanho dele.
 
 ## Passo a passo
 
-1. **Meça a pasta** antes de escrever, em `web/`: `node scripts/arquitetura.mjs <feature>` (ex.: `chat`, `minutonm/componentes`).
+1. **Meça a pasta** antes de escrever, em `web/`: `pnpm arquitetura <feature>` (ex.: `chat`, `minutonm/componentes`).
 2. **Escolha o lugar** pelas tabelas abaixo. Procure antes em `src/ui/` e na própria feature: o que já existe se reusa.
 3. **Escreva.** O que ia passar do limite nasce fora, em componente, hook ou função própria.
-4. **Meça de novo** antes do PR: `pnpm arquitetura`. Branch que não saiu da `main`: `node scripts/arquitetura.mjs -base <branch>`.
-5. `PIOROU` na saída: conserte ou escreva no PR, numa linha, por que ficou assim. É aviso, não trava.
+4. **Meça de novo** antes do PR: `pnpm arquitetura` (cerca de 4 s, já com as fronteiras). Branch que não saiu da `main`: `-base <branch>`.
+5. `PIOROU` ou violação de fronteira na saída: conserte ou escreva no PR, numa linha, por que ficou assim. É aviso, não trava.
 
 ## Limites
 
@@ -29,7 +30,8 @@ Os motivos e as fontes estão na decisão 005. O visual está em `rules/telas.md
 | Arquivos numa pasta | 40 | O assunto novo nasce em subpasta: `componentes/<assunto>/` |
 | `useState` num arquivo | 5 | Juntar o que muda junto, calcular o que dá para calcular, levar para a URL ou para um hook |
 
-Teste: 80 linhas por função e 400 por arquivo. Linha em branco e comentário não contam.
+Teste: 80 linhas por função e 400 por arquivo. Linha em branco e comentário não contam. Os limites moram no `web/.oxlintrc.json`
+(os de pasta e `useState`, no `web/scripts/arquitetura.mjs`): mudou de ideia, mude lá e nesta tabela.
 
 **Quem já passou do limite não pode piorar.** Ninguém para tudo para arrumar o antigo, mas nada novo entra nele.
 Dividir não é espalhar: se o pedaço novo precisa de muitas propriedades para funcionar, o corte está no lugar errado.

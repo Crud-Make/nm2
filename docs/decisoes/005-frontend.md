@@ -59,11 +59,12 @@ duas features é a rota. Import de fora pela `index.ts` da feature, nunca pelo i
 
 ## Revisão de 29/12/2026
 
-Pedido do Thiago: limite, medidor e padrão do front, conferidos na web e na documentação. A estrutura acima fica; o que entrou:
+Pedido do Thiago: limite, medidor e padrão do front, conferidos na web e na documentação. O nome é **arquitetura modular por
+funcionalidade** (*feature-based*); a estrutura acima fica. O que entrou:
 
 | Assunto | Decisão | Por quê |
 |---|---|---|
-| Medidor | `pnpm arquitetura` compara o branch com a `main` e avisa só o que passou do limite **e** piorou | Os limites e as fronteiras já existiam e ninguém os rodava: 270 funções, 15 arquivos e 13 imports fora da regra viraram ruído |
+| Medidor | `pnpm arquitetura` compara o branch com a `main` e avisa só o que passou do limite **e** piorou; as 13 fronteiras já quebradas entraram na lista de conhecidas | Os limites e as fronteiras já existiam e ninguém os rodava: 270 funções, 15 arquivos e 13 imports fora da regra viraram ruído |
 | Limite do componente | 60 linhas em `.tsx`; 40 continua em `.ts` | O componente leva a marcação junto; com 40 o aviso pegava 218 componentes, com 60 pega 62 |
 | Limites novos | Complexidade 15, 15 imports por arquivo, 40 arquivos por pasta, 5 `useState` por arquivo | Medidos no código, para pegar só o exagero. Martin Fowler aponta tamanho e complexidade como as falhas de código escrito por IA mais fáceis de pegar com linter |
 | Porta `index.ts` | **Fica**, só com exportação por nome (subpasta grande pode ter a sua) | Bulletproof React e Vite hoje desaconselham o arquivo que reexporta tudo, por carregar código demais. Aqui a porta tem de 1 a 9 nomes e é a fronteira que o dependency-cruiser cobra; dentro da feature o import é direto |
