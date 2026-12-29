@@ -74,7 +74,7 @@ func init() {
 		o := fala.NovoOpenAI(d.m.chaves.Fonte().De(chaves.OpenAI), &http.Client{})
 		teto := tetoInterno(d.cfg, d.pool)
 		leis := mcpleis.Novo(d.cfg.LeisMCPURL, nil)
-		situacao := contextoDoCaco(d.cfg, d.pool, d.m.agenda)
+		situacao := contextoDoCaco(abrirGmail(d.cfg, d.pool), d.pool, d.m.agenda)
 		v := cacoproativo.VozAoVivo{
 			Persona: equipe.ContextoInterno,
 			Portao: func(ctx context.Context, t pgtype.UUID) *equipe.Portao {

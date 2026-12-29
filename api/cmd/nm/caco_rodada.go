@@ -18,7 +18,7 @@ func ligarCaco(cfg config.Config, workers *river.Workers, pool *pgxpool.Pool, m 
 	teto := tetoInterno(cfg, pool)
 	river.AddWorker(workers, &cacoproativo.Rodada{Modelo: m.modelo, Portas: cacoproativo.Portas{
 		Alvos:         agente.CacoAlvos(pool),
-		Contexto:      contextoDoCaco(cfg, pool, m.agenda),
+		Contexto:      contextoDoCaco(abrirGmail(cfg, pool), pool, m.agenda),
 		Registrar:     agente.CacoRegistrar(pool),
 		Executar:      agente.CacoExecutar(pool),
 		Avisar:        agente.CacoAvisar(pool, usuario.New(pool).Nomes),

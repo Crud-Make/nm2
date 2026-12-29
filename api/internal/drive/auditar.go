@@ -113,6 +113,23 @@ func (m *Modulo) Auditar(ctx context.Context, tenant pgtype.UUID, pasta string) 
 	return a, nil
 }
 
+// AuditarPermitida é a auditoria pedida ao Caco: só de pasta permitida ou dentro de uma (spec 089, item 4). A tela usa
+// Auditar, que serve também para a administração avaliar a pasta antes de liberar.
+func (m *Modulo) AuditarPermitida(ctx context.Context, tenant pgtype.UUID, pasta string) (Auditoria, error) {
+	id, ok := IDDaPasta(pasta)
+	if !ok {
+		return Auditoria{}, ErrPastaInvalida
+	}
+	p, _, err := m.abrirPasta(ctx, tenant, id)
+	if err != nil {
+		return Auditoria{}, err
+	}
+	if err := m.conferirPermitida(ctx, tenant, p.Pai, id); err != nil {
+		return Auditoria{}, err
+	}
+	return m.Auditar(ctx, tenant, id)
+}
+
 // abrirPasta abre a sessão do Google e lê o nome da pasta, traduzindo os erros para os do contrato.
 func (m *Modulo) abrirPasta(ctx context.Context, tenant pgtype.UUID, id string) (*gdrive.Pasta, string, error) {
 	p, err := m.sessaoGoogle(ctx, tenant)

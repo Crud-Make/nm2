@@ -225,7 +225,7 @@ func nomeDaFonte(pastas []string, arquivo string) string {
 
 type pasta struct {
 	nome string
-	pai  string // vazio: raiz ("Meu Drive"), que não entra no caminho
+	pais []string // vazio: raiz ("Meu Drive"), que não entra no caminho
 }
 
 // caminhos guarda o nome das pastas já lidas na rodada e quantos arquivos seguidos o Google não entregou.
@@ -233,6 +233,19 @@ type caminhos struct {
 	pasta  *gdrive.Pasta
 	nomes  map[string]pasta
 	falhas int
+}
+
+// pai lê nome e pastas-mãe de uma pasta, uma vez só por rodada.
+func (c *caminhos) pai(ctx context.Context, id string) (string, []string, error) {
+	if pt, ok := c.nomes[id]; ok {
+		return pt.nome, pt.pais, nil
+	}
+	nome, pais, err := c.pasta.Pai(ctx, id)
+	if err != nil {
+		return "", nil, fmt.Errorf("ler pasta-mãe do drive: %w", err)
+	}
+	c.nomes[id] = pasta{nome: nome, pais: pais}
+	return nome, pais, nil
 }
 
 // de devolve as pastas do arquivo, da mais alta à mais baixa; falha ao ler uma pasta só encurta o caminho.
@@ -243,23 +256,12 @@ func (c *caminhos) de(ctx context.Context, a gdrive.Arquivo) []string {
 	}
 	id := a.Pais[0]
 	for range fundoDaPasta {
-		pt, ok := c.nomes[id]
-		if !ok {
-			nome, pais, err := c.pasta.Pai(ctx, id)
-			if err != nil {
-				break
-			}
-			pt = pasta{nome: nome}
-			if len(pais) > 0 {
-				pt.pai = pais[0]
-			}
-			c.nomes[id] = pt
-		}
-		if pt.pai == "" {
+		nome, pais, err := c.pai(ctx, id)
+		if err != nil || len(pais) == 0 {
 			break
 		}
-		out = append([]string{pt.nome}, out...)
-		id = pt.pai
+		out = append([]string{nome}, out...)
+		id = pais[0]
 	}
 	return out
 }
