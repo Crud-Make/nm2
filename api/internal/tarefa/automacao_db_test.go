@@ -59,7 +59,7 @@ func TestEventosDeTarefaLevamIDEFonte(t *testing.T) {
 	pool := testebanco.Pool(t)
 	ctx := t.Context()
 	c := novoClickNM(t, pool)
-	st := statusPorNome(t, pool, c, noEspaco, c.espaco)
+	st := statusPorNome(t, pool, c, NoEspaco, c.espaco)
 	tarefa := criarNaTx(t, pool, c, c.usuario, Nova{Descricao: "Peticionar", ResponsavelID: c.usuario})
 	esperarFonte(t, pool, c, tarefa, EventoCriada, FontePessoa)
 	doAgente := criarNaTx(t, pool, c, pgtype.UUID{}, Nova{Descricao: "Ligar"})

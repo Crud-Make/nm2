@@ -22,7 +22,7 @@ func copiarTarefa(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, t db.T
 	p := db.CriarTarefaParams{
 		TenantID: quem.TenantID, Descricao: descricao, ResponsavelID: t.ResponsavelID, Prioridade: t.Prioridade, Prazo: t.Prazo,
 		ClienteID: t.ClienteID, ProcessoID: t.ProcessoID, AudienciaID: t.AudienciaID, MovimentacaoID: t.MovimentacaoID,
-		Origem: OrigemPessoa, ChaveOrigem: textoOuNulo(chave), CriadaPor: quem.UsuarioID,
+		Origem: OrigemPessoa, ChaveOrigem: TextoOuNulo(chave), CriadaPor: quem.UsuarioID,
 		Tipo: pgtype.Text{String: t.Tipo, Valid: true}, Inicio: t.Inicio, DuracaoMin: t.DuracaoMin, ContatoID: t.ContatoID,
 		LinkReuniao: t.LinkReuniao, ListaID: t.ListaID, StatusID: status, TarefaPaiID: pai, TipoID: t.TipoID,
 		DescricaoRica: t.DescricaoRica, PrazoComHora: pgtype.Bool{Bool: t.PrazoComHora, Valid: true},

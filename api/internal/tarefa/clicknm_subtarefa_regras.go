@@ -29,7 +29,7 @@ func primeiroNaoIniciado(ctx context.Context, q *db.Queries, tenant, lista pgtyp
 		return pgtype.UUID{}, nil
 	}
 	id, err := q.PrimeiroStatusDoGrupo(ctx, db.PrimeiroStatusDoGrupoParams{TenantID: tenant, ListaID: lista, Grupo: "nao_iniciado"})
-	if semLinha(err) {
+	if SemLinha(err) {
 		return pgtype.UUID{}, nil
 	}
 	if err != nil {
@@ -43,7 +43,7 @@ func conferirPai(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, pai, id
 	q := db.New(tx)
 	a, err := TarefaVisivel(ctx, tx, quem, pai)
 	if errors.Is(err, ErrNaoEncontrada) {
-		return a, regra422(tituloPai)
+		return a, Regra422(tituloPai)
 	}
 	if err != nil {
 		return a, err
@@ -55,7 +55,7 @@ func conferirPai(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, pai, id
 			return a, fmt.Errorf("conferir ciclo: %w", err)
 		}
 		if ciclo {
-			return a, regra422(tituloCiclo)
+			return a, Regra422(tituloCiclo)
 		}
 		if abaixo, err = q.NiveisAbaixo(ctx, db.NiveisAbaixoParams{TenantID: quem.TenantID, ID: id}); err != nil {
 			return a, fmt.Errorf("níveis abaixo: %w", err)
@@ -66,7 +66,7 @@ func conferirPai(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, pai, id
 		return a, fmt.Errorf("profundidade: %w", err)
 	}
 	if nivel+1+abaixo > maxNiveis {
-		return a, regra422(tituloNiveis)
+		return a, Regra422(tituloNiveis)
 	}
 	return a, nil
 }
@@ -90,9 +90,9 @@ func lugarDaNova(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, pai, li
 		}
 		l.ListaID, l.EspacoID, status = a.ListaID, a.EspacoID, pgtype.UUID{}
 	case lista.Valid:
-		n, err := carregarNo(ctx, q, quem, noLista, lista)
+		n, err := CarregarNo(ctx, q, quem, NoLista, lista)
 		if errors.Is(err, ErrNoNaoEncontrado) {
-			return l, regra422(tituloLista)
+			return l, Regra422(tituloLista)
 		}
 		if err != nil {
 			return l, err
@@ -118,7 +118,7 @@ func statusDaNova(ctx context.Context, q *db.Queries, quem sessao.Identidade, li
 	if !status.Valid {
 		return primeiroNaoIniciado(ctx, q, quem.TenantID, lista)
 	}
-	if _, err := conferirDestino(ctx, q, quem, lista, status); err != nil {
+	if _, err := ConferirDestino(ctx, q, quem, lista, status); err != nil {
 		return pgtype.UUID{}, err
 	}
 	return status, nil

@@ -27,20 +27,20 @@ func carregarNoA2(ctx context.Context, q *db.Queries, quem sessao.Identidade, ti
 	var n noA2
 	var err error
 	switch tipo {
-	case noEspaco:
+	case NoEspaco:
 		var e db.BuscarEspacoRow
 		e, err = espacoVisivel(ctx, q, quem, id)
 		n = noA2{tipo: tipo, id: e.ID, espacoID: e.ID, nome: e.Nome, cor: e.Cor, padrao: e.Padrao, statusProprios: true,
 			arquivadoEm: e.ArquivadoEm, apagadoEm: e.ApagadoEm}
-	case noPasta:
+	case NoPasta:
 		var p db.BuscarPastaRow
 		p, err = pastaVisivel(ctx, q, quem, id)
 		n = noA2{tipo: tipo, id: p.ID, espacoID: p.EspacoID, nome: p.Nome, cor: p.Cor, statusProprios: p.StatusProprios,
 			arquivadoEm: p.ArquivadoEm, apagadoEm: p.ApagadoEm}
 	default:
 		var l db.BuscarListaRow
-		l, err = listaVisivel(ctx, q, quem, id)
-		n = noA2{tipo: noLista, id: l.ID, espacoID: l.EspacoID, pastaID: l.PastaID, nome: l.Nome, cor: l.Cor,
+		l, err = ListaVisivel(ctx, q, quem, id)
+		n = noA2{tipo: NoLista, id: l.ID, espacoID: l.EspacoID, pastaID: l.PastaID, nome: l.Nome, cor: l.Cor,
 			entrada: l.Entrada, statusProprios: l.StatusProprios, arquivadoEm: l.ArquivadoEm, apagadoEm: l.ApagadoEm}
 	}
 	if err != nil {

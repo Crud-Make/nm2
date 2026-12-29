@@ -20,7 +20,7 @@ func (a ajuste) gravar(ctx context.Context) ([]StatusLista, error) {
 		var id pgtype.UUID
 		if s.ID != "" {
 			if err := id.Scan(s.ID); err != nil {
-				return nil, regra422(tituloStatusAlheio)
+				return nil, Regra422(tituloStatusAlheio)
 			}
 		}
 		p.Ids = append(p.Ids, id)
@@ -49,9 +49,9 @@ func (a ajuste) gravar(ctx context.Context) ([]StatusLista, error) {
 func paramsDoDono(n noStatus, tenant pgtype.UUID) db.GravarStatusDoDonoParams {
 	p := db.GravarStatusDoDonoParams{TenantID: tenant}
 	switch n.tipo {
-	case noEspaco:
+	case NoEspaco:
 		p.EspacoID = n.id
-	case noPasta:
+	case NoPasta:
 		p.PastaID = n.id
 	default:
 		p.ListaID = n.id
@@ -79,12 +79,12 @@ func (a ajuste) apagar(ctx context.Context, gravados []StatusLista) error {
 
 // marcarProprios grava status_proprios da pasta ou da lista; o espaço sempre tem os próprios.
 func (a ajuste) marcarProprios(ctx context.Context) error {
-	if a.no.tipo == noEspaco || a.proprios == a.no.proprios {
+	if a.no.tipo == NoEspaco || a.proprios == a.no.proprios {
 		return nil
 	}
 	proprios := pgtype.Bool{Bool: a.proprios, Valid: true}
 	var err error
-	if a.no.tipo == noPasta {
+	if a.no.tipo == NoPasta {
 		_, err = a.q.EditarPasta(ctx, db.EditarPastaParams{StatusProprios: proprios, TenantID: a.quem.TenantID, ID: a.no.id})
 	} else {
 		_, err = a.q.EditarLista(ctx, db.EditarListaParams{StatusProprios: proprios, TenantID: a.quem.TenantID, ID: a.no.id})

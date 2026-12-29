@@ -286,5 +286,5 @@ func (e *execucao) clienteDoLugar(ctx context.Context, q *db.Queries, tipo strin
 // nomeDaPaginaDoc é o nome original "<Doc> · <página>.md", sem barra (que o nome de anexo cortaria).
 func nomeDaPaginaDoc(doc, pagina string) string {
 	nome := strings.ReplaceAll(strings.TrimSpace(doc)+" · "+strings.TrimSpace(pagina), "/", "-")
-	return nomeDoAnexo(strings.TrimSuffix(nome, ".md") + ".md")
+	return NomeDoAnexo(strings.TrimSuffix(nome, ".md") + ".md")
 }

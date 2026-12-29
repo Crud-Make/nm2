@@ -6,14 +6,14 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Crud-Make/nm2/api/internal/plataforma/rota"
-	"github.com/Crud-Make/nm2/api/internal/tarefa"
+	"github.com/Crud-Make/nm2/api/internal/tarefa/campo"
 )
 
 // Configuração dos campos personalizados do ClickNM (spec 055-C, parte C1), como o api/cmd/nm/rotas_clicknm_campos.go;
 // o campo ou a lista do B dá 404 antes de ler o corpo.
 func init() {
 	registrar(func(_ *testing.T, b baseDoGate) []rota.Rota {
-		return tarefa.RotasClickNMCampos(b.usuarios.Validador(), b.pool)
+		return campo.RotasClickNMCampos(b.usuarios.Validador(), b.pool)
 	})
 	fabricas["/v1/clicknm/campos/{id}"] = campoDoB
 	fabricas["/v1/clicknm/campos/{id}/restaurar"] = campoDoB

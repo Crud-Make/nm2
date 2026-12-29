@@ -70,7 +70,7 @@ func (c corpoEditarClickNM) aplicar(p *db.EditarTarefaParams) (Listas, int, stri
 	var t string
 	p.MudarDescricaoRica, p.MudarRecorrencia = c.DescricaoRica.presente, c.Recorrencia.presente
 	if c.DescricaoRica.valor != nil {
-		if p.DescricaoRica, t = c.DescricaoRica.valor.valida(); t != "" {
+		if p.DescricaoRica, t = c.DescricaoRica.valor.Valida(); t != "" {
 			return l, http.StatusUnprocessableEntity, t
 		}
 	}

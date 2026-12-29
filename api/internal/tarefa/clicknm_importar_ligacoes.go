@@ -98,7 +98,7 @@ func (l *loteTarefas) ligar(ctx context.Context, tx pgx.Tx, id pgtype.UUID, t cl
 		}
 	}
 	for _, cf := range t.Campos {
-		if c, ok := l.campos[cf.ID]; ok && c.Tipo == tipoCampoRelacao {
+		if c, ok := l.campos[cf.ID]; ok && c.Tipo == TipoCampoRelacao {
 			if err := l.e.gravarValorImportado(ctx, tx, id, t.ID, cf, c, l.ids); err != nil {
 				return err
 			}

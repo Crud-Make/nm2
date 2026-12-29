@@ -25,7 +25,7 @@ func (e *execucao) memorizarTarefa(ctx context.Context, q *db.Queries, cliente p
 	if err != nil {
 		return fmt.Errorf("comentários para a memória: %w", err)
 	}
-	nome, _ := cortarRunas("ClickUp · "+t.Lista+" / "+t.Nome, maxNomeMemoria)
+	nome, _ := CortarRunas("ClickUp · "+t.Lista+" / "+t.Nome, maxNomeMemoria)
 	if err := e.pasta.Memorizar(ctx, e.tenant, autor, MemoriaDaPasta{ClienteID: cliente, Nome: nome, Dados: []byte(textoDaTarefa(nome, t, cs))}); err != nil {
 		return fmt.Errorf("memorizar tarefa: %w", err)
 	}

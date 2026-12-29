@@ -53,7 +53,7 @@ func pastaDoEspaco(ctx context.Context, q *db.Queries, quem sessao.Identidade, e
 		return err
 	}
 	if p.EspacoID != espaco {
-		return regra422(tituloPastaOutroEspaco)
+		return Regra422(tituloPastaOutroEspaco)
 	}
 	return nil
 }
@@ -62,7 +62,7 @@ func pastaDoEspaco(ctx context.Context, q *db.Queries, quem sessao.Identidade, e
 // avisar de novo.
 func CriarLista(ctx context.Context, b Transacional, quem sessao.Identidade, espaco, pasta pgtype.UUID, c corpoLista) (ListaClickNM, error) {
 	if c.ModeloEstruturaID != nil {
-		_, id, err := criarDoModelo(ctx, b, quem, novoDoModelo{tipo: noLista, espaco: espaco, pasta: pasta,
+		_, id, err := criarDoModelo(ctx, b, quem, novoDoModelo{tipo: NoLista, espaco: espaco, pasta: pasta,
 			modelo: *c.ModeloEstruturaID, nome: *c.Nome, cor: c.Cor, chave: c.Chave})
 		if err != nil {
 			return ListaClickNM{}, err

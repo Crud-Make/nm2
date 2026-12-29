@@ -59,7 +59,7 @@ func (p *paginaConsulta) completarCampos(ctx context.Context, b Banco, quem sess
 		todos = append(todos, p.ts[i].Campos...)
 	}
 	for _, c := range cp.campos {
-		relacoes[c.ID] = c.Tipo == tipoCampoRelacao
+		relacoes[c.ID] = c.Tipo == TipoCampoRelacao
 	}
 	if err := mascararRelacoes(ctx, b, quem, todos, relacoes); err != nil {
 		return err
@@ -80,7 +80,7 @@ func lerCamposDaPagina(ctx context.Context, q *db.Queries, tenant pgtype.UUID, p
 	}
 	var citados []pgtype.UUID
 	for _, c := range cp.campos {
-		if f, err := analisarFormula(c.Config.Expressao); c.Tipo == tipoCampoFormula && err == nil {
+		if f, err := analisarFormula(c.Config.Expressao); c.Tipo == TipoCampoFormula && err == nil {
 			for _, id := range f.citados() {
 				if _, ok := cp.campos[id]; !ok {
 					citados = append(citados, id)

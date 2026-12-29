@@ -6,19 +6,19 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Crud-Make/nm2/api/internal/plataforma/rota"
-	"github.com/Crud-Make/nm2/api/internal/tarefa"
+	"github.com/Crud-Make/nm2/api/internal/tarefa/formulario"
 )
 
 // Formulários do ClickNM (spec 055-F), como o api/cmd/nm/rotas_clicknm_formularios.go; a lista e o formulário do B
 // dão 404 antes de ler o corpo.
 func init() {
 	registrar(func(t *testing.T, b baseDoGate) []rota.Rota {
-		k, err := tarefa.NovaChaveIP("segredo de teste")
+		k, err := formulario.NovaChaveIP("segredo de teste")
 		if err != nil {
 			t.Fatal(err)
 		}
-		pf := tarefa.PortasFormulario{Chave: k, Arquivos: b.midias, Captcha: tarefa.NovoTurnstile("")}
-		return tarefa.RotasClickNMFormularios(b.usuarios.Validador(), b.pool, pf)
+		pf := formulario.PortasFormulario{Chave: k, Arquivos: b.midias, Captcha: formulario.NovoTurnstile("")}
+		return formulario.RotasClickNMFormularios(b.usuarios.Validador(), b.pool, pf)
 	})
 	fabricas["/v1/clicknm/listas/{id}/formularios"] = listaClickNMDoB
 	for _, c := range []string{"", "/publicar", "/despublicar", "/novo-token", "/capa"} {

@@ -67,24 +67,24 @@ func (m *montador) chaves(a *AgrupamentoVisualizacao, opcoes []string) (string, 
 		return s, nil
 	}
 	if a.Tipo != "campo" {
-		return "", erroConfig("agruparPor.tipo", tituloConfigInvalida)
+		return "", ErroConfig("agruparPor.tipo", tituloConfigInvalida)
 	}
 	campo := m.param(a.CampoID) + "::uuid"
 	switch a.TipoCampo {
-	case tipoCampoListaSuspensa:
+	case TipoCampoListaSuspensa:
 		return `SELECT coalesce(o.c, 'vazio'), ''::text, NULL::text, NULL::int, array_position(` + m.param(opcoes) +
 			`::text[], o.c) FROM (SELECT (SELECT v.valor #>> '{}' FROM ` + valorDoGrupo + campo + `) AS c) o`, nil
-	case tipoCampoEtiquetas:
+	case TipoCampoEtiquetas:
 		return m.grupoDeItens(campo, `'', NULL::text, NULL::int, array_position(`+m.param(opcoes)+`::text[], e.c)`, ""), nil
-	case tipoCampoPessoas:
+	case TipoCampoPessoas:
 		return m.grupoDeItens(campo, `coalesce(u.nome, ''), NULL::text, NULL::int, 0`,
 			` LEFT JOIN usuarios u ON u.tenant_id = t.tenant_id AND u.id::text = e.c`), nil
-	case tipoCampoCaixa:
+	case TipoCampoCaixa:
 		return `SELECT b.c, ''::text, NULL::text, NULL::int, CASE b.c WHEN 'true' THEN 0 ELSE 1 END
   FROM (SELECT CASE WHEN EXISTS (SELECT 1 FROM ` + valorDoGrupo + campo + ` AND v.valor = 'true'::jsonb)
     THEN 'true' ELSE 'false' END AS c) b`, nil
 	}
-	return "", erroConfig("agruparPor.campoId", tituloConfigInvalida)
+	return "", ErroConfig("agruparPor.campoId", tituloConfigInvalida)
 }
 
 // grupoDeItens põe a tarefa num grupo por item do array do valor, ou no "vazio" sem item.

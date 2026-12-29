@@ -28,7 +28,7 @@ func EditarLista(ctx context.Context, b Transacional, quem sessao.Identidade, id
 		if err := travarArvore(ctx, q, quem.TenantID); err != nil {
 			return err
 		}
-		l, err := listaVisivel(ctx, q, quem, id)
+		l, err := ListaVisivel(ctx, q, quem, id)
 		if err != nil {
 			return err
 		}
@@ -105,7 +105,7 @@ func trocaDePasta(ctx context.Context, q *db.Queries, quem sessao.Identidade, l 
 
 func editarListaHTTP(b Transacional) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		id, ok := noVisivel(w, r, b, noLista)
+		id, ok := noVisivel(w, r, b, NoLista)
 		if !ok {
 			return
 		}

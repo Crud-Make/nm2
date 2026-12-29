@@ -30,7 +30,7 @@ func criarChecklistHTTP(b Transacional) http.HandlerFunc {
 		}
 		quem, _ := sessao.Ler(r.Context())
 		ck, err := CriarChecklist(r.Context(), b, quem, id, c.Nome, c.Itens)
-		responderOuFalhar(w, r, "criar checklist", http.StatusCreated, ck, err)
+		ResponderOuFalhar(w, r, "criar checklist", http.StatusCreated, ck, err)
 	}
 }
 
@@ -42,7 +42,7 @@ func editarChecklistHTTP(b Transacional) http.HandlerFunc {
 		}
 		quem, _ := sessao.Ler(r.Context())
 		if _, err := checklistVisivel(r.Context(), b, quem, id); err != nil {
-			responderOuFalhar(w, r, "ver checklist", 0, nil, err)
+			ResponderOuFalhar(w, r, "ver checklist", 0, nil, err)
 			return
 		}
 		var c struct {
@@ -54,7 +54,7 @@ func editarChecklistHTTP(b Transacional) http.HandlerFunc {
 			return
 		}
 		ck, err := EditarChecklist(r.Context(), b, quem, id, c.Nome, c.Posicao)
-		responderOuFalhar(w, r, "editar checklist", http.StatusOK, ck, err)
+		ResponderOuFalhar(w, r, "editar checklist", http.StatusOK, ck, err)
 	}
 }
 
@@ -65,7 +65,7 @@ func apagarChecklistHTTP(b Transacional) http.HandlerFunc {
 			return
 		}
 		quem, _ := sessao.Ler(r.Context())
-		responderOuFalhar(w, r, "apagar checklist", http.StatusNoContent, nil, ApagarChecklist(r.Context(), b, quem, id))
+		ResponderOuFalhar(w, r, "apagar checklist", http.StatusNoContent, nil, ApagarChecklist(r.Context(), b, quem, id))
 	}
 }
 
@@ -80,7 +80,7 @@ func criarItemHTTP(b Transacional) http.HandlerFunc {
 		}
 		quem, _ := sessao.Ler(r.Context())
 		if _, err := checklistVisivel(r.Context(), b, quem, id); err != nil {
-			responderOuFalhar(w, r, "ver checklist", 0, nil, err)
+			ResponderOuFalhar(w, r, "ver checklist", 0, nil, err)
 			return
 		}
 		var c struct {
@@ -94,7 +94,7 @@ func criarItemHTTP(b Transacional) http.HandlerFunc {
 			return
 		}
 		it, err := CriarItem(r.Context(), b, quem, id, NovoItem{c.Texto, c.PaiID, c.ResponsavelID, c.Posicao})
-		responderOuFalhar(w, r, "criar item", http.StatusCreated, it, err)
+		ResponderOuFalhar(w, r, "criar item", http.StatusCreated, it, err)
 	}
 }
 
@@ -106,7 +106,7 @@ func editarItemHTTP(b Transacional) http.HandlerFunc {
 		}
 		quem, _ := sessao.Ler(r.Context())
 		if _, err := itemVisivel(r.Context(), b, quem, id); err != nil {
-			responderOuFalhar(w, r, "ver item", 0, nil, err)
+			ResponderOuFalhar(w, r, "ver item", 0, nil, err)
 			return
 		}
 		var c struct {
@@ -124,7 +124,7 @@ func editarItemHTTP(b Transacional) http.HandlerFunc {
 			return
 		}
 		it, err := EditarItem(r.Context(), b, quem, id, e)
-		responderOuFalhar(w, r, "editar item", http.StatusOK, it, err)
+		ResponderOuFalhar(w, r, "editar item", http.StatusOK, it, err)
 	}
 }
 
@@ -135,7 +135,7 @@ func apagarItemHTTP(b Transacional) http.HandlerFunc {
 			return
 		}
 		quem, _ := sessao.Ler(r.Context())
-		responderOuFalhar(w, r, "apagar item", http.StatusNoContent, nil, ApagarItem(r.Context(), b, quem, id))
+		ResponderOuFalhar(w, r, "apagar item", http.StatusNoContent, nil, ApagarItem(r.Context(), b, quem, id))
 	}
 }
 

@@ -26,7 +26,7 @@ type NovoItem struct {
 func CriarItem(ctx context.Context, b Transacional, quem sessao.Identidade, checklist pgtype.UUID, n NovoItem) (ItemChecklist, error) {
 	n.Texto = strings.TrimSpace(n.Texto)
 	if textoInvalido(n.Texto, 500) {
-		return ItemChecklist{}, regra422(tituloTextoItem)
+		return ItemChecklist{}, Regra422(tituloTextoItem)
 	}
 	var id, tarefa pgtype.UUID
 	err := eventos.EmTransacao(ctx, b, func(tx pgx.Tx) error {
@@ -54,7 +54,7 @@ func criarItemNaTransacao(ctx context.Context, tx pgx.Tx, tenant pgtype.UUID, c 
 		return pgtype.UUID{}, fmt.Errorf("itens da tarefa: %w", err)
 	}
 	if contarDoChecklist(itens, c.ID) >= maxItensPorLista {
-		return pgtype.UUID{}, regra422(tituloMuitos)
+		return pgtype.UUID{}, Regra422(tituloMuitos)
 	}
 	ordem, err := ordemDoItem(ctx, q, tenant, c.ID, n.PaiID, pgtype.UUID{}, n.Posicao)
 	if err != nil {
@@ -62,8 +62,8 @@ func criarItemNaTransacao(ctx context.Context, tx pgx.Tx, tenant pgtype.UUID, c 
 	}
 	p := db.CriarItemChecklistParams{TenantID: tenant, ChecklistID: c.ID, PaiID: n.PaiID, Texto: n.Texto, ResponsavelID: n.ResponsavelID, Ordem: ordem}
 	id, err := q.CriarItemChecklist(ctx, p)
-	if semLinha(err) {
-		return id, regra422(tituloNivelItem)
+	if SemLinha(err) {
+		return id, Regra422(tituloNivelItem)
 	}
 	if err != nil {
 		return id, itemDaFK("criar item", err)
@@ -100,7 +100,7 @@ func ordemDoItem(ctx context.Context, q *db.Queries, tenant, checklist, pai, mov
 // itemDaFK: pai de outro checklist é 422; responsável de outro tenant é o 404 do responsável.
 func itemDaFK(onde string, err error) error {
 	if pe, ok := errors.AsType[*pgconn.PgError](err); ok && pe.Code == "23503" && strings.Contains(pe.ConstraintName, "pai") {
-		return regra422(tituloNivelItem)
+		return Regra422(tituloNivelItem)
 	}
 	return pessoaDaFK(onde, err)
 }

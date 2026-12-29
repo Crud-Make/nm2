@@ -19,7 +19,7 @@ const (
 )
 
 // tipoDoCaminho traduz o {donoTipo} do caminho para o tipo do nó.
-var tipoDoCaminho = map[string]string{"espacos": noEspaco, "pastas": noPasta, "listas": noLista}
+var tipoDoCaminho = map[string]string{"espacos": NoEspaco, "pastas": NoPasta, "listas": NoLista}
 
 // RotasClickNMStatus entrega status por nó, templates e o lugar da tarefa (spec 055-A1, itens 3 a 6).
 func RotasClickNMStatus(v sessao.Validador, b Transacional) []rota.Rota {
@@ -38,9 +38,9 @@ func RotasClickNMStatus(v sessao.Validador, b Transacional) []rota.Rota {
 // donoDoCaminho lê o {donoTipo} e o {id}; um ou outro inválido é 404, como o inexistente.
 func donoDoCaminho(w http.ResponseWriter, r *http.Request) (string, pgtype.UUID, bool) {
 	tipo, ok := tipoDoCaminho[r.PathValue("donoTipo")]
-	id, okID := noDoCaminho(w, r)
+	id, okID := NoDoCaminho(w, r)
 	if okID && !ok {
-		sessao.Problema(w, http.StatusNotFound, tituloNoNaoEncontrado)
+		sessao.Problema(w, http.StatusNotFound, TituloNoNaoEncontrado)
 	}
 	return tipo, id, ok && okID
 }
@@ -110,7 +110,7 @@ func salvarModeloHTTP(b Transacional) http.HandlerFunc {
 			DonoTipo string      `json:"donoTipo"`
 			DonoID   pgtype.UUID `json:"donoId"`
 		}
-		tipos := map[string]bool{noEspaco: true, noPasta: true, noLista: true}
+		tipos := map[string]bool{NoEspaco: true, NoPasta: true, NoLista: true}
 		if err := LerCorpo(r, &c); err != nil || !tipos[c.DonoTipo] || !c.DonoID.Valid {
 			RecusarCorpo(w, err)
 			return

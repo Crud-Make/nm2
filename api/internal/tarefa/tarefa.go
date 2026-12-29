@@ -151,4 +151,4 @@ func IDOuVazio(id pgtype.UUID) string {
 	return id.String()
 }
 
-func textoOuNulo(s string) pgtype.Text { return pgtype.Text{String: s, Valid: s != ""} }
+func TextoOuNulo(s string) pgtype.Text { return pgtype.Text{String: s, Valid: s != ""} }

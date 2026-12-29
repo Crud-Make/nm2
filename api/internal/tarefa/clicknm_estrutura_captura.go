@@ -23,9 +23,9 @@ type captura struct {
 func (c *captura) lerCampos(ctx context.Context, n noA2, pastas []db.ListarPastasDosEspacosRow, listas []db.ListarListasDosEspacosRow) error {
 	p := db.CamposDosDonosParams{TenantID: c.tenant, EspacoIds: []pgtype.UUID{}, PastaIds: []pgtype.UUID{}, ListaIds: []pgtype.UUID{}}
 	switch n.tipo {
-	case noEspaco:
+	case NoEspaco:
 		p.EspacoIds = append(p.EspacoIds, n.id)
-	case noLista:
+	case NoLista:
 		p.ListaIds = append(p.ListaIds, n.id)
 	}
 	for _, x := range pastas {
@@ -83,14 +83,14 @@ func arranjosDoLote(n noA2, pastas []db.ListarPastasDosEspacosRow, listas []db.L
 	fp := db.FuncoesLigadasDosDonosEmLoteParams{EspacoIds: []pgtype.UUID{}, PastaIds: []pgtype.UUID{}, ListaIds: []pgtype.UUID{}}
 	var donos []pgtype.UUID
 	switch n.tipo {
-	case noEspaco:
+	case NoEspaco:
 		fp.EspacoIds = append(fp.EspacoIds, n.id)
-	case noLista:
+	case NoLista:
 		fp.ListaIds = append(fp.ListaIds, n.id)
 	default:
 		fp.PastaIds = append(fp.PastaIds, n.id)
 	}
-	if n.statusProprios || n.tipo == noEspaco {
+	if n.statusProprios || n.tipo == NoEspaco {
 		donos = append(donos, n.id)
 	}
 	for _, p := range pastas {
@@ -128,9 +128,9 @@ func agruparFuncoesDoLote(fs []db.FuncoesLigadasDosDonosEmLoteRow) map[pgtype.UU
 
 // no monta um nó com os status, campos e funções próprios já lidos por lerCampos e lerStatusEFuncoes.
 func (c *captura) no(tipo string, id pgtype.UUID, nome, cor string, proprios bool) estruturaNo {
-	e := estruturaNo{Nome: nome, Cor: cor, StatusProprios: proprios || tipo == noEspaco, Campos: c.campos[id],
+	e := estruturaNo{Nome: nome, Cor: cor, StatusProprios: proprios || tipo == NoEspaco, Campos: c.campos[id],
 		Funcoes: c.funcoes[id]}
-	if tipo == noLista {
+	if tipo == NoLista {
 		e.origem = id
 	}
 	if e.StatusProprios {
@@ -149,20 +149,20 @@ func statusDaEstrutura(rows []db.StatusDoDonoRow) []statusEstrutura {
 
 // encaixar põe as pastas (com as listas delas) e as listas soltas debaixo da raiz.
 func (c *captura) encaixar(raiz *estruturaNo, n noA2, pastas []db.ListarPastasDosEspacosRow, listas []db.ListarListasDosEspacosRow) {
-	if n.tipo == noLista {
+	if n.tipo == NoLista {
 		return
 	}
 	porPasta := map[pgtype.UUID][]estruturaNo{}
 	for _, l := range listas {
-		porPasta[l.PastaID] = append(porPasta[l.PastaID], c.no(noLista, l.ID, l.Nome, l.Cor, l.StatusProprios))
+		porPasta[l.PastaID] = append(porPasta[l.PastaID], c.no(NoLista, l.ID, l.Nome, l.Cor, l.StatusProprios))
 	}
-	if n.tipo == noPasta {
+	if n.tipo == NoPasta {
 		raiz.Listas = porPasta[n.id]
 		return
 	}
 	raiz.Listas = porPasta[pgtype.UUID{}]
 	for _, p := range pastas {
-		e := c.no(noPasta, p.ID, p.Nome, p.Cor, p.StatusProprios)
+		e := c.no(NoPasta, p.ID, p.Nome, p.Cor, p.StatusProprios)
 		e.Listas = porPasta[p.ID]
 		raiz.Pastas = append(raiz.Pastas, e)
 	}
@@ -170,7 +170,7 @@ func (c *captura) encaixar(raiz *estruturaNo, n noA2, pastas []db.ListarPastasDo
 
 // statusEmVigor são os status que a raiz herda hoje (os do pai em vigor).
 func (c *captura) statusEmVigor(ctx context.Context, n noA2) ([]statusEstrutura, error) {
-	if n.tipo == noLista {
+	if n.tipo == NoLista {
 		rows, err := c.q.StatusEmVigorDaLista(ctx, db.StatusEmVigorDaListaParams{TenantID: c.tenant, ListaID: n.id})
 		if err != nil {
 			return nil, fmt.Errorf("status em vigor: %w", err)

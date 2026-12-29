@@ -92,9 +92,9 @@ const tituloConfigInvalida = "Configuração da visualização inválida"
 
 var (
 	agrupamentos    = conjunto("status", "responsavel", "prioridade", "tag", "prazo", "campo", "nenhum")
-	agrupaveis      = conjunto(tipoCampoListaSuspensa, tipoCampoEtiquetas, tipoCampoPessoas, tipoCampoCaixa)
+	agrupaveis      = conjunto(TipoCampoListaSuspensa, TipoCampoEtiquetas, TipoCampoPessoas, TipoCampoCaixa)
 	ordenacoes      = conjunto("ordem", "prazo", "inicio", "prioridade", "criadaEm", "atualizadaEm", "nome", "campo")
-	ordenaveis      = conjunto(tipoCampoTexto, tipoCampoEmail, tipoCampoTelefone, tipoCampoURL, tipoCampoNumero, tipoCampoMoeda, tipoCampoData, tipoCampoAvaliacao, tipoCampoCaixa, tipoCampoProgresso)
+	ordenaveis      = conjunto(TipoCampoTexto, TipoCampoEmail, TipoCampoTelefone, TipoCampoURL, TipoCampoNumero, TipoCampoMoeda, TipoCampoData, TipoCampoAvaliacao, TipoCampoCaixa, TipoCampoProgresso)
 	modosSubtarefas = conjunto("recolhidas", "expandidas", "como_linhas")
 	tamanhosCartao  = conjunto("pequeno", "medio", "grande")
 	camposDeColuna  = conjunto("status", "responsaveis", "prioridade", "prazo", "inicio", "tags", "tipo", "estimativa", "pontos", "subtarefas", "checklist", "lista", "criadaEm", "atualizadaEm", "campo")
@@ -108,8 +108,8 @@ func conjunto(itens ...string) map[string]bool {
 	return m
 }
 
-// erroConfig é o 422 da config: o título diz o motivo e o detail traz o caminho (ex.: filtros.condicoes[2].operador).
-func erroConfig(caminho, titulo string) error {
+// ErroConfig é o 422 da config: o título diz o motivo e o detail traz o caminho (ex.: filtros.condicoes[2].operador).
+func ErroConfig(caminho, titulo string) error {
 	return &ErrRegraClickNM{Status: http.StatusUnprocessableEntity, Titulo: titulo, Detalhe: caminho}
 }
 
@@ -136,7 +136,7 @@ func validarConfig(ctx context.Context, q *db.Queries, quem sessao.Identidade, d
 		cfg.Subtarefas = "recolhidas"
 	}
 	if !modosSubtarefas[cfg.Subtarefas] {
-		return cfg, erroConfig("subtarefas", tituloConfigInvalida)
+		return cfg, ErroConfig("subtarefas", tituloConfigInvalida)
 	}
 	if err := c.agrupar(cfg.AgruparPor); err != nil {
 		return cfg, err
@@ -166,7 +166,7 @@ func validarConfig(ctx context.Context, q *db.Queries, quem sessao.Identidade, d
 func (c *conferencia) campo(caminho, item string, id *string) (string, error) {
 	if item != "campo" {
 		if *id != "" {
-			return "", erroConfig(caminho+".campoId", tituloConfigInvalida)
+			return "", ErroConfig(caminho+".campoId", tituloConfigInvalida)
 		}
 		return "", nil
 	}
@@ -179,11 +179,11 @@ func (c *conferencia) agrupar(a *AgrupamentoVisualizacao) error {
 		return nil
 	}
 	if !agrupamentos[a.Tipo] {
-		return erroConfig("agruparPor.tipo", tituloConfigInvalida)
+		return ErroConfig("agruparPor.tipo", tituloConfigInvalida)
 	}
 	tipo, err := c.campo("agruparPor", a.Tipo, &a.CampoID)
 	if err == nil && a.Tipo == "campo" && !agrupaveis[tipo] {
-		return erroConfig("agruparPor.campoId", "Agrupar só por lista suspensa, etiquetas, pessoas ou caixa")
+		return ErroConfig("agruparPor.campoId", "Agrupar só por lista suspensa, etiquetas, pessoas ou caixa")
 	}
 	a.TipoCampo = tipo
 	return err
@@ -194,22 +194,22 @@ func (c *conferencia) ordenar(os []OrdenacaoVisualizacao) error { return c.orden
 // ordenarEm confere a ordenação com o caminho dado (ordenarPor, cards[1].ordenar).
 func (c *conferencia) ordenarEm(base string, os []OrdenacaoVisualizacao) error {
 	if len(os) > 3 {
-		return erroConfig(base, "Até 3 ordenações")
+		return ErroConfig(base, "Até 3 ordenações")
 	}
 	for i := range os {
 		o, caminho := &os[i], fmt.Sprintf("%s[%d]", base, i)
 		if !ordenacoes[o.Campo] {
-			return erroConfig(caminho+".campo", tituloConfigInvalida)
+			return ErroConfig(caminho+".campo", tituloConfigInvalida)
 		}
 		if direcoesSQL[o.Direcao] == "" {
-			return erroConfig(caminho+".direcao", tituloConfigInvalida)
+			return ErroConfig(caminho+".direcao", tituloConfigInvalida)
 		}
 		tipo, err := c.campo(caminho, o.Campo, &o.CampoID)
 		if err != nil {
 			return err
 		}
 		if o.Campo == "campo" && (!ordenaveis[tipo] || !c.armazenado(o.CampoID)) {
-			return erroConfig(caminho+".campoId", "Este campo não ordena")
+			return ErroConfig(caminho+".campoId", "Este campo não ordena")
 		}
 		o.TipoCampo = tipo
 	}
@@ -219,20 +219,20 @@ func (c *conferencia) ordenarEm(base string, os []OrdenacaoVisualizacao) error {
 // armazenado: o progresso fora do manual é calculado e não está no banco para ordenar nem filtrar.
 func (c *conferencia) armazenado(id string) bool {
 	cc := c.campos[id]
-	return cc.tipo != tipoCampoProgresso || cc.cfg.Modo == "" || cc.cfg.Modo == "manual"
+	return cc.tipo != TipoCampoProgresso || cc.cfg.Modo == "" || cc.cfg.Modo == "manual"
 }
 
 func (c *conferencia) colunas(caminho string, cs []ColunaVisualizacao, maximo int) error {
 	if len(cs) > maximo {
-		return erroConfig(caminho, fmt.Sprintf("Até %d itens", maximo))
+		return ErroConfig(caminho, fmt.Sprintf("Até %d itens", maximo))
 	}
 	for i := range cs {
 		k, p := &cs[i], fmt.Sprintf("%s[%d]", caminho, i)
 		if !camposDeColuna[k.Campo] {
-			return erroConfig(p+".campo", tituloConfigInvalida)
+			return ErroConfig(p+".campo", tituloConfigInvalida)
 		}
 		if k.Largura != nil && (*k.Largura < 60 || *k.Largura > 800) {
-			return erroConfig(p+".largura", tituloConfigInvalida)
+			return ErroConfig(p+".largura", tituloConfigInvalida)
 		}
 		tipo, err := c.campo(p, k.Campo, &k.CampoID)
 		if err != nil {
@@ -251,7 +251,7 @@ func (c *conferencia) cartao(k *CartaoVisualizacao) error {
 		k.Tamanho = "medio"
 	}
 	if !tamanhosCartao[k.Tamanho] {
-		return erroConfig("cartao.tamanho", tituloConfigInvalida)
+		return ErroConfig("cartao.tamanho", tituloConfigInvalida)
 	}
 	return c.colunas("cartao.campos", k.Campos, 8)
 }

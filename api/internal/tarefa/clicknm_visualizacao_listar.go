@@ -50,7 +50,7 @@ func ListarVisualizacoes(ctx context.Context, b Transacional, dn Donos, quem ses
 // faltaPrimeira: o nó sem nenhuma visualização ou o escritório sem a Minhas tarefas desta pessoa ou sem nenhuma
 // outra além dela.
 func faltaPrimeira(d donoVis, rows []db.Visualizaco) bool {
-	if d.Tipo != donoEscritorio {
+	if d.Tipo != DonoEscritorio {
 		return len(rows) == 0
 	}
 	minhas, outras := false, false
@@ -65,7 +65,7 @@ func semearVisualizacoes(ctx context.Context, q *db.Queries, quem sessao.Identid
 	if err := travarArvore(ctx, q, quem.TenantID); err != nil {
 		return err
 	}
-	if d.Tipo != noLista {
+	if d.Tipo != NoLista {
 		return semearPadraoDoNo(ctx, q, quem, d)
 	}
 	_, err := q.CriarVisualizacoesPadrao(ctx, db.CriarVisualizacoesPadraoParams{ConfigLista: configListaPadrao,
@@ -79,7 +79,7 @@ func semearVisualizacoes(ctx context.Context, q *db.Queries, quem sessao.Identid
 // semearPadraoDoNo: a Lista padrão do espaço ou da pasta; no escritório, a "Todas as tarefas" e a Minhas tarefas.
 func semearPadraoDoNo(ctx context.Context, q *db.Queries, quem sessao.Identidade, d donoVis) error {
 	nome := "Lista"
-	if d.Tipo == donoEscritorio {
+	if d.Tipo == DonoEscritorio {
 		nome = "Todas as tarefas"
 		if err := q.CriarMinhasTarefas(ctx, db.CriarMinhasTarefasParams{TenantID: quem.TenantID, UsuarioID: quem.UsuarioID, Config: configMinhas}); err != nil {
 			return fmt.Errorf("criar minhas tarefas: %w", err)

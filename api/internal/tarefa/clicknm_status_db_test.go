@@ -105,35 +105,35 @@ func TestStatusHerdaDoEspacoEDaPastaPropria(t *testing.T) {
 	ctx := t.Context()
 	c := novoClickNM(t, pool)
 	simples := []string{"A fazer", "Em andamento", "Concluído"}
-	conferirDono(t, pool, c, noLista, c.lista, noEspaco, c.espaco, simples...)
+	conferirDono(t, pool, c, NoLista, c.lista, NoEspaco, c.espaco, simples...)
 	pasta, err := db.New(pool).CriarPasta(ctx, db.CriarPastaParams{TenantID: c.tenant, EspacoID: c.espaco, Nome: "Casos", Ordem: "a"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	lista := novaLista(t, pool, c, pasta, "a1")
-	conferirDono(t, pool, c, noLista, lista, noEspaco, c.espaco, simples...)
-	conferirDono(t, pool, c, noPasta, pasta, noEspaco, c.espaco, simples...)
+	conferirDono(t, pool, c, NoLista, lista, NoEspaco, c.espaco, simples...)
+	conferirDono(t, pool, c, NoPasta, pasta, NoEspaco, c.espaco, simples...)
 	novos := []EntradaStatus{{Nome: "Novo", Cor: "#aabbcc", Grupo: GrupoNaoIniciado}, {Nome: "Feito", Cor: "#112233", Grupo: GrupoFechado}}
-	if _, err := AjustarStatus(ctx, pool, c.quem(), noPasta, pasta, proprios(novos)); err != nil {
+	if _, err := AjustarStatus(ctx, pool, c.quem(), NoPasta, pasta, proprios(novos)); err != nil {
 		t.Fatal(err)
 	}
-	conferirDono(t, pool, c, noPasta, pasta, noPasta, pasta, "Novo", "Feito")
-	conferirDono(t, pool, c, noLista, lista, noPasta, pasta, "Novo", "Feito")
-	conferirDono(t, pool, c, noLista, c.lista, noEspaco, c.espaco, simples...)
+	conferirDono(t, pool, c, NoPasta, pasta, NoPasta, pasta, "Novo", "Feito")
+	conferirDono(t, pool, c, NoLista, lista, NoPasta, pasta, "Novo", "Feito")
+	conferirDono(t, pool, c, NoLista, c.lista, NoEspaco, c.espaco, simples...)
 }
 
 func TestAjustarStatusExigeMapaELevaAsTarefas(t *testing.T) {
 	pool := testebanco.Pool(t)
 	ctx := t.Context()
 	c := novoClickNM(t, pool)
-	st := statusPorNome(t, pool, c, noEspaco, c.espaco)
+	st := statusPorNome(t, pool, c, NoEspaco, c.espaco)
 	tarefa := naEntrada(t, pool, c, db.CriarTarefaParams{})
 	if _, err := MudarLugar(ctx, pool, c.quem(), tarefa, uuidDe(t, st["Em andamento"]), pgtype.UUID{}); err != nil {
 		t.Fatal(err)
 	}
 	ficam := []EntradaStatus{{ID: st["A fazer"], Nome: "A fazer", Cor: "#aabbcc", Grupo: GrupoNaoIniciado},
 		{ID: st["Concluído"], Nome: "Concluído", Cor: "#112233", Grupo: GrupoFechado}}
-	_, err := AjustarStatus(ctx, pool, c.quem(), noEspaco, c.espaco, proprios(ficam))
+	_, err := AjustarStatus(ctx, pool, c.quem(), NoEspaco, c.espaco, proprios(ficam))
 	e, ok := errors.AsType[*ErrRegraClickNM](err)
 	if !ok || e.Titulo != tituloMapaFaltando || !slices.Equal(e.Faltam, []string{st["Em andamento"]}) {
 		t.Fatalf("esperado 422 com faltam [%s], veio %v", st["Em andamento"], err)
@@ -150,7 +150,7 @@ func TestAjustarStatusExigeMapaELevaAsTarefas(t *testing.T) {
 		t.Fatalf("o 422 não podia mexer na tarefa: %v", l.StatusID)
 	}
 	mapa := ItemMapa{DeStatusID: st["Em andamento"], ParaStatusID: st["A fazer"]}
-	cs, err := AjustarStatus(ctx, pool, c.quem(), noEspaco, c.espaco, proprios(ficam, mapa))
+	cs, err := AjustarStatus(ctx, pool, c.quem(), NoEspaco, c.espaco, proprios(ficam, mapa))
 	if err != nil || len(cs.Itens) != 2 {
 		t.Fatalf("ajuste com mapa: %+v %v", cs, err)
 	}
@@ -167,15 +167,15 @@ func TestAjustarStatusRegrasDo422(t *testing.T) {
 	ctx := t.Context()
 	c := novoClickNM(t, pool)
 	nao := false
-	_, err := AjustarStatus(ctx, pool, c.quem(), noEspaco, c.espaco, PedidoStatus{Proprios: &nao})
+	_, err := AjustarStatus(ctx, pool, c.quem(), NoEspaco, c.espaco, PedidoStatus{Proprios: &nao})
 	regra(t, err, tituloEspacoHerda)
 	semFechado := []EntradaStatus{{Nome: "A fazer", Cor: "#aabbcc", Grupo: GrupoNaoIniciado}, {Nome: "Indo", Cor: "#aabbcc", Grupo: GrupoAtivo}}
-	_, err = AjustarStatus(ctx, pool, c.quem(), noLista, c.lista, proprios(semFechado))
+	_, err = AjustarStatus(ctx, pool, c.quem(), NoLista, c.lista, proprios(semFechado))
 	regra(t, err, tituloConjuntoStatus)
 	repetido := []EntradaStatus{{Nome: "A fazer", Cor: "#aabbcc", Grupo: GrupoNaoIniciado}, {Nome: "a FAZER", Cor: "#aabbcc", Grupo: GrupoFechado}}
-	_, err = AjustarStatus(ctx, pool, c.quem(), noLista, c.lista, proprios(repetido))
+	_, err = AjustarStatus(ctx, pool, c.quem(), NoLista, c.lista, proprios(repetido))
 	regra(t, err, tituloNomeStatus)
-	if cs, err := VerStatus(ctx, pool, c.quem(), noLista, c.lista); err != nil || !cs.Herdado || len(cs.Itens) != 3 {
+	if cs, err := VerStatus(ctx, pool, c.quem(), NoLista, c.lista); err != nil || !cs.Herdado || len(cs.Itens) != 3 {
 		t.Fatalf("os 422 não podiam mudar a lista: %+v %v", cs, err)
 	}
 }
@@ -201,12 +201,12 @@ func TestModelosSemeiamUmaVezENomeRepetido(t *testing.T) {
 	if !slices.Equal(ids[0], ids[1]) {
 		t.Fatalf("a segunda leitura semeou de novo: %v %v", ids[0], ids[1])
 	}
-	m, err := SalvarModelo(ctx, pool, c.quem(), "Meu fluxo", noEspaco, c.espaco, pgtype.UUID{})
+	m, err := SalvarModelo(ctx, pool, c.quem(), "Meu fluxo", NoEspaco, c.espaco, pgtype.UUID{})
 	if err != nil || m.DeFabrica || len(m.Itens) != 3 {
 		t.Fatalf("salvar template: %+v %v", m, err)
 	}
-	_, err = SalvarModelo(ctx, pool, c.quem(), "Meu fluxo", noEspaco, c.espaco, pgtype.UUID{})
+	_, err = SalvarModelo(ctx, pool, c.quem(), "Meu fluxo", NoEspaco, c.espaco, pgtype.UUID{})
 	regra(t, err, tituloModeloRepetido)
-	_, err = SalvarModelo(ctx, pool, c.quem(), "Simples", noEspaco, c.espaco, pgtype.UUID{})
+	_, err = SalvarModelo(ctx, pool, c.quem(), "Simples", NoEspaco, c.espaco, pgtype.UUID{})
 	regra(t, err, tituloModeloRepetido)
 }

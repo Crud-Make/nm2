@@ -25,7 +25,7 @@ func (s *cenarioConsulta) restosDoFuzz() map[string][]string {
 	return map[string][]string{
 		cardContador: {""},
 		cardCarga:    {`,"por":"status"`, `,"por":"tag"`, `,"por":"responsavel"`},
-		cardCalculo:  {`,"operacao":"soma","campo":"campo","campoId":"` + s.campos[tipoCampoNumero].String() + `"`, `,"operacao":"media","campo":"tempoLancado"`},
+		cardCalculo:  {`,"operacao":"soma","campo":"campo","campoId":"` + s.campos[TipoCampoNumero].String() + `"`, `,"operacao":"media","campo":"tempoLancado"`},
 		cardGrafico:  {`,"forma":"barras","por":"prioridade"`, `,"forma":"linhas","por":"tempo","tempo":{"medida":"criadas","periodo":"dia","periodos":7}`},
 		cardTempo:    {`,"por":"pessoa","periodo":"semana"`, `,"por":"dia","periodo":"mes"`},
 	}
@@ -88,7 +88,7 @@ func conferirTempoDaAtendente(t *testing.T, d DadosCard, oculto, filtros string)
 
 func TestPainelNasceComModeloSimples(t *testing.T) {
 	s := novoCenarioConsulta(t)
-	dono := DonoVisualizacao{Tipo: noLista, ID: s.c.lista.String()}
+	dono := DonoVisualizacao{Tipo: NoLista, ID: s.c.lista.String()}
 	v, err := CriarVisualizacao(t.Context(), s.pool, equipeDoPool(s.pool), s.atendente, NovaVisualizacao{Tipo: tipoPainel, Nome: "Painel", Dono: &dono}, pgtype.UUID{})
 	if err != nil {
 		t.Fatal(err)
@@ -119,7 +119,7 @@ func TestPainelNasceComModeloSimples(t *testing.T) {
 
 func TestCardsValidadosAoSalvar(t *testing.T) {
 	s := novoCenarioConsulta(t)
-	dono := DonoVisualizacao{Tipo: noLista, ID: s.c.lista.String()}
+	dono := DonoVisualizacao{Tipo: NoLista, ID: s.c.lista.String()}
 	card := func(resto string) string {
 		return `{"id":"` + idCardTeste + `","titulo":"Card","largura":1` + resto + `}`
 	}
@@ -142,7 +142,7 @@ func TestCardsValidadosAoSalvar(t *testing.T) {
 		"cards[0].tempo.periodos":               card(`,"tipo":"grafico","forma":"barras","por":"tempo","tempo":{"medida":"criadas","periodo":"dia","periodos":13}`),
 		"cards[0].filtro.condicoes[0].operador": card(`,"tipo":"contador","filtro":{"ligacao":"e","condicoes":[{"campo":"prazo","operador":"contem","valores":["x"]}]}`),
 	}
-	casos["cards[0].campoId "] = card(`,"tipo":"calculo","operacao":"soma","campo":"campo","campoId":"` + s.campos[tipoCampoTexto].String() + `"`)
+	casos["cards[0].campoId "] = card(`,"tipo":"calculo","operacao":"soma","campo":"campo","campoId":"` + s.campos[TipoCampoTexto].String() + `"`)
 	for caminho, cards := range casos {
 		var cfg ConfigVisualizacao
 		if err := json.Unmarshal([]byte(`{"cards":[`+cards+`]}`), &cfg); err != nil {

@@ -15,21 +15,21 @@ var (
 func conferirD2(cfg ConfigVisualizacao) error {
 	if d := cfg.Datas; d != nil {
 		if d.Inicio != "" && d.Inicio != "inicio" {
-			return erroConfig("datas.inicio", tituloConfigInvalida)
+			return ErroConfig("datas.inicio", tituloConfigInvalida)
 		}
 		if d.Fim != "" && d.Fim != "prazo" {
-			return erroConfig("datas.fim", tituloConfigInvalida)
+			return ErroConfig("datas.fim", tituloConfigInvalida)
 		}
 	}
 	if cfg.Escala != "" && !escalasVisualizacao[cfg.Escala] {
-		return erroConfig("escala", tituloConfigInvalida)
+		return ErroConfig("escala", tituloConfigInvalida)
 	}
 	if len(cfg.Calculos) > 30 {
-		return erroConfig("calculos", "Até 30 itens")
+		return ErroConfig("calculos", "Até 30 itens")
 	}
 	for coluna, calc := range cfg.Calculos {
 		if coluna == "" || utf8.RuneCountInString(coluna) > 100 || TemNUL(coluna) || !calculosTabela[calc] {
-			return erroConfig("calculos", tituloConfigInvalida)
+			return ErroConfig("calculos", tituloConfigInvalida)
 		}
 	}
 	return nil

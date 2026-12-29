@@ -34,10 +34,10 @@ func (s *cenarioConsulta) condicoesDoFuzz() []string {
 		cond(filtroDe("inicio", "", "vazio")), cond(filtroDe("tipo", "", "e", q("tarefa"))),
 		cond(filtroDe("tipoId", "", "vazio")), cond(filtroDe("tarefaPai", "", "nao_vazio")),
 		cond(filtroDe("lista", "", "nao_e", q(s.lista2.String()))), cond(filtroDe("criadaPor", "", "nao_e", q(s.c.usuario.String()))),
-		cond(filtroDe("campo", c(tipoCampoTexto), "nao_contem", q("'; DROP TABLE tarefas; --"))),
-		cond(filtroDe("campo", c(tipoCampoNumero), "nao_e", "10")), cond(filtroDe("campo", c(tipoCampoData), "nao_vazio")),
-		cond(filtroDe("campo", c(tipoCampoEtiquetas), "nao_e", q(s.op1))), cond(filtroDe("campo", c(tipoCampoCaixa), "e", "false")),
-		cond(filtroDe("campo", c(tipoCampoRelacao), "vazio")), cond(filtroDe("campo", c(tipoCampoLocal), "vazio")),
+		cond(filtroDe("campo", c(TipoCampoTexto), "nao_contem", q("'; DROP TABLE tarefas; --"))),
+		cond(filtroDe("campo", c(TipoCampoNumero), "nao_e", "10")), cond(filtroDe("campo", c(TipoCampoData), "nao_vazio")),
+		cond(filtroDe("campo", c(TipoCampoEtiquetas), "nao_e", q(s.op1))), cond(filtroDe("campo", c(TipoCampoCaixa), "e", "false")),
+		cond(filtroDe("campo", c(TipoCampoRelacao), "vazio")), cond(filtroDe("campo", c(TipoCampoLocal), "vazio")),
 	}
 }
 
@@ -49,19 +49,19 @@ func (s *cenarioConsulta) configDoFuzz(r *rand.Rand, conds []string) string {
 		escolhidas[i] = conds[r.IntN(len(conds))]
 	}
 	agrupar := []string{"status", "responsavel", "prioridade", "tag", "prazo", "nenhum"}
-	campos := []string{tipoCampoListaSuspensa, tipoCampoEtiquetas, tipoCampoPessoas, tipoCampoCaixa}
+	campos := []string{TipoCampoListaSuspensa, TipoCampoEtiquetas, TipoCampoPessoas, TipoCampoCaixa}
 	grupo := fmt.Sprintf(`{"tipo":%q}`, agrupar[r.IntN(len(agrupar))])
 	if r.IntN(3) == 0 {
 		grupo = fmt.Sprintf(`{"tipo":"campo","campoId":%q}`, s.campos[campos[r.IntN(len(campos))]].String())
 	}
 	ordens := []string{`{"campo":"nome","direcao":"asc"}`, `{"campo":"prazo","direcao":"desc"}`,
-		`{"campo":"prioridade","direcao":"asc"}`, `{"campo":"campo","campoId":"` + s.campos[tipoCampoNumero].String() + `","direcao":"desc"}`}
+		`{"campo":"prioridade","direcao":"asc"}`, `{"campo":"campo","campoId":"` + s.campos[TipoCampoNumero].String() + `","direcao":"desc"}`}
 	ordem := ordens[:r.IntN(4)]
 	modos := []string{"recolhidas", "expandidas", "como_linhas"}
 	return fmt.Sprintf(`{"filtros":{"ligacao":%q,"condicoes":[%s]},"agruparPor":%s,"ordenarPor":[%s],"incluirFechadas":%t,`+
 		`"incluirSubtarefas":%t,"subtarefas":%q,"colunas":[{"campo":"campo","campoId":%q}]}`,
 		[]string{"e", "ou"}[r.IntN(2)], strings.Join(escolhidas, ","), grupo, strings.Join(ordem, ","), r.IntN(2) == 0,
-		r.IntN(2) == 0, modos[r.IntN(3)], s.campos[tipoCampoRelacao].String())
+		r.IntN(2) == 0, modos[r.IntN(3)], s.campos[TipoCampoRelacao].String())
 }
 
 func TestConsultaFuzzNaoVazaTenantNemPrivado(t *testing.T) {
@@ -70,13 +70,13 @@ func TestConsultaFuzzNaoVazaTenantNemPrivado(t *testing.T) {
 		sessao.Atendente: {"Privada": true, "Bê": true, "Arquivada": true},
 		sessao.Admin:     {"Bê": true, "Arquivada": true},
 	}
-	donos := []DonoVisualizacao{escritorioDono, {Tipo: noEspaco, ID: s.c.espaco.String()},
-		{Tipo: noPasta, ID: s.pasta.String()}, {Tipo: noLista, ID: s.c.lista.String()}}
+	donos := []DonoVisualizacao{escritorioDono, {Tipo: NoEspaco, ID: s.c.espaco.String()},
+		{Tipo: NoPasta, ID: s.pasta.String()}, {Tipo: NoLista, ID: s.c.lista.String()}}
 	r, conds := rand.New(rand.NewPCG(55, 4)), s.condicoesDoFuzz() //nolint:gosec // sorteio reprodutível do teste, não segredo
 	for i := range 300 {
 		quem := []sessao.Identidade{s.atendente, s.c.quem()}[i%2]
 		dono, cs := donos[r.IntN(len(donos))], conds
-		if dono.Tipo == noLista { // filtro por lista só fora da lista (422)
+		if dono.Tipo == NoLista { // filtro por lista só fora da lista (422)
 			cs = slices.DeleteFunc(slices.Clone(conds), func(c string) bool { return strings.Contains(c, `"lista"`) })
 		}
 		cfg := s.configDoFuzz(r, cs)
@@ -96,7 +96,7 @@ func TestConsultaFuzzNaoVazaTenantNemPrivado(t *testing.T) {
 
 func TestConsultaInjecao(t *testing.T) {
 	s := novoCenarioConsulta(t)
-	texto := s.campos[tipoCampoTexto].String()
+	texto := s.campos[TipoCampoTexto].String()
 	for _, v := range []string{`'; DROP TABLE tarefas; --`, `x' OR '1'='1`, `$1`, `%`} {
 		if ns := s.nomes(t, s.atendente, escritorioDono, filtroDe("campo", texto, "contem", q(v))); len(ns) != 0 {
 			t.Errorf("contem %q trouxe %v", v, ns)
@@ -126,7 +126,7 @@ func TestMontadorRecusaForaDaTabela(t *testing.T) {
 		{Campo: "campo", CampoID: "x", TipoCampo: "texto) OR (1=1", Operador: "contem"},
 		{Campo: "status; DROP TABLE tarefas", Operador: "e"},
 		{Campo: "prazo", Operador: "e OR 1=1"},
-		{Campo: "campo", TipoCampo: tipoCampoFormula, Operador: "vazio"},
+		{Campo: "campo", TipoCampo: TipoCampoFormula, Operador: "vazio"},
 	}
 	for _, k := range casos {
 		if _, err := m.condicao(k, "t", "filtros.condicoes[0]"); !ehRegra(err, http.StatusUnprocessableEntity) {
@@ -163,7 +163,7 @@ func TestConsultaStatementTimeoutNaTransacao(t *testing.T) {
 
 func TestConsultaTarefaCompleta(t *testing.T) {
 	s := novoCenarioConsulta(t)
-	soDaLista2 := novoCampo(t, db.New(s.pool), s.c.escritorio, "Da pasta", db.CriarCampoParams{Tipo: tipoCampoNumero, ListaID: s.lista2}).ID
+	soDaLista2 := novoCampo(t, db.New(s.pool), s.c.escritorio, "Da pasta", db.CriarCampoParams{Tipo: TipoCampoNumero, ListaID: s.lista2}).ID
 	cols := func(ids ...pgtype.UUID) string {
 		var cs []string
 		for _, id := range ids {
@@ -171,9 +171,9 @@ func TestConsultaTarefaCompleta(t *testing.T) {
 		}
 		return `{"colunas":[` + strings.Join(cs, ",") + `],"cartao":{"campos":[{"campo":"status"}]}}`
 	}
-	cfg := cols(s.campos[tipoCampoNumero], s.campos[tipoCampoRelacao], soDaLista2)
+	cfg := cols(s.campos[TipoCampoNumero], s.campos[TipoCampoRelacao], soDaLista2)
 	for _, quem := range []sessao.Identidade{s.atendente, s.c.quem()} {
-		r, err := s.consultar(t, quem, DonoVisualizacao{Tipo: noLista, ID: s.c.lista.String()}, cfg, nil, 1)
+		r, err := s.consultar(t, quem, DonoVisualizacao{Tipo: NoLista, ID: s.c.lista.String()}, cfg, nil, 1)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -189,7 +189,7 @@ func conferirAlfa(t *testing.T, s *cenarioConsulta, quem sessao.Identidade, a It
 		t.Fatalf("Alfa incompleta: %+v", a)
 	}
 	mascarada := strings.Contains(string(a.Campos[1].Valor), "semAcesso")
-	if a.Campos[0].CampoID != s.campos[tipoCampoNumero].String() || string(a.Campos[0].Valor) != "10" ||
+	if a.Campos[0].CampoID != s.campos[TipoCampoNumero].String() || string(a.Campos[0].Valor) != "10" ||
 		mascarada != (quem.Papel == sessao.Atendente) {
 		t.Errorf("campos da Alfa para %s: %+v", quem.Papel, a.Campos)
 	}

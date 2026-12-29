@@ -67,8 +67,8 @@ func ConsultarTarefasClickNM(ctx context.Context, b Transacional, quem sessao.Id
 			return err
 		}
 		q := db.New(tx)
-		if n.tipo != donoEscritorio {
-			if _, err := carregarNo(ctx, q, quem, n.tipo, n.id); err != nil {
+		if n.tipo != DonoEscritorio {
+			if _, err := CarregarNo(ctx, q, quem, n.tipo, n.id); err != nil {
 				return err
 			}
 		}
@@ -100,18 +100,18 @@ func prepararLeitura(ctx context.Context, tx pgx.Tx) error {
 func donoDaConsulta(d DonoVisualizacao) (noConsulta, error) {
 	n := noConsulta{tipo: d.Tipo}
 	switch d.Tipo {
-	case donoEscritorio:
+	case DonoEscritorio:
 		if d.ID != "" {
-			return n, erroConfig("dono.id", "O escritório não leva id")
+			return n, ErroConfig("dono.id", "O escritório não leva id")
 		}
 		return n, nil
-	case noEspaco, noPasta, noLista:
+	case NoEspaco, NoPasta, NoLista:
 		if n.id.Scan(d.ID) != nil {
-			return n, erroConfig("dono.id", "Dono sem id")
+			return n, ErroConfig("dono.id", "Dono sem id")
 		}
 		return n, nil
 	}
-	return n, erroConfig("dono.tipo", "Dono inválido")
+	return n, ErroConfig("dono.tipo", "Dono inválido")
 }
 
 // sqlConsulta é o SQL montado: o total (só o WHERE) e a página dos grupos, cada um com os parâmetros dele.

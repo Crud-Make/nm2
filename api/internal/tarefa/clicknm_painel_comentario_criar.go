@@ -96,7 +96,7 @@ func (c corpoComentarioPainel) novo() (NovoComentarioPainel, int) {
 
 func criarComentarioPainelHTTP(b Transacional, d Donos) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		id, ok := noDoCaminho(w, r)
+		id, ok := NoDoCaminho(w, r)
 		if !ok {
 			return
 		}

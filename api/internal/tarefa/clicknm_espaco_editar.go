@@ -55,7 +55,7 @@ func gravarEdicaoEspaco(ctx context.Context, q *db.Queries, quem sessao.Identida
 
 func editarEspacoHTTP(b Transacional) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		id, ok := noVisivel(w, r, b, noEspaco)
+		id, ok := noVisivel(w, r, b, NoEspaco)
 		if !ok {
 			return
 		}

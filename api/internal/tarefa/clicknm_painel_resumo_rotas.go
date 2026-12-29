@@ -33,7 +33,7 @@ func RotasClickNMPaineisResumo(v sessao.Validador, b Transacional, d Donos, r Re
 
 func lerResumoPainelHTTP(b Transacional, d Donos) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		id, ok := noDoCaminho(w, r)
+		id, ok := NoDoCaminho(w, r)
 		if !ok {
 			return
 		}
@@ -43,7 +43,7 @@ func lerResumoPainelHTTP(b Transacional, d Donos) http.HandlerFunc {
 			w.WriteHeader(http.StatusNoContent)
 			return
 		}
-		responderOuFalhar(w, r, "ler resumo do painel", http.StatusOK, res, err)
+		ResponderOuFalhar(w, r, "ler resumo do painel", http.StatusOK, res, err)
 	}
 }
 
@@ -55,13 +55,13 @@ func gerarResumoPainelHTTP(b Transacional, d Donos, ria ResumoIA) http.HandlerFu
 	porPainel := limite.Novo(1, limiteResumo)
 	return func(w http.ResponseWriter, r *http.Request) {
 		quem, _ := sessao.Ler(r.Context())
-		id, ok := noDoCaminho(w, r)
+		id, ok := NoDoCaminho(w, r)
 		if !ok {
 			return
 		}
 		v, err := painelVisivel(r.Context(), db.New(b), quem, id)
 		if err != nil {
-			responderOuFalhar(w, r, "gerar resumo do painel", http.StatusOK, nil, err)
+			ResponderOuFalhar(w, r, "gerar resumo do painel", http.StatusOK, nil, err)
 			return
 		}
 		if esgotado, espera := porPainel.Tentar(fmt.Sprintf("%s:%s:%t", quem.TenantID, id, lidoPorQuemNaoVe(v))); esgotado {
@@ -78,6 +78,6 @@ func gerarResumoPainelHTTP(b Transacional, d Donos, ria ResumoIA) http.HandlerFu
 			sessao.Problema(w, http.StatusServiceUnavailable, tituloResumoIndisponivel)
 			return
 		}
-		responderOuFalhar(w, r, "gerar resumo do painel", http.StatusOK, res, err)
+		ResponderOuFalhar(w, r, "gerar resumo do painel", http.StatusOK, res, err)
 	}
 }

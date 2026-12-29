@@ -22,9 +22,9 @@ type aplicacao struct {
 // no cria o nó do tipo dado: o espaço na raiz, a pasta no espaço, a lista no espaço e na pasta (nula = solta).
 func (a aplicacao) no(ctx context.Context, tipo string, espaco, pasta pgtype.UUID, e estruturaNo, chave pgtype.UUID) (pgtype.UUID, bool, error) {
 	switch tipo {
-	case noEspaco:
+	case NoEspaco:
 		return a.espaco(ctx, e, chave)
-	case noPasta:
+	case NoPasta:
 		return a.pasta(ctx, espaco, e, chave)
 	}
 	return a.lista(ctx, espaco, pasta, e, chave)
@@ -38,9 +38,9 @@ func (a aplicacao) espaco(ctx context.Context, e estruturaNo, chave pgtype.UUID)
 	if err != nil {
 		return pgtype.UUID{}, false, err
 	}
-	id, err := a.q.CriarEspaco(ctx, db.CriarEspacoParams{TenantID: t, Nome: e.Nome, Cor: textoOuNulo(e.Cor),
-		Icone: textoOuNulo(e.Icone), Privado: e.Privado, Ordem: ordem, CriadoPor: a.quem.UsuarioID, Chave: chave})
-	if semLinha(err) && chave.Valid {
+	id, err := a.q.CriarEspaco(ctx, db.CriarEspacoParams{TenantID: t, Nome: e.Nome, Cor: TextoOuNulo(e.Cor),
+		Icone: TextoOuNulo(e.Icone), Privado: e.Privado, Ordem: ordem, CriadoPor: a.quem.UsuarioID, Chave: chave})
+	if SemLinha(err) && chave.Valid {
 		id, err = a.q.EspacoPorChave(ctx, db.EspacoPorChaveParams{TenantID: t, Chave: chave})
 		return id, false, embrulhar("espaço por chave", err)
 	}
@@ -54,7 +54,7 @@ func (a aplicacao) espaco(ctx context.Context, e estruturaNo, chave pgtype.UUID)
 			return id, false, fmt.Errorf("membros do espaço: %w", err)
 		}
 	}
-	if err := a.conteudo(ctx, noEspaco, id, id, e); err != nil {
+	if err := a.conteudo(ctx, NoEspaco, id, id, e); err != nil {
 		return id, false, err
 	}
 	for _, p := range e.Pastas {
@@ -72,16 +72,16 @@ func (a aplicacao) pasta(ctx context.Context, espaco pgtype.UUID, e estruturaNo,
 	if err != nil {
 		return pgtype.UUID{}, false, err
 	}
-	id, err := a.q.CriarPasta(ctx, db.CriarPastaParams{TenantID: t, EspacoID: espaco, Nome: e.Nome, Cor: textoOuNulo(e.Cor),
+	id, err := a.q.CriarPasta(ctx, db.CriarPastaParams{TenantID: t, EspacoID: espaco, Nome: e.Nome, Cor: TextoOuNulo(e.Cor),
 		Ordem: ordem, Chave: chave})
-	if semLinha(err) && chave.Valid {
+	if SemLinha(err) && chave.Valid {
 		p, err := a.q.PastaPorChave(ctx, db.PastaPorChaveParams{TenantID: t, Chave: chave})
 		return p.ID, false, embrulhar("pasta por chave", err)
 	}
 	if err != nil {
 		return id, false, fmt.Errorf("criar pasta: %w", err)
 	}
-	if err := a.conteudo(ctx, noPasta, id, espaco, e); err != nil {
+	if err := a.conteudo(ctx, NoPasta, id, espaco, e); err != nil {
 		return id, false, err
 	}
 	return id, true, a.listas(ctx, espaco, id, e.Listas)
@@ -104,15 +104,15 @@ func (a aplicacao) lista(ctx context.Context, espaco, pasta pgtype.UUID, e estru
 		return pgtype.UUID{}, false, err
 	}
 	id, err := a.q.CriarLista(ctx, db.CriarListaParams{TenantID: t, EspacoID: espaco, PastaID: pasta, Nome: e.Nome,
-		Cor: textoOuNulo(e.Cor), Ordem: ordem, Chave: chave})
-	if semLinha(err) && chave.Valid {
+		Cor: TextoOuNulo(e.Cor), Ordem: ordem, Chave: chave})
+	if SemLinha(err) && chave.Valid {
 		l, err := a.q.ListaPorChave(ctx, db.ListaPorChaveParams{TenantID: t, Chave: chave})
 		return l.ID, false, embrulhar("lista por chave", err)
 	}
 	if err != nil {
 		return id, false, fmt.Errorf("criar lista: %w", err)
 	}
-	if err := a.conteudo(ctx, noLista, id, espaco, e); err != nil {
+	if err := a.conteudo(ctx, NoLista, id, espaco, e); err != nil {
 		return id, false, err
 	}
 	if a.comTarefas && e.origem.Valid {

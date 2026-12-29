@@ -23,26 +23,26 @@ const (
 	maxMoeda             = 1 << 53 // centavos que o JSON (número de ponto flutuante) guarda sem perder
 )
 
-var telefoneValido = regexp.MustCompile(`^\+[0-9]{8,15}$`)
+var TelefoneValido = regexp.MustCompile(`^\+[0-9]{8,15}$`)
 
 // conferidor devolve o valor normalizado; nil com ok = limpar, []pgtype.UUID = ids a conferir no banco.
 type conferidor func(cfg ConfigCampo, bruto []byte) (valor any, ok bool)
 
 var conferidores = map[string]conferidor{
-	tipoCampoTexto: textoAte(2000), tipoCampoTextoLongo: textoAte(100000), tipoCampoNumero: numeroValido,
-	tipoCampoMoeda: moedaValida, tipoCampoData: dataValida, tipoCampoListaSuspensa: opcaoValida,
-	tipoCampoEtiquetas: etiquetasValidas, tipoCampoCaixa: caixaValida, tipoCampoEmail: emailValido,
-	tipoCampoTelefone: telefoneOk, tipoCampoURL: urlValida, tipoCampoPessoas: pessoasValidas,
-	tipoCampoArquivos: idsAte(20), tipoCampoAvaliacao: avaliacaoValida, tipoCampoProgresso: progressoManual,
-	tipoCampoLocal: localValido, tipoCampoRelacao: idsAte(maxRelacao),
+	TipoCampoTexto: textoAte(2000), TipoCampoTextoLongo: textoAte(100000), TipoCampoNumero: numeroValido,
+	TipoCampoMoeda: moedaValida, TipoCampoData: dataValida, TipoCampoListaSuspensa: opcaoValida,
+	TipoCampoEtiquetas: etiquetasValidas, TipoCampoCaixa: caixaValida, TipoCampoEmail: emailValido,
+	TipoCampoTelefone: telefoneOk, TipoCampoURL: urlValida, TipoCampoPessoas: pessoasValidas,
+	TipoCampoArquivos: idsAte(20), TipoCampoAvaliacao: avaliacaoValida, TipoCampoProgresso: progressoManual,
+	TipoCampoLocal: localValido, TipoCampoRelacao: idsAte(maxRelacao),
 }
 
-// calculado: fórmula, votação e progresso fora do manual vêm prontos e não aceitam escrita.
-func calculado(c CampoPersonalizado) bool {
+// Calculado: fórmula, votação e progresso fora do manual vêm prontos e não aceitam escrita.
+func Calculado(c CampoPersonalizado) bool {
 	switch c.Tipo {
-	case tipoCampoFormula, tipoCampoVotacao:
+	case TipoCampoFormula, TipoCampoVotacao:
 		return true
-	case tipoCampoProgresso:
+	case TipoCampoProgresso:
 		return c.Config.Modo != "" && c.Config.Modo != "manual"
 	}
 	return false
@@ -148,7 +148,7 @@ func emailValido(_ ConfigCampo, bruto []byte) (any, bool) {
 
 func telefoneOk(_ ConfigCampo, bruto []byte) (any, bool) {
 	var s string
-	return s, json.Unmarshal(bruto, &s) == nil && telefoneValido.MatchString(s)
+	return s, json.Unmarshal(bruto, &s) == nil && TelefoneValido.MatchString(s)
 }
 
 func urlValida(_ ConfigCampo, bruto []byte) (any, bool) {

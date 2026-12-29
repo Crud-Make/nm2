@@ -25,7 +25,7 @@ func ComFonteSistema(ctx context.Context) context.Context {
 func peloSistema(ctx context.Context) bool { v, _ := ctx.Value(chaveSistema{}).(bool); return v }
 
 // IdentidadeDoSistema é como o job escreve no ClickNM: sem usuário, vendo todo espaço do tenant.
-func IdentidadeDoSistema(tenant pgtype.UUID) sessao.Identidade { return identidadeDoAgente(tenant) }
+func IdentidadeDoSistema(tenant pgtype.UUID) sessao.Identidade { return IdentidadeDoAgente(tenant) }
 
 // MoverAbertasDaSprint move, na transação, as abertas da lista de origem para a de destino pela escrita de lugar
 // (histórico e tarefa.movida.v1); devolve quantas foram.
@@ -101,12 +101,12 @@ func lembrarAoFechar(ctx context.Context, q *db.Queries, tenant, pasta pgtype.UU
 
 // sprintVisivel lê a lista visível e os dados de sprint dela; lista comum é 422.
 func sprintVisivel(ctx context.Context, q *db.Queries, quem sessao.Identidade, lista pgtype.UUID) (db.SprintDaListaRow, error) {
-	if _, err := listaVisivel(ctx, q, quem, lista); err != nil {
+	if _, err := ListaVisivel(ctx, q, quem, lista); err != nil {
 		return db.SprintDaListaRow{}, err
 	}
 	s, err := q.SprintDaLista(ctx, db.SprintDaListaParams{TenantID: quem.TenantID, ListaID: lista})
 	if errors.Is(err, pgx.ErrNoRows) {
-		return s, regra422("A lista não é de sprint")
+		return s, Regra422("A lista não é de sprint")
 	}
 	if err != nil {
 		return s, fmt.Errorf("sprint da lista: %w", err)

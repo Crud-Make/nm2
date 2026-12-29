@@ -59,7 +59,7 @@ func CriarPeloAgente(ctx context.Context, tx pgx.Tx, tenant pgtype.UUID, p Pedid
 	g := db.CriarTarefaParams{
 		TenantID: tenant, Descricao: p.Descricao, ResponsavelID: p.ResponsavelID, Prioridade: p.Prioridade, Prazo: p.Prazo,
 		ClienteID: p.ClienteID, ProcessoID: p.ProcessoID, AudienciaID: p.AudienciaID, MovimentacaoID: p.MovimentacaoID,
-		Origem: p.Origem, Motivo: textoOuNulo(p.Motivo), ChaveOrigem: textoOuNulo(p.ChaveOrigem),
+		Origem: p.Origem, Motivo: TextoOuNulo(p.Motivo), ChaveOrigem: TextoOuNulo(p.ChaveOrigem),
 	}
 	comEvento(&g, p.Evento)
 	id, criada, err = gravar(ctx, tx, g)
@@ -105,7 +105,7 @@ func doFato(ctx context.Context, tx pgx.Tx, tenant pgtype.UUID, chave string) (p
 	if err := q.TravarChave(ctx, tenant.String()+"|"+chave); err != nil {
 		return pgtype.UUID{}, fmt.Errorf("travar fato da tarefa: %w", err)
 	}
-	id, err := q.TarefaDoAgentePorChave(ctx, db.TarefaDoAgentePorChaveParams{TenantID: tenant, Chave: textoOuNulo(chave)})
+	id, err := q.TarefaDoAgentePorChave(ctx, db.TarefaDoAgentePorChaveParams{TenantID: tenant, Chave: TextoOuNulo(chave)})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return pgtype.UUID{}, nil
 	}

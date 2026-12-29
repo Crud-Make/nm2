@@ -26,21 +26,21 @@ type corpoValorNovo struct {
 	Valor   json.RawMessage `json:"valor"`
 }
 
-// valorNovo é um valor mandado na criação, com o id já lido.
-type valorNovo struct {
+// ValorNovo é um valor mandado na criação, com o id já lido.
+type ValorNovo struct {
 	CampoID pgtype.UUID
 	Valor   json.RawMessage
 }
 
 // valoresDoCorpo lê os campos[] do corpo: id inválido, repetido ou mais de 500 é 400.
-func valoresDoCorpo(cs *[]corpoValorNovo) ([]valorNovo, bool) {
+func valoresDoCorpo(cs *[]corpoValorNovo) ([]ValorNovo, bool) {
 	if cs == nil {
 		return nil, true
 	}
 	if len(*cs) > maxCamposNaCriacao {
 		return nil, false
 	}
-	vs, visto := make([]valorNovo, len(*cs)), map[pgtype.UUID]bool{}
+	vs, visto := make([]ValorNovo, len(*cs)), map[pgtype.UUID]bool{}
 	for i, c := range *cs {
 		if vs[i].CampoID.Scan(c.CampoID) != nil || visto[vs[i].CampoID] {
 			return nil, false
@@ -54,7 +54,7 @@ func valoresDoCorpo(cs *[]corpoValorNovo) ([]valorNovo, bool) {
 // obrigatório sem valor é 422.
 func gravarCamposDaNova(ctx context.Context, tx pgx.Tx, d Donos, quem sessao.Identidade, tarefa, lista pgtype.UUID, n NovaClickNM, cobrar bool) error {
 	q := db.New(tx)
-	cs, err := camposEmVigor(ctx, q, quem, lista)
+	cs, err := CamposEmVigor(ctx, q, quem, lista)
 	if err != nil {
 		return err
 	}
@@ -63,8 +63,8 @@ func gravarCamposDaNova(ctx context.Context, tx pgx.Tx, d Donos, quem sessao.Ide
 		porID[c.ID] = c.CampoPersonalizado
 	}
 	vs := n.Campos
-	if n.valoresDe != nil {
-		if vs, err = n.valoresDe(porID); err != nil {
+	if n.ValoresDe != nil {
+		if vs, err = n.ValoresDe(porID); err != nil {
 			return err
 		}
 	}
@@ -97,7 +97,7 @@ func gravarCamposDaNova(ctx context.Context, tx pgx.Tx, d Donos, quem sessao.Ide
 func faltamObrigatorios(cs []CampoEmVigor, preenchidos map[string]bool) error {
 	var faltam []string
 	for _, c := range cs {
-		if c.Obrigatorio && !preenchidos[c.ID] && !calculado(c.CampoPersonalizado) && c.Tipo != tipoCampoArquivos {
+		if c.Obrigatorio && !preenchidos[c.ID] && !Calculado(c.CampoPersonalizado) && c.Tipo != TipoCampoArquivos {
 			faltam = append(faltam, c.ID)
 		}
 	}

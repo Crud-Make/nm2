@@ -62,7 +62,7 @@ func (e *execucao) gravarCampos(ctx context.Context, tx pgx.Tx, lista pgtype.UUI
 		switch {
 		case !ok:
 			e.relatorio.campoSemTipo(campoSemPar{Nome: c.Nome, Tipo: c.Tipo})
-		case tipo == tipoCampoFormula:
+		case tipo == TipoCampoFormula:
 			formulas = append(formulas, c)
 		default:
 			if err := e.gravarCampo(ctx, tx, onde, c, tipo); err != nil {
@@ -94,9 +94,9 @@ func (e *execucao) gravarFormula(ctx context.Context, tx pgx.Tx, onde lugarDoCam
 	})
 	if !ok {
 		e.relatorio.falhou(falhaImportacao{Tipo: tipoMapaCampo, IDExterno: c.ID, Nome: c.Nome, Motivo: motivoFormulaTexto})
-		return e.gravarCampo(ctx, tx, onde, c, tipoCampoTexto)
+		return e.gravarCampo(ctx, tx, onde, c, TipoCampoTexto)
 	}
-	return e.gravarCampoConfig(ctx, tx, onde, c, tipoCampoFormula, ConfigCampo{Expressao: expr})
+	return e.gravarCampoConfig(ctx, tx, onde, c, TipoCampoFormula, ConfigCampo{Expressao: expr})
 }
 
 // citaveis indexa pelo id e pelo nome do ClickUp os campos da lista já importados com tipo que a fórmula aceita.

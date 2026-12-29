@@ -76,7 +76,7 @@ func editarVisualizacao(ctx context.Context, q *db.Queries, quem sessao.Identida
 		return v, err
 	}
 	eraPrivada := v.Privada
-	if v, err = q.EditarVisualizacao(ctx, p); semLinha(err) {
+	if v, err = q.EditarVisualizacao(ctx, p); SemLinha(err) {
 		return v, proibido()
 	} else if err != nil {
 		return v, fmt.Errorf("editar visualização: %w", err)
@@ -97,10 +97,10 @@ func conferirEdicaoVisualizacao(v db.Visualizaco, quem sessao.Identidade, e Edic
 		return proibido()
 	}
 	if valorOu(e.Privada, v.Privada) && valorOu(e.Padrao, v.Padrao) {
-		return regra422(tituloPrivadaPadrao)
+		return Regra422(tituloPrivadaPadrao)
 	}
 	if v.Padrao && e.Padrao != nil && !*e.Padrao {
-		return regra422(tituloPadraoSemOutra)
+		return Regra422(tituloPadraoSemOutra)
 	}
 	return nil
 }

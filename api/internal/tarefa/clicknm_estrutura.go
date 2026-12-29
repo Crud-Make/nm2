@@ -63,7 +63,7 @@ func capturarEstrutura(ctx context.Context, q *db.Queries, tenant pgtype.UUID, n
 	}
 	raiz := c.no(n.tipo, n.id, n.nome, n.cor, n.statusProprios)
 	c.encaixar(&raiz, n, pastas, listas)
-	if n.tipo == noEspaco {
+	if n.tipo == NoEspaco {
 		if err := dadosDoEspaco(ctx, q, tenant, n.id, &raiz); err != nil {
 			return raiz, err
 		}
@@ -77,7 +77,7 @@ func capturarEstrutura(ctx context.Context, q *db.Queries, tenant pgtype.UUID, n
 
 // filhosDoNo são as pastas e listas fora da lixeira dentro do nó (a lista só a si mesma).
 func filhosDoNo(ctx context.Context, q *db.Queries, tenant pgtype.UUID, n noA2) ([]db.ListarPastasDosEspacosRow, []db.ListarListasDosEspacosRow, error) {
-	if n.tipo == noLista {
+	if n.tipo == NoLista {
 		return nil, nil, nil
 	}
 	ids := []pgtype.UUID{n.espacoID}
@@ -91,13 +91,13 @@ func filhosDoNo(ctx context.Context, q *db.Queries, tenant pgtype.UUID, n noA2) 
 	}
 	var pastas []db.ListarPastasDosEspacosRow
 	for _, p := range ps {
-		if n.tipo == noEspaco || p.ID == n.id {
+		if n.tipo == NoEspaco || p.ID == n.id {
 			pastas = append(pastas, p)
 		}
 	}
 	var listas []db.ListarListasDosEspacosRow
 	for _, l := range ls {
-		if n.tipo == noEspaco || l.PastaID == n.id {
+		if n.tipo == NoEspaco || l.PastaID == n.id {
 			listas = append(listas, l)
 		}
 	}

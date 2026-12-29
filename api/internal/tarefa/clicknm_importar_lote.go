@@ -154,7 +154,7 @@ func (l *loteTarefas) carregarCampos(ctx context.Context, q *db.Queries, ts []cl
 		if err != nil {
 			return fmt.Errorf("campo do mapa: %w", err)
 		}
-		if l.campos[ext], err = campoDe(linha); err != nil {
+		if l.campos[ext], err = CampoDe(linha); err != nil {
 			return err
 		}
 	}

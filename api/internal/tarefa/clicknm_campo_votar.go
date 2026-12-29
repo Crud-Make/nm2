@@ -21,7 +21,7 @@ func VotarCampo(ctx context.Context, b Transacional, quem sessao.Identidade, tar
 	if err != nil {
 		return ValorCampo{}, err
 	}
-	if c.Tipo != tipoCampoVotacao {
+	if c.Tipo != TipoCampoVotacao {
 		return ValorCampo{}, regraCampo(c.ID, tituloNaoEVotacao)
 	}
 	var v ValorCampo
@@ -59,7 +59,7 @@ func gravarVoto(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, tarefa, 
 		return valorDosVotos(campo.String(), depois), err
 	}
 	id := campo.String()
-	m := Mudanca{Campo: prefixoCampo + id, Antes: antes[id], Depois: depois[id]}
+	m := Mudanca{Campo: PrefixoCampo + id, Antes: antes[id], Depois: depois[id]}
 	return valorDosVotos(id, depois), registrarEscrita(ctx, tx, quem, linha, m)
 }
 

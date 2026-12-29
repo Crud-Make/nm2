@@ -45,7 +45,7 @@ func criarDoModelo(ctx context.Context, b Transacional, quem sessao.Identidade, 
 		a := aplicacao{tx: tx, q: q, quem: quem}
 		var criado bool
 		id, criado, err = a.no(ctx, n.tipo, n.espaco, n.pasta, e, n.chave)
-		if n.tipo == noEspaco {
+		if n.tipo == NoEspaco {
 			espaco = id
 		}
 		if err != nil || !criado {
@@ -59,7 +59,7 @@ func criarDoModelo(ctx context.Context, b Transacional, quem sessao.Identidade, 
 // conferirDestinoDoModelo: o espaço (e a pasta) onde a pasta ou lista nasce precisa ser visível; o espaço novo precisa dos
 // templates de status semeados (o template sem status cai no Simples).
 func conferirDestinoDoModelo(ctx context.Context, q *db.Queries, quem sessao.Identidade, n novoDoModelo) error {
-	if n.tipo == noEspaco {
+	if n.tipo == NoEspaco {
 		return embrulhar("semear modelos", q.SemearModelosStatus(ctx, quem.TenantID))
 	}
 	if _, err := espacoVisivel(ctx, q, quem, n.espaco); err != nil {
