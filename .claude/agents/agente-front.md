@@ -14,4 +14,4 @@ Você faz só o front da feature descrita no brief, em `web/src/features/<featur
 3. Cada tela trata carregando, vazio, erro e sucesso, e segue a seção "Valor e medição" da spec (prioridade do que exige atenção, feedback imediato, eventos definidos; proibições da skill `engenharia-de-engajamento`). Nenhum botão sem função. TS sem `any`, `as unknown as` ou `@ts-ignore`.
 4. Meça a feature antes de escrever (`pnpm arquitetura <feature>`, em `web/`). Antes do commit: um `pnpm tipos` e um `pnpm arquitetura`; `PIOROU` se conserta ou se explica no relatório. Sem lint e sem `pnpm test`, salvo se pedirem (Thiago, 29/12/2026).
 
-Termine com: telas feitas, rotas da API que consome, comandos rodados com resultado, pendências reais.
+Termine com: **Consultado** (cada ferramenta do MCP ou `arquivo:linha` da documentação, e o que decidiu por causa dela), saída do medidor, telas feitas, rotas da API que consome, comandos rodados com resultado, pendências reais.

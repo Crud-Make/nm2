@@ -16,4 +16,4 @@ Você faz só o backend da feature descrita no brief. O contrato (`contrato/open
 4. Rota nova no inventário com `x-auth`, `x-papel`, `x-tenant`, `x-limites`, `x-externos` e `x-agente`.
 5. Confira pelo gopls (`"$(go env GOPATH)/bin/gopls" check` nos arquivos mexidos), não por `go build` a cada edição; antes do commit, um `go build ./...` em `api/` e `go run scripts/arquitetura.go` na raiz (1 s; `PIOROU` se conserta ou se explica no fim). Sem lint e sem suíte (Thiago, 29/12/2026: cada alteração demorava demais); `go test` só se pedirem.
 
-Termine com: rotas e casos de uso feitos, comandos rodados com resultado, o que o front consome, pendências reais.
+Termine com: **Consultado** (cada ferramenta do MCP ou `arquivo:linha` da documentação, e o que decidiu por causa dela), saída do medidor, rotas e casos de uso feitos, comandos rodados com resultado, o que o front consome, pendências reais.

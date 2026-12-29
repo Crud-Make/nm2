@@ -27,6 +27,13 @@ Um cenário por regra. Cada cenário vira um teste.
 
 O que esta feature não faz, mesmo que pareça óbvio.
 
+## Onde mora
+
+Preenchido antes de lançar os agentes (skill `entregar-feature`, passos 1 e 2).
+
+- **Já existe e será reusado:** (função, tabela, peça de tela, com `arquivo:linha` ou a ferramenta do MCP que mostrou)
+- **Módulo do Go e feature do front:** (skills `arquitetura` e `arquitetura-front`; se passar do limite, o subpacote ou a pasta nova)
+
 ## Dados
 
 Tabelas novas ou alteradas, com o módulo dono e os índices (começando por `tenant_id`).

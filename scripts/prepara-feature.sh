@@ -28,7 +28,7 @@ for parte in "$@"; do
   pasta="$raiz/nm2-$nome-$parte"
   [ -d "$pasta" ] || git -C "$principal" worktree add -q -b "$base-$parte" "$pasta" "$base"
   if [ "$papel" = front ]; then
-    (cd "$pasta/web" && pnpm install --frozen-lockfile --prefer-offline >/dev/null && pnpm -s gerar:api >/dev/null) &
+    (cd "$pasta/web" && pnpm install --frozen-lockfile --prefer-offline >/dev/null && pnpm -s gerar:api >/dev/null && pnpm -s gerar:ferramentas >/dev/null) &
   fi
 done
 wait
@@ -43,8 +43,8 @@ regras() {
 }
 pronto() {
   case "$1" in
-    banco | back) echo "go build ./... em api/" ;;
-    front) echo "pnpm tipos e pnpm build em web/" ;;
+    banco | back) echo "go build ./... em api/ e go run scripts/arquitetura.go na raiz, sem PIOROU" ;;
+    front) echo "pnpm tipos, pnpm build e pnpm arquitetura em web/, sem PIOROU" ;;
   esac
 }
 
@@ -57,9 +57,10 @@ for parte in "$@"; do
 --- $parte (agente-$papel) ---
 Trabalhe SÓ no worktree $raiz/nm2-$nome-$parte (branch $base-$parte, a partir de $base, que tem o contrato fixado).
 Leia antes: AGENTS.md, $(regras "$papel"). Código clean, nada para o futuro.
+Consulte o MCP da camada (ou a documentação salva) antes de escrever e siga a skill de arquitetura que você já carregou.
 Equipe: logo depois do lançamento a orquestradora manda o id de cada colega; fale direto com eles por SendMessage
 (o nome não resolve) e avise quem depende de você assim que a sua parte responder. Nunca espere um colega terminar.
 Pronto quando: $(pronto "$papel"). Commit e push do seu branch, sem PR.
-Relatório curto em pt-BR: arquivos, comandos rodados e resultado, o que não rodou.
+Relatório curto em pt-BR: Consultado (ferramenta do MCP ou arquivo:linha, e o que decidiu), saída do medidor, arquivos, comandos rodados e resultado, o que não rodou.
 EOF
 done

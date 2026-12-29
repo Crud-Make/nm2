@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+# Lembra a sessão (UserPromptSubmit) e cada agente que escreve código (SubagentStart) de consultar o MCP e seguir o padrão
+# antes de escrever (Thiago, 29/12/2026: "consultar o MCP e fazer seguindo os padrões"; "ponha como regra no hook"). Não trava.
+regra='Regra do Thiago (29/12/2026), para todo código novo ou alterado. ANTES de escrever: 1) consulte a fonte da camada, nunca a memória: Go no MCP do gopls (go_workspace, go_file_context, go_symbol_references, go_package_api; pacote externo no pkgsite), Meta no meta_social_technologies, API do Claude no claude-platform, front e Postgres em docs/referencia/ pelo INDICE.md; MCP fora do ar, avise; 2) siga a skill arquitetura (Go e banco) ou arquitetura-front (web): lugar do código e limites. DEPOIS: gopls check nos arquivos Go e o medidor (go run scripts/arquitetura.go na raiz, pnpm arquitetura em web/); PIOROU se conserta ou se explica. No relatório e no PR, a linha Consultado diz a ferramenta do MCP ou arquivo:linha e o que ela decidiu.'
+printf '{"hookSpecificOutput":{"hookEventName":"%s","additionalContext":"%s"}}\n' "$1" "$regra"
