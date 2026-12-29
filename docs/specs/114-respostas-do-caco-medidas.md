@@ -34,6 +34,21 @@ A régua é por texto: aprova resposta com o dado certo e conclusão ruim. Por i
 8. Dado um endereço com espaço em volta no link da resposta, então ele abre do mesmo jeito.
 9. As baterias de encaminhamento rodam como a produção: com a consulta estruturada desligada, menos a dela.
 
+Da varredura (Thiago, 29/12/2026: "vasculhe"), o que fazia o Caco errar sem ninguém ver:
+
+10. Dada uma lista que a ferramenta cortou (conversas, leads, reuniões, e-mails, Drive, acervo, contatos, prazos, processos, andamentos),
+    então o Caco recebe `temMais` e diz que há mais; nunca conta a parte como o total. Resultado vazio diz onde procurou.
+11. Dada uma ação que só acontece com o aceite, então nenhuma ferramenta e nenhum prompt diz que o Caco grava na hora. Documento anexado que
+    ainda não foi guardado é dito à pessoa.
+12. Dado o número do processo, com ou sem pontuação, então a pasta do cliente é achada por ele antes de se propor uma pasta nova.
+13. Dada a pergunta do que o cliente deve, então entram as parcelas de honorários, com o que venceu e o que falta.
+14. Dada a pergunta de prazo, então prazo é o do processo; tarefa vencida aparece com o nome de tarefa.
+15. Dada a pergunta por voz, então o Caco sabe a data e de quem é a conta, diz o que não consulta na ligação e avisa quando a resposta foi
+    cortada.
+16. Dado o classificador que responde fora do formato, então a pergunta segue sem área e ainda procura no material, em vez de falhar.
+17. Dada a pergunta sem área em que a base só tem material histórico, então o acervo também é consultado.
+18. A marca interna de citação do provedor nunca chega à pessoa.
+
 ## Agente integrado
 
 **Embedded AI Agent.** É o próprio Caco. Nenhuma ferramenta nova; nenhuma ganha poder de gravar. Prova: a bateria acima.
