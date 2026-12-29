@@ -35,9 +35,9 @@ func (embedderIgual) Embedar(_ context.Context, textos []string) (embedding.Resu
 }
 
 // materialIndexado grava as fontes do escritório, cada uma com o próprio nome no texto, e devolve a base.
-func materialIndexado(t *testing.T, pool *pgxpool.Pool, admin sessao.Identidade, fontes map[string]string) *conhecimento.Servico {
+func materialIndexado(t *testing.T, pool *pgxpool.Pool, e conhecimento.Embedder, admin sessao.Identidade, fontes map[string]string) *conhecimento.Servico {
 	t.Helper()
-	base, err := conhecimento.New(pool, embedderIgual{}, t.TempDir())
+	base, err := conhecimento.New(pool, e, t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -103,11 +103,11 @@ func TestBaseInstitucional_ChegaAoModeloEmTodaArea(t *testing.T) {
 	if err := pool.QueryRow(t.Context(), "INSERT INTO clientes (tenant_id, nome) VALUES ($1, 'Cliente Fictício') RETURNING id", tenant).Scan(&cliente); err != nil {
 		t.Fatal(err)
 	}
-	base := materialIndexado(t, pool, admin, map[string]string{"CACO-Tabela.md": "", "CACO-Direção.md": "restrita_direcao = true",
+	base := materialIndexado(t, pool, embedderIgual{}, admin, map[string]string{"CACO-Tabela.md": "", "CACO-Direção.md": "restrita_direcao = true",
 		"CACO-Financeiro.md": "areas = '{financeiro}'", "CACO-Contrato.pdf": "cliente_id = '" + cliente.String() + "'",
 		"E-mail 01/02/2026 10:00 · Assunto · 18c2f3a4": "", "ClickUp · Lista": ""})
 	outro, anaDoOutro := escritorioDoClickUp(t, pool)
-	materialIndexado(t, pool, sessao.Identidade{TenantID: outro, UsuarioID: anaDoOutro}, map[string]string{"CACO-Alheio.md": ""})
+	materialIndexado(t, pool, embedderIgual{}, sessao.Identidade{TenantID: outro, UsuarioID: anaDoOutro}, map[string]string{"CACO-Alheio.md": ""})
 	semArea, daArea := atendente(t, pool, tenant), atendente(t, pool, tenant)
 	daArea.Areas = []string{"financeiro"}
 

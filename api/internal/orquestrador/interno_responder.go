@@ -18,6 +18,7 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/agente/acervo"
 	"github.com/Crud-Make/nm2/api/internal/agente/equipe"
 	"github.com/Crud-Make/nm2/api/internal/chat"
+	"github.com/Crud-Make/nm2/api/internal/conhecimento"
 	"github.com/Crud-Make/nm2/api/internal/orquestrador/internal/db"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/eventos"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
@@ -146,7 +147,7 @@ func (n *Interno) responderConversa(ctx context.Context, p db.PedidosAgenteInter
 		logFalha(ctx, p, "identidade", err)
 		return falhou
 	}
-	acervoPronto := n.anteciparAcervo(ctx, quem, cliente, conversa)
+	acervoPronto, reformularAcervo := n.anteciparAcervo(ctx, quem, cliente, conversa)
 	base, cancelarBase := n.anteciparBase(ctx, quem, conversa)
 	defer cancelarBase()
 	registros := n.registrosLigado(ctx, p.TenantID)
@@ -154,19 +155,22 @@ func (n *Interno) responderConversa(ctx context.Context, p db.PedidosAgenteInter
 		ctx = acervo.ComConsultaEstruturada(ctx)
 	}
 	inicio := time.Now()
-	dominio, uso, err := classificar(ctx, n.modelo, conversa, registros)
+	e, uso, err := classificar(ctx, n.modelo, conversa, registros)
 	logDuracao(ctx, p, "classificar", inicio)
+	dominio := n.areaDe(e.dominio, conversa)
+	if dominio != dominioAcervo { // cada reformulação vai só para a busca que a área usa (spec 104)
+		reformularAcervo("", nil)
+	} else {
+		reformularAcervo(e.completa, e.buscas)
+	}
 	falhou.custo = uso.CustoCentavos
 	if err != nil {
 		logFalha(ctx, p, "classificar", err)
 		falhou.texto = textoDaFalha(err)
 		return falhou
 	}
-	if dominio == dominioNenhum && n.agentes.Leis != nil && len(conversa) > 0 && leis.CitaLei.MatchString(conversa[len(conversa)-1].Texto) {
-		dominio = dominioLeis // conversa livre que cita lei responde pelo texto oficial (spec 080)
-	}
-	if dominio == dominioNenhum || n.agente(dominio) == nil { // fora dos domínios: chat livre com a memória do escritório
-		return n.conversaLivre(n.comParcial(ctx, p), p, quem, conversa, base(ctx, p, dominioNenhum), falhou.custo)
+	if dominio == dominioNenhum { // fora dos domínios: chat livre com a memória do escritório
+		return n.conversaLivre(n.comParcial(ctx, p), p, quem, conversa, base(ctx, p, dominio, e.buscas), falhou.custo)
 	}
 	identidade, err := agente.IdentidadePublicada(ctx, n.pool, p.TenantID)
 	if err != nil {
@@ -174,7 +178,7 @@ func (n *Interno) responderConversa(ctx context.Context, p db.PedidosAgenteInter
 		return falhou
 	}
 	identidade += n.blocoDoContexto(ctx, p, quem, cliente) // o que o Caco lembra da pessoa e do escritório (spec 078)
-	pe := equipe.Pedido{Quem: quem, Mensagens: conversa, Agora: time.Now(), Identidade: identidade, ClienteID: cliente, Base: base(ctx, p, dominio)}
+	pe := equipe.Pedido{Quem: quem, Mensagens: conversa, Agora: time.Now(), Identidade: identidade, ClienteID: cliente, Base: base(ctx, p, dominio, e.buscas)}
 	responder := n.agente(dominio).ResponderEquipe
 	if dominio == dominioAcervo && acervoPronto != nil {
 		responder = acervoPronto
@@ -195,6 +199,18 @@ func (n *Interno) responderConversa(ctx context.Context, p db.PedidosAgenteInter
 	s := saidaDoDominio(resp, err)
 	s.dominio, s.ferramentas, s.custo = dominio, resp.Ferramentas, falhou.custo+resp.Uso.CustoCentavos
 	return s
+}
+
+// areaDe troca o domínio do classificador pelo que vai responder: a conversa livre que cita lei responde pelo texto oficial
+// (spec 080), e o domínio sem agente ligado cai na conversa livre.
+func (n *Interno) areaDe(dominio string, conversa []ia.Mensagem) string {
+	if dominio == dominioNenhum && len(conversa) > 0 && leis.CitaLei.MatchString(conversa[len(conversa)-1].Texto) {
+		dominio = dominioLeis
+	}
+	if n.agente(dominio) == nil {
+		return dominioNenhum
+	}
+	return dominio
 }
 
 // saidaDoDominio vê primeiro o que o agente gravou ou propôs: tarefa criada ou cartão valem mesmo com erro do modelo,
@@ -285,11 +301,12 @@ type antecipador interface {
 }
 
 // anteciparAcervo roda a busca do acervo em paralelo com o classificador (a busca é barata, o modelo não);
-// nil quando o acervo não antecipa ou a conversa está vazia.
-func (n *Interno) anteciparAcervo(ctx context.Context, quem sessao.Identidade, cliente pgtype.UUID, conversa []ia.Mensagem) func(context.Context, equipe.Pedido) (equipe.Resposta, error) {
+// nil quando o acervo não antecipa ou a conversa está vazia. A busca espera reformular, que se chama uma vez (spec 104).
+func (n *Interno) anteciparAcervo(ctx context.Context, quem sessao.Identidade, cliente pgtype.UUID, conversa []ia.Mensagem) (responder func(context.Context, equipe.Pedido) (equipe.Resposta, error), reformular func(completa string, buscas []string)) {
+	ctx, r := conhecimento.ComReformulacao(ctx, len(conversa) > 1)
 	a, ok := n.agentes.Acervo.(antecipador)
 	if !ok || len(conversa) == 0 {
-		return nil
+		return nil, r.Entregar
 	}
-	return a.Antecipar(ctx, quem, cliente, conversa[len(conversa)-1].Texto)
+	return a.Antecipar(ctx, quem, cliente, conversa[len(conversa)-1].Texto), r.Entregar
 }

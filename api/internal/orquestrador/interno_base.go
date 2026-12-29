@@ -19,6 +19,10 @@ import (
 // esperaDaBase é quanto a resposta espera a busca depois do classificador (spec 103, item 6).
 const esperaDaBase = 3 * time.Second
 
+// folgaDaReformulacao soma à espera quando há reformulações: a busca delas também tem 3 s, e estourando o prazo ainda
+// volta a da pergunta original (spec 104, item 8).
+const folgaDaReformulacao = time.Second
+
 var errBaseDemorou = errors.New("a busca na base passou do prazo")
 
 // BuscarBase devolve o material institucional para a pergunta, só o que quem pergunta vê e sem credencial (spec 103).
@@ -32,30 +36,37 @@ func usaBase(dominio string) bool {
 	return dominio != dominioAcervo && dominio != dominioRegistros && dominio != dominioEnsino
 }
 
-// anteciparBase começa a busca em paralelo com o classificador; a função devolvida espera por ela até esperaDaBase e
-// monta o bloco do pedido, vazio na área que não o usa. cancelar encerra a busca que a área não usou ou que demorou.
-func (n *Interno) anteciparBase(ctx context.Context, quem sessao.Identidade, conversa []ia.Mensagem) (bloco func(ctx context.Context, p db.PedidosAgenteInterno, dominio string) string, cancelar context.CancelFunc) {
+// anteciparBase começa a busca em paralelo com o classificador; a função devolvida, chamada uma vez, entrega as
+// reformulações à busca, espera por ela até esperaDaBase e monta o bloco do pedido, vazio na área que não o usa. cancelar encerra a busca que a área não usou ou que demorou.
+func (n *Interno) anteciparBase(ctx context.Context, quem sessao.Identidade, conversa []ia.Mensagem) (bloco func(ctx context.Context, p db.PedidosAgenteInterno, dominio string, buscas []string) string, cancelar context.CancelFunc) {
 	if n.buscarBase == nil || len(conversa) == 0 {
-		return func(context.Context, db.PedidosAgenteInterno, string) string { return "" }, func() {}
+		return func(context.Context, db.PedidosAgenteInterno, string, []string) string { return "" }, func() {}
 	}
 	type achado struct {
 		trechos []acervo.Trecho
 		err     error
 	}
 	ctxBusca, cancelar := context.WithCancel(ctx)
+	ctxBusca, r := conhecimento.ComReformulacao(ctxBusca, false)
 	ch := make(chan achado, 1)
 	go func() {
 		ts, err := n.buscarBase(ctxBusca, quem, conversa[len(conversa)-1].Texto)
 		ch <- achado{ts, err}
 	}()
-	return func(ctx context.Context, p db.PedidosAgenteInterno, dominio string) string {
+	return func(ctx context.Context, p db.PedidosAgenteInterno, dominio string, buscas []string) string {
 		if !usaBase(dominio) {
+			r.Entregar("", nil)
 			return ""
+		}
+		r.Entregar("", buscas)
+		espera := esperaDaBase
+		if len(buscas) > 0 {
+			espera += folgaDaReformulacao
 		}
 		var a achado
 		select {
 		case a = <-ch:
-		case <-time.After(esperaDaBase):
+		case <-time.After(espera):
 			a.err = errBaseDemorou
 		case <-ctx.Done():
 			a.err = ctx.Err()

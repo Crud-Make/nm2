@@ -185,7 +185,7 @@ func buscaHibrida(pool *pgxpool.Pool, m modulos, leisMCP, jurisMCP *mcpleis.Clie
 		}
 		lei := make(chan []string, 1) // RAG híbrido (spec 080): a lei oficial em paralelo com o acervo
 		go func() {
-			tl, err := leis.Trechos(ctx, leisMCP, pergunta)
+			tl, err := leis.Trechos(ctx, leisMCP, conhecimento.PerguntaCompleta(ctx, pergunta))
 			if err != nil {
 				slog.WarnContext(ctx, "acervo: legislacao", "erro", err)
 			}
@@ -193,7 +193,7 @@ func buscaHibrida(pool *pgxpool.Pool, m modulos, leisMCP, jurisMCP *mcpleis.Clie
 		}()
 		juris := make(chan []string, 1)
 		go func() {
-			tj, err := jurisprudencia.Trechos(ctx, jurisMCP, pergunta)
+			tj, err := jurisprudencia.Trechos(ctx, jurisMCP, conhecimento.PerguntaCompleta(ctx, pergunta))
 			if err != nil {
 				slog.WarnContext(ctx, "acervo: jurisprudencia", "erro", err)
 			}
@@ -224,7 +224,8 @@ type buscarNaBase func(ctx context.Context, tenant, cliente pgtype.UUID, pergunt
 func trechosDaBase(ctx context.Context, pool *pgxpool.Pool, naBase buscarNaBase, t, pasta pgtype.UUID, pergunta string) ([]acervo.Trecho, error) {
 	inicio := time.Now()
 	r, err := naBase(ctx, t, pasta, pergunta, 8)
-	slog.InfoContext(ctx, "agente_interno.etapa", "etapa", "busca_base", "dur_ms", time.Since(inicio).Milliseconds())
+	quantas, espera := conhecimento.MedidaDaReformulacao(ctx) // sem a espera do classificador, que não é da busca
+	slog.InfoContext(ctx, "agente_interno.etapa", "etapa", "busca_base", "dur_ms", (time.Since(inicio) - espera).Milliseconds(), "reformulacoes", quantas)
 	ts := make([]acervo.Trecho, 0, len(r.Itens))
 	for _, i := range r.Itens {
 		ts = append(ts, acervo.Trecho{Conteudo: i.Conteudo, Nota: i.Nota, Fonte: i.Fonte, Mencao: i.Mencao})

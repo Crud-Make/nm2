@@ -1,0 +1,175 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"testing"
+
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/Crud-Make/nm2/api/internal/agente/acervo"
+	"github.com/Crud-Make/nm2/api/internal/agente/financas"
+	"github.com/Crud-Make/nm2/api/internal/chat"
+	"github.com/Crud-Make/nm2/api/internal/conhecimento"
+	"github.com/Crud-Make/nm2/api/internal/orquestrador"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/embedding"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/eventos"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/ia/iateste"
+	mcpleis "github.com/Crud-Make/nm2/api/internal/plataforma/leis"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/testebanco"
+)
+
+// embedderPorNome põe em cada direção o texto que cita beta ou gama; o resto não se parece com nenhum dos dois.
+type embedderPorNome struct{ chamadas atomic.Int32 }
+
+func (e *embedderPorNome) Embedar(_ context.Context, textos []string) (embedding.Resultado, error) {
+	e.chamadas.Add(1)
+	r := embedding.Resultado{}
+	for _, t := range textos {
+		v, t := make([]float32, embedding.Dimensoes), strings.ToLower(t)
+		switch {
+		case strings.Contains(t, "beta"):
+			v[0] = 1
+		case strings.Contains(t, "gama"):
+			v[1] = 1
+		default:
+			v[2] = 1
+		}
+		r.Vetores = append(r.Vetores, v)
+	}
+	return r, nil
+}
+
+// cacoComBase é o Caco com a base de verdade no acervo e nas outras áreas, e o embedder para contar as buscas.
+type cacoComBase struct {
+	d        dependencias
+	embedder *embedderPorNome
+}
+
+// conversar grava as falas (a pessoa começa e termina, alternando com o Caco), responde a última com o JSON do
+// classificador e devolve o que o modelo da área recebeu e quantos embeddings a pergunta custou.
+func (c cacoComBase) conversar(t *testing.T, quem sessao.Identidade, classificacao string, falas ...string) (pedido string, embeddings int32) {
+	t.Helper()
+	pool := c.d.pool
+	var conversa, mensagem pgtype.UUID
+	if err := pool.QueryRow(t.Context(), `WITH c AS (INSERT INTO chat_conversas (tenant_id, tipo, nome, criado_por) VALUES ($1, 'agente', 'Caco', $2) RETURNING id)
+		INSERT INTO chat_participantes (tenant_id, conversa_id, usuario_id) SELECT $1, id, $2 FROM c RETURNING conversa_id`,
+		quem.TenantID, quem.UsuarioID).Scan(&conversa); err != nil {
+		t.Fatal(err)
+	}
+	for i, f := range falas {
+		autor := quem.UsuarioID
+		if i%2 == 1 {
+			autor = pgtype.UUID{}
+		}
+		if err := pool.QueryRow(t.Context(), `INSERT INTO chat_mensagens (tenant_id, conversa_id, autor_id, do_agente, texto)
+			VALUES ($1, $2, $3, $4, $5) RETURNING id`, quem.TenantID, conversa, autor, i%2 == 1, f).Scan(&mensagem); err != nil {
+			t.Fatal(err)
+		}
+	}
+	modelo := iateste.Novo(iateste.Texto(classificacao), iateste.Texto("ok"), iateste.Texto("ok"))
+	naBase := semCorrecaoPrivada(pool, c.d.m.base.BuscarComDocumentos)
+	n := orquestrador.NovoInterno(pool, modelo, orquestrador.Teto{Estourado: func(context.Context, pgtype.UUID) bool { return false }},
+		orquestrador.Agentes{Financeiro: financas.New(pool, nil, modelo), Acervo: acervoDeQuem{acervo.New(buscaHibrida(pool, c.d.m, nil, nil, naBase), modelo)}},
+		orquestrador.Pessoas{Identidade: func(context.Context, pgtype.UUID, pgtype.UUID) (sessao.Identidade, error) { return quem, nil }}).
+		ComBase(baseInstitucional(pool, c.d.m.base))
+	antes := c.embedder.chamadas.Load()
+	if err := n.Responder(t.Context(), eventos.Recebido{TenantID: quem.TenantID, ID: mensagem, Nome: chat.EventoPerguntaAoAgente,
+		Dados: eventos.Dados{"conversaId": conversa.String(), "mensagemId": mensagem.String(), "usuarioId": quem.UsuarioID.String()}}); err != nil {
+		t.Fatal(err)
+	}
+	ps := modelo.Pedidos()
+	if len(ps) < 2 {
+		t.Fatalf("chamadas ao modelo = %d", len(ps))
+	}
+	return ps[1].Estavel + ps[1].Volatil, c.embedder.chamadas.Load() - antes
+}
+
+// Spec 104: "e o outro?" chega ao modelo com o material do assunto da conversa, no acervo e fora dele, só com o que quem
+// pergunta vê; sem reformulação, ou com lixo nela, fica a busca da pergunta como veio.
+func TestCaco_EntendeAContinuacao(t *testing.T) {
+	pool := testebanco.Pool(t)
+	tenant, ana := escritorioDoClickUp(t, pool)
+	admin := sessao.Identidade{TenantID: tenant, UsuarioID: ana, Papel: sessao.Admin}
+	e := &embedderPorNome{}
+	c := cacoComBase{embedder: e, d: dependencias{pool: pool, m: modulos{base: materialIndexado(t, pool, e, admin, map[string]string{
+		"CACO-Beta.md": "", "CACO-Gama.md": "", "CACO-Beta-Direção.md": "restrita_direcao = true"})}}}
+	pessoa := atendente(t, pool, tenant)
+	conversa := []string{"quanto custa o gama?", "Custa o que está na tabela.", "e o outro?"}
+	const inteira = `"continua": true, "buscas": ["quanto custa o beta?", "preço do beta"]`
+	for _, caso := range []struct {
+		nome, campos string
+		quem         sessao.Identidade
+		falas        []string
+		ve           string
+		embeddings   int32 // o acervo e a base buscam a pergunta; a reformulação soma um, só na área que responde
+	}{
+		{"continuação", inteira, pessoa, conversa, "CACO-Beta.md", 3},
+		{"continuação, direção", inteira, admin, conversa, "CACO-Beta.md CACO-Beta-Direção.md", 3},
+		{"a original fica", inteira, pessoa, []string{"quanto custa o gama?"}, "CACO-Gama.md CACO-Beta.md", 3},
+		{"sem o campo", `"x": 0`, pessoa, conversa, "", 2},
+		{"saudação", `"continua": false, "buscas": []`, pessoa, []string{"bom dia"}, "", 2},
+		{"tipo errado", `"buscas": {"a": "beta"}`, pessoa, conversa, "", 2},
+		{"JSON quebrado", `"buscas": ["o "beta" custa?"]`, pessoa, conversa, "", 2},
+	} {
+		for _, dominio := range []string{"nenhum", "financeiro", "acervo"} {
+			pedido, n := c.conversar(t, caso.quem, `{"dominio": "`+dominio+`", "confianca": 0.9, `+caso.campos+`}`, caso.falas...)
+			for _, fonte := range []string{"CACO-Beta.md", "CACO-Beta-Direção.md", "CACO-Gama.md"} {
+				quer := 0
+				if strings.Contains(caso.ve, fonte) {
+					quer = 1
+				}
+				if tem := strings.Count(pedido, "Serviço Alfa, segundo "+fonte); tem != quer {
+					t.Errorf("%s em %s: %s aparece %d vezes, quero %d", caso.nome, dominio, fonte, tem, quer)
+				}
+			}
+			if strings.Contains(pedido, "segredo123") {
+				t.Errorf("%s em %s: credencial no pedido", caso.nome, dominio)
+			}
+			if n != caso.embeddings {
+				t.Errorf("%s em %s: %d embeddings, quero %d", caso.nome, dominio, n, caso.embeddings)
+			}
+		}
+	}
+}
+
+// Spec 104: a jurisprudência recebe a pergunta completa, numa chamada só.
+func TestBuscaHibrida_JurisprudenciaComAPerguntaCompleta(t *testing.T) {
+	var mu sync.Mutex
+	var consultas []string
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var m struct {
+			Method string
+			Params struct{ Arguments struct{ Query string } }
+		}
+		_ = json.NewDecoder(r.Body).Decode(&m)
+		if m.Method != "tools/call" {
+			_, _ = w.Write([]byte(`{"jsonrpc":"2.0","id":1,"result":{}}`))
+			return
+		}
+		mu.Lock()
+		defer mu.Unlock()
+		consultas = append(consultas, m.Params.Arguments.Query)
+		_, _ = w.Write([]byte(`{"jsonrpc":"2.0","id":1,"result":{"content":[{"type":"text","text":"ementa"}]}}`))
+	}))
+	t.Cleanup(s.Close)
+	semBase := func(context.Context, pgtype.UUID, pgtype.UUID, string, int) (conhecimento.Resultado, error) {
+		return conhecimento.Resultado{}, nil
+	}
+	buscar := buscaHibrida(testebanco.Pool(t), modulos{}, nil, mcpleis.Novo(s.URL, s.Client()), semBase)
+	ctx, r := conhecimento.ComReformulacao(t.Context(), true)
+	const inteira = "qual a jurisprudência sobre atraso de voo?"
+	go r.Entregar(inteira, []string{inteira})
+	if ts, err := buscar(ctx, pgtype.UUID{}, pgtype.UUID{}, "", "e a jurisprudência?"); err != nil || len(ts) != 1 {
+		t.Fatalf("trechos = %v (%v)", ts, err)
+	}
+	if len(consultas) != 1 || consultas[0] != inteira {
+		t.Errorf("consultas = %q, quero uma, com a pergunta completa", consultas)
+	}
+}
