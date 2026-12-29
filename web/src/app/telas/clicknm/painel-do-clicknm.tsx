@@ -2,7 +2,7 @@ import { getRouteApi } from "@tanstack/react-router";
 
 import { AbrirPainel } from "@/features/clicknm";
 
-import { useIrParaOPainel } from "../ir-ao-no";
+import { useIrParaOPainel } from "../../ir-ao-no";
 
 const rota = getRouteApi("/autenticada/clicknm/paineis/$visId");
 

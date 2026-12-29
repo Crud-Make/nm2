@@ -2,7 +2,7 @@ import { getRouteApi, useNavigate } from "@tanstack/react-router";
 
 import { TelaDoClickNM, type Aberto } from "@/features/clicknm";
 
-import { useIrPara, type Busca, type BuscaDaFolha } from "../ir-ao-no";
+import { useIrPara, type Busca, type BuscaDaFolha } from "../../ir-ao-no";
 
 const autenticada = getRouteApi("/autenticada");
 const folhaDoClicknm = getRouteApi("/autenticada/clicknm/folha");

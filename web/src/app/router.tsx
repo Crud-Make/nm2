@@ -48,7 +48,7 @@ const conexoes = createRoute({
   getParentRoute: () => autenticada,
   path: "/conexoes",
   validateSearch: validarConexoes,
-  component: lazyRouteComponent(() => import("./telas/conexoes"), "RotaConexoes"),
+  component: lazyRouteComponent(() => import("./telas/conexoes/conexoes"), "RotaConexoes"),
 });
 
 const agente = createRoute({

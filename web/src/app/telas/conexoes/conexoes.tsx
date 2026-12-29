@@ -4,7 +4,7 @@ import { Suspense, type ReactNode } from "react";
 import { TelaDeConexoes } from "@/features/conexoes";
 import { Carregando, Esqueleto } from "@/ui/estado";
 
-import type { BuscaDeConexoes } from "../busca-de-conexoes";
+import type { BuscaDeConexoes } from "../../busca-de-conexoes";
 
 const rota = getRouteApi("/autenticada/conexoes");
 

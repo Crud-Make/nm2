@@ -6,14 +6,14 @@ import { autenticada } from "./rota-autenticada";
 const painelDoClicknm = createRoute({
   getParentRoute: () => autenticada,
   path: "/clicknm/paineis/$visId",
-  component: lazyRouteComponent(() => import("./telas/painel-do-clicknm"), "RotaDoPainel"),
+  component: lazyRouteComponent(() => import("./telas/clicknm/painel-do-clicknm"), "RotaDoPainel"),
 });
 
 // a tela cheia de editar o layout do painel (055-I2, item 57); "Sair" volta ao painel com os dados
 const layoutDoPainel = createRoute({
   getParentRoute: () => autenticada,
   path: "/clicknm/paineis/$visId/layout",
-  component: lazyRouteComponent(() => import("./telas/layout-do-painel"), "RotaDoLayout"),
+  component: lazyRouteComponent(() => import("./telas/clicknm/layout-do-painel"), "RotaDoLayout"),
 });
 
 export const rotasDePaineis = [painelDoClicknm, layoutDoPainel] as const;

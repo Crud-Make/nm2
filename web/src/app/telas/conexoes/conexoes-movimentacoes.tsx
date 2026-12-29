@@ -1,6 +1,6 @@
 import { DetalheDaMovimentacao, ListaDeMovimentacoes } from "@/features/movimentacoes";
 
-import type { BuscaDeConexoes } from "../busca-de-conexoes";
+import type { BuscaDeConexoes } from "../../busca-de-conexoes";
 
 export function MovimentacoesDeConexoes({
   busca,

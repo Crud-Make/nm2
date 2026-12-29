@@ -44,7 +44,7 @@ Passe o conteúdo pronto (`children`) ou mova o estado junto.
 | Tela e pedaço de tela | `features/<feature>/componentes/`, com subpasta por assunto |
 | Buscar e gravar dado | `features/<feature>/api/`: chave, `queryOptions` e o hook juntos; o componente nunca chama `fetch` nem `cliente` |
 | Regra pura da tela (formatar, agrupar, validar, decidir) | Um `.ts` sem React na feature, com teste ao lado |
-| Rota, busca da URL e junção de duas features | `app/` |
+| Rota e busca da URL | `app/rota*.tsx`; o componente da rota, que junta as features, em `app/telas/` |
 | Peça visual sem regra, usada por duas features | `ui/` |
 | Regra de negócio, permissão e cálculo que vale dinheiro ou prazo | No Go, nunca só no front |
 
@@ -77,9 +77,14 @@ Não serve para calcular dado, reagir a clique, buscar dado da API nem zerar est
 
 ## Tela e rota
 
-- **Tela nova carrega quando a rota abre**, pela porta da feature:
-  `component: lazyRouteComponent(() => import("@/features/calculos"), "TelaDeCalculos")`.
-  Só funciona se nenhum outro arquivo importar a mesma feature direto: um `import` comum traz tudo de volta. `import type` pode.
+- **Toda tela baixa só quando a rota abre.** O arquivo da rota fica com `path`, `validateSearch` e `beforeLoad`; o componente mora em
+  `app/telas/<rota>.tsx` e entra por `component: lazyRouteComponent(() => import("./telas/producao"), "RotaProducao")`.
+  Dentro dele, `getRouteApi("/autenticada/producao-juridica")` lê a busca e a sessão; importar o arquivo da rota vira ciclo.
+- Um `import` comum da tela em `router.tsx`, `rota*.tsx`, `layout.tsx` ou `cabecalho.tsx` traz a feature de volta para a abertura.
+  Confira no `pnpm build`: o `index-*.js` tem cerca de 500 kB.
+- Parte pesada que só aparece por clique: `lazyRouteComponent` com `<Suspense>` próprio em volta (exemplo: `telas/conexoes/`).
+  Sem o `Suspense`, a página inteira some enquanto baixa.
+- CSS de feature: nome de classe e de `@keyframes` só dela. A ordem dos arquivos depende da tela que a pessoa abriu primeiro.
 - Biblioteca pesada (PDF, Word, gráfico) entra por `import()` na hora do uso.
 - Toda tela tem carregando, vazio, erro e com dados. Erro inesperado cai no `ErroDaRota`.
 - Componente nunca é declarado dentro de outro. `memo`, `useMemo` e `useCallback` só com lentidão medida.
