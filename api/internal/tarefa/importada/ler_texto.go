@@ -1,4 +1,4 @@
-package main
+package importada
 
 import (
 	"context"
@@ -6,13 +6,13 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Crud-Make/nm2/api/internal/agente/acervo"
 	"github.com/Crud-Make/nm2/api/internal/conhecimento"
 	"github.com/Crud-Make/nm2/api/internal/controladoria"
+	"github.com/Crud-Make/nm2/api/internal/tarefa/internal/db"
 )
 
 // Texto da tarefa no acervo (spec 091, 3ª rodada): os trechos ativos com o tarefa_id dela (filtro exato, índice
@@ -57,30 +57,10 @@ type registroDoTexto struct {
 	ComentariosDeFora         int      `json:"comentariosDeFora,omitempty"`
 }
 
-// trechoDaFonte é um trecho com a fonte dele e o arquivo do Drive da fonte, quando há.
-type trechoDaFonte struct {
-	FonteID, Nome, Arquivo, Caminho, Conteudo string
-}
-
-// sqlTrechosDaTarefa: trechos da versão ativa de fonte não arquivada, pela fonte e posição; o arquivo do Drive mais
-// recente da fonte (drive_arquivos não é único por fonte). Só as fontes que quem pede vê, pelo filtro do BuscarTrechos
-// (spec 092, regra 1: marcas conhecimento.ComDirecao/ComAreas no ctx).
-const sqlTrechosDaTarefa = `SELECT f.id::text, f.nome, coalesce(d.arquivo_id, ''), coalesce(d.caminho, ''), t.conteudo
-	FROM trechos_conhecimento t
-	JOIN fontes_conhecimento f ON f.tenant_id = t.tenant_id AND f.id = t.fonte_id AND f.versao_ativa_id = t.versao_id
-	LEFT JOIN LATERAL (SELECT a.arquivo_id, a.caminho FROM drive_arquivos a
-		WHERE a.tenant_id = f.tenant_id AND a.fonte_id = f.id ORDER BY a.modificado_em DESC LIMIT 1) d ON true
-	WHERE t.tenant_id = $1 AND t.tarefa_id = $2 AND f.estado <> 'arquivada'
-		AND ($3::boolean OR NOT f.restrita_direcao) AND ($3::boolean OR cardinality(f.areas) = 0 OR f.areas && $4::text[])
-	ORDER BY f.nome, f.id, t.posicao`
-
 // tarefaEscondida distingue a tarefa que só está em fonte que quem pede não vê (acervo.ErrTarefaSemAcesso) da que
 // não existe (spec 092, regra 1).
 func tarefaEscondida(ctx context.Context, pool *pgxpool.Pool, tenant pgtype.UUID, id string) error {
-	var existe bool
-	err := pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM trechos_conhecimento t
-		JOIN fontes_conhecimento f ON f.tenant_id = t.tenant_id AND f.id = t.fonte_id AND f.versao_ativa_id = t.versao_id
-		WHERE t.tenant_id = $1 AND t.tarefa_id = $2 AND f.estado <> 'arquivada')`, tenant, id).Scan(&existe)
+	existe, err := db.New(pool).TarefaTemTrecho(ctx, db.TarefaTemTrechoParams{TenantID: tenant, IDExterno: id})
 	switch {
 	case err != nil:
 		return fmt.Errorf("tarefa escondida: %w", err)
@@ -93,11 +73,8 @@ func tarefaEscondida(ctx context.Context, pool *pgxpool.Pool, tenant pgtype.UUID
 // textosNoAcervo junta os trechos de cada fonte, funde as fontes com o mesmo texto e aplica a cota a cada texto;
 // comRegistro lê o registro do texto pelo LerClickUp antes da cota.
 func textosNoAcervo(ctx context.Context, pool *pgxpool.Pool, tenant pgtype.UUID, id string, comRegistro bool) ([]textoNoAcervo, error) {
-	rows, err := pool.Query(ctx, sqlTrechosDaTarefa, tenant, id, conhecimento.DaDirecao(ctx), conhecimento.AreasDe(ctx))
-	if err != nil {
-		return nil, fmt.Errorf("trechos da tarefa: %w", err)
-	}
-	ts, err := pgx.CollectRows(rows, pgx.RowToStructByPos[trechoDaFonte])
+	ts, err := db.New(pool).TrechosDaTarefa(ctx, db.TrechosDaTarefaParams{TenantID: tenant, IDExterno: id,
+		Direcao: conhecimento.DaDirecao(ctx), Areas: conhecimento.AreasDe(ctx)})
 	if err != nil {
 		return nil, fmt.Errorf("trechos da tarefa: %w", err)
 	}
@@ -122,7 +99,7 @@ func textosNoAcervo(ctx context.Context, pool *pgxpool.Pool, tenant pgtype.UUID,
 
 // juntarTexto junta os trechos de uma fonte e funde com o texto igual de outra fonte. A chave é a da busca
 // (chaveDeConteudo): o tarefa_id e o corpo sem o cabeçalho, sem espaços e em minúsculas.
-func juntarTexto(textos []textoNoAcervo, id string, ts []trechoDaFonte) []textoNoAcervo {
+func juntarTexto(textos []textoNoAcervo, id string, ts []db.TrechosDaTarefaRow) []textoNoAcervo {
 	titulo, lista, corpos := semCabecalhos(id, ts)
 	texto := conhecimento.MascararCredenciais(colarCorpos(corpos))
 	f := fonteDoTexto{FonteID: ts[0].FonteID, Nome: ts[0].Nome, Caminho: ts[0].Caminho, Lista: lista, Trechos: len(ts)}
@@ -143,7 +120,7 @@ func juntarTexto(textos []textoNoAcervo, id string, ts []trechoDaFonte) []textoN
 
 // semCabecalhos tira de cada trecho o cabeçalho que a indexação repete em toda parte: "[Tarefa <id>] <título>" e, no
 // corte pelo marcador, "Lista: <nome>", que só é cabeçalho se igual em todas as partes (senão é corpo que começa assim).
-func semCabecalhos(id string, ts []trechoDaFonte) (titulo, lista string, corpos []string) {
+func semCabecalhos(id string, ts []db.TrechosDaTarefaRow) (titulo, lista string, corpos []string) {
 	prefixo := "[Tarefa " + id + "]"
 	for _, t := range ts {
 		primeira, corpo, _ := strings.Cut(t.Conteudo, "\n")
