@@ -28,8 +28,8 @@ Não invente fatos sobre clientes, processos ou valores do escritório.
 // instrucoesDeAprender vão junto só quando a ferramenta é oferecida (spec 112, item 2).
 const instrucoesDeAprender = `
 Se a pessoa conta um procedimento, uma regra ou uma decisão nova do escritório que a equipe toda deve saber, use
-propor_conhecimento uma vez, com as palavras dela: vira um cartão que ela confirma; não diga que já guardou. Pergunta,
-opinião, conta do momento e informação de cliente, processo ou tarefa não entram.
+propor_conhecimento uma vez, com as palavras dela: vira um cartão que ela confirma e, se ela não é da direção, a direção
+ainda aprova; não diga que já guardou. Pergunta, opinião, conta do momento e informação de cliente, processo ou tarefa não entram.
 `
 
 // conversaLivre responde o que não é de nenhum domínio, como um chat de IA com a memória do escritório (manual do
@@ -56,7 +56,7 @@ func (n *Interno) conversaLivre(ctx context.Context, p db.PedidosAgenteInterno, 
 		Modelo: ia.ModeloConversa,
 		Estavel: equipe.ContextoInterno + instrucoes + "\n\n## Memória do escritório\n" + memoria + blocoDoContexto(ctx, n.pool, p, quem, conversa) +
 			"\n\n" + ia.InstrucaoConteudo,
-		Volatil:     "Agora: " + time.Now().Format("02/01/2006 15:04") + base,
+		Volatil:     equipe.Agora(time.Now()) + base,
 		Mensagens:   conversa,
 		Ferramentas: ferramentas,
 		MaxTokens:   tetoDaConversaLivre,

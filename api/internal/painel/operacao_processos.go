@@ -50,8 +50,12 @@ func (l *leituraDaOperacao) lerPrazosEAudiencias(ctx context.Context, diasPrazo,
 	t := l.quem.TenantID
 	l.out.Janela = fmt.Sprintf("prazo de processo só até %s e audiência só até %s; o que vem depois não foi lido",
 		l.hoje.AddDate(0, 0, diasPrazo).Format(formatoDia), l.hoje.AddDate(0, 0, diasAudiencia).Format(formatoDia))
-	l.tentar(ctx, leituraPrazos, func(ctx context.Context) (err error) {
-		p.prazos, err = processo.PrazosEmAbertoAte(ctx, l.Banco, t, l.hoje.AddDate(0, 0, diasPrazo))
+	l.tentar(ctx, leituraPrazos, func(ctx context.Context) error {
+		prazos, depois, err := processo.PrazosEmAbertoAte(ctx, l.Banco, t, l.hoje.AddDate(0, 0, diasPrazo))
+		if p.prazos = prazos; depois != nil {
+			l.out.Janela += fmt.Sprintf(", fora o próximo prazo de processo: vence em %s (em %d dias), no processo %s",
+				depois.DataLimite.Format(formatoDia), diasEntre(l.hoje, depois.DataLimite), depois.Numero)
+		}
 		return err
 	})
 	l.tentar(ctx, leituraAudiencias, func(ctx context.Context) (err error) {

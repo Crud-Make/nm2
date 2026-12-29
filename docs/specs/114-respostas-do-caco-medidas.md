@@ -41,13 +41,19 @@ Da varredura (Thiago, 29/12/2026: "vasculhe"), o que fazia o Caco errar sem ning
 11. Dada uma ação que só acontece com o aceite, então nenhuma ferramenta e nenhum prompt diz que o Caco grava na hora. Documento anexado que
     ainda não foi guardado é dito à pessoa.
 12. Dado o número do processo, com ou sem pontuação, então a pasta do cliente é achada por ele antes de se propor uma pasta nova.
-13. Dada a pergunta do que o cliente deve, então entram as parcelas de honorários, com o que venceu e o que falta.
+13. Dada a pergunta do que o cliente deve, então entram as parcelas de honorários, com o que venceu, o que falta pagar e a soma pronta de todos.
 14. Dada a pergunta de prazo, então prazo é o do processo; tarefa vencida aparece com o nome de tarefa.
 15. Dada a pergunta por voz, então o Caco sabe a data e de quem é a conta, diz o que não consulta na ligação e avisa quando a resposta foi
     cortada.
 16. Dado o classificador que responde fora do formato, então a pergunta segue sem área e ainda procura no material, em vez de falhar.
 17. Dada a pergunta sem área em que a base só tem material histórico, então o acervo também é consultado.
 18. A marca interna de citação do provedor nunca chega à pessoa.
+19. Dada a busca que levou outra palavra junto do nome ("contestação da Marta"), então o resultado vazio diz que toda palavra precisa estar
+    no nome, e o Caco procura de novo só com ele.
+20. Dada a lista de prazos de processo, então ela diz quem responde por cada um.
+21. Dado o nome inteiro de um cliente, então é ele o escolhido, mesmo que outro nome o contenha ("Maria Souza" e "Maria Souza Lima").
+22. Dada a pergunta sobre como o próprio Caco age, então ela vai à área que faria aquilo e a resposta sai das regras dele; o procedimento do
+    escritório vem depois.
 
 ## Agente integrado
 

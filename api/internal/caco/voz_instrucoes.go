@@ -21,5 +21,5 @@ func (v VozAoVivo) agoraEQuem(ctx context.Context, quem sessao.Identidade) strin
 	if err != nil {
 		slog.WarnContext(ctx, "caco.voz_ao_vivo.nome", "tenant_id", quem.TenantID.String(), "erro", err)
 	}
-	return "\nAgora: " + time.Now().In(fusoSP).Format("02/01/2006 15:04") + " (horário de Brasília)." + equipe.QuemPergunta(nomes[quem.UsuarioID]) + "\n"
+	return "\n" + equipe.Agora(time.Now()) + equipe.QuemPergunta(nomes[quem.UsuarioID]) + "\n"
 }

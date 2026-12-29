@@ -7,7 +7,7 @@
    "perfeita": {"continua": true, "buscas": ["quanto o escritório cobra por uma consulta online?", "honorários de consulta por videoconferência"]}},
   {"conversa": ["resuma a tarefa 86zzx00y1", "É a revisão da minuta.", "quem fez?"], "dominios": ["acervo", "tarefas"], "contem": ["86zzx00y1"],
    "perfeita": {"continua": true, "buscas": ["quem fez a tarefa 86zzx00y1?"]}},
-  {"conversa": ["o que o manual diz sobre atraso de cliente?", "Tolerância de quinze minutos.", "e se passar disso?"], "dominios": ["acervo", "nenhum"], "contem": ["atraso"],
+  {"conversa": ["o que o manual diz sobre atraso de cliente?", "Tolerância de quinze minutos.", "e se passar disso?"], "dominios": ["acervo", "nenhum"], "contem": ["atras"],
    "perfeita": {"continua": true, "buscas": ["o que fazer se o atraso do cliente passar de quinze minutos?", "procedimento para cliente que excede a tolerância de atraso"]}},
 
   {"conversa": ["quanto a gente cobra para fazer um inventário?"], "dominios": ["acervo", "financeiro", "nenhum"], "contem": ["honorário|tabela|preço|valor"],

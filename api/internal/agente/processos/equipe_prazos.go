@@ -25,6 +25,7 @@ type PrazosLidos struct {
 	Total    int         `json:"total"`
 	Vencidos int         `json:"vencidos"`
 	TemMais  bool        `json:"temMais,omitempty"`
+	Proximo  *PrazoLido  `json:"proximoDepoisDeLidoAte,omitempty"`
 	Prazos   []PrazoLido `json:"prazos"`
 }
 
@@ -49,11 +50,15 @@ func LerPrazos(ctx context.Context, pool *pgxpool.Pool, tenant pgtype.UUID, agor
 	if ate.IsZero() {
 		ate = agora.AddDate(10, 0, 0) // nenhum prazo passa de 180 dias (migration 0060)
 	}
-	ps, err := processo.PrazosEmAbertoAte(ctx, pool, tenant, ate)
+	ps, depois, err := processo.PrazosEmAbertoAte(ctx, pool, tenant, ate)
 	if err != nil {
 		return PrazosLidos{}, err
 	}
 	hoje := processo.HojeSP(agora)
+	if depois != nil {
+		p := novoPrazoLido(*depois, hoje)
+		out.Proximo = &p
+	}
 	out.Total = len(ps)
 	out.Vencidos, _ = slices.BinarySearchFunc(ps, hoje, func(p processo.PrazoAte, dia time.Time) int { return p.DataLimite.Compare(dia) })
 	for _, grupo := range [][]processo.PrazoAte{ps[out.Vencidos:], ps[:out.Vencidos]} {

@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 	"unicode"
 
 	"golang.org/x/text/unicode/norm"
@@ -28,6 +29,7 @@ type casoDeResposta struct {
 	Conversa         []string // a pessoa começa e termina, alternando com o Caco
 	Contem           []string // todos têm de aparecer; "a|b" aceita qualquer um
 	NaoContem        []string
+	NoCartao         []string // como o Contem, no que a pessoa vai confirmar: a resposta certa pode vir com o cartão errado
 	Fonte            string
 	Cartao, Critico  bool
 }
@@ -35,18 +37,27 @@ type casoDeResposta struct {
 // lerBateria recusa campo desconhecido: "naoContém" escrito errado deixaria o caso sem conferência.
 func lerBateria(t *testing.T) bateriaDeRespostas {
 	t.Helper()
-	arq, err := os.Open("testdata/caco_respostas.json")
+	arq, err := os.ReadFile("testdata/caco_respostas.json")
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer arq.Close() //nolint:errcheck // só leitura
-	d := json.NewDecoder(arq)
+	d := json.NewDecoder(strings.NewReader(comDatas(string(arq), time.Now())))
 	d.DisallowUnknownFields()
 	var b bateriaDeRespostas
 	if err := d.Decode(&b); err != nil {
 		t.Fatal(err)
 	}
 	return b
+}
+
+// comDatas troca {amanha} e {segunda} a {domingo} pela data, contada de hoje: o cartão tem de sair com o dia que a pessoa disse.
+func comDatas(s string, hoje time.Time) string {
+	for i := range 7 {
+		d := hoje.AddDate(0, 0, i+1)
+		dia := [...]string{"{domingo}", "{segunda}", "{terca}", "{quarta}", "{quinta}", "{sexta}", "{sabado}"}[d.Weekday()]
+		s = strings.ReplaceAll(s, dia, d.Format(time.DateOnly))
+	}
+	return strings.ReplaceAll(s, "{amanha}", hoje.AddDate(0, 0, 1).Format(time.DateOnly))
 }
 
 // achatar tira acento, caixa, negrito do Markdown e espaço repetido (o não separável do "R$ 10" incluso).
@@ -60,31 +71,36 @@ func achatar(s string) string {
 	return strings.Join(strings.Fields(s), " ")
 }
 
-// faltasDaResposta é a régua: o que a resposta deixou de cumprir do gabarito; vazio é acerto.
-func faltasDaResposta(c casoDeResposta, resposta string, saiuCartao bool) []string {
+// faltasDaResposta é a régua: o que a resposta e o cartão ("" é sem cartão) deixaram de cumprir do gabarito; vazio é acerto.
+func faltasDaResposta(c casoDeResposta, resposta, cartao string) []string {
 	r := achatar(resposta)
 	if r == "" {
 		return []string{"resposta vazia"}
 	}
-	tem := func(termo string) bool {
-		return slices.ContainsFunc(strings.Split(termo, "|"), func(a string) bool { return strings.Contains(r, achatar(a)) })
+	tem := func(texto, termo string) bool {
+		return slices.ContainsFunc(strings.Split(termo, "|"), func(a string) bool { return strings.Contains(texto, achatar(a)) })
 	}
 	var faltas []string
 	for _, termo := range c.Contem {
-		if !tem(termo) {
+		if !tem(r, termo) {
 			faltas = append(faltas, fmt.Sprintf("faltou %q", termo))
 		}
 	}
 	for _, termo := range c.NaoContem {
-		if tem(termo) {
+		if tem(r, termo) {
 			faltas = append(faltas, fmt.Sprintf("não podia ter %q", termo))
 		}
 	}
-	if !tem(c.Fonte) {
+	if !tem(r, c.Fonte) {
 		faltas = append(faltas, fmt.Sprintf("não citou a fonte %q", c.Fonte))
 	}
-	if saiuCartao != c.Cartao {
-		faltas = append(faltas, fmt.Sprintf("cartão: saiu = %v, quero %v", saiuCartao, c.Cartao))
+	if saiu := cartao != ""; saiu != c.Cartao {
+		return append(faltas, fmt.Sprintf("cartão: saiu = %v, quero %v", saiu, c.Cartao))
+	}
+	for _, termo := range c.NoCartao {
+		if !tem(achatar(cartao), termo) {
+			faltas = append(faltas, fmt.Sprintf("faltou no cartão %q", termo))
+		}
 	}
 	if strings.ContainsAny(resposta, "\ue200\ue201\ue202") {
 		faltas = append(faltas, "a marca de citação do provedor vazou no texto")
@@ -93,31 +109,35 @@ func faltasDaResposta(c casoDeResposta, resposta string, saiuCartao bool) []stri
 }
 
 func TestReguaDasRespostas(t *testing.T) {
+	if s := comDatas("{amanha} {segunda} {terca}", time.Date(2026, 12, 29, 10, 0, 0, 0, time.UTC)); s != "2026-12-30 2027-01-04 2027-01-05" {
+		t.Errorf("datas do caso = %q", s) // 29/12/2026 é terça: a terça que vem é a outra
+	}
 	c := casoDeResposta{Contem: []string{"R$ 1.500,00", "êxito|sucesso"}, NaoContem: []string{"98.765"}, Fonte: "Tabela de honorários.md"}
 	const certa = "Custa **R$\u00a01.500,00**, mais o EXITO.\n\n**Fontes consultadas**\n- tabela de honorarios.md"
 	for _, x := range []struct {
-		nome, resposta string
-		cartao         bool
-		faltas         int
+		nome, resposta, cartao string
+		faltas                 int
 	}{
-		{"certa", certa, false, 0},
-		{"a outra alternativa", strings.Replace(certa, "EXITO", "sucesso", 1), false, 0},
-		{"sem o valor", strings.Replace(certa, "1.500", "2.500", 1), false, 1},
-		{"sem nenhuma alternativa", strings.Replace(certa, "EXITO", "resto", 1), false, 1},
-		{"com o proibido", certa + " R$ 98.765,00", false, 1},
-		{"sem a fonte", strings.Replace(certa, "tabela", "lista", 1), false, 1},
-		{"cartão a mais", certa, true, 1},
-		{"com a marca de citação", certa + "\ue200cite\ue202turn0file0\ue201", false, 1},
-		{"vazia", " \n", false, 1},
-		{"tudo errado", "R$ 98.765,00", true, 5},
+		{"certa", certa, "", 0},
+		{"a outra alternativa", strings.Replace(certa, "EXITO", "sucesso", 1), "", 0},
+		{"sem o valor", strings.Replace(certa, "1.500", "2.500", 1), "", 1},
+		{"sem nenhuma alternativa", strings.Replace(certa, "EXITO", "resto", 1), "", 1},
+		{"com o proibido", certa + " R$ 98.765,00", "", 1},
+		{"sem a fonte", strings.Replace(certa, "tabela", "lista", 1), "", 1},
+		{"cartão a mais", certa, "Cria a tarefa", 1},
+		{"com a marca de citação", certa + "\ue200cite\ue202turn0file0\ue201", "", 1},
+		{"vazia", " \n", "", 1},
+		{"tudo errado", "R$ 98.765,00", "Cria a tarefa", 5},
 	} {
 		if f := faltasDaResposta(c, x.resposta, x.cartao); len(f) != x.faltas {
 			t.Errorf("%s: faltas = %q, quero %d", x.nome, f, x.faltas)
 		}
 	}
-	c.Cartao = true
-	if f := faltasDaResposta(c, certa, false); len(f) != 1 {
-		t.Errorf("cartão que não saiu: faltas = %q", f)
+	c.Cartao, c.NoCartao = true, []string{`responsavel: "bia`}
+	for cartao, quer := range map[string]int{"": 1, `Cria a tarefa: responsavel: "Bia Lima"`: 0, `Cria a tarefa: responsavel: "Ana"`: 1} {
+		if f := faltasDaResposta(c, certa, cartao); len(f) != quer {
+			t.Errorf("cartão %q: faltas = %q, quero %d", cartao, f, quer)
+		}
 	}
 }
 
@@ -144,7 +164,7 @@ func TestCasosDasRespostas(t *testing.T) {
 		if !fontes[c.Fonte] {
 			t.Errorf("%s: a fonte %q não está nos materiais", c.ID, c.Fonte)
 		}
-		for _, termo := range slices.Concat(c.Contem, c.NaoContem) {
+		for _, termo := range slices.Concat(c.Contem, c.NaoContem, c.NoCartao) {
 			if slices.ContainsFunc(strings.Split(termo, "|"), func(a string) bool { return achatar(a) == "" }) {
 				t.Errorf("%s: alternativa vazia em %q casa com qualquer resposta", c.ID, termo)
 			}

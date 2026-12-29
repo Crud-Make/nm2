@@ -128,7 +128,7 @@ func TestOperacao_FalhaENadaPendente(t *testing.T) {
 	}
 }
 
-// O vazio só vale até o dia lido: o assunto que lê prazo e audiência diz até que dia leu cada um.
+// O vazio só vale até o dia lido: o assunto que lê prazo e audiência diz até que dia leu cada um e qual é o próximo prazo.
 func TestOperacao_DizAteQueDiaLeu(t *testing.T) {
 	m := novaMesaOperacao(t)
 	m.processo(t, m.a, "11111111120268260100", nil, 1, 3)
@@ -138,6 +138,9 @@ func TestOperacao_DizAteQueDiaLeu(t *testing.T) {
 			if quero := nome + " só até " + m.agora.AddDate(0, 0, ate[i]).Format(formatoDia); !strings.Contains(v.Janela, quero) {
 				t.Errorf("%s: janela = %q, quero %q", assunto, v.Janela, quero)
 			}
+		}
+		if quero := "vence em " + m.agora.AddDate(0, 0, 3).Format(formatoDia) + " (em 3 dias), no processo 1111111"; !strings.Contains(v.Janela, quero) {
+			t.Errorf("%s: janela = %q, quero %q", assunto, v.Janela, quero)
 		}
 	}
 }

@@ -53,9 +53,10 @@ func TestResponderEquipe_PrazoDeProcessoAoLadoDosPaineis(t *testing.T) {
 			Regra            string
 			Painel           map[string]any
 			PrazosDeProcesso *struct {
-				LidoAte string
-				Total   int
-				Prazos  []struct{ FaltamDias int }
+				LidoAte                string
+				Total                  int
+				ProximoDepoisDeLidoAte struct{ FaltamDias int }
+				Prazos                 []struct{ FaltamDias int }
 			}
 		}
 		if err := json.Unmarshal([]byte(res.Conteudo), &v); err != nil || res.Erro || v.Regra == "" || len(v.Painel) == 0 {
@@ -68,7 +69,7 @@ func TestResponderEquipe_PrazoDeProcessoAoLadoDosPaineis(t *testing.T) {
 			}
 			continue
 		}
-		if ps == nil || ps.Total != 1 || ps.Prazos[0].FaltamDias != 2 || ps.LidoAte != hoje.AddDate(0, 0, 7).Format("02/01/2006") {
+		if ps == nil || ps.Total != 1 || ps.Prazos[0].FaltamDias != 2 || ps.ProximoDepoisDeLidoAte.FaltamDias != 20 || ps.LidoAte != hoje.AddDate(0, 0, 7).Format("02/01/2006") {
 			t.Errorf("%s: prazos de processo = %+v", res.ChamadaID, ps)
 		}
 	}

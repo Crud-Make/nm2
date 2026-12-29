@@ -34,7 +34,7 @@ const (
 type medida struct {
 	casoDeResposta
 	texto, dominio, resultado string
-	cartao                    bool
+	cartao                    string // o que a pessoa vê para confirmar; vazio é sem cartão
 	tempo                     time.Duration
 	faltas                    []string
 }
@@ -196,9 +196,10 @@ func medir(t *testing.T, pool *pgxpool.Pool, caco *orquestrador.Interno, quem se
 		t.Fatal(err)
 	}
 	m.tempo = time.Since(inicio)
-	if err := pool.QueryRow(t.Context(), `SELECT m.texto, m.proposta_id IS NOT NULL, COALESCE(p.dominio, ''), p.resultado
+	if err := pool.QueryRow(t.Context(), `SELECT m.texto, COALESCE('Cartão: ' || x.resumo, ''), COALESCE(p.dominio, ''), p.resultado
 		FROM pedidos_agente_interno p
 		JOIN chat_mensagens m ON m.tenant_id = p.tenant_id AND m.conversa_id = p.conversa_id AND m.do_agente AND m.criada_em > p.criada_em
+		LEFT JOIN propostas_agente_interno x ON x.tenant_id = m.tenant_id AND x.id = m.proposta_id
 		WHERE p.tenant_id = $1 AND p.mensagem_id = $2 ORDER BY m.criada_em DESC, m.id DESC LIMIT 1`,
 		quem.TenantID, pergunta.ID).Scan(&m.texto, &m.cartao, &m.dominio, &m.resultado); err != nil {
 		t.Fatal(err)
@@ -246,7 +247,8 @@ func relatorioDasRespostas(medidas []medida, dolares float64) string {
 		porFrente[m.Frente] = f
 		tempos = append(tempos, m.tempo)
 		fmt.Fprintf(&casos, "\n## %s (%s)\n\n- Pergunta: %s\n- Quem: %s · domínio: %s · cartão: %v · tempo: %.1f s\n- Veredito: %s\n\n> %s\n",
-			m.ID, m.Frente, strings.Join(m.Conversa, " / "), m.Quem, m.dominio, m.cartao, m.tempo.Seconds(), veredito, strings.ReplaceAll(m.texto, "\n", "\n> "))
+			m.ID, m.Frente, strings.Join(m.Conversa, " / "), m.Quem, m.dominio, m.cartao != "", m.tempo.Seconds(), veredito,
+			strings.ReplaceAll(strings.TrimSpace(m.texto+"\n\n"+m.cartao), "\n", "\n> "))
 	}
 	topo.WriteString("# Respostas do Caco com o modelo real\n\n")
 	for _, frente := range ordenados(porFrente) {

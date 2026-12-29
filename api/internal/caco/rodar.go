@@ -12,6 +12,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/Crud-Make/nm2/api/internal/agente/equipe"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
 )
 
@@ -53,7 +54,7 @@ func (r *Rodada) Rodar(ctx context.Context, a Alvo, agora time.Time) error {
 	ctx, cancel := context.WithTimeout(ctx, ia.PrazoChamada)
 	defer cancel()
 	resp, err := r.Modelo.Conversar(ctx, ia.Pedido{Modelo: ia.ModeloConversa, Estavel: instrucoes,
-		Volatil: "Agora: " + agora.Format(time.DateTime), Ferramentas: Ferramentas, MaxTokens: 2048,
+		Volatil: equipe.Agora(agora), Ferramentas: Ferramentas, MaxTokens: 2048,
 		Mensagens: []ia.Mensagem{{Papel: ia.PapelUsuario, Texto: texto}}})
 	if err != nil {
 		return fmt.Errorf("modelo da rodada: %w", err)

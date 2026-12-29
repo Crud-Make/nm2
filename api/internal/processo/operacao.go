@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"math"
+	"slices"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
@@ -21,18 +22,23 @@ type PrazoAte struct {
 	Tipo, Resumo           string // da leitura da movimentação; vazios enquanto não foi lida
 }
 
-// PrazosEmAbertoAte devolve todos os prazos não cumpridos com data limite até o dia dado, vencidos incluídos.
-func PrazosEmAbertoAte(ctx context.Context, b Banco, tenant pgtype.UUID, ate time.Time) ([]PrazoAte, error) {
-	linhas, err := db.New(b).PrazosEmAbertoAte(ctx, db.PrazosEmAbertoAteParams{TenantID: tenant, Ate: diaPG(ate)})
+// PrazosEmAbertoAte devolve todos os prazos não cumpridos com data limite até o dia dado, vencidos incluídos, e o primeiro
+// depois dele (nil quando não há): sem ele, "nada até amanhã" esconderia qual é o próximo.
+func PrazosEmAbertoAte(ctx context.Context, b Banco, tenant pgtype.UUID, ate time.Time) ([]PrazoAte, *PrazoAte, error) {
+	// um ano a mais alcança todos: nenhum prazo passa de 180 dias (migration 0060)
+	linhas, err := db.New(b).PrazosEmAbertoAte(ctx, db.PrazosEmAbertoAteParams{TenantID: tenant, Ate: diaPG(ate.AddDate(1, 0, 0))})
 	if err != nil {
-		return nil, fmt.Errorf("prazos em aberto até a data: %w", err)
+		return nil, nil, fmt.Errorf("prazos em aberto até a data: %w", err)
 	}
 	out := make([]PrazoAte, len(linhas))
 	for i, l := range linhas {
 		out[i] = PrazoAte{ID: l.ID, ProcessoID: l.ProcessoID, Numero: FormatarCNJ(l.NumeroCnj), ParteContraria: l.ParteContraria,
 			DataLimite: data(l.DataLimite.Time), Dias: int(l.Dias), Corrido: l.Corrido, Tipo: l.Tipo, Resumo: l.ResumoEquipe}
 	}
-	return out, nil
+	if i := slices.IndexFunc(out, func(p PrazoAte) bool { return p.DataLimite.After(data(ate)) }); i >= 0 {
+		return out[:i], &out[i], nil
+	}
+	return out, nil, nil
 }
 
 // Responsaveis devolve quem responde por cada processo do tenant (caixa, advogado e estagiário da pasta), só gente ativa;

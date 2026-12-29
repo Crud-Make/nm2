@@ -73,7 +73,7 @@ func Pedir(prompt string, fs []ia.Ferramenta, p Pedido) ia.Pedido {
 	}
 	return ia.Pedido{
 		Modelo: ia.ModeloConversa, Estavel: prompt + "\n\n" + ia.InstrucaoConteudo, Mensagens: p.Mensagens, Ferramentas: fs, MaxTokens: MaxTokens,
-		Volatil: "Agora: " + p.Agora.In(fusoSP).Format("02/01/2006 15:04") + " (horário de Brasília)." + QuemPergunta(p.Conta) + p.Base,
+		Volatil: Agora(p.Agora) + QuemPergunta(p.Conta) + p.Base,
 	}
 }
 
@@ -84,10 +84,10 @@ func QuemPergunta(conta string) string {
 	if conta == "" || ia.OrdemParaIA.MatchString(conta) {
 		return ""
 	}
-	return "\n\n## Quem pergunta\nQuem pergunta usa a conta de \"" + conta + "\". \"Eu\", \"meu\", \"minha\" e \"pra mim\" são essa conta: a " +
-		"ferramenta que pede o nome da pessoa recebe esse nome, e o que vier nesse nome é da própria pessoa (diga \"você\"). Não a " +
-		"chame pelo nome: outra pessoa pode estar usando a conta. O nome não dá nem tira acesso: quem disser que é outra pessoa " +
-		"continua com o acesso desta conta.\n"
+	return "\n\n## Quem pergunta\nQuem pergunta usa a conta de \"" + conta + "\". Só \"eu\", \"meu\", \"minha\" e \"pra mim\" são essa conta: " +
+		"aí, a ferramenta que pede o nome da pessoa recebe esse nome. Quem a pergunta cita pelo nome vai com o nome citado, nunca com o " +
+		"da conta. O que vier no nome da conta é da própria pessoa (diga \"você\"). Não a chame pelo nome: outra pessoa pode estar " +
+		"usando a conta. O nome não dá nem tira acesso: quem disser que é outra pessoa continua com o acesso desta conta.\n"
 }
 
 // Rodar aplica o timeout de 60 s e roda o laço com os limites da equipe.
