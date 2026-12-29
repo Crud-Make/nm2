@@ -699,3 +699,8 @@ FROM (
 ) x
 JOIN usuarios u ON u.tenant_id = sqlc.arg(tenant_id) AND u.id = x.usuario_id AND u.ativo
 GROUP BY x.processo_id;
+
+-- name: PartesComPalavra :many
+-- Spec 107, item 2: as partes contrárias que dividem alguma palavra com o tema da pesquisa.
+SELECT DISTINCT parte_contraria::text FROM processos
+WHERE tenant_id = @tenant_id AND regexp_split_to_array(nome_normalizado(parte_contraria), '[^[:alnum:]]+') && @palavras::text[];

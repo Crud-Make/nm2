@@ -1879,6 +1879,37 @@ func (q *Queries) ParadosDoPainel(ctx context.Context, arg ParadosDoPainelParams
 	return items, nil
 }
 
+const partesComPalavra = `-- name: PartesComPalavra :many
+SELECT DISTINCT parte_contraria::text FROM processos
+WHERE tenant_id = $1 AND regexp_split_to_array(nome_normalizado(parte_contraria), '[^[:alnum:]]+') && $2::text[]
+`
+
+type PartesComPalavraParams struct {
+	TenantID pgtype.UUID
+	Palavras []string
+}
+
+// Spec 107, item 2: as partes contrárias que dividem alguma palavra com o tema da pesquisa.
+func (q *Queries) PartesComPalavra(ctx context.Context, arg PartesComPalavraParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, partesComPalavra, arg.TenantID, arg.Palavras)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var parte_contraria string
+		if err := rows.Scan(&parte_contraria); err != nil {
+			return nil, err
+		}
+		items = append(items, parte_contraria)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const prazoParaTarefa = `-- name: PrazoParaTarefa :one
 SELECT pz.id, pz.data_limite, pz.cumprido_em, m.id AS movimentacao_id, m.processo_id, p.numero_cnj,
        COALESCE(pz.criado_por, m.criado_por)::uuid AS responsavel_id

@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/Crud-Make/nm2/api/internal/conhecimento"
 	"github.com/Crud-Make/nm2/api/internal/drive/internal/db"
 	gdrive "github.com/Crud-Make/nm2/api/internal/plataforma/drive"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
@@ -34,6 +35,7 @@ var (
 type Documento struct {
 	FonteID    string   `json:"fonteId,omitempty"`
 	Nome       string   `json:"nome,omitempty"`
+	Situacao   string   `json:"situacao,omitempty"` // da fonte, em frase (spec 106)
 	Estado     string   `json:"estado,omitempty"`
 	Motivo     string   `json:"motivo,omitempty"`
 	Parte      int      `json:"parte,omitempty"`
@@ -213,9 +215,12 @@ func (m *Modulo) lerParte(ctx context.Context, tenant pgtype.UUID, vis visao, fo
 	d := Documento{FonteID: fonte.String(), Parte: parte}
 	var total int
 	var visivel bool
-	err := m.pool.QueryRow(ctx, `SELECT f.nome, f.estado, f.motivo, coalesce(v.trechos, 0), `+sqlVisivel+`
-		FROM fontes_conhecimento f LEFT JOIN versoes_conhecimento v ON v.tenant_id = f.tenant_id AND v.id = f.versao_ativa_id
-		WHERE f.tenant_id = $1 AND f.id = $2 AND f.estado <> 'arquivada'`, tenant, fonte, vis.direcao, vis.areas).Scan(&d.Nome, &d.Estado, &d.Motivo, &total, &visivel)
+	var situacao string
+	var valeAte pgtype.Date
+	err := m.pool.QueryRow(ctx, `SELECT f.nome, f.estado, f.motivo, coalesce(v.trechos, 0), `+sqlVisivel+`, s.situacao, s.vale_ate
+		FROM fontes_conhecimento f JOIN situacoes_fontes s ON s.tenant_id = f.tenant_id AND s.fonte_id = f.id
+		LEFT JOIN versoes_conhecimento v ON v.tenant_id = f.tenant_id AND v.id = f.versao_ativa_id
+		WHERE f.tenant_id = $1 AND f.id = $2 AND f.estado <> 'arquivada'`, tenant, fonte, vis.direcao, vis.areas).Scan(&d.Nome, &d.Estado, &d.Motivo, &total, &visivel, &situacao, &valeAte)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Documento{}, ErrDocumentoNaoAchado
 	}
@@ -225,6 +230,7 @@ func (m *Modulo) lerParte(ctx context.Context, tenant pgtype.UUID, vis visao, fo
 	if !visivel {
 		return Documento{}, ErrDocumentoSemAcesso
 	}
+	d.Situacao = conhecimento.FraseDaSituacao(situacao, valeAte)
 	d.Partes = (total + trechosPorParte - 1) / trechosPorParte
 	if parte > d.Partes {
 		return d, nil

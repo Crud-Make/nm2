@@ -87,6 +87,7 @@ function Lista({ materiais, admin }: { materiais: Material[]; admin: boolean }) 
             <span>Nome</span>
             <span>Tipo</span>
             <span>Estado</span>
+            <span>Situação</span>
             <span className="text-right">Trechos</span>
             <span>No ar desde</span>
             <span />

@@ -8,6 +8,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/Crud-Make/nm2/api/internal/chat"
 	"github.com/Crud-Make/nm2/api/internal/orquestrador/internal/db"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 	"github.com/Crud-Make/nm2/api/internal/tarefa"
@@ -41,7 +42,7 @@ var ferramentasSemTarefa = map[string]bool{
 	"listar_reunioes_do_periodo": true, "ler_horarios_livres": true, "propor_marcar_reuniao": true, "propor_desmarcar_reuniao": true,
 	"buscar_processos": true, "ver_processo": true, "ler_prazos_em_aberto": true, "listar_processos_parados": true,
 	"propor_concluir_prazo": true, "fazer_calculo": true, "listar_calculos": true, "listar_tipos_de_calculo": true, "ver_calculo": true,
-	"buscar_pasta": true, "criar_pasta": true, "propor_ajuste_do_manual": true, "estado_drive": true,
+	"buscar_pasta": true, "criar_pasta": true, "propor_ajuste_do_manual": true, "estado_drive": true, ferramentaDaInternet: true,
 }
 
 // trocaLeuTarefa diz se a conversa até a mensagem dada pode ter trazido dado de tarefa: alguma ferramenta fora da lista
@@ -54,6 +55,23 @@ func trocaLeuTarefa(ctx context.Context, q *db.Queries, tenant, conversa, ate pg
 	return slices.ContainsFunc(ps, func(p db.PedidosDaTrocaRow) bool {
 		return !p.TemPedido || slices.ContainsFunc(p.Ferramentas, func(f string) bool { return !ferramentasSemTarefa[f] })
 	}), nil
+}
+
+// falasParaMemoria é a troca que a memória lê. Se ela leu a internet, sem as falas do Caco, também a de depois que repete a
+// resposta: o que veio de página não vira memória (spec 107, item 12). O que a pessoa disse continua valendo.
+func falasParaMemoria(ctx context.Context, b db.DBTX, tenant, conversa, ate pgtype.UUID) ([]chat.Fala, error) {
+	falas, err := chat.Historico(ctx, b, tenant, conversa, ate, falasDaMemoria)
+	if err != nil {
+		return nil, fmt.Errorf("histórico para a memória: %w", err)
+	}
+	ps, err := db.New(b).PedidosDaTroca(ctx, db.PedidosDaTrocaParams{TenantID: tenant, ConversaID: conversa, Ate: ate, Limite: falasDaOrigem})
+	if err != nil {
+		return nil, fmt.Errorf("pesquisas da troca: %w", err)
+	}
+	if slices.ContainsFunc(ps, func(p db.PedidosDaTrocaRow) bool { return slices.Contains(p.Ferramentas, ferramentaDaInternet) }) {
+		falas = slices.DeleteFunc(falas, func(f chat.Fala) bool { return f.DoAgente })
+	}
+	return falas, nil
 }
 
 // origemPrivada diz se o texto não pode virar memória do escritório: cita título de tarefa privada ou sai de troca que
@@ -74,21 +92,26 @@ func citaPrivada(ctx context.Context, b db.DBTX, tenant pgtype.UUID, textos ...s
 	return privados.Citado(textos...), nil
 }
 
-// conferirOperacoes tira a operação sobre memória que o modelo não viu e troca pela memória pessoal a que levaria ao
-// escritório o que veio de tarefa privada: lembrar perde o escritorio e atualizar a do escritório vira uma nova, da
-// pessoa, sem tocar na de todos.
-func (n *Interno) conferirOperacoes(ctx context.Context, tenant, conversa, ate pgtype.UUID, lembradas []memoriaLida, ops []operacaoDeMemoria) ([]operacaoDeMemoria, error) {
-	doEscritorio := map[string]bool{}
+// conferirOperacoes tira a operação sobre memória que o modelo não viu, dá o dono a cada uma (spec 108) e troca pela
+// memória pessoal a que levaria a outras pessoas (escritório ou cliente) o que veio de tarefa privada: lembrar fica com a
+// pessoa e atualizar a de todos vira uma nova, da pessoa, sem tocar nela. cliente é o da conversa.
+func (n *Interno) conferirOperacoes(ctx context.Context, tenant, conversa, ate, cliente pgtype.UUID, lembradas []memoriaLida, ops []operacaoDeMemoria) ([]operacaoDeMemoria, error) {
+	vistas := map[string]memoriaLida{}
 	for _, m := range lembradas {
-		doEscritorio[m.ID] = m.DoEscritorio
+		vistas[m.ID] = m
 	}
 	var out []operacaoDeMemoria
 	for _, o := range ops {
-		if _, viu := doEscritorio[o.ID]; o.Acao != "lembrar" && !viu {
+		m, viu := vistas[o.ID]
+		if o.Acao != "lembrar" && !viu {
 			continue
 		}
-		paraTodos := o.Acao == "lembrar" && o.Escritorio || o.Acao == "atualizar" && doEscritorio[o.ID]
-		if paraTodos {
+		o, err := n.comDono(ctx, tenant, cliente, m, o)
+		if err != nil {
+			return nil, err
+		}
+		deOutros := m.DoEscritorio || m.ClienteID.Valid
+		if o.Acao == "lembrar" && (o.Escritorio || o.clienteID.Valid) || o.Acao == "atualizar" && deOutros {
 			privada, err := origemPrivada(ctx, n.pool, tenant, conversa, ate, o.Texto)
 			if err != nil {
 				return nil, err
@@ -100,6 +123,31 @@ func (n *Interno) conferirOperacoes(ctx context.Context, tenant, conversa, ate p
 		out = append(out, o)
 	}
 	return out, nil
+}
+
+// comDono põe o cliente na operação. O fato sobre cliente é do cliente, nunca do escritório; sem cliente identificado, fica
+// com a pessoa. A atualização que levaria o fato de um cliente à memória do escritório ou de outro cliente vira uma nova.
+func (n *Interno) comDono(ctx context.Context, tenant, cliente pgtype.UUID, m memoriaLida, o operacaoDeMemoria) (operacaoDeMemoria, error) {
+	if o.Acao != "lembrar" {
+		o.Escritorio, o.Cliente, o.clienteID = false, false, m.ClienteID
+		if o.Acao == "atualizar" && o.Texto == m.Texto && o.Tipo == m.Tipo {
+			o.Acao = acaoRepetir
+		}
+		if pessoal := !m.DoEscritorio && !m.ClienteID.Valid; o.Acao != "atualizar" || pessoal {
+			return o, nil
+		}
+	}
+	id, citou, err := clienteDe(ctx, n.pool, tenant, cliente, o.Texto)
+	if err != nil {
+		return o, err
+	}
+	switch {
+	case o.Acao == "atualizar" && citou && id != m.ClienteID:
+		return operacaoDeMemoria{Acao: "lembrar", Tipo: o.Tipo, Texto: o.Texto, clienteID: id}, nil
+	case o.Acao == "lembrar" && (citou || o.Cliente):
+		o.Escritorio, o.clienteID = false, id
+	}
+	return o, nil
 }
 
 // soVisiveis lê as memórias em páginas e deixa de fora as que citam tarefa privada que o leitor não vê, até encher o
@@ -131,11 +179,39 @@ func soVisiveis[M any](ctx context.Context, b db.DBTX, leitor sessao.Identidade,
 	}
 }
 
-// memoriasDoContexto são as memórias do leitor e do escritório que ele vê, as do cliente citado primeiro.
-func memoriasDoContexto(ctx context.Context, b db.DBTX, leitor sessao.Identidade, cliente pgtype.UUID, limite int) ([]db.CacoMemoria, error) {
+// memoriasDoContexto são as memórias que o Caco recebe para a pergunta: as que têm a ver com ela, por palavra e sem limite
+// de idade, e depois as mais recentes. Só as do leitor, as do escritório e, com cliente, as dele. Pergunta sem assunto
+// traz só as recentes.
+func memoriasDoContexto(ctx context.Context, b db.DBTX, leitor sessao.Identidade, cliente pgtype.UUID, pergunta string, limite int) ([]memoriaLida, error) {
 	q := db.New(b)
-	return soVisiveis(ctx, b, leitor, limite, func(pagina, pular int32) ([]db.CacoMemoria, error) {
+	texto := func(m db.ListarCacoMemoriasContextoRow) string { return m.CacoMemoria.Texto }
+	achadas, err := soVisiveis(ctx, b, leitor, min(memoriasDaPergunta, limite), func(pagina, pular int32) ([]db.ListarCacoMemoriasContextoRow, error) {
+		ms, err := q.BuscarCacoMemorias(ctx, db.BuscarCacoMemoriasParams{TenantID: leitor.TenantID, UsuarioID: leitor.UsuarioID,
+			ClienteID: cliente, Pergunta: cortar(pergunta, maxRunasFala), Limite: pagina, Pular: pular})
+		out := make([]db.ListarCacoMemoriasContextoRow, len(ms))
+		for i, m := range ms {
+			out[i] = db.ListarCacoMemoriasContextoRow(m)
+		}
+		return out, err
+	}, texto)
+	if err != nil {
+		return nil, fmt.Errorf("memórias da pergunta: %w", err)
+	}
+	recentes, err := soVisiveis(ctx, b, leitor, limite, func(pagina, pular int32) ([]db.ListarCacoMemoriasContextoRow, error) {
 		return q.ListarCacoMemoriasContexto(ctx, db.ListarCacoMemoriasContextoParams{TenantID: leitor.TenantID,
 			UsuarioID: leitor.UsuarioID, ClienteID: cliente, Limite: pagina, Pular: pular})
-	}, func(m db.CacoMemoria) string { return m.Texto })
+	}, texto)
+	if err != nil {
+		return nil, fmt.Errorf("memórias recentes: %w", err)
+	}
+	vistas := map[pgtype.UUID]bool{}
+	var out []memoriaLida
+	for _, r := range append(achadas, recentes...) {
+		if m := r.CacoMemoria; !vistas[m.ID] && len(out) < limite {
+			vistas[m.ID] = true
+			out = append(out, memoriaLida{ID: m.ID.String(), Tipo: m.Tipo, Texto: m.Texto, ClienteID: m.ClienteID, Cliente: r.ClienteNome,
+				DoEscritorio: !m.UsuarioID.Valid && !m.ClienteID.Valid, CriadaEm: m.CriadaEm.Time, AtualizadaEm: m.AtualizadaEm.Time})
+		}
+	}
+	return out, nil
 }

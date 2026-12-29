@@ -165,3 +165,9 @@ SELECT EXISTS (
 UPDATE usuarios SET areas = sqlc.arg(areas)::text[]
 WHERE tenant_id = sqlc.arg(tenant_id) AND id = sqlc.arg(id)
 RETURNING id, nome, papel, email, areas;
+
+-- name: NomesDeUsuariosComPalavra :many
+-- Spec 107, item 2: os nomes da equipe, também de quem saiu, que dividem alguma palavra com o tema da pesquisa.
+SELECT DISTINCT nome FROM usuarios
+WHERE tenant_id = sqlc.arg(tenant_id)
+  AND regexp_split_to_array(nome_normalizado(nome), '[^[:alnum:]]+') && sqlc.arg(palavras)::text[];

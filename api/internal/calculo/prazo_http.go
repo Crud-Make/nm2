@@ -1,6 +1,7 @@
 package calculo
 
 import (
+	"encoding/json"
 	"net/http"
 	"time"
 
@@ -39,6 +40,19 @@ func prazoHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	responderCom(w, http.StatusOK, "application/json", res)
+}
+
+// PrazoDoJSON é o cálculo do POST /v1/calculos/prazo para o agente de Processos (x-agente calcular_prazo).
+func PrazoDoJSON(corpo []byte) (ResultadoPrazo, error) {
+	var p pedidoPrazo
+	if err := json.Unmarshal(corpo, &p); err != nil {
+		return ResultadoPrazo{}, &ErroDeCampo{Campo: "pedido", Motivo: "fora do formato"}
+	}
+	e, err := p.entrada()
+	if err != nil {
+		return ResultadoPrazo{}, err
+	}
+	return CalcularPrazo(e)
 }
 
 func (p pedidoPrazo) entrada() (EntradaPrazo, error) {

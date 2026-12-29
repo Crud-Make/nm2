@@ -28,7 +28,8 @@ func (s *Servico) versionar(ctx context.Context, quem sessao.Identidade, nome, n
 		var mesmasMarcas bool // sem isto a versão nova entraria numa fonte homônima mais aberta que a anterior
 		err := tx.QueryRow(ctx, `SELECT f.id, f.hash_conteudo, f.nome_arquivo IS NOT NULL AND f.cliente_id IS NOT DISTINCT FROM $3,
 			NOT EXISTS (SELECT 1 FROM fontes_conhecimento a WHERE a.tenant_id = $1 AND a.id = $5
-				AND (a.restrita_direcao <> f.restrita_direcao OR a.areas <> f.areas))
+				AND (a.restrita_direcao <> f.restrita_direcao OR a.areas <> f.areas
+					OR a.situacao IS DISTINCT FROM f.situacao OR a.vale_ate IS DISTINCT FROM f.vale_ate))
 			FROM fontes_conhecimento f WHERE f.tenant_id = $1 AND lower(f.nome) = lower($2) AND f.estado <> 'arquivada' AND f.interno = $4 FOR UPDATE`,
 			quem.TenantID, nome, cliente, interno, herda).Scan(&id, &atual, &cabe, &mesmasMarcas)
 		if errors.Is(err, pgx.ErrNoRows) {

@@ -43,7 +43,8 @@ const (
 	dominioControl    = "controladoria"
 	dominioLeis       = "leis"
 	dominioJurisp     = "jurisprudencia"
-	dominioRegistros  = "registros" // consulta estruturada (spec 094)
+	dominioRegistros  = "registros"   // consulta estruturada (spec 094)
+	dominioCoord      = "coordenador" // mais de uma área ou problema jurídico concreto (spec 109); só com a chave ligada
 	dominioNenhum     = "nenhum"
 )
 
@@ -148,6 +149,11 @@ type Interno struct {
 	// buscarBase acha o material institucional para a pergunta, com a visão de quem pergunta (spec 103); nil = sem base.
 	buscarBase BuscarBase
 
+	// nomesDoTema acha os nomes do escritório que o tema da pesquisa na internet pode citar (spec 107); nil = não pesquisa.
+	nomesDoTema NomesComPalavra
+
+	coordena bool // o classificador conhece o coordenador das áreas (spec 109)
+
 	anotarCorrecao func(ctx context.Context, quem sessao.Identidade, pergunta, resposta string) error
 }
 
@@ -160,15 +166,20 @@ func (n *Interno) ComTempoReal(publicar func(temporeal.Aviso)) *Interno {
 	return n
 }
 
-// comParcial faz a chamada final do modelo sair em stream para a tela da conversa do pedido.
-func (n *Interno) comParcial(ctx context.Context, p db.PedidosAgenteInterno) context.Context {
+// comParcial faz a chamada final do modelo sair em stream para a tela da conversa do pedido, passando por limpar.
+func (n *Interno) comParcial(ctx context.Context, p db.PedidosAgenteInterno, limpar func(string) string) context.Context {
 	if n.avisar == nil {
 		return ctx
 	}
-	return ia.ComParcial(ctx, func(texto string) {
+	return ia.ComParcial(ctx, func(texto string) { n.mostrarParcial(p, limpar(texto)) })
+}
+
+// mostrarParcial põe o texto na tela da conversa enquanto a resposta não chega; nada é gravado.
+func (n *Interno) mostrarParcial(p db.PedidosAgenteInterno, texto string) {
+	if n.avisar != nil {
 		n.avisar(temporeal.Aviso{TenantID: p.TenantID, ConversaID: p.ConversaID, Tipo: AvisoParcial, UsuarioID: p.UsuarioID,
 			MensagemID: p.ID, Texto: texto})
-	})
+	}
 }
 
 // NovoInterno recebe do main o pool, o modelo da plataforma, o teto, os agentes de domínio e as portas do usuario.

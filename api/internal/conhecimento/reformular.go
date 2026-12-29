@@ -139,6 +139,7 @@ func (s *Servico) buscarReformulacoes(ctx context.Context, b *busca, res Resulta
 	for i, a := range achados {
 		listas[i] = a.Itens
 		maps.Copy(b.fonteDe, buscas[i].fonteDe)
+		b.porPalavra = slices.Concat(b.porPalavra, buscas[i].porSentido, buscas[i].porPalavra) // a comSituacao procura a oficial aqui
 		if a.MelhorNota != nil && (res.MelhorNota == nil || *a.MelhorNota > *res.MelhorNota) {
 			res.MelhorNota = a.MelhorNota
 		}

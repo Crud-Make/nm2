@@ -41,7 +41,7 @@ func errosDoClassificador(t *testing.T, m ia.Modelo) []string {
 	t.Helper()
 	var erradas []string
 	for _, f := range lerFrases(t) {
-		e, _, err := classificar(t.Context(), m, []ia.Mensagem{{Papel: ia.PapelUsuario, Texto: f.Frase}}, true)
+		e, _, err := classificar(t.Context(), m, []ia.Mensagem{{Papel: ia.PapelUsuario, Texto: f.Frase}}, true, true)
 		if err != nil || e.dominio != f.Dominio {
 			erradas = append(erradas, f.Frase+" -> "+e.dominio)
 		}
@@ -117,7 +117,7 @@ func TestClassificar_DesligadaNaoConheceRegistros(t *testing.T) {
 	conversa := []ia.Mensagem{{Papel: ia.PapelUsuario, Texto: "quantas tarefas do ClickUp por status?"}}
 	for _, ligada := range []bool{false, true} {
 		m := iateste.Novo(iateste.Texto(`{"dominio":"registros","confianca":0.9}`))
-		e, _, err := classificar(t.Context(), m, conversa, ligada)
+		e, _, err := classificar(t.Context(), m, conversa, ligada, false)
 		if err != nil {
 			t.Fatal(err)
 		}

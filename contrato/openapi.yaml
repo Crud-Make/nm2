@@ -21,7 +21,7 @@ components:
         respostaCerta: { type: string, maxLength: 2000, description: "só no 👎; da direção (admin) vira par na FAQ 'Correções do Caco' e memória do escritório" }
     CacoMemoria:
       type: object
-      description: "o que o Caco lembra (spec 078); usuarioId ausente = do escritório"
+      description: "o que o Caco lembra (specs 078 e 108); com usuarioId é da pessoa, com clienteId é do cliente, sem nenhum é do escritório"
       required: [id, tipo, texto, criadaEm, atualizadaEm]
       properties:
         id: { type: string, format: uuid }
@@ -30,6 +30,7 @@ components:
         tipo: { type: string, enum: [fato, preferencia, combinado, pendencia, correcao, acerto] }
         texto: { type: string, maxLength: 500 }
         clienteId: { type: string, format: uuid }
+        clienteNome: { type: string }
         criadaEm: { type: string, format: date-time }
         atualizadaEm: { type: string, format: date-time }
     CacoAcao:
@@ -2875,7 +2876,7 @@ components:
     FonteConhecimento:
       type: object
       description: Material da base de conhecimento (spec 022); o texto e os trechos não saem na API
-      required: [id, nome, tipo, estado, criadaEm, atualizadaEm, restritaDirecao, areas]
+      required: [id, nome, tipo, estado, criadaEm, atualizadaEm, restritaDirecao, areas, situacao]
       properties:
         id: { type: string, format: uuid }
         nome: { type: string, minLength: 1, maxLength: 120 }
@@ -2889,6 +2890,9 @@ components:
         atualizadaEm: { type: string, format: date-time }
         restritaDirecao: { type: boolean, description: "só a direção (admin) vê a fonte e o Caco só usa o trecho para ela; o atendimento e as demais buscas nunca" }
         areas: { type: array, uniqueItems: true, items: { $ref: "#/components/schemas/AreaEscritorio" }, description: "vazio: toda a equipe; com áreas: o Caco só usa o trecho e a lista só mostra para quem é dessas áreas e para a direção; o atendimento e as demais buscas nunca" }
+        situacao: { type: string, enum: [oficial, historica, nao_validada], description: "a que vale hoje (spec 106): a marca da direção ou, sem ela, a regra automática; oficial com a data passada é historica" }
+        situacaoMarcada: { type: string, enum: [oficial, historica, nao_validada], description: "a marca da direção; ausente: automática" }
+        valeAte: { type: string, format: date, description: "último dia em que a fonte vale (America/Sao_Paulo); só com marca oficial ou historica" }
     RaioXTarefa:
       type: object
       description: o que o PostgreSQL guarda de uma tarefa do ClickUp (spec 091); texto sempre mascarado
@@ -5705,7 +5709,7 @@ paths:
   /v1/caco/memorias:
     get:
       operationId: listarCacoMemorias
-      summary: O que o Caco lembra, da pessoa e do escritório, mais novas primeiro (spec 078)
+      summary: O que o Caco lembra, da pessoa, do escritório e dos clientes, mais novas primeiro (specs 078 e 108)
       security: [{ sessao: [] }]
       x-auth: sessao
       x-tenant: sessao
@@ -5733,7 +5737,7 @@ paths:
       - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
     patch:
       operationId: editarCacoMemoria
-      summary: "Corrige o texto ou o tipo de uma memória: a própria ou a do escritório (spec 078)"
+      summary: "Corrige o texto ou o tipo de uma memória: a própria, a do escritório ou a de um cliente (specs 078 e 108)"
       security: [{ sessao: [] }]
       x-auth: sessao
       x-tenant: sessao
@@ -17268,7 +17272,7 @@ paths:
       - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
     patch:
       operationId: editarFonteConhecimento
-      summary: Troca nome ou texto (FAQ e texto colado); texto novo reindexa, igual não gasta chave; restritaDirecao marca ou desmarca a fonte só da direção (qualquer fonte, sem reindexar); areas troca as áreas que podem ver a fonte
+      summary: Troca nome ou texto (FAQ e texto colado); texto novo reindexa, igual não gasta chave; restritaDirecao marca ou desmarca a fonte só da direção (qualquer fonte, sem reindexar); areas troca as áreas que podem ver a fonte; situacao marca se a fonte é oficial, histórica ou não validada (spec 106)
       security: [{ sessao: [] }]
       x-auth: sessao
       x-papel: admin
@@ -17290,6 +17294,8 @@ paths:
                 texto: { type: string, minLength: 1, maxLength: 1000000 }
                 restritaDirecao: { type: boolean }
                 areas: { type: array, uniqueItems: true, items: { $ref: "#/components/schemas/AreaEscritorio" }, description: "troca as áreas da fonte (vazio: toda a equipe), sem reindexar" }
+                situacao: { type: string, enum: [automatica, oficial, historica, nao_validada], description: "marca da direção (qualquer fonte, sem reindexar); automatica tira a marca; troca também a data" }
+                valeAte: { type: string, format: date, description: "só junto de situacao oficial ou historica; ausente: sem data; histórica não aceita data futura (422)" }
       responses:
         "200":
           description: Fonte atualizada

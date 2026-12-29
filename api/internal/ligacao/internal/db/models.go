@@ -321,6 +321,7 @@ type CacoMemoria struct {
 	CriadaEm         pgtype.Timestamptz
 	AtualizadaEm     pgtype.Timestamptz
 	EsquecidaEm      pgtype.Timestamptz
+	SubstituidaPor   pgtype.UUID
 }
 
 type CaixasMovimentacao struct {
@@ -1223,6 +1224,10 @@ type FontesConhecimento struct {
 	Interno         bool
 	RestritaDirecao bool
 	Areas           []string
+	Situacao        pgtype.Text
+	ValeAte         pgtype.Date
+	SituacaoPor     pgtype.UUID
+	SituacaoEm      pgtype.Timestamptz
 }
 
 type FontesDeLead struct {
@@ -1980,6 +1985,7 @@ type PedidosAgenteInterno struct {
 	Ferramentas   []string
 	CustoCentavos int32
 	CriadaEm      pgtype.Timestamptz
+	ClienteID     pgtype.UUID
 }
 
 type PendenciasCliente struct {
@@ -2048,6 +2054,18 @@ type PesquisasProfunda struct {
 	CriadoPor         pgtype.UUID
 	CriadoEm          pgtype.Timestamptz
 	AtualizadoEm      pgtype.Timestamptz
+}
+
+type PesquisasWebCaco struct {
+	TenantID      pgtype.UUID
+	PedidoID      pgtype.UUID
+	UsuarioID     pgtype.UUID
+	Resultado     string
+	Buscas        int32
+	Enderecos     []string
+	DurMs         int32
+	CustoCentavos pgtype.Numeric
+	CriadaEm      pgtype.Timestamptz
 }
 
 type PlaybooksEtapa struct {
@@ -2339,6 +2357,14 @@ type Sesso struct {
 	ExpiraAbsolutaEm pgtype.Timestamptz
 	RevogadaEm       pgtype.Timestamptz
 	Ip               string
+}
+
+type SituacoesFonte struct {
+	TenantID pgtype.UUID
+	FonteID  pgtype.UUID
+	ValeAte  pgtype.Date
+	Geral    pgtype.Bool
+	Situacao string
 }
 
 type SprintsConfig struct {

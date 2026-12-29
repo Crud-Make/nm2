@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/Crud-Make/nm2/api/internal/orquestrador/internal/db"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 	"github.com/Crud-Make/nm2/api/internal/tarefa"
 )
@@ -23,12 +24,13 @@ type CacoMemoria struct {
 	Tipo         string    `json:"tipo"`
 	Texto        string    `json:"texto"`
 	ClienteID    string    `json:"clienteId,omitempty"`
+	ClienteNome  string    `json:"clienteNome,omitempty"`
 	CriadaEm     time.Time `json:"criadaEm"`
 	AtualizadaEm time.Time `json:"atualizadaEm"`
 }
 
-func cacoMemoriaDe(m db.CacoMemoria, nome string) CacoMemoria {
-	out := CacoMemoria{ID: m.ID.String(), UsuarioNome: nome, Tipo: m.Tipo, Texto: m.Texto, CriadaEm: m.CriadaEm.Time,
+func cacoMemoriaDe(m db.CacoMemoria, nome, cliente string) CacoMemoria {
+	out := CacoMemoria{ID: m.ID.String(), UsuarioNome: nome, ClienteNome: cliente, Tipo: m.Tipo, Texto: m.Texto, CriadaEm: m.CriadaEm.Time,
 		AtualizadaEm: m.AtualizadaEm.Time}
 	if m.UsuarioID.Valid {
 		out.UsuarioID = m.UsuarioID.String()
@@ -39,23 +41,9 @@ func cacoMemoriaDe(m db.CacoMemoria, nome string) CacoMemoria {
 	return out
 }
 
-// memoriasDe lê as memórias da pessoa e do escritório que entram no contexto do Caco, mais novas primeiro.
-// As do cliente citado (pasta aberta na tela) vêm primeiro; a que cita tarefa privada que a pessoa não vê fica de fora.
-func (n *Interno) memoriasDe(ctx context.Context, quem sessao.Identidade, cliente pgtype.UUID, limite int) ([]memoriaLida, error) {
-	ms, err := memoriasDoContexto(ctx, n.pool, quem, cliente, limite)
-	if err != nil {
-		return nil, fmt.Errorf("memórias do Caco: %w", err)
-	}
-	out := make([]memoriaLida, 0, len(ms))
-	for _, m := range ms {
-		out = append(out, memoriaLida{ID: m.ID.String(), Tipo: m.Tipo, Texto: m.Texto, DoEscritorio: !m.UsuarioID.Valid})
-	}
-	return out, nil
-}
-
-// blocoDoContexto é o que o Caco lembra, pronto para o prompt; falha de leitura não derruba a resposta.
-func (n *Interno) blocoDoContexto(ctx context.Context, p db.PedidosAgenteInterno, quem sessao.Identidade, cliente pgtype.UUID) string {
-	ms, err := n.memoriasDe(ctx, quem, cliente, memoriasNoContexto)
+// blocoDoContexto é o que o Caco lembra para esta pergunta, pronto para o prompt; falha de leitura não derruba a resposta.
+func (n *Interno) blocoDoContexto(ctx context.Context, p db.PedidosAgenteInterno, quem sessao.Identidade, conversa []ia.Mensagem) string {
+	ms, err := memoriasDoContexto(ctx, n.pool, quem, p.ClienteID, ultimaFala(conversa), memoriasNoContexto)
 	if err != nil {
 		logFalha(ctx, p, "memorias", err)
 		return ""
@@ -63,7 +51,8 @@ func (n *Interno) blocoDoContexto(ctx context.Context, p db.PedidosAgenteInterno
 	return blocoDeMemorias(ms)
 }
 
-// aplicarMemoria grava uma operação do modelo: lembrar cria, atualizar troca o texto, esquecer marca esquecida.
+// aplicarMemoria grava uma operação do modelo já conferida: lembrar cria, atualizar cria a que substitui a antiga, esquecer
+// marca esquecida.
 func (n *Interno) aplicarMemoria(ctx context.Context, tenant, usuario, origem pgtype.UUID, o operacaoDeMemoria) error {
 	q := db.New(n.pool)
 	var id pgtype.UUID
@@ -74,16 +63,19 @@ func (n *Interno) aplicarMemoria(ctx context.Context, tenant, usuario, origem pg
 	switch o.Acao {
 	case "lembrar":
 		dono := usuario
-		if o.Escritorio {
+		if o.Escritorio || o.clienteID.Valid {
 			dono = pgtype.UUID{}
 		}
 		_, err = q.InserirCacoMemoria(ctx, db.InserirCacoMemoriaParams{TenantID: tenant, UsuarioID: dono, Tipo: o.Tipo,
-			Texto: o.Texto, OrigemMensagemID: origem})
+			Texto: o.Texto, ClienteID: o.clienteID, OrigemMensagemID: origem})
 	case "atualizar":
+		_, err = q.SubstituirCacoMemoria(ctx, db.SubstituirCacoMemoriaParams{TenantID: tenant, ID: id, UsuarioID: usuario,
+			ClienteID: o.clienteID, Tipo: o.Tipo, Texto: o.Texto, OrigemMensagemID: origem})
+	case acaoRepetir:
 		_, err = q.AtualizarCacoMemoria(ctx, db.AtualizarCacoMemoriaParams{TenantID: tenant, ID: id, UsuarioID: usuario,
-			Tipo: o.Tipo, Texto: o.Texto})
+			ClienteID: o.clienteID, Tipo: o.Tipo, Texto: o.Texto})
 	case "esquecer":
-		_, err = q.EsquecerCacoMemoria(ctx, db.EsquecerCacoMemoriaParams{TenantID: tenant, ID: id, UsuarioID: usuario})
+		_, err = q.EsquecerCacoMemoria(ctx, db.EsquecerCacoMemoriaParams{TenantID: tenant, ID: id, UsuarioID: usuario, ClienteID: o.clienteID})
 	}
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return fmt.Errorf("%s memória do Caco: %w", o.Acao, err)
@@ -91,25 +83,24 @@ func (n *Interno) aplicarMemoria(ctx context.Context, tenant, usuario, origem pg
 	return nil
 }
 
-// ListarMemorias é a tela "O que o Caco lembra": as da pessoa, as do escritório ou as duas.
+// ListarMemorias é a tela "O que o Caco lembra": as da pessoa, as do escritório ou todas, com as dos clientes.
 func (n *Interno) ListarMemorias(ctx context.Context, quem sessao.Identidade, escopo string) ([]CacoMemoria, error) {
 	q := db.New(n.pool)
 	ms, err := soVisiveis(ctx, n.pool, quem, memoriasNaTela, func(pagina, pular int32) ([]db.ListarCacoMemoriasTelaRow, error) {
 		return q.ListarCacoMemoriasTela(ctx, db.ListarCacoMemoriasTelaParams{TenantID: quem.TenantID,
 			UsuarioID: quem.UsuarioID, Escopo: escopo, Limite: pagina, Pular: pular})
-	}, func(m db.ListarCacoMemoriasTelaRow) string { return m.Texto })
+	}, func(m db.ListarCacoMemoriasTelaRow) string { return m.CacoMemoria.Texto })
 	if err != nil {
 		return nil, fmt.Errorf("listar memórias do Caco: %w", err)
 	}
 	out := make([]CacoMemoria, 0, len(ms))
 	for _, m := range ms {
-		out = append(out, cacoMemoriaDe(db.CacoMemoria{ID: m.ID, UsuarioID: m.UsuarioID, Tipo: m.Tipo, Texto: m.Texto,
-			ClienteID: m.ClienteID, CriadaEm: m.CriadaEm, AtualizadaEm: m.AtualizadaEm}, m.UsuarioNome.String))
+		out = append(out, cacoMemoriaDe(m.CacoMemoria, m.UsuarioNome, m.ClienteNome))
 	}
 	return out, nil
 }
 
-// verMemoria lê a própria ou a do escritório, mesmo esquecida; a que cita tarefa privada que a pessoa não vê é
+// verMemoria lê a própria, a do escritório ou a de cliente, mesmo esquecida; a que cita tarefa privada que a pessoa não vê é
 // ErrNaoEncontrada, igual à alheia.
 func (n *Interno) verMemoria(ctx context.Context, quem sessao.Identidade, id pgtype.UUID) (db.CacoMemoria, error) {
 	m, err := db.New(n.pool).VerCacoMemoria(ctx, db.VerCacoMemoriaParams{TenantID: quem.TenantID, ID: id, UsuarioID: quem.UsuarioID})
@@ -130,7 +121,7 @@ func (n *Interno) verMemoria(ctx context.Context, quem sessao.Identidade, id pgt
 }
 
 // EditarMemoria corrige texto e tipo; vazio mantém o que era. De outra pessoa ou esquecida é ErrNaoEncontrada; texto novo
-// que cita tarefa privada não entra na do escritório (errMemoriaPrivada).
+// que cita tarefa privada não entra na do escritório nem na do cliente (errMemoriaPrivada).
 func (n *Interno) EditarMemoria(ctx context.Context, quem sessao.Identidade, id pgtype.UUID, texto, tipo string) (CacoMemoria, error) {
 	atual, err := n.verMemoria(ctx, quem, id)
 	if err != nil {
@@ -147,23 +138,24 @@ func (n *Interno) EditarMemoria(ctx context.Context, quem sessao.Identidade, id 
 		}
 	}
 	m, err := db.New(n.pool).AtualizarCacoMemoria(ctx, db.AtualizarCacoMemoriaParams{TenantID: quem.TenantID, ID: id,
-		UsuarioID: quem.UsuarioID, Tipo: tipo, Texto: texto})
+		UsuarioID: quem.UsuarioID, ClienteID: atual.ClienteID, Tipo: tipo, Texto: texto})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return CacoMemoria{}, ErrNaoEncontrada
 	}
 	if err != nil {
 		return CacoMemoria{}, fmt.Errorf("editar memória do Caco: %w", err)
 	}
-	return cacoMemoriaDe(m, ""), nil
+	return cacoMemoriaDe(m, "", ""), nil
 }
 
 // EsquecerMemoria marca a memória esquecida; repetir não é erro (204), a que a pessoa não vê é ErrNaoEncontrada.
 func (n *Interno) EsquecerMemoria(ctx context.Context, quem sessao.Identidade, id pgtype.UUID) error {
-	if _, err := n.verMemoria(ctx, quem, id); err != nil {
+	m, err := n.verMemoria(ctx, quem, id)
+	if err != nil {
 		return err
 	}
 	if _, err := db.New(n.pool).EsquecerCacoMemoria(ctx, db.EsquecerCacoMemoriaParams{TenantID: quem.TenantID, ID: id,
-		UsuarioID: quem.UsuarioID}); err != nil {
+		UsuarioID: quem.UsuarioID, ClienteID: m.ClienteID}); err != nil {
 		return fmt.Errorf("esquecer memória do Caco: %w", err)
 	}
 	return nil

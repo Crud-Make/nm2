@@ -30,5 +30,5 @@ func (s *Servico) BuscarInstitucional(ctx context.Context, tenant pgtype.UUID, p
 		return Resultado{}, err
 	}
 	_, inteiro := s.ampliarReformulada(ctx, &b, res, TetoInstitucional)
-	return inteiro, nil
+	return s.comSituacao(ctx, &b, inteiro)
 }

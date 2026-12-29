@@ -89,7 +89,7 @@ Os agentes de atendimento, o orquestrador, a base de conhecimento e as automa√ß√
 |---|---|
 | `agente` | `agente.desligado.v1`, `agente.identidade_publicada.v1`, `agente.ligado.v1`, `consulta.aberta.v1`, `consulta.atualizada.v1`, `consulta.fechada.v1`, `consulta.respondida.v1`, `retorno.agendado.v1`, `retorno.cancelado.v1`, `retorno.disparado.v1` |
 | `orquestrador` | `agente_interno.pergunta.v1`, `agente_interno.proposta_aceita.v1`, `agente_interno.proposta_rejeitada.v1`, `proposta.aprovada.v1`, `proposta.criada.v1`, `proposta.recusada.v1` |
-| `conhecimento` | `conhecimento.consultado.v1`, `conhecimento.indexado.v1` |
+| `conhecimento` | `conhecimento.consultado.v1`, `conhecimento.indexado.v1`, `conhecimento.situacao_mudada.v1` |
 | `automacao` | `automacao.alterada.v1` |
 
 | Tela (`web/src/features/`) | Chama em `/v1/` |

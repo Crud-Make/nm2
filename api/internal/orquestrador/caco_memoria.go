@@ -4,12 +4,16 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
+	"time"
 	"unicode/utf8"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 // Memória contínua do Caco (spec 078): o que cada pessoa contou, decidiu ou pediu, entre todas as conversas.
 const (
 	memoriasNoContexto = 40  // quantas o Caco recebe em cada resposta
+	memoriasDaPergunta = 15  // das do contexto, até quantas vêm pela palavra da pergunta, sem limite de idade
 	memoriasNaTela     = 500 // itens-max do contrato
 	memoriasPorTroca   = 5   // teto de memórias novas por troca
 	textoMaxMemoria    = 500 // CHECK de caco_memorias.texto
@@ -22,8 +26,34 @@ var tiposEditaveis = map[string]bool{"fato": true, "preferencia": true, "combina
 
 // memoriaLida é a memória como o Caco a vê no contexto.
 type memoriaLida struct {
-	ID, Tipo, Texto string
-	DoEscritorio    bool
+	ID, Tipo, Texto        string
+	DoEscritorio           bool
+	ClienteID              pgtype.UUID // válido = memória do cliente
+	Cliente                string
+	CriadaEm, AtualizadaEm time.Time
+}
+
+// etiqueta diz ao Caco o tipo, de quem é e de quando é a memória.
+func (m memoriaLida) etiqueta() string {
+	dono := "pessoa"
+	switch {
+	case m.DoEscritorio:
+		dono = "escritório"
+	case m.ClienteID.Valid:
+		dono = "cliente " + m.Cliente
+	}
+	criada, atualizada := diaDaMemoria(m.CriadaEm), diaDaMemoria(m.AtualizadaEm)
+	if atualizada != criada {
+		criada += ", atualizada em " + atualizada
+	}
+	return fmt.Sprintf("[%s, %s, %s]", m.Tipo, dono, criada)
+}
+
+func diaDaMemoria(t time.Time) string {
+	if fuso, err := time.LoadLocation("America/Sao_Paulo"); err == nil {
+		t = t.In(fuso)
+	}
+	return t.Format("02/01/2006")
 }
 
 // blocoDeMemorias é a seção do prompt com o que o Caco lembra; vazio quando não há nada.
@@ -32,13 +62,11 @@ func blocoDeMemorias(ms []memoriaLida) string {
 		return ""
 	}
 	var b strings.Builder
-	b.WriteString("\n\n## O que você lembra (use quando ajudar; não repita sem motivo; correção do escritório prevalece sobre outras fontes)\n")
+	b.WriteString("\n\n## O que você lembra (use quando ajudar; não repita sem motivo; correção do escritório prevalece sobre as outras memórias)\n" +
+		"Cada item traz de quem é e de quando é: perguntado o que foi decidido ou combinado, responda com a data. Documento oficial vale " +
+		"mais que a memória: se os dois se contradizem, use o documento e avise.\n")
 	for _, m := range ms {
-		dono := "pessoa"
-		if m.DoEscritorio {
-			dono = "escritório"
-		}
-		fmt.Fprintf(&b, "- [%s, %s] %s\n", m.Tipo, dono, m.Texto)
+		fmt.Fprintf(&b, "- %s %s\n", m.etiqueta(), m.Texto)
 	}
 	return b.String()
 }
@@ -50,17 +78,27 @@ type operacaoDeMemoria struct {
 	Tipo       string `json:"tipo,omitempty"`
 	Texto      string `json:"texto,omitempty"`
 	Escritorio bool   `json:"escritorio,omitempty"`
+	Cliente    bool   `json:"cliente,omitempty"` // é sobre um cliente; qual, quem diz é o código (clienteID)
+
+	clienteID pgtype.UUID
 }
+
+// acaoRepetir é a atualização que não mudou nada: só renova a data da memória.
+const acaoRepetir = "repetir"
 
 const instrucoesDaMemoria = `Você cuida da memória do Caco, o assistente do escritório de advocacia.
 Leia a última troca entre a pessoa e o Caco e a lista do que o Caco já lembra (cada item com id).
 Devolva SÓ um JSON: {"operacoes":[...]} com no máximo 5 itens, cada um:
-- {"acao":"lembrar","tipo":"fato|preferencia|combinado|pendencia","texto":"...","escritorio":false} para algo novo e duradouro
+- {"acao":"lembrar","tipo":"fato|preferencia|combinado|pendencia","texto":"...","escritorio":false,"cliente":false} para algo novo e duradouro
   que a pessoa contou, decidiu ou pediu (escritorio=true só quando vale para todo o escritório; nunca com título, conteúdo ou prazo de tarefa, que pode ser
-  de espaço privado: nesse caso, escritorio=false);
+  de espaço privado: nesse caso, escritorio=false;
+  cliente=true quando o fato, a preferência ou a decisão é sobre um cliente do escritório: escreva o nome completo dele no texto se apareceu na troca,
+  e nunca use escritorio=true);
 - {"acao":"atualizar","id":"<id>","tipo":"...","texto":"..."} quando a troca repete, corrige ou contradiz um item (a mais nova vale;
   não ponha dado de tarefa num item [escritório]);
+  Decisão nova sobre o mesmo assunto de um item é atualizar, não lembrar;
 - {"acao":"esquecer","id":"<id>"} quando a pessoa pede para esquecer ou diz que não é mais assim.
+O que veio da internet não vira memória.
 Texto curto (até 300 caracteres), em português, sem dado sensível desnecessário. Nada a guardar: {"operacoes":[]}.`
 
 // lerOperacoes valida a saída do modelo: descarta o que não cabe e corta no teto por troca.
