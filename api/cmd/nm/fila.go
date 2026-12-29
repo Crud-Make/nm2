@@ -126,7 +126,7 @@ func ligarNaFila(cfg config.Config, fila *river.Client[pgx.Tx], m modulos) {
 	m.ligacoes.LigarFila(fila)
 }
 
-// ligarConhecimento liga a indexação e a reindexação das fontes do Drive no fragmentador antigo (spec 091, item 9).
+// ligarConhecimento liga a indexação e a reindexação das fontes no fragmentador antigo (spec 091, item 9; spec 105).
 func ligarConhecimento(workers *river.Workers, base *conhecimento.Servico) *river.PeriodicJob {
 	river.AddWorker(workers, conhecimento.NewIndexador(base))
 	river.AddWorker(workers, conhecimento.NewRefragmentador(base))
