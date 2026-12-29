@@ -328,6 +328,8 @@ export function criarRouter(queryClient: QueryClient) {
     ]),
     context: { queryClient },
     defaultErrorComponent: ErroDaRota,
+    // baixa a tela quando o mouse passa no link do menu, para o clique abrir na hora
+    defaultPreload: "intent",
   });
 }
 

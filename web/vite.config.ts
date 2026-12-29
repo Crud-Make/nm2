@@ -7,6 +7,14 @@ export default defineConfig(({ mode }) => ({
   resolve: { tsconfigPaths: true },
   // o service worker do MSW só é servido no modo mock; o build normal não leva o arquivo
   publicDir: mode === "mock" ? "mock/publico" : "public",
+  build: {
+    rolldownOptions: {
+      treeshake: {
+        // a index.ts da feature pode servir só a busca da rota sem trazer a tela junto (decisão 005)
+        moduleSideEffects: [{ test: /src\/features\/.*\.tsx?$/, sideEffects: false }],
+      },
+    },
+  },
   server: {
     proxy: { "/version": "http://localhost:8080", "/v1": "http://localhost:8080" },
   },

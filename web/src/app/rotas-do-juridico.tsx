@@ -1,4 +1,4 @@
-import { createRoute, useNavigate } from "@tanstack/react-router";
+import { createRoute, lazyRouteComponent, useNavigate } from "@tanstack/react-router";
 
 import { validarBuscaDeProcessos } from "@/features/processos";
 import { PaginaDoMinutoNM } from "@/features/minutonm";
@@ -12,7 +12,6 @@ import {
 import { EscanearNaPasta } from "@/features/documentos";
 import { PaginaDaAudiencia, TelaDeAudiencias } from "@/features/audiencias";
 import {
-  TelaDeProducao,
   validarOrigemDaPeca,
 } from "@/features/producao-juridica";
 import { TelaDeCalculos } from "@/features/calculos";
@@ -179,16 +178,7 @@ const producao = createRoute({
   path: "/producao-juridica",
   // ?movimentacao&processo&cliente&assunto&numero: peça a partir de uma movimentação (034-D)
   validateSearch: validarOrigemDaPeca,
-  component: function RotaProducao() {
-    const origem = producao.useSearch();
-    const navegar = producao.useNavigate();
-    return (
-      <TelaDeProducao
-        origem={origem}
-        aoLimparOrigem={() => void navegar({ search: {} })}
-      />
-    );
-  },
+  component: lazyRouteComponent(() => import("./telas/producao"), "RotaProducao"),
 });
 
 const calculos = createRoute({
