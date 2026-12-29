@@ -70,10 +70,10 @@ NM_EVAL_CACO_CHAVE="$chave" go test ./internal/agente/registros/ -run 'TestEvalC
 st=("${PIPESTATUS[@]}")
 set -e
 [[ "${st[0]}" -eq 0 ]] || status=1
-# o classificador (26 casos pagos) só roda quando pedido: NM_EVAL_CLASSIFICADOR=1
+# o classificador (47 casos pagos, com os da intenção) só roda quando pedido: NM_EVAL_CLASSIFICADOR=1
 if [ "${NM_EVAL_CLASSIFICADOR:-}" = "1" ]; then
 	set +e
-	NM_EVAL_CLASSIFICADOR_CHAVE="$chave" go test ./internal/orquestrador/ -run 'TestEvalClassificadorComProvedor' -count=1 -v 2>&1 | mascarar
+	NM_EVAL_CLASSIFICADOR_CHAVE="$chave" go test ./internal/orquestrador/ -run 'TestEval(Classificador|Intencao)ComProvedor' -count=1 -v 2>&1 | mascarar
 	st=("${PIPESTATUS[@]}")
 	set -e
 	[[ "${st[0]}" -eq 0 ]] || status=1
