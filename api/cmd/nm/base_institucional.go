@@ -29,3 +29,11 @@ func baseInstitucional(pool *pgxpool.Pool, base *conhecimento.Servico) orquestra
 		return ts, nil
 	}
 }
+
+// cortar limita o texto a n caracteres.
+func cortar(s string, n int) string {
+	if r := []rune(s); len(r) > n {
+		return string(r[:n])
+	}
+	return s
+}

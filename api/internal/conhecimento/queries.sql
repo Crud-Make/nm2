@@ -525,3 +525,23 @@ WITH f AS (
       AND EXISTS (SELECT 1 FROM unnest(@perguntas::text[]) p WHERE starts_with(t.conteudo, 'Pergunta: ' || p || E'\nResposta: '))
 )
 UPDATE versoes_conhecimento v SET hash_conteudo = '' FROM f WHERE v.tenant_id = @tenant_id AND v.id = f.versao;
+
+-- name: ListarSemLeitura :many
+-- Cruza escritórios de propósito: é a lista do reler-sem-texto, só ids.
+SELECT tenant_id, id FROM fontes_conhecimento
+WHERE estado IN ('sem_texto', 'falhou', 'sem_credencial') ORDER BY criada_em;
+
+-- name: OrigensNoDrive :many
+SELECT f.nome, a.arquivo_id, coalesce(a.caminho, '')::text AS caminho
+FROM drive_arquivos a
+JOIN fontes_conhecimento f ON f.tenant_id = a.tenant_id AND f.id = a.fonte_id
+WHERE a.tenant_id = @tenant_id AND f.nome = ANY(@nomes::text[]) AND f.estado <> 'arquivada';
+
+-- name: AdminMaisAntigo :one
+SELECT id FROM usuarios WHERE tenant_id = @tenant_id AND papel = 'admin' AND ativo ORDER BY criado_em LIMIT 1;
+
+-- name: PastaDoRemetente :one
+SELECT id FROM clientes WHERE tenant_id = @tenant_id AND arquivado_em IS NULL AND lower(email) = @email::text LIMIT 1;
+
+-- name: LigarFonteAoCliente :exec
+UPDATE fontes_conhecimento SET cliente_id = @cliente_id WHERE tenant_id = @tenant_id AND id = @id;

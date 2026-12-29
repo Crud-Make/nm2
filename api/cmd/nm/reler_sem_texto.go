@@ -6,7 +6,6 @@ import (
 	"log/slog"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/riverqueue/river"
 	"github.com/riverqueue/river/riverdriver/riverpgxv5"
 
@@ -14,8 +13,7 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/plataforma/config"
 )
 
-// relerSemTexto põe de novo na fila as fontes sem_texto, falhou e sem_credencial de todos os escritórios, para o PDF escaneado e a foto
-// passarem pela leitura por IA (16/12/2026). Uso único: o servidor no ar processa os jobs.
+// relerSemTexto liga o conhecimento.RelerSemTexto à fila. Uso único: o servidor no ar processa os jobs.
 func relerSemTexto(ctx context.Context, cfg config.Config) error {
 	pool, err := banco.Abrir(ctx, cfg.DatabaseURL)
 	if err != nil {
@@ -36,22 +34,10 @@ func relerSemTexto(ctx context.Context, cfg config.Config) error {
 		return fmt.Errorf("cliente da fila: %w", err)
 	}
 	m.base.LigarFila(fila)
-	rows, err := pool.Query(ctx, `SELECT tenant_id, id FROM fontes_conhecimento WHERE estado IN ('sem_texto', 'falhou', 'sem_credencial') ORDER BY criada_em`)
+	total, err := m.base.RelerSemTexto(ctx)
 	if err != nil {
-		return fmt.Errorf("listar sem_texto: %w", err)
+		return err
 	}
-	ids, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) ([2]pgtype.UUID, error) {
-		var v [2]pgtype.UUID
-		return v, r.Scan(&v[0], &v[1])
-	})
-	if err != nil {
-		return fmt.Errorf("listar sem_texto: %w", err)
-	}
-	for _, v := range ids {
-		if _, err := m.base.Reindexar(ctx, v[0], v[1]); err != nil {
-			return fmt.Errorf("reindexar %s: %w", v[1].String(), err)
-		}
-	}
-	slog.InfoContext(ctx, "reler_sem_texto.fim", "total", len(ids))
+	slog.InfoContext(ctx, "reler_sem_texto.fim", "total", total)
 	return nil
 }
