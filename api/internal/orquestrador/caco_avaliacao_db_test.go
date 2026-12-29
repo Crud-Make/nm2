@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/Crud-Make/nm2/api/internal/conhecimento"
@@ -24,10 +25,24 @@ func (a ambienteInterno) respostaDoCaco(t *testing.T, e equipeInterna, ferrament
 	return id
 }
 
-// avaliacao monta a Avaliacao do ambiente; nil = sem a FAQ das correções ou sem a fila da direção.
-func (a ambiente) avaliacao(anotar func(context.Context, sessao.Identidade, string, string) error,
-	sugerir func(context.Context, sessao.Identidade, conhecimento.Sugestao) (bool, error)) *Avaliacao {
-	return NovaAvaliacao(a.pool, anotar, sugerir)
+// avaliacao monta a Avaliacao do ambiente; ensinar vê o que iria à base, nil = sem a base.
+func (a ambiente) avaliacao(ensinar func(sessao.Identidade, conhecimento.Sugestao)) *Avaliacao {
+	if ensinar == nil {
+		return NovaAvaliacao(a.pool, nil)
+	}
+	return NovaAvaliacao(a.pool, func(_ context.Context, _ pgx.Tx, quem sessao.Identidade, g conhecimento.Sugestao) (func(), error) {
+		ensinar(quem, g)
+		return nil, nil
+	})
+}
+
+// anotaNaBase conta as respostas que a direção põe no ar.
+func anotaNaBase(anotadas *int) func(sessao.Identidade, conhecimento.Sugestao) {
+	return func(quem sessao.Identidade, g conhecimento.Sugestao) {
+		if quem.Papel == sessao.Admin && g.Resposta != "" {
+			*anotadas++
+		}
+	}
 }
 
 func avaliar(t *testing.T, a *Avaliacao, e equipeInterna, usuario, msg pgtype.UUID, corpo string) *httptest.ResponseRecorder {
@@ -45,7 +60,7 @@ func TestAvaliacao_NegativaComMotivoViraCorrecaoEReavaliarTroca(t *testing.T) {
 	e := a.equipe(t)
 	msg := a.respostaDoCaco(t, e, []string{"financeiro_resumo"})
 
-	if w := avaliar(t, a.avaliacao(nil, nil), e, e.usuario, msg, `{"nota":-1,"motivo":"o valor era R$ 20"}`); w.Code != http.StatusOK {
+	if w := avaliar(t, a.avaliacao(nil), e, e.usuario, msg, `{"nota":-1,"motivo":"o valor era R$ 20"}`); w.Code != http.StatusOK {
 		t.Fatalf("status %d: %s", w.Code, w.Body.String())
 	}
 	ms, err := memoriasDoContexto(t.Context(), a.pool, quem(e.tenant, e.usuario), pgtype.UUID{}, "", memoriasNoContexto)
@@ -60,7 +75,7 @@ func TestAvaliacao_NegativaComMotivoViraCorrecaoEReavaliarTroca(t *testing.T) {
 		t.Fatalf("correção fora do prompt: %q", b)
 	}
 
-	if w := avaliar(t, a.avaliacao(nil, nil), e, e.usuario, msg, `{"nota":1}`); w.Code != http.StatusOK {
+	if w := avaliar(t, a.avaliacao(nil), e, e.usuario, msg, `{"nota":1}`); w.Code != http.StatusOK {
 		t.Fatalf("status %d", w.Code)
 	}
 	ms, _ = memoriasDoContexto(t.Context(), a.pool, quem(e.tenant, e.usuario), pgtype.UUID{}, "", memoriasNoContexto)
@@ -76,13 +91,13 @@ func TestAvaliacao_PositivaSemFerramentaNaoLembra(t *testing.T) {
 	a := novoInterno(t)
 	e := a.equipe(t)
 	msg := a.respostaDoCaco(t, e, []string{})
-	if w := avaliar(t, a.avaliacao(nil, nil), e, e.usuario, msg, `{"nota":1}`); w.Code != http.StatusOK {
+	if w := avaliar(t, a.avaliacao(nil), e, e.usuario, msg, `{"nota":1}`); w.Code != http.StatusOK {
 		t.Fatalf("status %d", w.Code)
 	}
 	if n := a.contar(t, `SELECT count(*) FROM caco_memorias WHERE tenant_id = $1`, e.tenant); n != 0 {
 		t.Fatalf("memórias = %d, quer 0", n)
 	}
-	if w := avaliar(t, a.avaliacao(nil, nil), e, e.usuario, msg, `{"nota":2}`); w.Code != http.StatusBadRequest {
+	if w := avaliar(t, a.avaliacao(nil), e, e.usuario, msg, `{"nota":2}`); w.Code != http.StatusBadRequest {
 		t.Fatalf("nota 2: status %d, quer 400", w.Code)
 	}
 }
@@ -92,10 +107,10 @@ func TestAvaliacao_OutroTenantEQuemNaoParticipaDao404(t *testing.T) {
 	e := a.equipe(t)
 	msg := a.respostaDoCaco(t, e, []string{})
 	outra := a.equipe(t)
-	if w := avaliar(t, a.avaliacao(nil, nil), outra, outra.usuario, msg, `{"nota":-1,"motivo":"x"}`); w.Code != http.StatusNotFound {
+	if w := avaliar(t, a.avaliacao(nil), outra, outra.usuario, msg, `{"nota":-1,"motivo":"x"}`); w.Code != http.StatusNotFound {
 		t.Fatalf("outro tenant: status %d, quer 404", w.Code)
 	}
-	if w := avaliar(t, a.avaliacao(nil, nil), e, e.outro, msg, `{"nota":-1,"motivo":"x"}`); w.Code != http.StatusNotFound {
+	if w := avaliar(t, a.avaliacao(nil), e, e.outro, msg, `{"nota":-1,"motivo":"x"}`); w.Code != http.StatusNotFound {
 		t.Fatalf("não participante: status %d, quer 404", w.Code)
 	}
 	if n := a.contar(t, `SELECT count(*) FROM caco_avaliacoes WHERE tenant_id = $1`, e.tenant); n != 0 {
@@ -107,7 +122,7 @@ func TestAvaliacao_SemSessaoDa401(t *testing.T) {
 	a := novoInterno(t)
 	r := httptest.NewRequestWithContext(t.Context(), http.MethodPut, "/v1/caco/mensagens/x/avaliacao", strings.NewReader(`{"nota":1}`))
 	w := httptest.NewRecorder()
-	a.avaliacao(nil, nil).RotasAvaliacao(nil)[0].Handler(w, r)
+	a.avaliacao(nil).RotasAvaliacao(nil)[0].Handler(w, r)
 	if w.Code != http.StatusUnauthorized {
 		t.Fatalf("status %d, quer 401", w.Code)
 	}
@@ -117,10 +132,11 @@ func TestAvaliacao_RespostaCertaDaDirecaoVaiParaBaseEDoAtendenteNao(t *testing.T
 	a := novoInterno(t)
 	e := a.equipe(t)
 	var anotados []string
-	av := a.avaliacao(func(_ context.Context, _ sessao.Identidade, pergunta, resposta string) error {
-		anotados = append(anotados, pergunta+"→"+resposta)
-		return nil
-	}, nil)
+	av := a.avaliacao(func(quem sessao.Identidade, g conhecimento.Sugestao) {
+		if quem.Papel == sessao.Admin {
+			anotados = append(anotados, g.Pergunta+"→"+g.Resposta)
+		}
+	})
 	msg := a.respostaDoCaco(t, e, []string{})
 	corpo := `{"nota":-1,"respostaCerta":"Você recebeu R$ 20"}`
 

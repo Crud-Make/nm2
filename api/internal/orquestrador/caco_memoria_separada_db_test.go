@@ -1,7 +1,6 @@
 package orquestrador
 
 import (
-	"context"
 	"fmt"
 	"net/http"
 	"slices"
@@ -311,7 +310,7 @@ func TestMemoriaSeparada_AvaliacaoSobreCliente(t *testing.T) {
 			s.cliente(t, s.e.tenant, "Otávio Prado")
 			s.cliente(t, s.e.tenant, "Otávio Prado")
 			anotadas := 0
-			av := s.avaliacao(func(context.Context, sessao.Identidade, string, string) error { anotadas++; return nil }, nil)
+			av := s.avaliacao(anotaNaBase(&anotadas))
 			msg := s.respostaDoCaco(t, s.e, []string{"consultar_recebimentos"})
 			if c.naPasta {
 				s.scan(t, `UPDATE pedidos_agente_interno SET cliente_id = $2 WHERE mensagem_id = $1 RETURNING id`, new(pgtype.UUID), s.e.mensagem, maria)

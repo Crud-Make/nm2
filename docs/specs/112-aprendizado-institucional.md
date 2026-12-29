@@ -28,6 +28,8 @@ Correção da direção já vira conhecimento na hora. A de qualquer outra pesso
 6. Vencida a data, deixa de valer e a direção é avisada para renovar ou trocar.
 7. O que cita tarefa de espaço privado, cliente ou processo não vira proposta: conhecimento é do escritório, não de um caso.
 8. Correção da direção continua valendo na hora, como hoje, agora com autor, data e histórico.
+   Se a mesma pessoa reavalia a mesma resposta sem resposta certa que sirva ao escritório (👍, por exemplo), o que ela ensinou ali
+   sai do ar na hora e fica no histórico; o que outra pessoa também ensinou continua. Nota, memória e base gravam juntas ou nada fica.
 9. A mesma correção, sugerida por duas pessoas, é uma proposta só.
 10. Quem sugeriu fica sabendo do resultado, com o motivo quando recusada.
 11. Página da internet não vira proposta sozinha: conversa que acabou de pesquisar na internet não monta o cartão.

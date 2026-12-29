@@ -1,7 +1,6 @@
 package orquestrador
 
 import (
-	"context"
 	"testing"
 
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
@@ -24,7 +23,7 @@ func TestAvaliacao_CorrecaoDeTarefaPrivadaNaoVaiParaOEscritorio(t *testing.T) {
 		t.Run(c.nome, func(t *testing.T) {
 			s := novaMemoriaPrivada(t)
 			anotadas := 0
-			av := s.avaliacao(func(context.Context, sessao.Identidade, string, string) error { anotadas++; return nil }, nil)
+			av := s.avaliacao(anotaNaBase(&anotadas))
 			msg := s.respostaDoCaco(t, s.e, c.ferramentas)
 			quem := sessao.Identidade{TenantID: s.e.tenant, UsuarioID: s.e.usuario, Papel: sessao.Admin}
 			if _, err := av.AvaliarResposta(t.Context(), quem, msg, -1, "", c.certa); err != nil {

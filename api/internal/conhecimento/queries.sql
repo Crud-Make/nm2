@@ -459,6 +459,19 @@ RETURNING id;
 DELETE FROM conhecimentos_propostos
 WHERE tenant_id = @tenant_id AND autor_id = @autor_id AND mensagem_id = @mensagem_id AND estado = 'proposta' AND outros_autores = '{}';
 
+-- name: EnsinouPelaMensagem :one
+-- Antes da trava das correções: a avaliação comum, sem nada no ar para retirar, não mexe na FAQ.
+SELECT EXISTS (SELECT 1 FROM conhecimentos_propostos
+    WHERE tenant_id = @tenant_id AND estado = 'aprovada' AND mensagem_id = @mensagem_id
+      AND autor_id = @quem AND decidido_por = @quem AND outros_autores = '{}');
+
+-- name: RetirarEnsinamento :many
+-- Reavaliar tira do ar o que a própria pessoa ensinou e aprovou por esta resposta do Caco; o que outra também ensinou fica.
+UPDATE conhecimentos_propostos SET estado = 'substituida', atualizado_em = now()
+WHERE tenant_id = @tenant_id AND estado = 'aprovada' AND mensagem_id = @mensagem_id
+  AND autor_id = @quem AND decidido_por = @quem AND outros_autores = '{}'
+RETURNING pergunta;
+
 -- name: ListarPropostas :many
 -- A fila é o que espera decisão (proposta e vencida); o histórico, o resto.
 SELECT * FROM conhecimentos_propostos
