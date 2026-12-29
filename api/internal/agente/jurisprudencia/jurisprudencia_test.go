@@ -72,11 +72,11 @@ func TestTrechosPedePrecedente(t *testing.T) {
 // Spec 113, item 1: pela busca e pela ferramenta só sai o tema; o que não dá para limpar não chama o servidor.
 func TestConsulta_SoOTemaSai(t *testing.T) {
 	for _, caso := range []struct{ texto, conversa, quer string }{
-		{"jurisprudência sobre aposentadoria rural da Marta Quixabeira Teles", "", "jurisprudência sobre aposentadoria rural"},
-		{"julgado de pensão por morte para Quintela", "a cliente Beltrana Quintela quer pensão", "julgado de pensão por morte"},
-		{"jurisprudência do Tema 1.046 do STF", "", "jurisprudência do Tema 1.046 do STF"},
-		{"precedente da Súmula 331 do TST", "", "precedente da Súmula 331 do TST"},
-		{"precedente REsp 1.061.530", "", "precedente REsp 1.061.530"},
+		{"jurisprudência sobre aposentadoria rural da Marta Quixabeira Teles", "", "aposentadoria rural"},
+		{"julgado de pensão por morte para Quintela", "a cliente Beltrana Quintela quer pensão", "pensão por morte"},
+		{"jurisprudência do Tema 1.046 do STF", "", "Tema 1.046"},
+		{"precedente da Súmula 331 do TST", "", "Súmula 331"},
+		{"precedente REsp 1.061.530", "", "REsp 1.061.530"},
 		{"precedente da Marta Quixabeira Teles", "", ""},
 		{"jurisprudência " + strings.Repeat("sobre atraso de voo ", 12), "", ""},
 	} {
@@ -114,7 +114,7 @@ func TestConsulta_SemOsNomesNaoSai(t *testing.T) {
 	}
 }
 
-// O servidor diz "Nenhum" também quando o tribunal recusa a consulta: não pode virar "não existe".
+// Nada com essas palavras não pode virar "não existe".
 func TestConsulta_BuscaVaziaNaoProvaQueNaoExiste(t *testing.T) {
 	var ch []chamada
 	c := falso(t, &ch)
@@ -124,6 +124,21 @@ func TestConsulta_BuscaVaziaNaoProvaQueNaoExiste(t *testing.T) {
 	r := c.executar(t.Context(), equipe.Pedido{}, ia.Chamada{Nome: buscarSumulas.Nome, Entrada: json.RawMessage(`{"query":"tema vazio"}`)})
 	if len(ch) != 2 || !r.Erro || r.Conteudo != naoProva {
 		t.Errorf("ferramenta = %+v, chamadas = %v", r, ch)
+	}
+}
+
+// O tribunal exige todas as palavras: a pergunta escrita inteira voltava vazia no STF e no STJ (medido em 29/12/2026).
+func TestSoOsTermos(t *testing.T) {
+	for texto, quer := range map[string]string{
+		"qual o entendimento do STF sobre direito ao esquecimento?": "direito esquecimento",
+		"Como o STJ decide dano moral em atraso de voo?":            "dano moral atraso voo",
+		"o que o STJ entende: tem súmula vinculante?":               "súmula vinculante",
+		`"horas in itinere"`:    `"horas in itinere"`,
+		"jurisprudência do STJ": "jurisprudência do STJ",
+	} {
+		if veio := soOsTermos(texto); veio != quer {
+			t.Errorf("%q = %q, quer %q", texto, veio, quer)
+		}
 	}
 }
 

@@ -189,8 +189,8 @@ func TestBuscaHibrida_JurisprudenciaComAPerguntaCompleta(t *testing.T) {
 	if ts, err := buscar(ctx, pgtype.UUID{}, pgtype.UUID{}, "", "e a jurisprudência?"); err != nil || len(ts) != 1 {
 		t.Fatalf("trechos = %v (%v)", ts, err)
 	}
-	if len(consultas) != 1 || consultas[0] != inteira {
-		t.Errorf("consultas = %q, quero uma, com a pergunta completa", consultas)
+	if len(consultas) != 1 || consultas[0] != "atraso voo" {
+		t.Errorf("consultas = %q, quero uma, com o tema da pergunta completa", consultas)
 	}
 }
 
@@ -206,7 +206,7 @@ func TestBuscaHibrida_JurisprudenciaSoComOTema(t *testing.T) {
 	var consultas []string
 	buscar := buscaHibrida(pool, modulos{}, nil, tribunaisFalsos(t, &consultas), semBase)
 	ts, err := buscar(t.Context(), tenant, pgtype.UUID{}, "", "jurisprudência sobre atraso de voo da conceicao quixabeira")
-	if err != nil || len(ts) != 1 || ts[0].Aviso || len(consultas) != 1 || consultas[0] != "jurisprudência sobre atraso de voo" {
+	if err != nil || len(ts) != 1 || ts[0].Aviso || len(consultas) != 1 || consultas[0] != "atraso voo" {
 		t.Fatalf("trechos = %+v (%v), consultas = %q", ts, err, consultas)
 	}
 	ts, err = buscar(t.Context(), tenant, pgtype.UUID{}, "", "julgado da conceicao quixabeira")

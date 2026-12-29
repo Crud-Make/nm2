@@ -69,14 +69,15 @@ services:
       start_period: 10m
       retries: 3
   # Jurisprudência (STF, STJ, TST) para o Caco (decisão 033). mcp-brasil fixado por commit; o Caco só chama as
-  # ferramentas jurisprudencia_* (features que exigem chave ficam de fora sozinhas). Busca BM25 desligada: nomes diretos.
+  # ferramentas jurisprudencia_*, e só elas sobem. Busca BM25 desligada: nomes diretos.
   mcp-brasil:
     build:
-      context: https://github.com/mcp-brasil/mcp-brasil.git#2efb258370b125bbf190884283ae10f209b9d335
-    image: nm2-mcp-brasil:2efb258
+      context: https://github.com/mcp-brasil/mcp-brasil.git#0ac8e1f006014257b945e08f661d8348e7b9a2ff
+    image: nm2-mcp-brasil:0.16.0
     restart: unless-stopped
     environment:
       MCP_BRASIL_TOOL_SEARCH: "none"
+      MCP_BRASIL_FEATURES: "jurisprudencia"
       PYTHONUNBUFFERED: "1"
     ports:
       - "127.0.0.1:8084:8061" # a API roda no host (systemd); sem porta pública

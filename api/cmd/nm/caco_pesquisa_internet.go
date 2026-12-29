@@ -48,6 +48,8 @@ const (
 	avisoSemTema = "Não consultei a jurisprudência dos tribunais: só o tema jurídico pode sair do escritório, em até 200 caracteres e sem " +
 		"dado de cliente ou de caso. Pergunte só pelo tema que eu busco."
 	avisoSemJurisprudencia = "Não consegui consultar a jurisprudência direto nos tribunais agora."
+	avisoJulgadoNaoAchado  = "Busquei direto no tribunal e não achei julgado com esses termos. Isso não prova que não existe; no STJ, a " +
+		"busca só lê o último mês publicado."
 )
 
 // trechosDeJurisprudencia são os julgados para a pergunta; não consultou, vai no lugar deles o aviso que diz isso (spec 113, item 1).
@@ -56,8 +58,11 @@ func trechosDeJurisprudencia(ctx context.Context, c *jurisprudencia.Consulta, te
 	if err != nil {
 		slog.WarnContext(ctx, "acervo: jurisprudencia", "tenant_id", tenant.String(), "erro", err)
 		aviso := avisoSemJurisprudencia
-		if errors.Is(err, jurisprudencia.ErrTemaRecusado) {
+		switch {
+		case errors.Is(err, jurisprudencia.ErrTemaRecusado):
 			aviso = avisoSemTema
+		case errors.Is(err, jurisprudencia.ErrVoltouVazia):
+			aviso = avisoJulgadoNaoAchado
 		}
 		return []acervo.Trecho{{Conteudo: aviso, Aviso: true}}
 	}
