@@ -41,7 +41,7 @@ func TestAvaliacao_NegativaComMotivoViraCorrecaoEReavaliarTroca(t *testing.T) {
 	if w := a.avaliar(t, e, e.usuario, msg, `{"nota":-1,"motivo":"o valor era R$ 20"}`); w.Code != http.StatusOK {
 		t.Fatalf("status %d: %s", w.Code, w.Body.String())
 	}
-	ms, err := a.n.memoriasDe(t.Context(), quem(e.tenant, e.usuario), pgtype.UUID{}, memoriasNoContexto)
+	ms, err := memoriasDoContexto(t.Context(), a.pool, quem(e.tenant, e.usuario), pgtype.UUID{}, "", memoriasNoContexto)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -49,14 +49,14 @@ func TestAvaliacao_NegativaComMotivoViraCorrecaoEReavaliarTroca(t *testing.T) {
 		!strings.Contains(ms[0].Texto, "quanto recebi?") {
 		t.Fatalf("memórias = %+v", ms)
 	}
-	if b := blocoDeMemorias(ms); !strings.Contains(b, "[correcao, pessoa]") {
+	if b := blocoDeMemorias(ms); !strings.Contains(b, "[correcao, pessoa, ") {
 		t.Fatalf("correção fora do prompt: %q", b)
 	}
 
 	if w := a.avaliar(t, e, e.usuario, msg, `{"nota":1}`); w.Code != http.StatusOK {
 		t.Fatalf("status %d", w.Code)
 	}
-	ms, _ = a.n.memoriasDe(t.Context(), quem(e.tenant, e.usuario), pgtype.UUID{}, memoriasNoContexto)
+	ms, _ = memoriasDoContexto(t.Context(), a.pool, quem(e.tenant, e.usuario), pgtype.UUID{}, "", memoriasNoContexto)
 	if len(ms) != 1 || ms[0].Tipo != "acerto" {
 		t.Fatalf("depois do 👍 com ferramenta: %+v", ms)
 	}
@@ -123,7 +123,7 @@ func TestAvaliacao_RespostaCertaDaDirecaoVaiParaBaseEDoAtendenteNao(t *testing.T
 	if len(anotados) != 0 {
 		t.Fatalf("atendente mexeu na base: %v", anotados)
 	}
-	ms, _ := a.n.memoriasDe(t.Context(), quem(e.tenant, e.usuario), pgtype.UUID{}, memoriasNoContexto)
+	ms, _ := memoriasDoContexto(t.Context(), a.pool, quem(e.tenant, e.usuario), pgtype.UUID{}, "", memoriasNoContexto)
 	if len(ms) != 1 || ms[0].DoEscritorio || !strings.Contains(ms[0].Texto, "R$ 20") {
 		t.Fatalf("memória pessoal = %+v", ms)
 	}
@@ -136,7 +136,7 @@ func TestAvaliacao_RespostaCertaDaDirecaoVaiParaBaseEDoAtendenteNao(t *testing.T
 	if w.Code != http.StatusOK || len(anotados) != 1 || !strings.Contains(anotados[0], "quanto recebi?→Você recebeu R$ 20") {
 		t.Fatalf("status %d, anotados %v", w.Code, anotados)
 	}
-	ms, _ = a.n.memoriasDe(t.Context(), quem(e.tenant, e.usuario), pgtype.UUID{}, memoriasNoContexto)
+	ms, _ = memoriasDoContexto(t.Context(), a.pool, quem(e.tenant, e.usuario), pgtype.UUID{}, "", memoriasNoContexto)
 	if len(ms) != 1 || !ms[0].DoEscritorio {
 		t.Fatalf("memória do escritório = %+v", ms)
 	}

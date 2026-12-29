@@ -3,6 +3,9 @@ package orquestrador
 import (
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 func TestLerOperacoes(t *testing.T) {
@@ -35,8 +38,12 @@ func TestBlocoDeMemorias(t *testing.T) {
 	if blocoDeMemorias(nil) != "" {
 		t.Fatal("sem memória o bloco é vazio")
 	}
-	b := blocoDeMemorias([]memoriaLida{{Tipo: "fato", Texto: "A"}, {Tipo: "combinado", Texto: "B", DoEscritorio: true}})
-	if !strings.Contains(b, "[fato, pessoa] A") || !strings.Contains(b, "[combinado, escritório] B") {
+	dia := time.Date(2026, 3, 12, 15, 0, 0, 0, time.UTC)
+	b := blocoDeMemorias([]memoriaLida{{Tipo: "fato", Texto: "A", CriadaEm: dia, AtualizadaEm: dia.AddDate(0, 0, 8)},
+		{Tipo: "combinado", Texto: "B", DoEscritorio: true, CriadaEm: dia, AtualizadaEm: dia},
+		{Tipo: "fato", Texto: "C", ClienteID: pgtype.UUID{Valid: true}, Cliente: "Maria Souza", CriadaEm: dia, AtualizadaEm: dia}})
+	if !strings.Contains(b, "[fato, pessoa, 12/03/2026, atualizada em 20/03/2026] A") || !strings.Contains(b, "[combinado, escritório, 12/03/2026] B") ||
+		!strings.Contains(b, "[fato, cliente Maria Souza, 12/03/2026] C") || !strings.Contains(b, "use o documento e avise") {
 		t.Fatalf("bloco: %q", b)
 	}
 }

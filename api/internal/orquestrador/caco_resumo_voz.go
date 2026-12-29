@@ -76,6 +76,7 @@ func (n *Interno) ResumirVoz(ctx context.Context, r eventos.Recebido) error {
 	if err != nil {
 		return fmt.Errorf("gravar resumo da voz: %w", err)
 	}
+	// a pendência fica com a pessoa: da ligação não se sabe se leu tarefa privada (055-A1), então não vai a cliente nem escritório
 	// depois do resumo gravado, erro de memória só loga: repetir o job duplicaria a mensagem
 	for _, t := range res.Pendencias {
 		if err := n.aplicarMemoria(ctx, r.TenantID, usuario, origem, operacaoDeMemoria{Acao: "lembrar", Tipo: "pendencia", Texto: t}); err != nil {

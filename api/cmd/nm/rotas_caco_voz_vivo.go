@@ -91,11 +91,11 @@ func init() {
 				}
 				return "uma pessoa da equipe"
 			},
-			Memorias: func(ctx context.Context, a cacoproativo.Alvo) ([]string, error) {
-				ms, err := orquestrador.MemoriasContexto(ctx, d.pool, a.Leitor(), 40)
+			Memorias: func(ctx context.Context, a cacoproativo.Alvo, assunto string) ([]string, error) {
+				ms, err := orquestrador.MemoriasContexto(ctx, d.pool, a.Leitor(), assunto, 40)
 				r := make([]string, len(ms))
 				for i, m := range ms {
-					r[i] = m.Tipo + ": " + m.Texto
+					r[i] = m.Linha
 				}
 				return r, err
 			},

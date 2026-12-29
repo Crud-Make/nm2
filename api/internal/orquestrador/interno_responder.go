@@ -169,7 +169,8 @@ func (n *Interno) responderConversa(ctx context.Context, p db.PedidosAgenteInter
 		falhou.texto = textoDaFalha(err)
 		return falhou
 	}
-	if dominio == dominioNenhum { // fora dos domínios: chat livre com a memória do escritório
+	p.ClienteID = n.anotarCliente(ctx, p, cliente, conversa, e.completa) // de quem é a memória que entra (spec 108)
+	if dominio == dominioNenhum {                                        // fora dos domínios: chat livre com a memória do escritório
 		return n.conversaLivre(n.comParcial(ctx, p), p, quem, conversa, base(ctx, p, dominio, e.buscas), falhou.custo)
 	}
 	identidade, err := agente.IdentidadePublicada(ctx, n.pool, p.TenantID)
@@ -177,7 +178,7 @@ func (n *Interno) responderConversa(ctx context.Context, p db.PedidosAgenteInter
 		logFalha(ctx, p, "identidade do escritorio", err)
 		return falhou
 	}
-	identidade += n.blocoDoContexto(ctx, p, quem, cliente) // o que o Caco lembra da pessoa e do escritório (spec 078)
+	identidade += n.blocoDoContexto(ctx, p, quem, conversa) // o que o Caco lembra para a pergunta (spec 078)
 	pe := equipe.Pedido{Quem: quem, Mensagens: conversa, Agora: time.Now(), Identidade: identidade, ClienteID: cliente, Base: base(ctx, p, dominio, e.buscas)}
 	responder := n.agente(dominio).ResponderEquipe
 	if dominio == dominioAcervo && acervoPronto != nil {

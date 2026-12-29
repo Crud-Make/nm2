@@ -30,7 +30,7 @@ func vozFalsa(instr *string) VozAoVivo {
 		Persona:  "PERSONA\n",
 		Conversa: func(context.Context, sessao.Identidade) (string, error) { return "c1", nil },
 		Nome:     func(context.Context, sessao.Identidade) string { return "Dr. Carlos" },
-		Memorias: func(_ context.Context, a Alvo) ([]string, error) {
+		Memorias: func(_ context.Context, a Alvo, _ string) ([]string, error) {
 			return []string{"combinado: ligar " + a.Tenant.String()}, nil
 		},
 		Situacao: func(context.Context, Alvo) (string, error) { return "nada", nil },
@@ -66,7 +66,7 @@ func TestVozAoVivo_SessaoLeMemoriasComOPapel(t *testing.T) {
 	var instr string
 	var leu Alvo
 	v := vozFalsa(&instr)
-	v.Memorias = func(_ context.Context, a Alvo) ([]string, error) { leu = a; return nil, nil }
+	v.Memorias = func(_ context.Context, a Alvo, _ string) ([]string, error) { leu = a; return nil, nil }
 	quem := sessao.Identidade{TenantID: pgtype.UUID{Bytes: [16]byte{1}, Valid: true}, UsuarioID: pgtype.UUID{Bytes: [16]byte{2}, Valid: true}, Papel: sessao.Gestor}
 	if _, err := v.AbrirSessao(t.Context(), quem); err != nil || leu.Papel != quem.Papel || leu.Responsavel != quem.UsuarioID {
 		t.Fatalf("memórias lidas como %+v, %v", leu, err)
