@@ -294,3 +294,17 @@ func TestVozDoCaco_VerOperacao(t *testing.T) {
 		t.Errorf("hoje com %d partes: %s", len(o.Partes), texto)
 	}
 }
+
+// O processo lido por voz diz quem responde por ele, como no chat.
+func TestVozDoCaco_VerProcessoDizQuemResponde(t *testing.T) {
+	pool := testebanco.Pool(t)
+	tenant, usuario := escritorioDoClickUp(t, pool)
+	gravarTeste(t, pool, `WITH ct AS (INSERT INTO contatos (tenant_id, canal, id_externo, nome) VALUES ($1, 'whatsapp', '5571900000000', 'Contato de Teste') RETURNING id),
+		cl AS (INSERT INTO clientes (tenant_id, nome, advogado_id) VALUES ($1, 'Cliente de Teste', $2) RETURNING id),
+		li AS (INSERT INTO clientes_contatos (tenant_id, cliente_id, contato_id) SELECT $1, cl.id, ct.id FROM cl, ct)
+		INSERT INTO processos (tenant_id, numero_cnj, contato_id, ligado_por) SELECT $1, '50012345620264047000', id, 'equipe' FROM ct`, tenant, usuario)
+	l := ligar(t, pool, sessao.Identidade{TenantID: tenant, UsuarioID: usuario, Papel: sessao.Admin})
+	if r := l.usar(t, "ver_processo", map[string]any{"processo": "5001234-56.2026.4.04.7000"}); !strings.Contains(r, `"responsaveis":["Ana Souza"]`) {
+		t.Errorf("sem quem responde: %s", r)
+	}
+}

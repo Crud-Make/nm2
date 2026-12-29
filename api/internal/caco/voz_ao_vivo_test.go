@@ -28,6 +28,7 @@ func (semSessao) Validar(context.Context, []byte) (sessao.Identidade, error) {
 func vozFalsa(instr *string) VozAoVivo {
 	return VozAoVivo{
 		Persona:  "PERSONA\n",
+		Nomes:    func(context.Context, pgtype.UUID, []pgtype.UUID) (map[pgtype.UUID]string, error) { return nil, nil },
 		Conversa: func(context.Context, sessao.Identidade) (string, error) { return "c1", nil },
 		Memorias: func(_ context.Context, a Alvo, _ string) ([]string, error) {
 			return []string{"combinado: ligar " + a.Tenant.String()}, nil
@@ -56,6 +57,38 @@ func TestVozAoVivo_SessaoLevaPersonaEMemoriasDoTenant(t *testing.T) {
 	}
 	if _, err := vozFalsa(&instr).Executar(t.Context(), quem, "apagar_tudo", nil); !errors.Is(err, ErrFerramentaDesconhecida) {
 		t.Errorf("ferramenta de escrita aceita: %v", err)
+	}
+}
+
+// Como no chat, a sessão sabe a hora e de quem é a conta; o que só o chat faz ela não promete. Sem o nome, abre igual.
+func TestVozAoVivo_SessaoSabeAHoraAContaEOQueNaoFaz(t *testing.T) {
+	var instr string
+	v := vozFalsa(&instr)
+	quem := sessao.Identidade{TenantID: pgtype.UUID{Bytes: [16]byte{1}, Valid: true}, UsuarioID: pgtype.UUID{Bytes: [16]byte{2}, Valid: true}}
+	v.Nomes = func(_ context.Context, tenant pgtype.UUID, ids []pgtype.UUID) (map[pgtype.UUID]string, error) {
+		if tenant != quem.TenantID {
+			return nil, errors.New("outro escritório")
+		}
+		return map[pgtype.UUID]string{ids[0]: "Ana Souza"}, nil
+	}
+	if _, err := v.AbrirSessao(t.Context(), quem); err != nil {
+		t.Fatal(err)
+	}
+	for _, quer := range []string{`a conta de "Ana Souza"`, "calcular prazo", "cálculo judicial", "pesquisar na internet", "pesquisar jurisprudência", "prazo de cabeça", "no chat você faz"} {
+		if !strings.Contains(instr, quer) {
+			t.Errorf("instruções sem %q", quer)
+		}
+	}
+	_, resto, _ := strings.Cut(instr, "Agora: ")
+	hora, _, _ := strings.Cut(resto, " (horário de Brasília)")
+	if lida, err := time.ParseInLocation("02/01/2006 15:04", hora, fusoSP); err != nil || time.Since(lida).Abs() > 2*time.Minute {
+		t.Errorf("hora da sessão = %q, %v", hora, err)
+	}
+	v.Nomes = func(context.Context, pgtype.UUID, []pgtype.UUID) (map[pgtype.UUID]string, error) {
+		return nil, errors.New("banco fora")
+	}
+	if s, err := v.AbrirSessao(t.Context(), quem); err != nil || s.ClientSecret != "ek_x" || !strings.Contains(instr, "Agora: ") || strings.Contains(instr, "Quem pergunta") {
+		t.Errorf("sem o nome: sessão = %+v, %v", s, err)
 	}
 }
 
@@ -92,6 +125,11 @@ func TestVozAoVivo_BuscarLei(t *testing.T) {
 	if err != nil || got != "CLT|477|multa" {
 		t.Errorf("buscar_lei = %q, %v", got, err)
 	}
+	for _, f := range FerramentasAoVivo {
+		if f.Nome == "buscar_lei" && !strings.Contains(f.Descricao, "palavras-chave") {
+			t.Errorf("buscar_lei não pede as palavras-chave: %s", f.Descricao)
+		}
+	}
 }
 
 func TestVozAoVivo_LeiturasRespeitamPapelPrazoECorte(t *testing.T) {
@@ -111,8 +149,8 @@ func TestVozAoVivo_LeiturasRespeitamPapelPrazoECorte(t *testing.T) {
 		}
 	}
 	r, err := v.Executar(t.Context(), sessao.Identidade{Papel: sessao.Gestor}, "estado_drive", nil)
-	if err != nil || len([]rune(r)) != maxResultado+1 {
-		t.Errorf("gestor: %d runas, %v", len([]rune(r)), err)
+	if err != nil || r != strings.Repeat("x", maxResultado)+"…"+avisoCorte {
+		t.Errorf("gestor: %d runas, %v: %.200q", len([]rune(r)), err, strings.TrimLeft(r, "x"))
 	}
 	v.Lei = func(ctx context.Context, _, _, _ string) (string, error) { <-ctx.Done(); return "", nil }
 	if r, _ := v.Executar(t.Context(), atendente, "buscar_lei", map[string]any{"pergunta": "multa"}); r != naoConsegui {

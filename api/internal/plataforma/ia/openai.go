@@ -59,7 +59,7 @@ func (o *OpenAI) Conversar(ctx context.Context, p Pedido) (Resposta, error) {
 	}
 	if parcial := parcialDe(ctx); parcial != nil {
 		corpo.Stream = true
-		r, err := o.chamar(ctx, chave, corpo, parcial)
+		r, err := o.chamar(ctx, chave, corpo, func(texto string) { parcial(semMarcaInterna(texto)) })
 		if err == nil || errors.Is(err, ErrRecusado) || ctx.Err() != nil {
 			return r, err
 		}
