@@ -119,7 +119,8 @@ inventa link, julgado ou fonte. 15. Diz quando a pesquisa falhou ou não bastou.
 Vale para o Caco mesmo com teste opcional no resto do projeto: "Cada alteração técnica deverá ser acompanhada de testes de regressão".
 
 - **Onde:** casos em `testdata/` do módulo, no molde de `orquestrador/classificar_eval_test.go`; com o modelo real, pelo
-  padrão de `scripts/eval-caco-registros.sh` (banco local, chave de teste fora do repositório).
+  padrão de `scripts/eval-caco-registros.sh` (banco local, chave de teste fora do repositório): `NM_EVAL_RESPOSTAS=1` mede a
+  resposta final (`api/cmd/nm/testdata/caco_respostas.json`) e `NM_EVAL_CLASSIFICADOR=1`, o encaminhamento.
 - **O repositório é público:** pergunta real entra reescrita, com cliente, valor e documento fictícios e a mesma dificuldade.
 - **Cada caso tem:** pergunta, quem pergunta, área esperada, fonte esperada, o que a resposta tem de conter e o que não pode conter.
 - **Cobre:** precisão, recuperação, fundamentação, atualidade, segurança, continuidade da memória, pesquisa externa,
