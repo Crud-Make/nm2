@@ -1,4 +1,4 @@
-package tarefa
+package formulario
 
 import (
 	"context"
@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/Crud-Make/nm2/api/internal/midia"
+	"github.com/Crud-Make/nm2/api/internal/tarefa"
 	"github.com/Crud-Make/nm2/api/internal/tarefa/internal/db"
 )
 
@@ -72,7 +73,7 @@ func lerEnvioMultipart(r *http.Request) (EnvioFormulario, []ArquivoEnviado, erro
 	var e EnvioFormulario
 	err := r.ParseMultipartForm(corpoMaxEnvio)
 	if _, grande := errors.AsType[*http.MaxBytesError](err); grande {
-		return e, nil, ErrCorpoGrande
+		return e, nil, tarefa.ErrCorpoGrande
 	}
 	if err != nil {
 		return e, nil, fmt.Errorf("ler multipart do envio: %w", err)
@@ -108,7 +109,7 @@ func lerArquivosEnviados(cabs []*multipart.FileHeader) ([]ArquivoEnviado, error)
 		if len(dados) == 0 {
 			return nil, errors.New("arquivo vazio no envio")
 		}
-		nome := NomeDoAnexo(c.Filename)
+		nome := tarefa.NomeDoAnexo(c.Filename)
 		arqs = append(arqs, ArquivoEnviado{nome: nome, mime: midia.MimeDe(dados, nome), dados: dados})
 	}
 	return arqs, nil
@@ -117,7 +118,7 @@ func lerArquivosEnviados(cabs []*multipart.FileHeader) ([]ArquivoEnviado, error)
 // anexarDoEnvio guarda cada arquivo respondido (um por um: cada um já é a própria escrita em disco) e grava os
 // anexos da tarefa numa consulta só; depois põe os ids no campo tipo arquivos do destino. As mídias guardadas
 // voltam mesmo no erro, para quem chama tirar do disco se a transação desfizer.
-func anexarDoEnvio(ctx context.Context, tx pgx.Tx, arq Arquivos, f formularioPublicado, tarefa pgtype.UUID, rs map[string]resposta) ([]pgtype.UUID, error) {
+func anexarDoEnvio(ctx context.Context, tx pgx.Tx, arq tarefa.Arquivos, f formularioPublicado, tarefaID pgtype.UUID, rs map[string]resposta) ([]pgtype.UUID, error) {
 	var midias []pgtype.UUID
 	var nomes, destinos []string
 	for _, p := range f.perguntas {
@@ -135,7 +136,7 @@ func anexarDoEnvio(ctx context.Context, tx pgx.Tx, arq Arquivos, f formularioPub
 		return nil, nil
 	}
 	q := db.New(tx)
-	linhas, err := q.CriarAnexosEmLote(ctx, db.CriarAnexosEmLoteParams{TenantID: f.tenant, TarefaID: tarefa, MidiaIds: midias, Nomes: nomes})
+	linhas, err := q.CriarAnexosEmLote(ctx, db.CriarAnexosEmLoteParams{TenantID: f.tenant, TarefaID: tarefaID, MidiaIds: midias, Nomes: nomes})
 	if err != nil {
 		return midias, fmt.Errorf("criar anexos do envio: %w", err)
 	}
@@ -145,20 +146,20 @@ func anexarDoEnvio(ctx context.Context, tx pgx.Tx, arq Arquivos, f formularioPub
 	}
 	porCampo := map[string][]pgtype.UUID{}
 	for i, m := range midias {
-		if id, ehCampo := strings.CutPrefix(destinos[i], PrefixoCampo); ehCampo {
+		if id, ehCampo := strings.CutPrefix(destinos[i], tarefa.PrefixoCampo); ehCampo {
 			porCampo[id] = append(porCampo[id], anexoPorMidia[m])
 		}
 	}
-	return midias, gravarCamposDeArquivos(ctx, q, f, tarefa, porCampo)
+	return midias, gravarCamposDeArquivos(ctx, q, f, tarefaID, porCampo)
 }
 
 // gravarCamposDeArquivos: só o campo que ainda é tipo arquivos da lista recebe; o que mudou desde salvo fica de fora
 // (o anexo continua na tarefa). Numa consulta só, mesmo com mais de um campo.
-func gravarCamposDeArquivos(ctx context.Context, q *db.Queries, f formularioPublicado, tarefa pgtype.UUID, porCampo map[string][]pgtype.UUID) error {
+func gravarCamposDeArquivos(ctx context.Context, q *db.Queries, f formularioPublicado, tarefaID pgtype.UUID, porCampo map[string][]pgtype.UUID) error {
 	if len(porCampo) == 0 {
 		return nil
 	}
-	campos, err := camposDaListaPorID(ctx, q, IdentidadeDoAgente(f.tenant), f.lista)
+	campos, err := camposDaListaPorID(ctx, q, tarefa.IdentidadeDoAgente(f.tenant), f.lista)
 	if err != nil {
 		return err
 	}
@@ -166,7 +167,7 @@ func gravarCamposDeArquivos(ctx context.Context, q *db.Queries, f formularioPubl
 	var valores [][]byte
 	for id, anexos := range porCampo {
 		c, ok := campos[id]
-		if !ok || c.Tipo != TipoCampoArquivos {
+		if !ok || c.Tipo != tarefa.TipoCampoArquivos {
 			continue
 		}
 		var campoID pgtype.UUID
@@ -177,7 +178,7 @@ func gravarCamposDeArquivos(ctx context.Context, q *db.Queries, f formularioPubl
 	if len(campoIDs) == 0 {
 		return nil
 	}
-	if err := q.GravarValoresCamposEmLote(ctx, db.GravarValoresCamposEmLoteParams{TenantID: f.tenant, TarefaID: tarefa,
+	if err := q.GravarValoresCamposEmLote(ctx, db.GravarValoresCamposEmLoteParams{TenantID: f.tenant, TarefaID: tarefaID,
 		CampoIds: campoIDs, Valores: valores}); err != nil {
 		return fmt.Errorf("gravar campos de arquivos do envio: %w", err)
 	}

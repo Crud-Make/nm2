@@ -1,4 +1,4 @@
-package tarefa
+package formulario
 
 import (
 	"context"
@@ -10,6 +10,8 @@ import (
 	"net/url"
 	"strings"
 	"time"
+
+	"github.com/Crud-Make/nm2/api/internal/tarefa"
 )
 
 // Captcha do formulário público (decisão 027): com captchaLigado, o token do widget é conferido no Cloudflare Turnstile
@@ -34,7 +36,7 @@ func NovoTurnstile(segredo string) Turnstile {
 }
 
 func recusaCaptcha() error {
-	return &ErrRegraClickNM{Status: http.StatusUnprocessableEntity, Titulo: tituloCaptcha}
+	return &tarefa.ErrRegraClickNM{Status: http.StatusUnprocessableEntity, Titulo: tituloCaptcha}
 }
 
 // conferir chama o siteverify com o token e o IP de quem enviou; qualquer falha é a recusa, nunca passa sem checar.

@@ -1,4 +1,4 @@
-package tarefa
+package formulario
 
 import (
 	"context"
@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
+	"github.com/Crud-Make/nm2/api/internal/tarefa"
 	"github.com/Crud-Make/nm2/api/internal/tarefa/internal/db"
 )
 
@@ -20,17 +21,17 @@ import (
 // cuja regra quem responde consegue cumprir: o texto curto não vai para E-mail nem URL (a página não confere o formato);
 // o telefone vai para o campo Telefone normalizado em E.164 (telefoneE164).
 var camposCompativeis = map[string][]string{
-	perguntaTextoCurto:     {TipoCampoTexto, TipoCampoTelefone},
-	perguntaTextoLongo:     {TipoCampoTextoLongo, TipoCampoTexto},
-	perguntaNumero:         {TipoCampoNumero},
-	perguntaData:           {TipoCampoData},
-	perguntaEscolhaUnica:   {TipoCampoListaSuspensa},
-	perguntaVariasEscolhas: {TipoCampoEtiquetas},
-	perguntaEmail:          {TipoCampoEmail, TipoCampoTexto},
-	perguntaTelefone:       {TipoCampoTelefone, TipoCampoTexto},
-	perguntaArquivo:        {TipoCampoArquivos},
-	perguntaAssinatura:     {TipoCampoArquivos},
-	perguntaPessoas:        {TipoCampoPessoas},
+	perguntaTextoCurto:     {tarefa.TipoCampoTexto, tarefa.TipoCampoTelefone},
+	perguntaTextoLongo:     {tarefa.TipoCampoTextoLongo, tarefa.TipoCampoTexto},
+	perguntaNumero:         {tarefa.TipoCampoNumero},
+	perguntaData:           {tarefa.TipoCampoData},
+	perguntaEscolhaUnica:   {tarefa.TipoCampoListaSuspensa},
+	perguntaVariasEscolhas: {tarefa.TipoCampoEtiquetas},
+	perguntaEmail:          {tarefa.TipoCampoEmail, tarefa.TipoCampoTexto},
+	perguntaTelefone:       {tarefa.TipoCampoTelefone, tarefa.TipoCampoTexto},
+	perguntaArquivo:        {tarefa.TipoCampoArquivos},
+	perguntaAssinatura:     {tarefa.TipoCampoArquivos},
+	perguntaPessoas:        {tarefa.TipoCampoPessoas},
 }
 
 // conferirNoBanco confere destinos de campo e a config contra o escritório e a lista do formulário.
@@ -45,13 +46,13 @@ func conferirNoBanco(ctx context.Context, q *db.Queries, quem sessao.Identidade,
 		}
 		if len(fora) > 0 {
 			i := slices.Index(ids.responsaveis, fora[0])
-			return ErroConfig(fmt.Sprintf("config.responsavelIds[%d]", i), tituloConfigFormulario)
+			return tarefa.ErroConfig(fmt.Sprintf("config.responsavelIds[%d]", i), tituloConfigFormulario)
 		}
 	}
 	if ids.statusID.Valid {
-		_, err := ConferirDestino(ctx, q, quem, lista, ids.statusID)
-		if _, regra := errors.AsType[*ErrRegraClickNM](err); regra {
-			return ErroConfig("config.statusId", tituloConfigFormulario)
+		_, err := tarefa.ConferirDestino(ctx, q, quem, lista, ids.statusID)
+		if _, regra := errors.AsType[*tarefa.ErrRegraClickNM](err); regra {
+			return tarefa.ErroConfig("config.statusId", tituloConfigFormulario)
 		}
 		if err != nil {
 			return err
@@ -69,7 +70,7 @@ func conferirTipoDaConfig(ctx context.Context, q *db.Queries, tenant, tipo pgtyp
 		return fmt.Errorf("tipos do formulário: %w", err)
 	}
 	if !slices.ContainsFunc(ts, func(t db.ListarTiposTarefaRow) bool { return t.ID == tipo }) {
-		return ErroConfig("config.tipoId", tituloConfigFormulario)
+		return tarefa.ErroConfig("config.tipoId", tituloConfigFormulario)
 	}
 	return nil
 }
@@ -77,7 +78,7 @@ func conferirTipoDaConfig(ctx context.Context, q *db.Queries, tenant, tipo pgtyp
 // conferirCamposDestino: o campo:<id> é um campo em vigor na lista, de tipo compatível; na escolha, cada opção da
 // pergunta existe com o mesmo nome no campo.
 func conferirCamposDestino(ctx context.Context, q *db.Queries, quem sessao.Identidade, lista pgtype.UUID, ps []PerguntaFormulario) error {
-	if !slices.ContainsFunc(ps, func(p PerguntaFormulario) bool { return strings.HasPrefix(p.Destino, PrefixoCampo) }) {
+	if !slices.ContainsFunc(ps, func(p PerguntaFormulario) bool { return strings.HasPrefix(p.Destino, tarefa.PrefixoCampo) }) {
 		return nil
 	}
 	porID, err := camposDaListaPorID(ctx, q, quem, lista)
@@ -85,33 +86,33 @@ func conferirCamposDestino(ctx context.Context, q *db.Queries, quem sessao.Ident
 		return err
 	}
 	for i, p := range ps {
-		id, ehCampo := strings.CutPrefix(p.Destino, PrefixoCampo)
+		id, ehCampo := strings.CutPrefix(p.Destino, tarefa.PrefixoCampo)
 		if !ehCampo {
 			continue
 		}
 		c, ok := porID[id]
 		// a pergunta de várias pessoas não cabe no campo de uma pessoa só
 		cabe := !p.Varias || (c.Config.Varias != nil && *c.Config.Varias)
-		if !ok || Calculado(c) || !slices.Contains(camposCompativeis[p.Tipo], c.Tipo) || !opcoesNoCampo(p, c) || !cabe {
-			return ErroConfig(caminhoPergunta(i, "destino"), tituloDestinoInvalido)
+		if !ok || tarefa.Calculado(c) || !slices.Contains(camposCompativeis[p.Tipo], c.Tipo) || !opcoesNoCampo(p, c) || !cabe {
+			return tarefa.ErroConfig(caminhoPergunta(i, "destino"), tituloDestinoInvalido)
 		}
 	}
 	return nil
 }
 
-func camposDaListaPorID(ctx context.Context, q *db.Queries, quem sessao.Identidade, lista pgtype.UUID) (map[string]CampoPersonalizado, error) {
-	cs, err := CamposEmVigor(ctx, q, quem, lista)
+func camposDaListaPorID(ctx context.Context, q *db.Queries, quem sessao.Identidade, lista pgtype.UUID) (map[string]tarefa.CampoPersonalizado, error) {
+	cs, err := tarefa.CamposEmVigor(ctx, q, quem, lista)
 	if err != nil {
 		return nil, err
 	}
-	porID := make(map[string]CampoPersonalizado, len(cs))
+	porID := make(map[string]tarefa.CampoPersonalizado, len(cs))
 	for _, c := range cs {
 		porID[c.ID] = c.CampoPersonalizado
 	}
 	return porID, nil
 }
 
-func opcoesNoCampo(p PerguntaFormulario, c CampoPersonalizado) bool {
+func opcoesNoCampo(p PerguntaFormulario, c tarefa.CampoPersonalizado) bool {
 	for _, o := range p.Opcoes {
 		if opcaoPorNome(c.Config, o) == "" {
 			return false
@@ -121,7 +122,7 @@ func opcoesNoCampo(p PerguntaFormulario, c CampoPersonalizado) bool {
 }
 
 // opcaoPorNome é o id da opção do campo com aquele nome; vazio quando não há.
-func opcaoPorNome(cfg ConfigCampo, nome string) string {
+func opcaoPorNome(cfg tarefa.ConfigCampo, nome string) string {
 	for _, o := range cfg.Opcoes {
 		if o.Nome == nome {
 			return o.ID

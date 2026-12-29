@@ -1,4 +1,4 @@
-package tarefa
+package formulario
 
 import (
 	"fmt"
@@ -7,6 +7,8 @@ import (
 	"strings"
 
 	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/Crud-Make/nm2/api/internal/tarefa"
 )
 
 // Conferência da config e dos textos do formulário sem banco (spec 055-F).
@@ -32,17 +34,17 @@ func conferirConfigFormulario(c ConfigFormulario) (ConfigFormulario, idsDaConfig
 	}
 	switch {
 	case !textoEntre(c.TextoBotao, 1, 40):
-		return c, ids, ErroConfig("config.textoBotao", tituloConfigFormulario)
+		return c, ids, tarefa.ErroConfig("config.textoBotao", tituloConfigFormulario)
 	case !textoEntre(c.MensagemFinal, 1, 500):
-		return c, ids, ErroConfig("config.mensagemFinal", tituloConfigFormulario)
+		return c, ids, tarefa.ErroConfig("config.mensagemFinal", tituloConfigFormulario)
 	case c.RedirecionarPara != "" && !httpsValido(c.RedirecionarPara):
-		return c, ids, ErroConfig("config.redirecionarPara", tituloConfigFormulario)
+		return c, ids, tarefa.ErroConfig("config.redirecionarPara", tituloConfigFormulario)
 	case len(c.ResponsavelIDs) > 20:
-		return c, ids, ErroConfig("config.responsavelIds", tituloConfigFormulario)
+		return c, ids, tarefa.ErroConfig("config.responsavelIds", tituloConfigFormulario)
 	case c.TipoID != "" && ids.tipoID.Scan(c.TipoID) != nil:
-		return c, ids, ErroConfig("config.tipoId", tituloConfigFormulario)
+		return c, ids, tarefa.ErroConfig("config.tipoId", tituloConfigFormulario)
 	case c.StatusID != "" && ids.statusID.Scan(c.StatusID) != nil:
-		return c, ids, ErroConfig("config.statusId", tituloConfigFormulario)
+		return c, ids, tarefa.ErroConfig("config.statusId", tituloConfigFormulario)
 	}
 	if c.ResponsavelIDs == nil {
 		c.ResponsavelIDs = []string{}
@@ -51,12 +53,12 @@ func conferirConfigFormulario(c ConfigFormulario) (ConfigFormulario, idsDaConfig
 	for i, s := range c.ResponsavelIDs {
 		var id pgtype.UUID
 		if id.Scan(s) != nil || vistos[id] {
-			return c, ids, ErroConfig(fmt.Sprintf("config.responsavelIds[%d]", i), tituloConfigFormulario)
+			return c, ids, tarefa.ErroConfig(fmt.Sprintf("config.responsavelIds[%d]", i), tituloConfigFormulario)
 		}
 		vistos[id], c.ResponsavelIDs[i] = true, id.String()
 		ids.responsaveis = append(ids.responsaveis, id)
 	}
-	c.TipoID, c.StatusID = IDOuVazio(ids.tipoID), IDOuVazio(ids.statusID)
+	c.TipoID, c.StatusID = tarefa.IDOuVazio(ids.tipoID), tarefa.IDOuVazio(ids.statusID)
 	return c, ids, nil
 }
 
@@ -67,19 +69,19 @@ func conferirAparencia(c *ConfigFormulario) error {
 	if c.Capa != nil {
 		capa := CapaFormulario{Titulo: strings.TrimSpace(c.Capa.Titulo), Subtitulo: strings.TrimSpace(c.Capa.Subtitulo)}
 		if !textoEntre(capa.Titulo, 0, 120) || !textoEntre(capa.Subtitulo, 0, 200) {
-			return ErroConfig("config.capa", tituloConfigFormulario)
+			return tarefa.ErroConfig("config.capa", tituloConfigFormulario)
 		}
 		c.Capa = &capa
 	}
 	if t := c.Tema; t != nil && ((t.CorPrimaria != "" && !corHex.MatchString(t.CorPrimaria)) || (t.CorFundo != "" && !corHex.MatchString(t.CorFundo))) {
-		return ErroConfig("config.tema", tituloConfigFormulario)
+		return tarefa.ErroConfig("config.tema", tituloConfigFormulario)
 	}
 	return nil
 }
 
 func httpsValido(s string) bool {
 	u, err := url.Parse(s)
-	return err == nil && len(s) <= 2048 && u.Scheme == "https" && u.Host != "" && !TemNUL(s)
+	return err == nil && len(s) <= 2048 && u.Scheme == "https" && u.Host != "" && !tarefa.TemNUL(s)
 }
 
 // textosDoFormulario apara e confere o nome e a descrição; nil é "não mudou" na edição.
@@ -87,13 +89,13 @@ func textosDoFormulario(nome, descricao *string) error {
 	if nome != nil {
 		*nome = strings.TrimSpace(*nome)
 		if !textoEntre(*nome, 1, 120) {
-			return ErroConfig("nome", tituloNomeFormulario)
+			return tarefa.ErroConfig("nome", tituloNomeFormulario)
 		}
 	}
 	if descricao != nil {
 		*descricao = strings.TrimSpace(*descricao)
 		if !textoEntre(*descricao, 0, 2000) {
-			return ErroConfig("descricao", tituloDescFormulario)
+			return tarefa.ErroConfig("descricao", tituloDescFormulario)
 		}
 	}
 	return nil

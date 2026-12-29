@@ -1,4 +1,4 @@
-package tarefa
+package formulario
 
 import (
 	"crypto/rand"
@@ -10,6 +10,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/Crud-Make/nm2/api/internal/tarefa"
 	"github.com/Crud-Make/nm2/api/internal/tarefa/internal/db"
 )
 
@@ -26,10 +27,10 @@ type formularioPublicado struct {
 
 // paramsDoEnvio monta a linha da tarefa: origem formulario, sem quem criou, com chave e motivo (CHECK da 0075).
 func paramsDoEnvio(f formularioPublicado, rs map[string]resposta) db.CriarTarefaParams {
-	nome, _ := CortarRunas(f.nome+" — envio", 500)
-	p := db.CriarTarefaParams{TenantID: f.tenant, Prioridade: "media", Origem: OrigemFormulario,
-		ChaveOrigem: TextoOuNulo(rand.Text()), PrazoComHora: pgtype.Bool{Valid: true}}
-	p.Motivo = TextoOuNulo(cortado("Formulário "+f.nome, 500))
+	nome, _ := tarefa.CortarRunas(f.nome+" — envio", 500)
+	p := db.CriarTarefaParams{TenantID: f.tenant, Prioridade: "media", Origem: tarefa.OrigemFormulario,
+		ChaveOrigem: tarefa.TextoOuNulo(rand.Text()), PrazoComHora: pgtype.Bool{Valid: true}}
+	p.Motivo = tarefa.TextoOuNulo(cortado("Formulário "+f.nome, 500))
 	for _, pg := range f.perguntas {
 		r, ok := rs[pg.ID]
 		if !ok {
@@ -50,7 +51,7 @@ func paramsDoEnvio(f formularioPublicado, rs map[string]resposta) db.CriarTarefa
 }
 
 func cortado(s string, maximo int) string {
-	c, _ := CortarRunas(s, maximo)
+	c, _ := tarefa.CortarRunas(s, maximo)
 	return c
 }
 
@@ -77,9 +78,9 @@ const avisoCortada = "(resposta cortada)"
 // descricaoDoEnvio junta as respostas de destino descricao e, com respostasNaDescricao, título e resposta de cada
 // pergunta respondida; sem nada, a tarefa fica sem descrição rica.
 func descricaoDoEnvio(f formularioPublicado, rs map[string]resposta) []byte {
-	var blocos []BlocoDescricao
+	var blocos []tarefa.BlocoDescricao
 	bloco := func(tipo, texto string) {
-		blocos = append(blocos, BlocoDescricao{ID: fmt.Sprintf("f%d", len(blocos)+1), Tipo: tipo, Texto: cortado(texto, MaxTextoBloco)})
+		blocos = append(blocos, tarefa.BlocoDescricao{ID: fmt.Sprintf("f%d", len(blocos)+1), Tipo: tipo, Texto: cortado(texto, tarefa.MaxTextoBloco)})
 	}
 	for _, p := range f.perguntas {
 		if r, ok := rs[p.ID]; ok && p.Destino == destinoDescricao {
@@ -97,21 +98,21 @@ func descricaoDoEnvio(f formularioPublicado, rs map[string]resposta) []byte {
 	if len(blocos) == 0 {
 		return nil
 	}
-	b, _ := json.Marshal(DescricaoRica{Blocos: cortarNoTeto(blocos)}) // struct só com texto: não falha
+	b, _ := json.Marshal(tarefa.DescricaoRica{Blocos: cortarNoTeto(blocos)}) // struct só com texto: não falha
 	return b
 }
 
 // cortarNoTeto: passando do teto do total (maxTextoTotal), o bloco que estoura é cortado e fecha com o aviso, e os
 // seguintes ficam de fora. Quem responde não recebe 422 por isso.
-func cortarNoTeto(blocos []BlocoDescricao) []BlocoDescricao {
+func cortarNoTeto(blocos []tarefa.BlocoDescricao) []tarefa.BlocoDescricao {
 	total := 0
 	for _, b := range blocos {
 		total += utf8.RuneCountInString(b.Texto)
 	}
-	if total <= MaxTextoTotal {
+	if total <= tarefa.MaxTextoTotal {
 		return blocos
 	}
-	cabe := MaxTextoTotal - utf8.RuneCountInString(avisoCortada) - 1 // o espaço antes do aviso
+	cabe := tarefa.MaxTextoTotal - utf8.RuneCountInString(avisoCortada) - 1 // o espaço antes do aviso
 	for i, b := range blocos {
 		n := utf8.RuneCountInString(b.Texto)
 		if n <= cabe {
@@ -127,16 +128,16 @@ func cortarNoTeto(blocos []BlocoDescricao) []BlocoDescricao {
 // valoresDoEnvio converte as respostas de destino campo:<id> no valor do campo; campo que saiu da lista ou mudou de
 // tipo desde que o formulário foi salvo fica de fora (a resposta continua na descrição, se ela vai para lá). Telefone
 // que não vira E.164 para o campo Telefone é 422 na pergunta.
-func valoresDoEnvio(f formularioPublicado, rs map[string]resposta, campos map[string]CampoPersonalizado) ([]ValorNovo, error) {
-	var vs []ValorNovo
+func valoresDoEnvio(f formularioPublicado, rs map[string]resposta, campos map[string]tarefa.CampoPersonalizado) ([]tarefa.ValorNovo, error) {
+	var vs []tarefa.ValorNovo
 	for _, p := range f.perguntas {
-		id, ehCampo := strings.CutPrefix(p.Destino, PrefixoCampo)
+		id, ehCampo := strings.CutPrefix(p.Destino, tarefa.PrefixoCampo)
 		r, respondida := rs[p.ID]
 		c, existe := campos[id]
 		if !ehCampo || !respondida || !existe {
 			continue
 		}
-		if c.Tipo == TipoCampoTelefone {
+		if c.Tipo == tarefa.TipoCampoTelefone {
 			tel, ok := telefoneE164(r.texto)
 			if !ok {
 				return nil, recusaResposta(p.ID, tituloTelefoneInvalido)
@@ -146,7 +147,7 @@ func valoresDoEnvio(f formularioPublicado, rs map[string]resposta, campos map[st
 		if v := valorDoCampo(p, r, c); v != nil {
 			var campoID pgtype.UUID
 			_ = campoID.Scan(id) // o id veio do mapa de campos lido do banco
-			vs = append(vs, ValorNovo{CampoID: campoID, Valor: v})
+			vs = append(vs, tarefa.ValorNovo{CampoID: campoID, Valor: v})
 		}
 	}
 	return vs, nil
@@ -170,20 +171,20 @@ func telefoneE164(s string) (string, bool) {
 	default:
 		return "", false
 	}
-	if !TelefoneValido.MatchString(d) {
+	if !tarefa.TelefoneValido.MatchString(d) {
 		return "", false
 	}
 	return d, true
 }
 
-func valorDoCampo(p PerguntaFormulario, r resposta, c CampoPersonalizado) json.RawMessage {
+func valorDoCampo(p PerguntaFormulario, r resposta, c tarefa.CampoPersonalizado) json.RawMessage {
 	var v any
 	switch c.Tipo {
-	case TipoCampoListaSuspensa:
+	case tarefa.TipoCampoListaSuspensa:
 		if v = opcaoPorNome(c.Config, r.texto); v == "" {
 			return nil // a opção saiu do campo depois de salvo o formulário
 		}
-	case TipoCampoEtiquetas:
+	case tarefa.TipoCampoEtiquetas:
 		ids := make([]string, 0, len(r.opcoes))
 		for _, o := range r.opcoes {
 			if id := opcaoPorNome(c.Config, o); id != "" {
@@ -191,17 +192,17 @@ func valorDoCampo(p PerguntaFormulario, r resposta, c CampoPersonalizado) json.R
 			}
 		}
 		v = ids
-	case TipoCampoData:
+	case tarefa.TipoCampoData:
 		v = map[string]any{"data": r.data.Format(time.RFC3339), "comHora": false}
-	case TipoCampoNumero:
+	case tarefa.TipoCampoNumero:
 		v = r.numero
-	case TipoCampoPessoas:
+	case tarefa.TipoCampoPessoas:
 		ids := make([]string, len(r.pessoas))
 		for i, p := range r.pessoas {
 			ids[i] = p.ID
 		}
 		v = ids
-	case TipoCampoTexto, TipoCampoTextoLongo, TipoCampoEmail, TipoCampoTelefone, TipoCampoURL:
+	case tarefa.TipoCampoTexto, tarefa.TipoCampoTextoLongo, tarefa.TipoCampoEmail, tarefa.TipoCampoTelefone, tarefa.TipoCampoURL:
 		v = textoDaResposta(p, r)
 	default:
 		return nil

@@ -1,4 +1,4 @@
-package tarefa
+package formulario
 
 import (
 	"context"
@@ -8,6 +8,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/Crud-Make/nm2/api/internal/tarefa"
 	"github.com/Crud-Make/nm2/api/internal/tarefa/internal/db"
 )
 
@@ -21,7 +22,7 @@ func temPerguntaPessoas(ps []PerguntaFormulario) bool {
 }
 
 // equipeDoFormulario é a equipe ativa do tenant, por nome; sem pergunta pessoas, nem vai ao banco.
-func equipeDoFormulario(ctx context.Context, b Banco, f formularioPublicado) ([]Responsavel, error) {
+func equipeDoFormulario(ctx context.Context, b tarefa.Banco, f formularioPublicado) ([]tarefa.Responsavel, error) {
 	if !temPerguntaPessoas(f.perguntas) {
 		return nil, nil
 	}
@@ -29,15 +30,15 @@ func equipeDoFormulario(ctx context.Context, b Banco, f formularioPublicado) ([]
 	if err != nil {
 		return nil, fmt.Errorf("equipe do formulário: %w", err)
 	}
-	saida := make([]Responsavel, len(ls))
+	saida := make([]tarefa.Responsavel, len(ls))
 	for i, l := range ls {
-		saida[i] = Responsavel{ID: l.ID.String(), Nome: l.Nome}
+		saida[i] = tarefa.Responsavel{ID: l.ID.String(), Nome: l.Nome}
 	}
 	return saida, nil
 }
 
 // porID é a equipe como mapa de id para nome.
-func porID(equipe []Responsavel) map[string]string {
+func porID(equipe []tarefa.Responsavel) map[string]string {
 	m := make(map[string]string, len(equipe))
 	for _, p := range equipe {
 		m[p.ID] = p.Nome
@@ -58,23 +59,23 @@ func lerPessoas(p PerguntaFormulario, bruto json.RawMessage, equipe map[string]s
 	if len(ids) > 50 || (!p.Varias && len(ids) > 1) {
 		return resposta{}, tituloRespostaInvalida
 	}
-	r := resposta{pessoas: make([]Responsavel, 0, len(ids))}
+	r := resposta{pessoas: make([]tarefa.Responsavel, 0, len(ids))}
 	for _, s := range ids {
 		var id pgtype.UUID
-		if id.Scan(s) != nil || slices.ContainsFunc(r.pessoas, func(x Responsavel) bool { return x.ID == id.String() }) {
+		if id.Scan(s) != nil || slices.ContainsFunc(r.pessoas, func(x tarefa.Responsavel) bool { return x.ID == id.String() }) {
 			return resposta{}, tituloRespostaInvalida
 		}
 		nome, ok := equipe[id.String()]
 		if !ok {
 			return resposta{}, tituloPessoaForaDaEquipe
 		}
-		r.pessoas = append(r.pessoas, Responsavel{ID: id.String(), Nome: nome})
+		r.pessoas = append(r.pessoas, tarefa.Responsavel{ID: id.String(), Nome: nome})
 	}
 	return r, ""
 }
 
 // nomesDaEquipe é o Nomes do campo tipo pessoas no envio: só quem está na equipe ativa lida no envio.
-func nomesDaEquipe(equipe map[string]string) Nomes {
+func nomesDaEquipe(equipe map[string]string) tarefa.Nomes {
 	return func(_ context.Context, _ pgtype.UUID, ids []pgtype.UUID) (map[pgtype.UUID]string, error) {
 		saida := map[pgtype.UUID]string{}
 		for _, id := range ids {

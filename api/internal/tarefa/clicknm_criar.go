@@ -67,7 +67,7 @@ func (c corpoCriarClickNM) clicknm() (NovaClickNM, int, string) {
 	}
 	var t string
 	if c.DescricaoRica != nil {
-		if n.DescricaoRica, t = c.DescricaoRica.valida(); t != "" {
+		if n.DescricaoRica, t = c.DescricaoRica.Valida(); t != "" {
 			return n, http.StatusUnprocessableEntity, t
 		}
 	}

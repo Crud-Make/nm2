@@ -1,4 +1,4 @@
-package tarefa
+package formulario
 
 import (
 	"bytes"
@@ -14,6 +14,7 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/plataforma/servidor"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/testebanco"
+	"github.com/Crud-Make/nm2/api/internal/tarefa"
 )
 
 // Spec 055-F pelas rotas: publicar abre e despublicar fecha, o envio cria a tarefa com campos, responsável e fonte,
@@ -94,11 +95,11 @@ func TestFormularioPublicarEnviarCriaTarefa(t *testing.T) {
 	if st != http.StatusCreated || r["mensagemFinal"] != "Valeu" || r["permitirReenviar"] != true || strings.Contains(bruto, "tarefa") {
 		t.Fatalf("envio = %d %s", st, bruto)
 	}
-	tarefa := c.conferirTarefaDoEnvio(t)
-	esperarFonte(t, c.pool, c.a, tarefa, EventoCriada, FonteFormulario)
+	tarefaID := c.conferirTarefaDoEnvio(t)
+	esperarFonte(t, c.pool, c.a, tarefaID, tarefa.EventoCriada, tarefa.FonteFormulario)
 	var ipHash []byte
 	if err := c.pool.QueryRow(t.Context(), `SELECT ip_hash FROM formularios_envios WHERE tenant_id = $1 AND tarefa_id = $2`,
-		c.a.tenant, tarefa).Scan(&ipHash); err != nil || !bytes.Equal(ipHash, c.k.hashDoIP(c.a.tenant, "203.0.113.7")) {
+		c.a.tenant, tarefaID).Scan(&ipHash); err != nil || !bytes.Equal(ipHash, c.k.hashDoIP(c.a.tenant, "203.0.113.7")) {
 		t.Fatalf("envio gravado sem o HMAC do IP: %x %v", ipHash, err)
 	}
 	if st, f, _ := c.pedir(t, "gestor", http.MethodPost, "/v1/clicknm/formularios/"+id+"/despublicar", ""); st != http.StatusOK || f["publicado"] != false {

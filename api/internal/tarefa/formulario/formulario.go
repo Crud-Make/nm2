@@ -1,11 +1,12 @@
-package tarefa
+// Package formulario são os formulários do ClickNM (spec 055-F): o cadastro, a página pública e o envio que cria a tarefa.
+package formulario
 
 import (
 	"errors"
 	"time"
-)
 
-// Formulários do ClickNM (spec 055-F, corte F1): a pergunta, a config e o formulário como o contrato devolve.
+	"github.com/Crud-Make/nm2/api/internal/tarefa"
+)
 
 // Tipos de pergunta (TipoPerguntaFormulario do contrato).
 const (
@@ -104,23 +105,23 @@ type Formulario struct {
 	Token        string               `json:"token"`
 	Publicado    bool                 `json:"publicado"`
 	PublicadoEm  *time.Time           `json:"publicadoEm,omitempty"`
-	CriadoPor    *Responsavel         `json:"criadoPor,omitempty"`
+	CriadoPor    *tarefa.Responsavel  `json:"criadoPor,omitempty"`
 	CriadoEm     time.Time            `json:"criadoEm"`
 	AtualizadoEm time.Time            `json:"atualizadoEm"`
 }
 
 // PerguntaPublica é a pergunta sem o destino, como a página pública recebe; a de pessoas leva a equipe ativa.
 type PerguntaPublica struct {
-	ID               string        `json:"id"`
-	Tipo             string        `json:"tipo"`
-	Titulo           string        `json:"titulo"`
-	Ajuda            string        `json:"ajuda,omitempty"`
-	Obrigatoria      bool          `json:"obrigatoria"`
-	Opcoes           []string      `json:"opcoes,omitempty"`
-	MostrarSe        *MostrarSe    `json:"mostrarSe,omitempty"`
-	Pagina           int           `json:"pagina"`
-	Varias           bool          `json:"varias,omitempty"`
-	PessoasElegiveis []Responsavel `json:"pessoasElegiveis,omitempty"`
+	ID               string               `json:"id"`
+	Tipo             string               `json:"tipo"`
+	Titulo           string               `json:"titulo"`
+	Ajuda            string               `json:"ajuda,omitempty"`
+	Obrigatoria      bool                 `json:"obrigatoria"`
+	Opcoes           []string             `json:"opcoes,omitempty"`
+	MostrarSe        *MostrarSe           `json:"mostrarSe,omitempty"`
+	Pagina           int                  `json:"pagina"`
+	Varias           bool                 `json:"varias,omitempty"`
+	PessoasElegiveis []tarefa.Responsavel `json:"pessoasElegiveis,omitempty"`
 }
 
 // CapaPublica é a capa sem o id da mídia: a imagem sai em GET .../capa.
@@ -150,7 +151,7 @@ type RespostaEnvio struct {
 }
 
 // publico tira o destino de cada pergunta e o id da imagem da capa; a pergunta de pessoas recebe a equipe.
-func publico(nome, descricao string, ps []PerguntaFormulario, cfg ConfigFormulario, equipe []Responsavel) FormularioPublico {
+func publico(nome, descricao string, ps []PerguntaFormulario, cfg ConfigFormulario, equipe []tarefa.Responsavel) FormularioPublico {
 	saida := make([]PerguntaPublica, len(ps))
 	for i, p := range ps {
 		saida[i] = PerguntaPublica{ID: p.ID, Tipo: p.Tipo, Titulo: p.Titulo, Ajuda: p.Ajuda, Obrigatoria: p.Obrigatoria,

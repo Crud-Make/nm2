@@ -1,4 +1,4 @@
-package tarefa
+package formulario
 
 import (
 	"context"
@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/Crud-Make/nm2/api/internal/tarefa"
 	"github.com/Crud-Make/nm2/api/internal/tarefa/internal/db"
 )
 
@@ -20,7 +21,7 @@ import (
 // sessão, e despublicado, apagado, inexistente ou de outro escritório dão o mesmo 404.
 
 // formularioPorToken acha o publicado; o token fora do formato nem vai ao banco (mesmo 404 do inexistente).
-func formularioPorToken(ctx context.Context, b Banco, token string) (formularioPublicado, error) {
+func formularioPorToken(ctx context.Context, b tarefa.Banco, token string) (formularioPublicado, error) {
 	if bs, err := base64.RawURLEncoding.DecodeString(token); err != nil || len(bs) != 32 {
 		return formularioPublicado{}, ErrFormularioNaoEncontrado
 	}
@@ -43,7 +44,7 @@ func formularioPorToken(ctx context.Context, b Banco, token string) (formularioP
 
 // VerFormularioPublico devolve nome, descrição, perguntas sem destino (a de pessoas com a equipe ativa), o texto do
 // botão, a capa sem o id da imagem, o tema, o captcha e a marca.
-func VerFormularioPublico(ctx context.Context, b Banco, token string) (FormularioPublico, error) {
+func VerFormularioPublico(ctx context.Context, b tarefa.Banco, token string) (FormularioPublico, error) {
 	f, err := formularioPorToken(ctx, b, token)
 	if err != nil {
 		return FormularioPublico{}, err
