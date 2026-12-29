@@ -1626,6 +1626,36 @@ func (q *Queries) ListarNovidadesCaco(ctx context.Context, arg ListarNovidadesCa
 	return items, nil
 }
 
+const listarPastasAtivas = `-- name: ListarPastasAtivas :many
+SELECT tenant_id, id FROM clientes WHERE arquivado_em IS NULL ORDER BY tenant_id, criado_em
+`
+
+type ListarPastasAtivasRow struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+// Cruza escritórios de propósito: é a lista do vincular-importados, só ids.
+func (q *Queries) ListarPastasAtivas(ctx context.Context) ([]ListarPastasAtivasRow, error) {
+	rows, err := q.db.Query(ctx, listarPastasAtivas)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListarPastasAtivasRow
+	for rows.Next() {
+		var i ListarPastasAtivasRow
+		if err := rows.Scan(&i.TenantID, &i.ID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listarPendencias = `-- name: ListarPendencias :many
 SELECT id, tipo, descricao, criado_em, resolvida_em, resolvida_por
 FROM pendencias_cliente

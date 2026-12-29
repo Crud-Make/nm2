@@ -1,4 +1,4 @@
-package main
+package conhecimento
 
 import (
 	"encoding/json"

@@ -85,6 +85,17 @@ func (q *Queries) AcertoDasConsultas(ctx context.Context, arg AcertoDasConsultas
 	return i, err
 }
 
+const adminMaisAntigo = `-- name: AdminMaisAntigo :one
+SELECT id FROM usuarios WHERE tenant_id = $1 AND papel = 'admin' AND ativo ORDER BY criado_em LIMIT 1
+`
+
+func (q *Queries) AdminMaisAntigo(ctx context.Context, tenantID pgtype.UUID) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, adminMaisAntigo, tenantID)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
 const adotarPares = `-- name: AdotarPares :exec
 INSERT INTO conhecimentos_propostos (tenant_id, pergunta, pergunta_chave, resposta_sugerida, resposta_chave, resposta, estado)
 SELECT $1, unnest($2::text[]), unnest($3::text[]), unnest($4::text[]), unnest($5::text[]),
@@ -1368,6 +1379,21 @@ func (q *Queries) LigarBuscaIterativa(ctx context.Context) error {
 	return err
 }
 
+const ligarFonteAoCliente = `-- name: LigarFonteAoCliente :exec
+UPDATE fontes_conhecimento SET cliente_id = $1 WHERE tenant_id = $2 AND id = $3
+`
+
+type LigarFonteAoClienteParams struct {
+	ClienteID pgtype.UUID
+	TenantID  pgtype.UUID
+	ID        pgtype.UUID
+}
+
+func (q *Queries) LigarFonteAoCliente(ctx context.Context, arg LigarFonteAoClienteParams) error {
+	_, err := q.db.Exec(ctx, ligarFonteAoCliente, arg.ClienteID, arg.TenantID, arg.ID)
+	return err
+}
+
 const limparFontesAgente = `-- name: LimparFontesAgente :exec
 DELETE FROM fontes_agente WHERE tenant_id = $1 AND agente_id = $2
 `
@@ -1595,6 +1621,37 @@ func (q *Queries) ListarPropostas(ctx context.Context, arg ListarPropostasParams
 			&i.CriadoEm,
 			&i.AtualizadoEm,
 		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listarSemLeitura = `-- name: ListarSemLeitura :many
+SELECT tenant_id, id FROM fontes_conhecimento
+WHERE estado IN ('sem_texto', 'falhou', 'sem_credencial') ORDER BY criada_em
+`
+
+type ListarSemLeituraRow struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+// Cruza escritórios de propósito: é a lista do reler-sem-texto, só ids.
+func (q *Queries) ListarSemLeitura(ctx context.Context) ([]ListarSemLeituraRow, error) {
+	rows, err := q.db.Query(ctx, listarSemLeitura)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListarSemLeituraRow
+	for rows.Next() {
+		var i ListarSemLeituraRow
+		if err := rows.Scan(&i.TenantID, &i.ID); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -1861,6 +1918,60 @@ func (q *Queries) MarcarSituacao(ctx context.Context, arg MarcarSituacaoParams) 
 	var i MarcarSituacaoRow
 	err := row.Scan(&i.Situacao, &i.ValeAte, &i.MudancaID)
 	return i, err
+}
+
+const origensNoDrive = `-- name: OrigensNoDrive :many
+SELECT f.nome, a.arquivo_id, coalesce(a.caminho, '')::text AS caminho
+FROM drive_arquivos a
+JOIN fontes_conhecimento f ON f.tenant_id = a.tenant_id AND f.id = a.fonte_id
+WHERE a.tenant_id = $1 AND f.nome = ANY($2::text[]) AND f.estado <> 'arquivada'
+`
+
+type OrigensNoDriveParams struct {
+	TenantID pgtype.UUID
+	Nomes    []string
+}
+
+type OrigensNoDriveRow struct {
+	Nome      string
+	ArquivoID string
+	Caminho   string
+}
+
+func (q *Queries) OrigensNoDrive(ctx context.Context, arg OrigensNoDriveParams) ([]OrigensNoDriveRow, error) {
+	rows, err := q.db.Query(ctx, origensNoDrive, arg.TenantID, arg.Nomes)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []OrigensNoDriveRow
+	for rows.Next() {
+		var i OrigensNoDriveRow
+		if err := rows.Scan(&i.Nome, &i.ArquivoID, &i.Caminho); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const pastaDoRemetente = `-- name: PastaDoRemetente :one
+SELECT id FROM clientes WHERE tenant_id = $1 AND arquivado_em IS NULL AND lower(email) = $2::text LIMIT 1
+`
+
+type PastaDoRemetenteParams struct {
+	TenantID pgtype.UUID
+	Email    string
+}
+
+func (q *Queries) PastaDoRemetente(ctx context.Context, arg PastaDoRemetenteParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, pastaDoRemetente, arg.TenantID, arg.Email)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
 }
 
 const recusarProposta = `-- name: RecusarProposta :execrows
