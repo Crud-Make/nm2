@@ -10889,7 +10889,7 @@ paths:
         - { name: contato, in: query, schema: { type: string, format: uuid } }
         - { name: cliente, in: query, description: "id da pasta (spec 031): os processos dos contatos ligados a ela", schema: { type: string, format: uuid } }
         - { name: semCliente, in: query, schema: { type: boolean } }
-        - { name: busca, in: query, description: "parte do número ou da parte contrária", schema: { type: string, maxLength: 100 } }
+        - { name: busca, in: query, description: "parte do número, da parte contrária ou do nome do cliente (contato ou pasta)", schema: { type: string, maxLength: 100 } }
         - { name: depois, in: query, schema: { type: string, maxLength: 200 } }
       responses:
         "200":

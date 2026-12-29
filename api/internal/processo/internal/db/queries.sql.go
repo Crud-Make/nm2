@@ -1398,10 +1398,17 @@ WHERE p.tenant_id = $2
        SELECT 1 FROM clientes_contatos cc
        WHERE cc.tenant_id = p.tenant_id AND cc.cliente_id = $7::uuid AND cc.contato_id = p.contato_id))
   AND ($8::text IS NULL OR p.parte_contraria ILIKE '%' || $8::text || '%'
-       OR ($9::text IS NOT NULL AND p.numero_cnj LIKE '%' || $9::text || '%'))
-  AND (p.criado_em, p.id) < ($10::timestamptz, $11::uuid)
+       OR ($9::text IS NOT NULL AND p.numero_cnj LIKE '%' || $9::text || '%')
+       OR (cardinality($10::text[]) > 0 AND EXISTS (
+           SELECT 1 FROM contatos ct
+           LEFT JOIN clientes_contatos cc ON cc.tenant_id = ct.tenant_id AND cc.contato_id = ct.id
+           LEFT JOIN clientes cl ON cl.tenant_id = cc.tenant_id AND cl.id = cc.cliente_id
+           WHERE ct.tenant_id = p.tenant_id AND ct.id = p.contato_id
+             AND ' ' || nome_normalizado(concat_ws(' ', ct.nome, cl.nome)) LIKE ALL (
+                 SELECT '% ' || nome_normalizado(w) || '%' FROM unnest($10::text[]) w))))
+  AND (p.criado_em, p.id) < ($11::timestamptz, $12::uuid)
 ORDER BY p.criado_em DESC, p.id DESC
-LIMIT $12
+LIMIT $13
 `
 
 type ListarProcessosParams struct {
@@ -1414,6 +1421,7 @@ type ListarProcessosParams struct {
 	ClienteID    pgtype.UUID
 	Busca        pgtype.Text
 	Digitos      pgtype.Text
+	Palavras     []string
 	CursorEm     pgtype.Timestamptz
 	CursorID     pgtype.UUID
 	Limite       int32
@@ -1438,6 +1446,7 @@ type ListarProcessosRow struct {
 // movimentação real (a maior data_movimento) ou, sem nenhuma, do cadastro (cenário 4).
 // Sem cursor, a tela manda ('infinity', uuid máximo). digitos: a busca só com os dígitos, para o número.
 // cliente_id: os processos dos contatos ligados à pasta (spec 031, cenário 36), sempre no mesmo tenant.
+// palavras: as da busca; cada uma começa alguma palavra do nome do cliente (o do contato ou o da pasta), sem acento.
 func (q *Queries) ListarProcessos(ctx context.Context, arg ListarProcessosParams) ([]ListarProcessosRow, error) {
 	rows, err := q.db.Query(ctx, listarProcessos,
 		arg.Hoje,
@@ -1449,6 +1458,7 @@ func (q *Queries) ListarProcessos(ctx context.Context, arg ListarProcessosParams
 		arg.ClienteID,
 		arg.Busca,
 		arg.Digitos,
+		arg.Palavras,
 		arg.CursorEm,
 		arg.CursorID,
 		arg.Limite,

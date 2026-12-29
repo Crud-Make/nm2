@@ -28,7 +28,7 @@ var RedigirDocumento = ia.Ferramenta{
 		"area":{"type":"string","maxLength":80,"description":"área do direito, quando dita"},
 		"pedido":{"type":"string","minLength":1,"maxLength":8000,"description":"o que a pessoa pediu, com os detalhes que ela deu"},
 		"cliente":{"type":"string","minLength":2,"maxLength":100,"description":"nome ou CPF/CNPJ do cliente"},
-		"processo":{"type":"string","minLength":2,"maxLength":100,"description":"número ou parte contrária do processo"}}}`),
+		"processo":{"type":"string","minLength":2,"maxLength":100,"description":"número do processo, nome do cliente ou parte contrária"}}}`),
 }
 
 // linkProducao abre o documento no editor da Produção Jurídica (?documento=<id>, spec 090).

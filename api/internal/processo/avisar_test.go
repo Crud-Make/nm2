@@ -143,6 +143,7 @@ func TestProcessos_FiltrosDaLista(t *testing.T) {
 	casos := map[string]int{
 		"": 2, "?situacao=arquivado": 1, "?semCliente=true": 1, "?contato=" + ana: 1,
 		"?busca=0001234-71": 1, "?busca=azul": 1, "?busca=nada": 0,
+		"?busca=an%C3%A1": 1, "?busca=da": 0, // nome do cliente, sem acento; ligação sozinha não traz a lista toda
 		"?busca=%25": 0, "?busca=_": 0, "?busca=%5C": 0, // curinga do ILIKE é texto: sem % nem _ na parte, nada
 	}
 	for filtro, quero := range casos {
