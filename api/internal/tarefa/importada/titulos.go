@@ -1,4 +1,4 @@
-package main
+package importada
 
 import (
 	"context"
@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Crud-Make/nm2/api/internal/conhecimento"
+	"github.com/Crud-Make/nm2/api/internal/tarefa/internal/db"
 )
 
 // Conferência do título do cabeçalho "[Tarefa <id>] <título>" com o da tarefa importada do ClickUp (spec 091, 2ª
@@ -42,56 +43,38 @@ func tarefasImportadas(ctx context.Context, pool *pgxpool.Pool, tenant pgtype.UU
 	if len(ids) == 0 {
 		return ts, nil
 	}
-	rows, err := pool.Query(ctx, `SELECT m.id_externo, t.id::text, t.descricao FROM importacoes_mapa m
-		JOIN tarefas t ON t.tenant_id = m.tenant_id AND t.id = m.id_interno
-		WHERE m.tenant_id = $1 AND m.fonte = 'clickup' AND m.tipo = 'tarefa' AND m.id_externo = ANY($2)`, tenant, ids)
+	linhas, err := db.New(pool).TitulosImportados(ctx, db.TitulosImportadosParams{TenantID: tenant, IdsExternos: ids})
 	if err != nil {
 		return nil, fmt.Errorf("tarefas importadas: %w", err)
 	}
-	defer rows.Close()
-	for rows.Next() {
-		var externo, id, titulo string
-		if err := rows.Scan(&externo, &id, &titulo); err != nil {
-			return nil, fmt.Errorf("tarefas importadas: %w", err)
-		}
-		ts[externo] = tarefaLigadaNoNM{ID: id, Titulo: conhecimento.LinhaSegura(titulo, tituloNoNMMaximo), Link: linkDaTarefa(id)}
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("tarefas importadas: %w", err)
+	for _, l := range linhas {
+		ts[l.IDExterno] = tarefaLigadaNoNM{ID: l.ID, Titulo: conhecimento.LinhaSegura(l.Titulo, tituloNoNMMaximo), Link: linkDaTarefa(l.ID)}
 	}
 	return ts, nil
-}
-
-// cabecalhoGravado é a primeira linha distinta de uma tarefa numa fonte, com a primeira parte em que aparece e o
-// título da tarefa importada (nulo sem tarefa no NM).
-type cabecalhoGravado struct {
-	tarefa, fonte, linha string
-	parte                int
-	importado            pgtype.Text
 }
 
 // conferirTitulos confere o título do cabeçalho de cada tarefa dos trechos ativos do escritório com o da tarefa
 // importada; cada título diferente, por fonte, vira um problema titulo_diferente na primeira parte em que aparece.
 func conferirTitulos(ctx context.Context, pool *pgxpool.Pool, tenant pgtype.UUID) (conhecimento.ConferenciaDeTitulos, []conhecimento.ProblemaFragmento, error) {
 	var c conhecimento.ConferenciaDeTitulos
-	cs, err := cabecalhosGravados(ctx, pool, tenant)
+	cs, err := db.New(pool).CabecalhosDasTarefas(ctx, tenant)
 	if err != nil {
-		return c, nil, err
+		return c, nil, fmt.Errorf("cabeçalhos das tarefas: %w", err)
 	}
 	var ps []conhecimento.ProblemaFragmento
 	for i, cab := range cs {
-		nova := i == 0 || cs[i-1].tarefa != cab.tarefa
+		nova := i == 0 || cs[i-1].Tarefa != cab.Tarefa
 		switch {
-		case !cab.importado.Valid && nova:
+		case !cab.Importado.Valid && nova:
 			c.SemTarefaNoNM++
 		case nova:
 			c.Conferidos++
 		}
-		if !cab.importado.Valid {
+		if !cab.Importado.Valid {
 			continue
 		}
 		if p, ok := tituloDiferente(cab); ok {
-			if len(ps) == 0 || ps[len(ps)-1].Tarefa != cab.tarefa {
+			if len(ps) == 0 || ps[len(ps)-1].Tarefa != cab.Tarefa {
 				c.Diferentes++
 			}
 			ps = append(ps, p)
@@ -100,43 +83,14 @@ func conferirTitulos(ctx context.Context, pool *pgxpool.Pool, tenant pgtype.UUID
 	return c, ps, nil
 }
 
-// cabecalhosGravados lê, por tarefa e fonte, cada primeira linha distinta dos trechos ativos, na ordem da tarefa.
-func cabecalhosGravados(ctx context.Context, pool *pgxpool.Pool, tenant pgtype.UUID) ([]cabecalhoGravado, error) {
-	rows, err := pool.Query(ctx, `SELECT t.tarefa_id, f.nome, split_part(t.conteudo, E'\n', 1), min(t.posicao)::integer + 1, ta.descricao
-		FROM trechos_conhecimento t
-		JOIN fontes_conhecimento f ON f.tenant_id = t.tenant_id AND f.id = t.fonte_id AND f.versao_ativa_id = t.versao_id
-		LEFT JOIN importacoes_mapa m ON m.tenant_id = t.tenant_id AND m.fonte = 'clickup' AND m.tipo = 'tarefa'
-			AND m.id_externo = t.tarefa_id
-		LEFT JOIN tarefas ta ON ta.tenant_id = m.tenant_id AND ta.id = m.id_interno
-		WHERE t.tenant_id = $1 AND t.tarefa_id IS NOT NULL AND f.estado <> 'arquivada'
-		GROUP BY t.tarefa_id, f.nome, split_part(t.conteudo, E'\n', 1), ta.descricao
-		ORDER BY t.tarefa_id, f.nome, 4`, tenant)
-	if err != nil {
-		return nil, fmt.Errorf("cabeçalhos das tarefas: %w", err)
-	}
-	defer rows.Close()
-	var cs []cabecalhoGravado
-	for rows.Next() {
-		var c cabecalhoGravado
-		if err := rows.Scan(&c.tarefa, &c.fonte, &c.linha, &c.parte, &c.importado); err != nil {
-			return nil, fmt.Errorf("cabeçalhos das tarefas: %w", err)
-		}
-		cs = append(cs, c)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("cabeçalhos das tarefas: %w", err)
-	}
-	return cs, nil
-}
-
 // tituloDiferente monta o problema quando o título do cabeçalho não é o da tarefa importada.
-func tituloDiferente(c cabecalhoGravado) (conhecimento.ProblemaFragmento, bool) {
-	noTrecho := conhecimento.TituloDoCabecalho(c.linha)
-	esperado := conhecimento.LinhaSegura(c.importado.String, tituloNoNMMaximo)
-	if mesmoTitulo(noTrecho, esperado, c.tarefa) {
+func tituloDiferente(c db.CabecalhosDasTarefasRow) (conhecimento.ProblemaFragmento, bool) {
+	noTrecho := conhecimento.TituloDoCabecalho(c.Linha)
+	esperado := conhecimento.LinhaSegura(c.Importado.String, tituloNoNMMaximo)
+	if mesmoTitulo(noTrecho, esperado, c.Tarefa) {
 		return conhecimento.ProblemaFragmento{}, false
 	}
-	return conhecimento.ProblemaFragmento{Fonte: c.fonte, Parte: c.parte, Tarefa: c.tarefa,
+	return conhecimento.ProblemaFragmento{Fonte: c.Fonte, Parte: int(c.Parte), Tarefa: c.Tarefa,
 		Tipo: conhecimento.ProblemaTituloDiferente, TituloEsperado: esperado, TituloNoTrecho: noTrecho}, true
 }
 
@@ -163,23 +117,29 @@ func tituloComparavel(titulo, id string) string {
 	return strings.ToLower(strings.Trim(strings.Join(strings.Fields(t), " "), " -–—·:|"))
 }
 
-// raioXComTarefa é o raio-X do acervo mais a tarefa importada no NM com o mesmo ID (ausente sem importação).
-type raioXComTarefa struct {
+// RaioX é o raio-X do acervo mais a tarefa importada no NM com o mesmo ID (ausente sem importação).
+type RaioX struct {
 	conhecimento.RaioXTarefa
 	TarefaNoNM *tarefaLigadaNoNM `json:"tarefaLigadaNoNM,omitempty"`
 }
 
-// raioXDaTarefa é o raio-X com a tarefa do NM e o titulo_diferente de cada título distinto, por fonte, dos trechos dela.
-func raioXDaTarefa(ctx context.Context, pool *pgxpool.Pool, base *conhecimento.Servico, tenant pgtype.UUID, tarefa string) (raioXComTarefa, error) {
+// Base é o raio-X do acervo, para a rota.
+func (x RaioX) Base() conhecimento.RaioXTarefa { return x.RaioXTarefa }
+
+// NoNM diz se a tarefa foi importada no NM.
+func (x RaioX) NoNM() bool { return x.TarefaNoNM != nil }
+
+// RaioXDaTarefa é o raio-X com a tarefa do NM e o titulo_diferente de cada título distinto, por fonte, dos trechos dela.
+func RaioXDaTarefa(ctx context.Context, pool *pgxpool.Pool, base *conhecimento.Servico, tenant pgtype.UUID, tarefa string) (RaioX, error) {
 	r, err := base.RaioXDaTarefa(ctx, tenant, tarefa)
 	if err != nil {
-		return raioXComTarefa{}, err
+		return RaioX{}, err
 	}
 	ts, err := tarefasImportadas(ctx, pool, tenant, []string{tarefa})
 	if err != nil {
-		return raioXComTarefa{}, err
+		return RaioX{}, err
 	}
-	x := raioXComTarefa{RaioXTarefa: r}
+	x := RaioX{RaioXTarefa: r}
 	t, ok := ts[tarefa]
 	if !ok {
 		return x, nil
@@ -196,10 +156,10 @@ func raioXDaTarefa(ctx context.Context, pool *pgxpool.Pool, base *conhecimento.S
 	return x, nil
 }
 
-// relatorioDeValidacao é a validação do acervo com a conferência dos títulos, a mesma para a rota e para a
+// Validar é a validação do acervo com a conferência dos títulos, a mesma para a rota e para a
 // validar_fragmentos do Caco. Os títulos vêm antes: uma consulta só, enquanto a conferência por fonte pode chegar ao
 // prazo e voltar parcial.
-func relatorioDeValidacao(ctx context.Context, pool *pgxpool.Pool, base *conhecimento.Servico, tenant pgtype.UUID, arquivo string) (conhecimento.Validacao, error) {
+func Validar(ctx context.Context, pool *pgxpool.Pool, base *conhecimento.Servico, tenant pgtype.UUID, arquivo string) (conhecimento.Validacao, error) {
 	titulos, problemas, err := conferirTitulos(ctx, pool, tenant)
 	if err != nil {
 		return conhecimento.Validacao{}, err
