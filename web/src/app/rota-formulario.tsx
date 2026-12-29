@@ -1,6 +1,4 @@
-import { createRoute } from "@tanstack/react-router";
-
-import { PaginaDoFormulario } from "@/features/formulario-publico";
+import { createRoute, lazyRouteComponent } from "@tanstack/react-router";
 
 import { raiz } from "./rota-autenticada";
 
@@ -8,8 +6,5 @@ import { raiz } from "./rota-autenticada";
 export const formularioPublico = createRoute({
   getParentRoute: () => raiz,
   path: "/f/$token",
-  component: function RotaDoFormulario() {
-    const { token } = formularioPublico.useParams();
-    return <PaginaDoFormulario token={token} />;
-  },
+  component: lazyRouteComponent(() => import("./telas/formulario"), "RotaDoFormulario"),
 });

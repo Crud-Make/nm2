@@ -1,6 +1,4 @@
-import { createRoute } from "@tanstack/react-router";
-
-import { PaginaDeTrack, TelaDeLinksUtm } from "@/features/captacao";
+import { createRoute, lazyRouteComponent } from "@tanstack/react-router";
 
 import { autenticada, raiz } from "./rota-autenticada";
 
@@ -11,15 +9,12 @@ export const track = createRoute({
   validateSearch: (busca: Record<string, unknown>): { l: string } => ({
     l: typeof busca.l === "string" ? busca.l : "",
   }),
-  component: function RotaTrack() {
-    const { l } = track.useSearch();
-    return <PaginaDeTrack codigo={l} />;
-  },
+  component: lazyRouteComponent(() => import("./telas/track"), "RotaTrack"),
 });
 
 // logada e fora do menu, como no NM ONE (App.tsx:140-142) (spec 047, parte B1)
 export const geradorUtm = createRoute({
   getParentRoute: () => autenticada,
   path: "/utm-generator",
-  component: TelaDeLinksUtm,
+  component: lazyRouteComponent(() => import("./telas/utm-generator"), "TelaDeLinksUtm"),
 });
