@@ -43,7 +43,8 @@ const (
 	dominioControl    = "controladoria"
 	dominioLeis       = "leis"
 	dominioJurisp     = "jurisprudencia"
-	dominioRegistros  = "registros" // consulta estruturada (spec 094)
+	dominioRegistros  = "registros"   // consulta estruturada (spec 094)
+	dominioCoord      = "coordenador" // mais de uma área ou problema jurídico concreto (spec 109); só com a chave ligada
 	dominioNenhum     = "nenhum"
 )
 
@@ -150,6 +151,8 @@ type Interno struct {
 
 	// nomesDoTema acha os nomes do escritório que o tema da pesquisa na internet pode citar (spec 107); nil = não pesquisa.
 	nomesDoTema NomesComPalavra
+
+	coordena bool // o classificador conhece o coordenador das áreas (spec 109)
 
 	anotarCorrecao func(ctx context.Context, quem sessao.Identidade, pergunta, resposta string) error
 }

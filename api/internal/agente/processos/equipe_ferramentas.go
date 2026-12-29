@@ -35,6 +35,18 @@ var (
 		Descricao: "Lista os processos ativos parados, sem movimentação há mais de 30 dias; só leitura (spec 063, origem GET /v1/processos?parados)",
 		Esquema:   json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{}}`),
 	}
+	CalcularPrazo = ia.Ferramenta{
+		Nivel:     1,
+		Nome:      "calcular_prazo",
+		Descricao: "Calcula o vencimento de um prazo processual com o passo a passo e o fundamento",
+		Esquema: json.RawMessage(`{"type":"object","additionalProperties":false,"required":["data","forma","dias","emDiasUteis","beneficio"],"properties":{
+			"data":{"type":"string","description":"AAAA-MM-DD: a data da comunicação, como a forma pede"},
+			"forma":{"type":"string","enum":["djen_disponibilizacao","djen_publicacao","domicilio_consulta","domicilio_automatica","correio","oficial_justica","escrivao","edital","carta_precatoria","termo_inicial_direto"]},
+			"dias":{"type":"integer","minimum":1,"maximum":3650},
+			"emDiasUteis":{"type":"boolean","description":"prazo processual conta em dias úteis; material, em corridos"},
+			"beneficio":{"type":"string","enum":["nenhum","fazenda","defensoria","ministerio_publico","litisconsortes"]},
+			"processoEletronico":{"type":"boolean"}}}`),
+	}
 	ProporConcluirPrazo = ia.Ferramenta{
 		Nivel:     2,
 		Nome:      "propor_concluir_prazo",
@@ -46,4 +58,4 @@ var (
 )
 
 // FerramentasDaEquipe são só as do Processos na conversa.
-var FerramentasDaEquipe = []ia.Ferramenta{BuscarProcessos, VerProcessoDaEquipe, LerPrazosEmAberto, ListarParados, ProporConcluirPrazo}
+var FerramentasDaEquipe = []ia.Ferramenta{BuscarProcessos, VerProcessoDaEquipe, LerPrazosEmAberto, ListarParados, CalcularPrazo, ProporConcluirPrazo}

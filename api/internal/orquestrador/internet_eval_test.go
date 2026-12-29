@@ -65,7 +65,7 @@ func errosDeInternet(t *testing.T, modelo func(casoDeInternet) ia.Modelo) []stri
 	}
 	var erradas []string
 	for _, c := range casos {
-		e, _, err := classificar(t.Context(), modelo(c), casoDeIntencao{Conversa: c.Conversa}.mensagens(), true)
+		e, _, err := classificar(t.Context(), modelo(c), casoDeIntencao{Conversa: c.Conversa}.mensagens(), true, true)
 		if motivo := c.erro(e); err != nil || motivo != "" {
 			erradas = append(erradas, fmt.Sprintf("%s: %s %v", c.Conversa[len(c.Conversa)-1], motivo, err))
 		}
@@ -115,7 +115,7 @@ func TestClassificar_InternetInvalidaNaoPerdeOResto(t *testing.T) {
 		"certo oficial": {`"juridico": true, "internet": "súmula 111"}`, "súmula 111", true},
 	} {
 		m := modeloFixo(`{"dominio": "acervo", "confianca": 0.9, "continua": false, "buscas": ["norma vigente"], ` + c.campos)
-		e, _, err := classificar(t.Context(), m, conversa, false)
+		e, _, err := classificar(t.Context(), m, conversa, false, false)
 		if err != nil || e.dominio != dominioAcervo || len(e.buscas) != 1 || e.tema != c.tema || e.juridico != c.juridico {
 			t.Errorf("%s: %+v (%v)", nome, e, err)
 		}

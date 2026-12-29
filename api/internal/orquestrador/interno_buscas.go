@@ -21,17 +21,19 @@ var errSemJSON = errors.New("classificador: resposta sem objeto JSON")
 
 // escolha é o que o classificador diz da última mensagem: a área e os outros jeitos de buscá-la (spec 104).
 type escolha struct {
-	dominio  string
-	completa string // a pergunta por inteiro, quando ela depende da conversa
-	buscas   []string
-	tema     string // o que pesquisar na internet, ainda sem a limpeza (spec 107); vazio, não pesquisa
-	juridico bool   // só nos sites oficiais
+	dominio   string
+	principal string // com o coordenador, a área que mais responde sozinha (spec 109)
+	completa  string // a pergunta por inteiro, quando ela depende da conversa
+	buscas    []string
+	tema      string // o que pesquisar na internet, ainda sem a limpeza (spec 107); vazio, não pesquisa
+	juridico  bool   // só nos sites oficiais
 }
 
 // classificacao é o JSON do modelo; os outros campos vêm crus: lixo neles não pode derrubar o domínio.
 type classificacao struct {
 	Dominio   string          `json:"dominio"`
 	Confianca float64         `json:"confianca"`
+	Principal json.RawMessage `json:"principal"`
 	Continua  json.RawMessage `json:"continua"`
 	Buscas    json.RawMessage `json:"buscas"`
 	Juridico  json.RawMessage `json:"juridico"`
@@ -69,6 +71,9 @@ func (c classificacao) escolha(conversa []ia.Mensagem) escolha {
 	e := escolha{dominio: dominioNenhum, buscas: buscasValidas(c.Buscas, conversa)}
 	if len(e.buscas) > 0 && len(conversa) > 1 && string(c.Continua) == "true" {
 		e.completa = e.buscas[0]
+	}
+	if json.Unmarshal(c.Principal, &e.principal) != nil {
+		e.principal = ""
 	}
 	if len(conversa) > 0 && json.Unmarshal(c.Internet, &e.tema) != nil {
 		e.tema = ""

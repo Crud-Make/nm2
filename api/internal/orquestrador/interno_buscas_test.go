@@ -28,16 +28,16 @@ func TestClassificar_BuscasInvalidasNaoPerdemODominio(t *testing.T) {
 		"número da conversa": {`"continua": true, "buscas": ["prazo do outro processo 0001", "lei 15"]`, "prazo do outro processo 0001", []string{"prazo do outro processo 0001", "lei 15"}},
 		"aspas soltas":       {`"continua": true, "buscas": ["o "outro" prazo"]`, "", nil},
 	} {
-		e, _, err := classificar(t.Context(), iateste.Novo(iateste.Texto(`{"dominio": "acervo", "confianca": 0.9, `+c.campos+`}`)), conversa, false)
+		e, _, err := classificar(t.Context(), iateste.Novo(iateste.Texto(`{"dominio": "acervo", "confianca": 0.9, `+c.campos+`}`)), conversa, false, false)
 		if err != nil || e.dominio != dominioAcervo || !slices.Equal(e.buscas, c.buscas) || e.completa != c.completa {
 			t.Errorf("%s: %+v (%v)", nome, e, err)
 		}
 	}
-	e, _, err := classificar(t.Context(), iateste.Novo(iateste.Texto(`{"dominio": "acervo", "confianca": 0.9, "buscas": ["cortado no me`)), conversa, false)
+	e, _, err := classificar(t.Context(), iateste.Novo(iateste.Texto(`{"dominio": "acervo", "confianca": 0.9, "buscas": ["cortado no me`)), conversa, false, false)
 	if err != nil || e.dominio != dominioAcervo || len(e.buscas) != 0 {
 		t.Errorf("cortado: %+v (%v)", e, err)
 	}
-	e, _, err = classificar(t.Context(), iateste.Novo(iateste.Texto(`{"dominio": "acervo", "confianca": 0.9, "continua": true, "buscas": ["prazo"]}`)), conversa[2:], false)
+	e, _, err = classificar(t.Context(), iateste.Novo(iateste.Texto(`{"dominio": "acervo", "confianca": 0.9, "continua": true, "buscas": ["prazo"]}`)), conversa[2:], false, false)
 	if err != nil || e.completa != "" || len(e.buscas) != 1 {
 		t.Errorf("sem conversa antes não há continuação: %+v (%v)", e, err)
 	}
