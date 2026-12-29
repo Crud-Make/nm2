@@ -103,7 +103,7 @@ func (n NomesComPalavra) soComOTema(tenant pgtype.UUID, conversa []ia.Mensagem, 
 		if !ok {
 			return equipe.Resposta{Texto: textoSoOTema}, nil
 		}
-		pe.Mensagens = []ia.Mensagem{{Papel: ia.PapelUsuario, Texto: tema}}
+		pe.Mensagens, pe.Conta = []ia.Mensagem{{Papel: ia.PapelUsuario, Texto: tema}}, "" // nem o nome de quem pergunta sai
 		return responder(ctx, pe)
 	}
 }

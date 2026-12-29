@@ -3,6 +3,7 @@ package tarefas
 import (
 	"context"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
@@ -21,6 +22,7 @@ const tituloRetido = "(título retido: traz ordem para a IA)"
 
 // quadro é o que a distribuição enxerga: as tarefas abertas que quem pede vê, a carga e quem cuida de cada cliente.
 type quadro struct {
+	quem        pgtype.UUID // quem pede
 	aDistribuir []tarefa.Aberta
 	porID       map[pgtype.UUID]tarefa.Aberta
 	doCliente   map[pgtype.UUID][]pgtype.UUID // quem tem tarefa aberta do cliente ou é advogado ou estagiário da pasta
@@ -36,7 +38,7 @@ func atrasada(t tarefa.Aberta, agora time.Time) bool { return t.Prazo != nil && 
 // lerQuadro lê tudo de uma vez; a tarefa de espaço privado que a pessoa não vê não entra nem na carga.
 func (v *vez) lerQuadro(ctx context.Context) (quadro, error) {
 	t, agora := v.p.Quem.TenantID, time.Now()
-	q := quadro{porID: map[pgtype.UUID]tarefa.Aberta{}, doCliente: map[pgtype.UUID][]pgtype.UUID{}, carga: map[pgtype.UUID]int{}, atrasadas: map[pgtype.UUID]int{}}
+	q := quadro{quem: v.p.Quem.UsuarioID, porID: map[pgtype.UUID]tarefa.Aberta{}, doCliente: map[pgtype.UUID][]pgtype.UUID{}, carga: map[pgtype.UUID]int{}, atrasadas: map[pgtype.UUID]int{}}
 	abertas, err := tarefa.AbertasComResponsaveis(ctx, v.c.pool, v.p.Quem, pgtype.UUID{}, agora)
 	if err != nil {
 		return q, err
@@ -165,8 +167,15 @@ func diaDe(p *time.Time) string {
 	return p.In(tarefa.FusoSP).Format("02/01/2006")
 }
 
-// pessoaDaEquipe acha a pessoa ativa pelo nome inteiro ou por um dos nomes; nenhuma ou mais de uma = falso.
-func pessoaDaEquipe(ps []usuario.Pessoa, nome string) (usuario.Pessoa, bool) {
+// pessoaDaEquipe acha a pessoa ativa pelo nome inteiro ou por um dos nomes; nenhuma ou mais de uma = falso. O nome inteiro de
+// quem pede, ou "eu", é sempre quem pede, mesmo com homônimo na equipe.
+func pessoaDaEquipe(ps []usuario.Pessoa, quem pgtype.UUID, nome string) (usuario.Pessoa, bool) {
+	dito := strings.TrimSpace(nome)
+	if i := slices.IndexFunc(ps, func(p usuario.Pessoa) bool {
+		return p.ID == quem && (strings.EqualFold(dito, "eu") || strings.EqualFold(dito, strings.TrimSpace(p.Nome)))
+	}); i >= 0 {
+		return ps[i], true
+	}
 	if achadas := usuario.PorNome(ps, nome); len(achadas) == 1 {
 		return achadas[0], true
 	}

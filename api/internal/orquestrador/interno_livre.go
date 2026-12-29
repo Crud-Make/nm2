@@ -33,7 +33,7 @@ opinião, conta do momento e informação de cliente, processo ou tarefa não en
 `
 
 // conversaLivre responde o que não é de nenhum domínio, como um chat de IA com a memória do escritório (manual do
-// Dr. Carlos, spec 062) e o material dele achado para a pergunta (base, spec 103). A única ferramenta monta o cartão de
+// Dr. Carlos, spec 062), quem pergunta e o material dele achado para a pergunta (base, spec 103). A única ferramenta monta o cartão de
 // ensinar ao Caco: não grava dado. A pergunta que pesquisou na internet vem com aprende falso: o que veio de página não vira
 // conhecimento (spec 112, item 11).
 // Falhou, vale o texto fixo de fora do escopo, menos na chave recusada, que diz a causa.

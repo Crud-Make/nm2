@@ -119,7 +119,7 @@ func (v *vez) proporDistribuicao(ctx context.Context, ch ia.Chamada) ia.Resultad
 func (q quadro) montar(grupos []grupoPedido) (linhas []linhaDistribuir, recusa string) {
 	vistas := map[pgtype.UUID]bool{}
 	for _, g := range grupos {
-		p, ok := pessoaDaEquipe(q.equipe, g.Responsavel)
+		p, ok := pessoaDaEquipe(q.equipe, q.quem, g.Responsavel)
 		if !ok {
 			return nil, "Não achei uma só pessoa da equipe com o nome " + g.Responsavel + "; pergunte qual."
 		}

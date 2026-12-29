@@ -76,16 +76,16 @@ func (v *vez) atribuirResponsavel(ctx context.Context, ch ia.Chamada) ia.Resulta
 		return equipe.Recusar(ctx, ch.Nome, t, "Informe o id da tarefa.")
 	}
 	novo, err := v.responsavel(ctx, e.Responsavel)
-	if err != nil || !novo.Valid {
+	if err != nil || !novo.ID.Valid {
 		return equipe.Devolver(ctx, ch.Nome, t, nil, err, "Não achei uma só pessoa da equipe com esse nome; pergunte qual.")
 	}
-	resumo := "Pus " + e.Responsavel + " como responsável da tarefa."
+	resumo := "Pus " + novo.Nome + " como responsável da tarefa."
 	_, err = equipe.UmaVez(ctx, ch, func() (bool, error) {
 		return true, pgx.BeginFunc(ctx, v.c.pool, func(tx pgx.Tx) error {
 			if err := tarefa.ConferirVisivel(ctx, tx, v.p.Quem, id); err != nil {
 				return err
 			}
-			anterior, err := tarefa.TrocarResponsavelDoCaco(ctx, tx, t, id, novo)
+			anterior, err := tarefa.TrocarResponsavelDoCaco(ctx, tx, t, id, novo.ID)
 			if err != nil {
 				return err
 			}
