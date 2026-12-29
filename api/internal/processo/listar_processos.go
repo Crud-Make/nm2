@@ -42,6 +42,10 @@ var escaparLike = strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
 
 // ListarProcessos pagina do cadastro mais novo ao mais velho; a busca casa parte do número ou da parte contrária.
 func ListarProcessos(ctx context.Context, b Banco, tenantID pgtype.UUID, f Filtro) (PaginaProcessos, error) {
+	return listarProcessos(ctx, b, tenantID, f, porPagina)
+}
+
+func listarProcessos(ctx context.Context, b Banco, tenantID pgtype.UUID, f Filtro, limite int32) (PaginaProcessos, error) {
 	em, id, err := posicao(f.Depois)
 	if err != nil {
 		return PaginaProcessos{}, err
@@ -49,7 +53,7 @@ func ListarProcessos(ctx context.Context, b Banco, tenantID pgtype.UUID, f Filtr
 	p := db.ListarProcessosParams{
 		Hoje: diaPG(HojeSP(time.Now())), TenantID: tenantID, SoParados: f.SoParados, ContatoID: f.ContatoID,
 		ClienteID:    f.ClienteID,
-		SoSemCliente: f.SoSemCliente, CursorEm: em, CursorID: id, Limite: porPagina + 1, // a sobra diz se há próxima
+		SoSemCliente: f.SoSemCliente, CursorEm: em, CursorID: id, Limite: limite + 1, // a sobra diz se há próxima
 		Situacao: pgtype.Text{String: f.Situacao, Valid: f.Situacao != ""},
 		Busca:    pgtype.Text{String: escaparLike.Replace(f.Busca), Valid: f.Busca != ""},
 	}
@@ -62,7 +66,7 @@ func ListarProcessos(ctx context.Context, b Banco, tenantID pgtype.UUID, f Filtr
 	}
 	var pg PaginaProcessos
 	for i, l := range linhas {
-		if i == porPagina {
+		if i == int(limite) {
 			anterior := linhas[i-1]
 			pg.Proximo = novoCursor(anterior.CriadoEm.Time, anterior.ID)
 			break
