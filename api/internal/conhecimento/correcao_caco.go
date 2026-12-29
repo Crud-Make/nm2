@@ -24,7 +24,7 @@ const FonteCorrecoes = "Correções do Caco"
 func (s *Servico) AnotarCorrecao(ctx context.Context, quem sessao.Identidade, pergunta, resposta string) error {
 	var contar func()
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) (err error) {
-		contar, err = s.EnsinarNa(ctx, tx, quem, Sugestao{Pergunta: pergunta, Resposta: resposta})
+		_, contar, err = s.EnsinarNa(ctx, tx, quem, Sugestao{Pergunta: pergunta, Resposta: resposta})
 		return err
 	})
 	if err == nil && contar != nil {
@@ -34,12 +34,12 @@ func (s *Servico) AnotarCorrecao(ctx context.Context, quem sessao.Identidade, pe
 }
 
 // EnsinarNa leva à base, na transação de quem chama, a resposta certa que a pessoa deu: a da direção vale na hora, a dos
-// outros espera a decisão dela. Sem resposta certa, só retira o que a pessoa tinha ensinado pela mesma mensagem. contar dá
-// o recado a quem já tinha sugerido o mesmo e só pode rodar depois do commit; nil = ninguém a avisar.
-func (s *Servico) EnsinarNa(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, g Sugestao) (contar func(), err error) {
+// outros espera a decisão dela. Sem resposta certa, só retira o que a pessoa tinha ensinado pela mesma mensagem. foi diz se
+// entrou na base ou na fila. contar dá o recado, a quem já tinha sugerido o mesmo ou à direção que decide a proposta nova, e
+// só pode rodar depois do commit; nil = ninguém a avisar.
+func (s *Servico) EnsinarNa(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, g Sugestao) (foi bool, contar func(), err error) {
 	if !quem.Papel.Alcanca(sessao.Admin) {
-		_, err = proporNa(ctx, tx, quem, g)
-		return nil, err
+		return proporNa(ctx, s, tx, quem, g)
 	}
 	g.Pergunta, g.Resposta = limparPergunta(g.Pergunta), limparResposta(g.Resposta)
 	var anotada db.ConhecimentosProposto
@@ -50,10 +50,10 @@ func (s *Servico) EnsinarNa(ctx context.Context, tx pgx.Tx, quem sessao.Identida
 	if g.Pergunta == "" || g.Resposta == "" { // recado do Caco corrigido sem pergunta antes também não forma par
 		ha, err := db.New(tx).EnsinouPelaMensagem(ctx, db.EnsinouPelaMensagemParams{TenantID: quem.TenantID, MensagemID: g.Mensagem, Quem: quem.UsuarioID})
 		if err != nil {
-			return nil, fmt.Errorf("ler o que a mensagem ensinou: %w", err)
+			return false, nil, fmt.Errorf("ler o que a mensagem ensinou: %w", err)
 		}
 		if !ha {
-			return nil, retirarSugestao(ctx, tx, quem, g.Mensagem)
+			return false, nil, retirarSugestao(ctx, tx, quem, g.Mensagem, "")
 		}
 		mudar = func(tx pgx.Tx) ([]string, error) {
 			tiradas, err := db.New(tx).RetirarEnsinamento(ctx, db.RetirarEnsinamentoParams{TenantID: quem.TenantID, MensagemID: g.Mensagem, Quem: quem.UsuarioID})
@@ -64,23 +64,23 @@ func (s *Servico) EnsinarNa(ctx context.Context, tx pgx.Tx, quem sessao.Identida
 		}
 	}
 	if err = mudarCorrecoesNa(ctx, tx, s.enfileirar, quem.TenantID, quem.UsuarioID, mudar); err != nil {
-		return nil, err
+		return false, nil, err
 	}
-	return func() { s.contarAQuemSugeriu(ctx, quem, anotada, fraseDeAprovada(g.Pergunta)) }, retirarSugestao(ctx, tx, quem, g.Mensagem)
+	return anotada.ID.Valid, func() { s.contarAQuemSugeriu(ctx, quem, anotada, fraseDeAprovada(g.Pergunta)) }, retirarSugestao(ctx, tx, quem, g.Mensagem, "")
 }
 
 // anotarNa grava e já aprova a correção da direção; devolve a linha de antes da aprovação, que diz quem mais tinha sugerido
 // o mesmo, e as perguntas que saem do ar.
 func anotarNa(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, g Sugestao) (anotada db.ConhecimentosProposto, tiradas []string, err error) {
 	g.RespostaDada = "" // o que o Caco disse pode citar cliente, e a correção da direção não passa pelo CitaCaso
-	id, err := sugerirNa(ctx, tx, quem, g)
+	p, err := sugerirNa(ctx, tx, quem, g)
 	if err != nil {
 		return anotada, nil, err
 	}
-	if anotada, err = lerProposta(ctx, tx, quem.TenantID, id); err != nil {
+	if anotada, err = lerProposta(ctx, tx, quem.TenantID, p.ID); err != nil {
 		return anotada, nil, err
 	}
-	tiradas, err = aprovarNa(ctx, tx, quem, id, Decisao{Pergunta: g.Pergunta, Resposta: g.Resposta})
+	tiradas, err = aprovarNa(ctx, tx, quem, p.ID, Decisao{Pergunta: g.Pergunta, Resposta: g.Resposta})
 	return anotada, tiradas, err
 }
 

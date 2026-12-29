@@ -9,9 +9,9 @@ import {
   abrirSessaoDeVoz,
   encerrarVoz,
   guardarFalas,
-  rodarFerramenta,
   type Uso,
 } from "../../api/voz-ao-vivo";
+import { enviar, usarFerramenta } from "./ferramenta-da-voz";
 import { Legendas, type Linha } from "./legendas-da-voz";
 import { MandacaruFalante } from "./mandacaru-falante";
 import { acompanharVez, chegouAVez, type Vez, vezZerada } from "./vez-de-responder";
@@ -87,28 +87,6 @@ function ateAPalavra(texto: string, n: number): string {
   if (n >= texto.length) return texto;
   const fim = texto.lastIndexOf(" ", n);
   return fim > 0 ? texto.slice(0, fim) : "";
-}
-
-// ferramenta que volta depois de desligar encontra o canal fechado, e send() lançaria
-function enviar(dc: RTCDataChannel, ev: { type: string; item?: object }) {
-  if (dc.readyState === "open") dc.send(JSON.stringify(ev));
-}
-
-async function usarFerramenta(dc: RTCDataChannel, vez: Vez, ev: Evento, nome: string) {
-  vez.rodando++;
-  let resultado: unknown;
-  try {
-    resultado = await rodarFerramenta(nome, JSON.parse(ev.arguments ?? "{}"));
-  } catch {
-    resultado = { erro: "a ferramenta falhou" };
-  }
-  vez.rodando--;
-  vez.pendente = true;
-  enviar(dc, {
-    type: "conversation.item.create",
-    item: { type: "function_call_output", call_id: ev.call_id, output: JSON.stringify(resultado) },
-  });
-  if (chegouAVez(vez)) enviar(dc, { type: "response.create" });
 }
 
 interface FalaDoCaco {
@@ -201,7 +179,7 @@ function useLigacao(aoTerminar: (conversaId?: string) => void) {
         if (vez.ativa) enviar(dc, { type: "response.cancel" });
         enviar(dc, { type: "output_audio_buffer.clear" });
         fecharCaco(performance.now() - c.inicio);
-      }
+      } else fecharCaco(); // respondeu no fim da fala: o "stopped" não vem, e ela é guardada antes da resposta
     } else if (ev.type === "conversation.item.truncated" && caco.current?.item === ev.item_id) {
       fecharCaco(ev.audio_end_ms);
     } else if (ev.type === "error") {
@@ -214,7 +192,7 @@ function useLigacao(aoTerminar: (conversaId?: string) => void) {
     } else if (ev.type === "conversation.item.input_audio_transcription.failed") {
       setOuvindo(false);
     } else if (ev.type === "response.function_call_arguments.done" && ev.name) {
-      void usarFerramenta(dc, vez, ev, ev.name);
+      void usarFerramenta(dc, vez, ev, ev.name, () => envio.current);
     }
   }
 

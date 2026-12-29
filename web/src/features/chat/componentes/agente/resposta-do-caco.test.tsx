@@ -1,8 +1,16 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { createRootRoute, createRouter, RouterContextProvider } from "@tanstack/react-router";
+import { fireEvent, render as renderizar, screen } from "@testing-library/react";
+import type { ReactElement, ReactNode } from "react";
 import { expect, test } from "vitest";
 
 import { Markdown } from "./markdown";
 import { RespostaDoCaco } from "./resposta-do-caco";
+
+const router = createRouter({ routeTree: createRootRoute() });
+const ComRouter = ({ children }: { children: ReactNode }) => (
+  <RouterContextProvider router={router}>{children}</RouterContextProvider>
+);
+const render = (tela: ReactElement) => renderizar(tela, { wrapper: ComRouter });
 
 const CORPO = "O prazo é de **15 dias**.";
 const FONTES =
@@ -24,6 +32,7 @@ test("as fontes do fim vêm recolhidas e abrem com os links", () => {
     "https://app.clickup.com/t/86adx58y4",
     "https://drive.google.com/file/d/x_y_z/view",
   ]);
+  expect(screen.getAllByRole("link").map((a) => a.getAttribute("target"))).toEqual([null, "_blank", "_blank"]);
 });
 
 test.each([

@@ -49,12 +49,16 @@ var ferramentasSemTarefa = map[string]bool{
 // trocaLeuTarefa diz se a conversa até a mensagem dada pode ter trazido dado de tarefa: alguma ferramenta fora da lista
 // segura ou fala sem pedido registrado (voz ao vivo), de que não se sabe o que o Caco leu.
 func trocaLeuTarefa(ctx context.Context, q *db.Queries, tenant, conversa, ate pgtype.UUID) (bool, error) {
+	return usouForaDe(ctx, q, tenant, conversa, ate, ferramentasSemTarefa)
+}
+
+func usouForaDe(ctx context.Context, q *db.Queries, tenant, conversa, ate pgtype.UUID, seguras map[string]bool) (bool, error) {
 	ps, err := q.PedidosDaTroca(ctx, db.PedidosDaTrocaParams{TenantID: tenant, ConversaID: conversa, Ate: ate, Limite: falasDaOrigem})
 	if err != nil {
 		return false, fmt.Errorf("ferramentas da troca: %w", err)
 	}
 	return slices.ContainsFunc(ps, func(p db.PedidosDaTrocaRow) bool {
-		return !p.TemPedido || slices.ContainsFunc(p.Ferramentas, func(f string) bool { return !ferramentasSemTarefa[f] })
+		return !p.TemPedido || slices.ContainsFunc(p.Ferramentas, func(f string) bool { return !seguras[f] })
 	}), nil
 }
 
@@ -94,9 +98,9 @@ func citaPrivada(ctx context.Context, b db.DBTX, tenant pgtype.UUID, textos ...s
 }
 
 // conferirOperacoes tira a operação sobre memória que o modelo não viu, dá o dono a cada uma (spec 108) e troca pela
-// memória pessoal a que levaria a outras pessoas (escritório ou cliente) o que veio de tarefa privada: lembrar fica com a
-// pessoa e atualizar a de todos vira uma nova, da pessoa, sem tocar nela. cliente é o da conversa.
-func (n *Memorias) conferirOperacoes(ctx context.Context, tenant, conversa, ate, cliente pgtype.UUID, lembradas []memoriaLida, ops []operacaoDeMemoria) ([]operacaoDeMemoria, error) {
+// memória pessoal a que não pode ir a outras pessoas (ficaComAPessoa): lembrar fica com a pessoa e atualizar a de todos vira
+// uma nova, da pessoa, sem tocar nela. cliente é o da conversa.
+func (n *Memorias) conferirOperacoes(ctx context.Context, quem sessao.Identidade, conversa, ate, cliente pgtype.UUID, lembradas []memoriaLida, ops []operacaoDeMemoria) ([]operacaoDeMemoria, error) {
 	vistas := map[string]memoriaLida{}
 	for _, m := range lembradas {
 		vistas[m.ID] = m
@@ -104,22 +108,19 @@ func (n *Memorias) conferirOperacoes(ctx context.Context, tenant, conversa, ate,
 	var out []operacaoDeMemoria
 	for _, o := range ops {
 		m, viu := vistas[o.ID]
-		if o.Acao != "lembrar" && !viu {
+		if o.Acao != "lembrar" && !viu || o.Acao == "esquecer" && !podeMudar(quem, m.DoEscritorio) {
 			continue
 		}
-		o, err := n.comDono(ctx, tenant, cliente, m, o)
+		o, err := n.comDono(ctx, quem.TenantID, cliente, m, o)
 		if err != nil {
 			return nil, err
 		}
-		deOutros := m.DoEscritorio || m.ClienteID.Valid
-		if o.Acao == "lembrar" && (o.Escritorio || o.clienteID.Valid) || o.Acao == "atualizar" && deOutros {
-			privada, err := origemPrivada(ctx, n.pool, tenant, conversa, ate, o.Texto)
-			if err != nil {
-				return nil, err
-			}
-			if privada {
-				o = operacaoDeMemoria{Acao: "lembrar", Tipo: o.Tipo, Texto: o.Texto}
-			}
+		fica, err := ficaComAPessoa(ctx, n.pool, quem, conversa, ate, m, o)
+		if err != nil {
+			return nil, err
+		}
+		if fica {
+			o = operacaoDeMemoria{Acao: "lembrar", Tipo: o.Tipo, Texto: o.Texto}
 		}
 		out = append(out, o)
 	}

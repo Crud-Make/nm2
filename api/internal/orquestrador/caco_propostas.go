@@ -2,8 +2,6 @@ package orquestrador
 
 import (
 	"context"
-	"fmt"
-	"slices"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -13,15 +11,6 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/orquestrador/internal/db"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 )
-
-// ferramentasSemCaso são as que não leem cliente, processo nem lead. A que não está aqui conta como se lesse.
-var ferramentasSemCaso = map[string]bool{
-	"buscar_lei": true, "ler_artigo": true, "buscar_no_texto_da_lei": true, "buscar_jurisprudencia": true, "buscar_sumulas": true,
-	"buscar_repercussao_geral": true, "buscar_informativos": true, "ler_consumo_da_ia": true, "listar_etapas_funil": true,
-	"listar_automacoes": true, "propor_automacao": true, "ler_horarios_livres": true, "listar_tipos_de_calculo": true,
-	"propor_ajuste_do_manual": true, "propor_conhecimento": true, "estado_drive": true, "calcular_prazo": true,
-	"consultar_area": true, // as ferramentas que a área usou também ficam no pedido
-}
 
 // ComEnsino liga o cartão de ensinar ao Caco na conversa livre (spec 112, item 2).
 func (n *Interno) ComEnsino(b ensino.Base) *Interno {
@@ -61,36 +50,37 @@ func (n *Interno) semCartaoDeCaso(ctx context.Context, p db.PedidosAgenteInterno
 	return s
 }
 
-// sugestaoDe monta a correção que serve ao escritório; sem resposta certa, de um cliente ou vinda de tarefa privada, vai sem
-// resposta e só retira o que a pessoa já tinha ensinado por esta mensagem. A de quem não é da direção também não pode ter
-// lido um caso.
-func sugestaoDe(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, mensagem pgtype.UUID, m db.MensagemDoCacoParaAvaliarRow, dono donoDaAvaliacao, motivo, certa string) (conhecimento.Sugestao, error) {
-	g := conhecimento.Sugestao{Pergunta: m.Pergunta, RespostaDada: m.Texto, Mensagem: mensagem}
-	if certa == "" || dono.cliente.Valid {
+// sugestaoDe monta a correção que serve ao escritório. Quem decide é o texto da pergunta, do motivo e da correção, não o que
+// o Caco consultou (spec 113, item 11): sem resposta certa, de um cliente ou citando um caso, vai sem resposta e só retira o
+// que a pessoa já tinha ensinado por esta mensagem.
+func sugestaoDe(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, mensagem pgtype.UUID, m db.MensagemDoCacoParaAvaliarRow, dono donoDaAvaliacao, motivo, certa string) (g conhecimento.Sugestao, err error) {
+	g = conhecimento.Sugestao{Pergunta: m.Pergunta, Mensagem: mensagem}
+	daDirecao := quem.Papel.Alcanca(sessao.Admin)
+	if certa == "" || m.ClienteID.Valid || dono.cliente.Valid || daDirecao && dono.usuario.Valid {
 		return g, nil
 	}
-	if quem.Papel.Alcanca(sessao.Admin) {
-		if !dono.usuario.Valid { // do escritório: donoDaCorrecao já conferiu cliente e tarefa privada
-			g.Resposta = certa
+	if !daDirecao { // a da direção donoDaCorrecao já conferiu
+		if cita, err := conhecimento.CitaCaso(ctx, tx, quem.TenantID, m.Pergunta, motivo, certa); cita || err != nil {
+			return g, err
 		}
-		return g, nil
 	}
-	deCaso, err := origemPrivada(ctx, tx, quem.TenantID, m.ConversaID, mensagem, m.Pergunta, m.Texto, motivo, certa)
-	if err == nil && !deCaso {
-		deCaso, err = trocaLeuCaso(ctx, db.New(tx), quem.TenantID, m.ConversaID, mensagem)
-	}
-	if err == nil && !deCaso {
-		g.Resposta = certa
-	}
+	g.Resposta = certa
+	g.RespostaDada, err = respostaParaTodos(ctx, tx, quem, mensagem, m)
 	return g, err
 }
 
-func trocaLeuCaso(ctx context.Context, q *db.Queries, tenant, conversa, ate pgtype.UUID) (bool, error) {
-	ps, err := q.PedidosDaTroca(ctx, db.PedidosDaTrocaParams{TenantID: tenant, ConversaID: conversa, Ate: ate, Limite: falasDaMemoria})
-	if err != nil {
-		return false, fmt.Errorf("ferramentas da troca: %w", err)
+// respostaParaTodos é o que o Caco disse, para a memória do escritório e a fila da direção; vazio quando pode trazer tarefa
+// privada (spec 113, item 12), um caso ou, na do escritório, dado só da direção.
+func respostaParaTodos(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, mensagem pgtype.UUID, m db.MensagemDoCacoParaAvaliarRow) (string, error) {
+	fora, err := trocaLeuTarefa(ctx, db.New(tx), quem.TenantID, m.ConversaID, mensagem)
+	if err == nil && !fora && quem.Papel.Alcanca(sessao.Admin) {
+		fora, err = leuSoDaDirecao(ctx, tx, quem, m.ConversaID, mensagem)
 	}
-	return slices.ContainsFunc(ps, func(p db.PedidosDaTrocaRow) bool {
-		return slices.ContainsFunc(p.Ferramentas, func(f string) bool { return !ferramentasSemCaso[f] })
-	}), nil
+	if err == nil && !fora {
+		fora, err = conhecimento.CitaCaso(ctx, tx, quem.TenantID, m.Texto)
+	}
+	if fora || err != nil {
+		return "", err
+	}
+	return m.Texto, nil
 }

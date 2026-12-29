@@ -26,6 +26,7 @@ type escolha struct {
 	acao      bool   // com o coordenador, a pessoa pediu uma ação nesta mensagem (spec 111)
 	completa  string // a pergunta por inteiro, quando ela depende da conversa
 	buscas    []string
+	procura   bool   // mandou procurar no material: é pergunta, não só conversa (spec 113, item 4)
 	tema      string // o que pesquisar na internet, ainda sem a limpeza (spec 107); vazio, não pesquisa
 	juridico  bool   // só nos sites oficiais
 }
@@ -70,7 +71,7 @@ func lerClassificacao(texto string) (classificacao, error) {
 
 // escolha põe as reformulações válidas, ainda sem domínio aceito.
 func (c classificacao) escolha(conversa []ia.Mensagem) escolha {
-	e := escolha{dominio: dominioNenhum, buscas: buscasValidas(c.Buscas, conversa)}
+	e := escolha{dominio: dominioNenhum, buscas: buscasValidas(c.Buscas, conversa), procura: temBusca(c.Buscas)}
 	if len(e.buscas) > 0 && len(conversa) > 1 && string(c.Continua) == "true" {
 		e.completa = e.buscas[0]
 	}
@@ -82,6 +83,13 @@ func (c classificacao) escolha(conversa []ia.Mensagem) escolha {
 	}
 	e.tema, e.juridico = strings.TrimSpace(e.tema), string(c.Juridico) != "false" // na dúvida, só site oficial
 	return e
+}
+
+// temBusca diz se o classificador escreveu alguma busca, também a que não serve de reformulação (igual à pergunta).
+func temBusca(cru json.RawMessage) bool {
+	var textos []string
+	_ = json.Unmarshal(cru, &textos) // tipo errado no meio fica vazio
+	return slices.ContainsFunc(textos, func(t string) bool { return strings.TrimSpace(t) != "" })
 }
 
 // comNumero acha número, valor e ID: o que a reformulação não pode inventar (spec 104, item 4).

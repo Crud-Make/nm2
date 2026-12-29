@@ -1,0 +1,107 @@
+package acervo
+
+import (
+	"context"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/Crud-Make/nm2/api/internal/agente/equipe"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
+)
+
+// previa é o que as buscas trouxeram, a primeira feita antes do modelo; falhou separa a busca que não rodou da que não achou
+// nada, e aviso diz o que ela deixou de consultar.
+type previa struct {
+	trechos []Trecho
+	falhou  bool
+	aviso   string
+}
+
+type chaveReserva struct{}
+
+// SoComTrechos marca o pedido de quem só quer a resposta do acervo se a busca antecipada trouxe algo em até espera (spec 113,
+// item 4): sem trecho, volta o texto fixo na hora, sem chamar o modelo.
+func SoComTrechos(ctx context.Context, espera time.Duration) context.Context {
+	return context.WithValue(ctx, chaveReserva{}, espera)
+}
+
+// Antecipar começa a busca da pergunta já, em paralelo com o classificador do orquestrador; a função devolvida
+// responde com esses trechos no prompt.
+func (a *Agente) Antecipar(ctx context.Context, quem sessao.Identidade, pasta pgtype.UUID, pergunta string) func(context.Context, equipe.Pedido) (equipe.Resposta, error) {
+	ch := make(chan previa, 1)
+	go func() { ch <- a.buscarPrevia(ctx, quem, pasta, pergunta) }()
+	return func(ctx context.Context, p equipe.Pedido) (equipe.Resposta, error) {
+		espera, reserva := ctx.Value(chaveReserva{}).(time.Duration)
+		if !reserva {
+			return a.responder(ctx, p, <-ch)
+		}
+		pv := previa{falhou: true}
+		select {
+		case pv = <-ch:
+		case <-time.After(espera):
+		}
+		if len(pv.trechos) == 0 {
+			return equipe.Resposta{Texto: pv.fechar("", false, p.Mensagens), Aviso: pv.aviso}, nil
+		}
+		return a.responder(ctx, p, pv)
+	}
+}
+
+// buscarPrevia busca a pergunta inteira; falha ou pergunta vazia vira nenhum trecho (o modelo ainda pode buscar).
+func (a *Agente) buscarPrevia(ctx context.Context, quem sessao.Identidade, pasta pgtype.UUID, pergunta string) previa {
+	if pergunta == "" {
+		return previa{}
+	}
+	if r := []rune(pergunta); len(r) > 1000 {
+		pergunta = string(r[:1000])
+	}
+	ts, aviso, err := a.buscarMaterial(ctx, quem, pasta, "", pergunta)
+	equipe.Registrar(ctx, ConsultarAcervo.Nome, ts, err) // a prévia é uma consulta de fato: entra no registro
+	if err != nil {
+		return previa{falhou: true}
+	}
+	return previa{trechos: ts, aviso: aviso}
+}
+
+// buscarMaterial busca com a visão de quem pede e separa o aviso, que não conta como material achado nem como fonte.
+func (a *Agente) buscarMaterial(ctx context.Context, quem sessao.Identidade, pasta pgtype.UUID, cliente, pergunta string) (material []Trecho, aviso string, err error) {
+	ts, err := a.buscar(daDirecao(ctx, quem), quem.TenantID, pasta, cliente, pergunta)
+	material = make([]Trecho, 0, len(ts))
+	for _, t := range ts {
+		if t.Aviso {
+			aviso = t.Conteudo
+			continue
+		}
+		material = append(material, t)
+	}
+	return preparar(material), aviso, err
+}
+
+// notaDoAviso conta ao modelo o que não foi consultado; na resposta, quem diz é o código (fechar).
+func (pv previa) notaDoAviso() string {
+	if pv.aviso == "" {
+		return ""
+	}
+	return "\n\n" + pv.aviso + " O sistema já diz isso à pessoa: não repita, e não cite julgado que não esteja nos trechos."
+}
+
+// fechar é o texto que vai à pessoa: sem material achado, o texto fixo, seja o que for que o modelo escreveu; com ele, as
+// fontes no fim. O aviso vai junto nos dois.
+func (pv previa) fechar(texto string, achou bool, conversa []ia.Mensagem) string {
+	comFonte := achou && texto != SemAcervo
+	switch {
+	case !achou && pv.falhou:
+		texto = SemBusca
+	case !achou:
+		texto = semAcervo(conversa)
+	}
+	if pv.aviso != "" {
+		texto = semBlocoDeFontes(texto) + "\n\n" + pv.aviso
+	}
+	if comFonte {
+		return comFontes(texto, pv.trechos)
+	}
+	return texto
+}

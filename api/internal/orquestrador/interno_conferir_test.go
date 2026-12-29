@@ -43,7 +43,7 @@ func TestSemFonteLida(t *testing.T) {
 		{"dias sem prazo", "Viajo por 10 dias.", "", nil, nil},
 	}
 	for _, c := range casos {
-		if got := semFonteLida(c.resposta, c.dito, c.lidos); !slices.Equal(got, c.quer) {
+		if got := semFonteLida(dominioNenhum, c.resposta, c.dito, c.lidos); !slices.Equal(got, c.quer) {
 			t.Errorf("%s: %q, quer %q", c.nome, got, c.quer)
 		}
 	}
@@ -54,14 +54,14 @@ func TestSemFonteLida(t *testing.T) {
 func TestConferir_NaoQuebraOTexto(t *testing.T) {
 	rodape := equipe.RodapeFontes + "\n- Lei 1.234.pdf"
 	conversa := []ia.Mensagem{{Papel: ia.PapelAssistente, Texto: "Veja o art. 999 do CPC."}, {Papel: ia.PapelUsuario, Texto: "e aí?"}}
-	got := conferir("Cabe pelo art. 999 do CPC.\n\n"+rodape, conversa, nil)
+	got := conferir(dominioNenhum, "Cabe pelo art. 999 do CPC.\n\n"+rodape, conversa, nil)
 	if quer := "Cabe pelo art. 999 do CPC.\n\n" + avisoNaoConfirmado + "art. 999 do CPC. Confira antes de usar.\n\n" + rodape; got != quer {
 		t.Errorf("texto = %q", got)
 	}
-	if limpo := "Tudo certo.\n\n" + rodape; conferir(limpo, conversa, nil) != limpo {
+	if limpo := "Tudo certo.\n\n" + rodape; conferir(dominioNenhum, limpo, conversa, nil) != limpo {
 		t.Error("mudou o texto sem citação")
 	}
-	if strings.Contains(conferir("", nil, nil), avisoNaoConfirmado) {
+	if strings.Contains(conferir(dominioNenhum, "", nil, nil), avisoNaoConfirmado) {
 		t.Error("avisou em texto vazio")
 	}
 }

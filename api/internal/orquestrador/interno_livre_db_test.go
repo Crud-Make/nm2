@@ -8,6 +8,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/Crud-Make/nm2/api/internal/agente/ensino"
+	"github.com/Crud-Make/nm2/api/internal/chat"
 	"github.com/Crud-Make/nm2/api/internal/conhecimento"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/ia/iateste"
 )
@@ -26,6 +27,7 @@ func (s *memoriaPrivada) comEnsino(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	base.LigarNomes(chat.Nomes(pessoasDoTeste(s.pool).Donos.Nomes))
 	s.n.agentes.Ensino = ensino.New(nil, s.modelo).ComBase(base)
 	s.n.ComEnsino(base)
 }

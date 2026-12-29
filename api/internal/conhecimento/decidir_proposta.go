@@ -121,16 +121,33 @@ func (s *Servico) RecusarProposta(ctx context.Context, quem sessao.Identidade, i
 	return nil
 }
 
-// contarAQuemSugeriu manda o resultado na conversa de cada autor com o Caco, menos a quem decidiu; a decisão já está
-// gravada, então a falha só vai ao log.
+// contarAQuemSugeriu manda o resultado na conversa de cada autor com o Caco.
 func (s *Servico) contarAQuemSugeriu(ctx context.Context, quem sessao.Identidade, p db.ConhecimentosProposto, texto string) {
+	mandarRecado(context.WithoutCancel(ctx), s, quem, p.ID, autoresDe(p), texto)
+}
+
+// contarADirecao diz a cada pessoa da direção que há proposta para decidir (spec 113, item 14): só a pergunta, que já passou
+// pelo CitaCaso.
+func contarADirecao(ctx context.Context, s *Servico, quem sessao.Identidade, proposta pgtype.UUID, pergunta string) {
 	ctx = context.WithoutCancel(ctx)
-	for _, autor := range autoresDe(p) {
-		if autor == quem.UsuarioID {
+	admins, err := db.New(s.pool).AdminsAtivos(ctx, quem.TenantID)
+	if err != nil {
+		slog.ErrorContext(ctx, "conhecimento.recado_da_proposta", "tenant_id", quem.TenantID.String(), "proposta_id", proposta.String(), "erro", err)
+		return
+	}
+	mandarRecado(ctx, s, quem, proposta, admins, fmt.Sprintf("Sugeriram uma resposta nova para %q. Aprove, ajuste ou recuse em Conhecimento.",
+		cortarRunas(pergunta, 200)))
+}
+
+// mandarRecado escreve na conversa de cada pessoa com o Caco, menos na de quem agiu; o que se conta já está gravado, então a
+// falha só vai ao log.
+func mandarRecado(ctx context.Context, s *Servico, quem sessao.Identidade, proposta pgtype.UUID, para []pgtype.UUID, texto string) {
+	for _, pessoa := range para {
+		if pessoa == quem.UsuarioID {
 			continue
 		}
-		if err := chat.AvisarComoCaco(ctx, s.pool, s.nomes, sessao.Identidade{TenantID: quem.TenantID, UsuarioID: autor}, texto, pgtype.UUID{}); err != nil {
-			slog.ErrorContext(ctx, "conhecimento.recado_da_proposta", "tenant_id", quem.TenantID.String(), "proposta_id", p.ID.String(), "erro", err)
+		if err := chat.AvisarComoCaco(ctx, s.pool, s.nomes, sessao.Identidade{TenantID: quem.TenantID, UsuarioID: pessoa}, texto, pgtype.UUID{}); err != nil {
+			slog.ErrorContext(ctx, "conhecimento.recado_da_proposta", "tenant_id", quem.TenantID.String(), "proposta_id", proposta.String(), "erro", err)
 		}
 	}
 }

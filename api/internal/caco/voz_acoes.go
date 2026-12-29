@@ -35,12 +35,13 @@ type proposta struct {
 	mu              sync.Mutex
 	tenant, usuario pgtype.UUID
 	expira          time.Time
+	resumo          string // o que o Caco tem de ler em voz alta antes do sim
 	fazer           func(context.Context) (string, error)
 	feito           bool
 	resultado       string
 }
 
-func (ps *Propostas) guardar(quem sessao.Identidade, fazer func(context.Context) (string, error), agora time.Time) string {
+func (ps *Propostas) guardar(quem sessao.Identidade, resumo string, fazer func(context.Context) (string, error), agora time.Time) string {
 	var b [8]byte
 	_, _ = rand.Read(b[:])
 	id := hex.EncodeToString(b[:])
@@ -54,12 +55,14 @@ func (ps *Propostas) guardar(quem sessao.Identidade, fazer func(context.Context)
 			delete(ps.m, k)
 		}
 	}
-	ps.m[id] = &proposta{tenant: quem.TenantID, usuario: quem.UsuarioID, expira: agora.Add(TTLProposta), fazer: fazer}
+	ps.m[id] = &proposta{tenant: quem.TenantID, usuario: quem.UsuarioID, expira: agora.Add(TTLProposta), resumo: resumo, fazer: fazer}
 	return id
 }
 
-// confirmar grava uma vez só: a segunda confirmação devolve o mesmo resultado; erro deixa tentar de novo.
-func (ps *Propostas) confirmar(ctx context.Context, quem sessao.Identidade, id string, agora time.Time) string {
+// confirmar grava uma vez só, e só se ouviu achar o sim da pessoa: a segunda confirmação devolve o mesmo resultado; erro
+// deixa tentar de novo.
+func (ps *Propostas) confirmar(ctx context.Context, quem sessao.Identidade, id string, agora time.Time,
+	ouviu func(context.Context, sessao.Identidade, *proposta) (bool, error)) string {
 	ps.mu.Lock()
 	p := ps.m[id]
 	ps.mu.Unlock()
@@ -71,7 +74,15 @@ func (ps *Propostas) confirmar(ctx context.Context, quem sessao.Identidade, id s
 	if p.feito {
 		return p.resultado
 	}
-	r, err := p.fazer(ctx)
+	ok, err := ouviu(ctx, quem, p)
+	if err == nil && !ok {
+		slog.InfoContext(ctx, "caco.voz_ao_vivo.confirmacao_recusada", "tenant_id", quem.TenantID.String())
+		return naoOuviOSim
+	}
+	var r string
+	if err == nil {
+		r, err = p.fazer(ctx)
+	}
 	if err != nil {
 		slog.WarnContext(ctx, "caco.voz_ao_vivo.confirmar", "tenant_id", quem.TenantID.String(), "erro", err)
 		return "Não consegui gravar agora; nada foi feito. Diga isso."
@@ -117,6 +128,6 @@ func (v VozAoVivo) propor(ctx context.Context, quem sessao.Identidade, args map[
 	if err != nil || fazer == nil {
 		return resumo, err
 	}
-	id := v.Propostas.guardar(quem, fazer, time.Now())
+	id := v.Propostas.guardar(quem, resumo, fazer, time.Now())
 	return "Proposta " + id + ": " + resumo + "\nLeia isto de volta e pergunte se confirma. Só com o sim chame confirmar_acao com id " + id + ".", nil
 }

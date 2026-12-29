@@ -24,6 +24,7 @@ type CacoAvaliacao struct {
 	Nota          int16  `json:"nota"`
 	Motivo        string `json:"motivo,omitempty"`
 	RespostaCerta string `json:"respostaCerta,omitempty"`
+	Destino       string `json:"destino,omitempty"` // só com a resposta certa (spec 113, item 13)
 }
 
 // respostaCertaMax é o teto da resposta certa que a pessoa manda no 👎.
@@ -33,24 +34,25 @@ const respostaCertaMax = 2000
 type Avaliacao struct {
 	pool *pgxpool.Pool
 	// leva à base a resposta certa, na transação da avaliação, ou retira a anterior (spec 112); o que ela devolve é o recado
-	// a quem já tinha sugerido o mesmo, que só sai depois do commit
-	ensinar func(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, g conhecimento.Sugestao) (contar func(), err error)
+	// a quem já tinha sugerido o mesmo ou à direção, que só sai depois do commit; foi = entrou na base ou na fila
+	ensinar func(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, g conhecimento.Sugestao) (foi bool, contar func(), err error)
 }
 
 // NovaAvaliacao recebe do cmd/nm o pool e a base de conhecimento; função nil fica desligada.
 func NovaAvaliacao(pool *pgxpool.Pool,
-	ensinar func(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, g conhecimento.Sugestao) (contar func(), err error)) *Avaliacao {
+	ensinar func(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, g conhecimento.Sugestao) (foi bool, contar func(), err error)) *Avaliacao {
 	return &Avaliacao{pool: pool, ensinar: ensinar}
 }
 
 // AvaliarResposta grava o 👍/👎 da pessoa numa resposta do Caco e o aprendizado que entra no prompt dele:
 // 👎 com motivo ou resposta certa vira memória "correcao"; 👍 vira "acerto" só se a resposta usou ferramenta. Reavaliar troca a anterior.
 // Da direção (admin) com resposta certa, a correção é do escritório: memória sem dono e par na FAQ "Correções do Caco";
-// menos a que veio de tarefa de espaço privado, que fica só com quem corrigiu. A avaliação de resposta sobre um cliente é
+// menos a que cita um caso, que fica só com quem corrigiu. A avaliação de resposta sobre um cliente é
 // memória do cliente, de quem quer que seja, e não vai para a FAQ (spec 108). A de quem não é da direção vira proposta (112).
 // Nota, memória e base entram na mesma transação: falhou uma, nada fica.
 func (a *Avaliacao) AvaliarResposta(ctx context.Context, quem sessao.Identidade, mensagem pgtype.UUID, nota int16, motivo, certa string) (CacoAvaliacao, error) {
 	var dono donoDaAvaliacao
+	var foi bool
 	var contar func()
 	err := pgx.BeginFunc(ctx, a.pool, func(tx pgx.Tx) error {
 		q := db.New(tx)
@@ -65,10 +67,6 @@ func (a *Avaliacao) AvaliarResposta(ctx context.Context, quem sessao.Identidade,
 		if dono, err = donoDaCorrecao(ctx, tx, quem, mensagem, m, motivo, certa); err != nil {
 			return err
 		}
-		sugestao, err := sugestaoDe(ctx, tx, quem, mensagem, m, dono, motivo, certa)
-		if err != nil {
-			return err
-		}
 		if _, err := q.GravarCacoAvaliacao(ctx, db.GravarCacoAvaliacaoParams{TenantID: quem.TenantID, MensagemID: mensagem,
 			UsuarioID: quem.UsuarioID, Nota: nota, Motivo: pgtype.Text{String: motivo, Valid: motivo != ""}}); err != nil {
 			return fmt.Errorf("gravar avaliação do Caco: %w", err)
@@ -77,14 +75,8 @@ func (a *Avaliacao) AvaliarResposta(ctx context.Context, quem sessao.Identidade,
 			UsuarioID: quem.UsuarioID, MensagemID: mensagem}); err != nil {
 			return fmt.Errorf("trocar aprendizado da avaliação: %w", err)
 		}
-		tipo, texto := aprendizado(nota, motivo, certa, m.Pergunta, m.Texto, m.UsouFerramenta)
-		if err := lembrarAvaliacao(ctx, q, quem.TenantID, mensagem, dono, tipo, texto); err != nil || a.ensinar == nil {
-			return err
-		}
-		if contar, err = a.ensinar(ctx, tx, quem, sugestao); err != nil {
-			return fmt.Errorf("levar a avaliação à base: %w", err)
-		}
-		return nil
+		foi, contar, err = a.aprender(ctx, tx, quem, mensagem, m, dono, nota, motivo, certa)
+		return err
 	})
 	if err != nil {
 		return CacoAvaliacao{}, err
@@ -92,30 +84,71 @@ func (a *Avaliacao) AvaliarResposta(ctx context.Context, quem sessao.Identidade,
 	if contar != nil {
 		contar()
 	}
-	slog.InfoContext(ctx, "caco.avaliado", "tenant_id", quem.TenantID.String(), "nota", nota, "com_motivo", motivo != "",
-		"do_escritorio", !dono.usuario.Valid && !dono.cliente.Valid)
-	return CacoAvaliacao{MensagemID: mensagem.String(), Nota: nota, Motivo: motivo, RespostaCerta: certa}, nil
+	av := CacoAvaliacao{MensagemID: mensagem.String(), Nota: nota, Motivo: motivo, RespostaCerta: certa}
+	if certa != "" {
+		av.Destino = dono.destino(foi)
+	}
+	slog.InfoContext(ctx, "caco.avaliado", "tenant_id", quem.TenantID.String(), "nota", nota, "com_motivo", motivo != "", "destino", av.Destino)
+	return av, nil
+}
+
+// aprender grava a memória da avaliação para o dono dela e leva a resposta certa à base; foi diz se entrou.
+func (a *Avaliacao) aprender(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, mensagem pgtype.UUID, m db.MensagemDoCacoParaAvaliarRow, dono donoDaAvaliacao, nota int16, motivo, certa string) (foi bool, contar func(), err error) {
+	sugestao, err := sugestaoDe(ctx, tx, quem, mensagem, m, dono, motivo, certa)
+	if err != nil {
+		return false, nil, err
+	}
+	disse := m.Texto
+	if dono == (donoDaAvaliacao{}) { // a do escritório todos leem
+		disse = sugestao.RespostaDada
+	}
+	tipo, texto := aprendizado(nota, motivo, certa, m.Pergunta, disse, m.UsouFerramenta)
+	if err := lembrarAvaliacao(ctx, db.New(tx), quem.TenantID, mensagem, dono, tipo, texto); err != nil || a.ensinar == nil {
+		return false, nil, err
+	}
+	if foi, contar, err = a.ensinar(ctx, tx, quem, sugestao); err != nil {
+		return false, nil, fmt.Errorf("levar a avaliação à base: %w", err)
+	}
+	return foi, contar, nil
 }
 
 // donoDaAvaliacao é de quem é a memória da avaliação; nenhum dos dois = do escritório.
 type donoDaAvaliacao struct{ usuario, cliente pgtype.UUID }
 
-// donoDaCorrecao diz de quem é o que se aprende: do cliente de que a pergunta ou a correção fala; sem cliente, do escritório
-// quando é resposta certa da direção; no resto, e no que pode ter vindo de tarefa privada, da pessoa.
+// destino é para onde foi a resposta certa, como o contrato diz; foi = a base a recebeu.
+func (d donoDaAvaliacao) destino(foi bool) string {
+	switch {
+	case d.cliente.Valid:
+		return "cliente"
+	case !d.usuario.Valid:
+		return "escritorio"
+	case foi:
+		return "proposta"
+	}
+	return "pessoa"
+}
+
+// donoDaCorrecao diz de quem é o que se aprende: do cliente de que a pergunta ou a correção fala, menos o que pode ter vindo
+// de tarefa privada; sem cliente, do escritório quando é resposta certa da direção que não cita um caso; no resto, da pessoa.
 func donoDaCorrecao(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, mensagem pgtype.UUID, m db.MensagemDoCacoParaAvaliarRow, motivo, certa string) (donoDaAvaliacao, error) {
 	pessoa := donoDaAvaliacao{usuario: quem.UsuarioID}
 	cliente, citou, err := clienteDe(ctx, tx, quem.TenantID, m.ClienteID, m.Pergunta+"\n"+motivo+"\n"+certa)
 	if err != nil {
 		return pessoa, err
 	}
-	if !cliente.Valid && (citou || certa == "" || !quem.Papel.Alcanca(sessao.Admin)) {
+	if cliente.Valid {
+		if privada, err := origemPrivada(ctx, tx, quem.TenantID, m.ConversaID, mensagem, m.Pergunta, m.Texto, motivo, certa); privada || err != nil {
+			return pessoa, err
+		}
+		return donoDaAvaliacao{cliente: cliente}, nil
+	}
+	if citou || certa == "" || !quem.Papel.Alcanca(sessao.Admin) {
 		return pessoa, nil
 	}
-	privada, err := origemPrivada(ctx, tx, quem.TenantID, m.ConversaID, mensagem, m.Pergunta, m.Texto, motivo, certa)
-	if privada || err != nil {
+	if cita, err := conhecimento.CitaCaso(ctx, tx, quem.TenantID, m.Pergunta, motivo, certa); cita || err != nil {
 		return pessoa, err
 	}
-	return donoDaAvaliacao{cliente: cliente}, nil
+	return donoDaAvaliacao{}, nil
 }
 
 // lembrarAvaliacao grava a memória da avaliação para o dono dela.
@@ -134,8 +167,12 @@ func lembrarAvaliacao(ctx context.Context, q *db.Queries, tenant, mensagem pgtyp
 func aprendizado(nota int16, motivo, certa, pergunta, resposta string, usouFerramenta bool) (tipo, texto string) {
 	switch {
 	case nota < 0 && certa != "":
-		return "correcao", cortar(fmt.Sprintf("Errei ao responder %q (eu disse: %q). %sResposta certa: %s",
-			cortar(pergunta, 80), cortar(resposta, 60), motivoDito(motivo), certa), textoMaxMemoria-1)
+		disse := ""
+		if resposta != "" {
+			disse = fmt.Sprintf(" (eu disse: %q)", cortar(resposta, 60))
+		}
+		return "correcao", cortar(fmt.Sprintf("Errei ao responder %q%s. %sResposta certa: %s",
+			cortar(pergunta, 80), disse, motivoDito(motivo), certa), textoMaxMemoria-1)
 	case nota < 0 && motivo != "":
 		return "correcao", cortar(fmt.Sprintf("Errei ao responder %q (eu disse: %q). O que errou: %s. Não repetir.",
 			cortar(pergunta, 80), cortar(resposta, 80), motivo), textoMaxMemoria-1)

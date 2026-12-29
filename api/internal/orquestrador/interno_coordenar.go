@@ -10,7 +10,6 @@ import (
 
 	"github.com/Crud-Make/nm2/api/internal/agente/coordenador"
 	"github.com/Crud-Make/nm2/api/internal/agente/equipe"
-	"github.com/Crud-Make/nm2/api/internal/minutas"
 	"github.com/Crud-Make/nm2/api/internal/orquestrador/internal/db"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
 )
@@ -97,12 +96,10 @@ func (n NomesComPalavra) soComOTema(tenant pgtype.UUID, conversa []ia.Mensagem, 
 		return responder
 	}
 	return func(ctx context.Context, pe equipe.Pedido) (equipe.Resposta, error) {
-		pergunta := pe.Mensagens[0].Texto
-		nomes, err := n(ctx, tenant, minutas.PalavrasDoTema(pergunta))
+		tema, ok, err := n.TemaLimpo(ctx, tenant, pe.Mensagens[0].Texto, textoDe(conversa))
 		if err != nil {
 			return equipe.Resposta{}, err
 		}
-		tema, ok := minutas.TemaPublico(pergunta, textoDe(conversa), nomes)
 		if !ok {
 			return equipe.Resposta{Texto: textoSoOTema}, nil
 		}
@@ -112,11 +109,7 @@ func (n NomesComPalavra) soComOTema(tenant pgtype.UUID, conversa []ia.Mensagem, 
 }
 
 func textoDe(conversa []ia.Mensagem) string {
-	ditas := make([]string, len(conversa))
-	for i, m := range conversa {
-		ditas[i] = m.Texto
-	}
-	return strings.Join(ditas, "\n")
+	return strings.Join(textosDe(conversa), "\n")
 }
 
 // dominioGravado é o que fica no pedido: a pergunta coordenada grava a área principal, e a ferramenta consultar_area diz
