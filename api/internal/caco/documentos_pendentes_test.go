@@ -1,6 +1,7 @@
-package main
+package caco_test
 
 import (
+	"context"
 	"slices"
 	"strings"
 	"testing"
@@ -10,11 +11,12 @@ import (
 	"github.com/riverqueue/river"
 	"github.com/riverqueue/river/riverdriver/riverpgxv5"
 
+	"github.com/Crud-Make/nm2/api/internal/caco"
 	"github.com/Crud-Make/nm2/api/internal/conhecimento"
 	"github.com/Crud-Make/nm2/api/internal/controladoria"
 	"github.com/Crud-Make/nm2/api/internal/midia"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/testebanco"
-	"github.com/Crud-Make/nm2/api/internal/tarefa"
 )
 
 // O arquivo do ClickUp que a importação põe na pasta não vai ao modelo pelo job que lê documentos (084) sem o
@@ -48,9 +50,9 @@ func TestDocumentosPendentes_ImportadoSoComAutorizacao(t *testing.T) {
 		cv AS (INSERT INTO conversas (tenant_id, contato_id, canal, ultima_mensagem_em) SELECT $1, id, 'whatsapp', now() FROM ct RETURNING id)
 		INSERT INTO mensagens (tenant_id, conversa_id, canal, id_externo, direcao, tipo, conteudo, status, enviada_em)
 		SELECT $1, id, 'whatsapp', uuidv7()::text, 'entrada', 'document', '{}', 'recebida', now() FROM cv RETURNING id`, tenant)
-	guardar := func(nome string, mensagem pgtype.UUID) tarefa.AnexoDaPasta {
+	guardar := func(nome string, mensagem pgtype.UUID) controladoria.MidiaImportada {
 		t.Helper()
-		x := tarefa.AnexoDaPasta{Nome: nome}
+		x := controladoria.MidiaImportada{Nome: nome}
 		arquivo, err := midias.GravarParcial(tenant, strings.NewReader("texto de "+nome), 1<<20)
 		if err != nil {
 			t.Fatal(err)
@@ -68,17 +70,23 @@ func TestDocumentosPendentes_ImportadoSoComAutorizacao(t *testing.T) {
 	id(`WITH t AS (INSERT INTO tarefas (tenant_id, descricao, origem, cliente_id) VALUES ($1, 'T', 'pessoa', $2) RETURNING id)
 		INSERT INTO tarefas_anexos (tenant_id, tarefa_id, midia_id, nome) SELECT $1, id, $3, 'x' FROM t RETURNING id`, tenant, cliente, importado.MidiaID)
 
-	pasta, autor := pastaDoCliente{pool: pool, midias: midias, base: base}, tarefa.AutorPasta{UsuarioID: admin}
-	if n, err := pasta.AnexarNaPasta(t.Context(), tenant, cliente, autor, []tarefa.AnexoDaPasta{importado, conversa}); err != nil || n != 2 {
+	if n, err := controladoria.AnexarImportados(t.Context(), pool, tenant, cliente, controladoria.Autor{UsuarioID: admin}, []controladoria.MidiaImportada{importado, conversa}); err != nil || n != 2 {
 		t.Fatalf("anexou %d: %v", n, err)
 	}
 	if _, err := controladoria.GuardarDocumento(t.Context(), pool, midias, tenant, cliente, pgtype.UUID{}, controladoria.Autor{Caco: true},
 		"agente.txt", []byte("texto do agente"), "agente"); err != nil {
 		t.Fatal(err)
 	}
+	texto := func(ctx context.Context, tenant, id pgtype.UUID) (string, error) {
+		dados, err := midias.Ler(tenant, id, 20<<20)
+		if err != nil {
+			return "", err
+		}
+		return conhecimento.TextoDe(ctx, dados)
+	}
 	conferir := func(quando string, quer ...string) {
 		t.Helper()
-		ds, err := documentosPendentes(pool, midias)(t.Context())
+		ds, err := caco.DocumentosPendentes(pool, texto)(t.Context())
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -98,7 +106,12 @@ func TestDocumentosPendentes_ImportadoSoComAutorizacao(t *testing.T) {
 		t.Fatal(err)
 	}
 	conferir("tarefa apagada", "agente.txt", "conversa.txt")
-	if err := pasta.Memorizar(t.Context(), tenant, autor, tarefa.MemoriaDaPasta{ClienteID: cliente, Nome: importado.Nome, MidiaID: importado.MidiaID}); err != nil {
+	dados, err := midias.Ler(tenant, importado.MidiaID, midia.MaximoUpload)
+	if err != nil {
+		t.Fatal(err)
+	}
+	quem := sessao.Identidade{TenantID: tenant, UsuarioID: admin, Papel: sessao.Admin}
+	if err := base.EnviarDoCliente(t.Context(), quem, cliente, pgtype.UUID{}, importado.Nome, dados); err != nil {
 		t.Fatal(err)
 	}
 	conferir("indexarNoCaco ligado", "agente.txt", "conversa.txt", "importado.txt")
