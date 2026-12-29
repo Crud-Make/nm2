@@ -2,6 +2,7 @@ package contato
 
 import (
 	"errors"
+	"slices"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -24,6 +25,14 @@ type Termo struct {
 
 // escaparLike tira o sentido de %, _ e \ no LIKE: a pessoa procura o texto, não um padrão.
 var escaparLike = strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
+
+// ligacoes não contam na busca pelo nome: "Maria da Silva" também é a "Maria Silva".
+var ligacoes = []string{"de", "da", "do", "das", "dos", "e"}
+
+// PalavrasDoNome são as que o nome tem de ter, em qualquer ordem, escapadas para o LIKE.
+func PalavrasDoNome(busca string) []string {
+	return slices.DeleteFunc(strings.Fields(escaparLike.Replace(busca)), func(p string) bool { return slices.Contains(ligacoes, strings.ToLower(p)) })
+}
 
 // NormalizarBusca valida o termo e separa o nome dos dígitos; é a regra única da lista e do buscar_contato.
 func NormalizarBusca(texto string) (Termo, error) {
