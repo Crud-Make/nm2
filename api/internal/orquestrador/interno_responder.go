@@ -169,8 +169,9 @@ func (n *Interno) responderConversa(ctx context.Context, p db.PedidosAgenteInter
 		falhou.texto = textoDaFalha(err)
 		return falhou
 	}
-	p.ClienteID = n.anotarCliente(ctx, p, cliente, conversa, e.completa) // de quem é a memória que entra (spec 108)
-	if dominio == dominioNenhum {                                        // fora dos domínios: chat livre com a memória do escritório
+	// de que cliente é a memória que entra (spec 108)
+	p.ClienteID = n.anotarCliente(ctx, p, cliente, conversa, e.completa)
+	if dominio == dominioNenhum { // fora dos domínios: chat livre com a memória do escritório
 		return n.conversaLivre(n.comParcial(ctx, p), p, quem, conversa, base(ctx, p, dominio, e.buscas), falhou.custo)
 	}
 	identidade, err := agente.IdentidadePublicada(ctx, n.pool, p.TenantID)
