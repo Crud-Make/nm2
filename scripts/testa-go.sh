@@ -17,9 +17,10 @@ limpar() { docker stop "$nome" >/dev/null 2>&1 || true; }
 trap limpar EXIT
 limpar
 
-# Mesma imagem de antes no ci.yml. --rm: parar o container já apaga o banco.
+# Mesma imagem de antes no ci.yml. --rm: parar o container já apaga o banco, então a gravação segura em disco só atrasa.
 docker run -d --rm --name "$nome" -e POSTGRES_PASSWORD=teste -e POSTGRES_DB=nm_teste \
-  -p "127.0.0.1:$porta:5432" pgvector/pgvector:0.8.1-pg18 >/dev/null
+  -p "127.0.0.1:$porta:5432" pgvector/pgvector:0.8.1-pg18 \
+  -c fsync=off -c synchronous_commit=off -c full_page_writes=off >/dev/null
 # Por TCP: o servidor temporário do initdb só escuta no socket, então isto só passa no servidor final.
 pronto() { docker exec "$nome" pg_isready -q -h 127.0.0.1 -d nm_teste 2>/dev/null; }
 for _ in $(seq 30); do pronto && break; sleep 1; done
