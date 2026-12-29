@@ -1,4 +1,6 @@
-package main
+// Package importada lê a tarefa importada do ClickUp pelo ID dela e a cruza com o acervo (spec 091): o texto, os links e os
+// títulos. É pacote à parte porque o conhecimento já depende do tarefa.
+package importada
 
 import (
 	"context"
@@ -12,10 +14,10 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/Crud-Make/nm2/api/internal/agente/acervo"
 	"github.com/Crud-Make/nm2/api/internal/conhecimento"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 	"github.com/Crud-Make/nm2/api/internal/tarefa"
+	"github.com/Crud-Make/nm2/api/internal/tarefa/internal/db"
 )
 
 // Consulta estruturada de uma tarefa do ClickUp pelo ID (spec 091, 3ª rodada, item 3): filtro exato no PostgreSQL, sem
@@ -31,8 +33,8 @@ const (
 // (tarefa/clicknm_importar_tarefas.go:131), sem chamar time_in_status.
 const avisoHistoricoClickUp = "histórico de status do ClickUp não importado: o NM tem só o status atual e o histórico gravado no próprio NM"
 
-// tarefaPorID é o registro único da tarefa pedida: o que o NM tem dela e o texto do acervo, cada parte com a origem.
-type tarefaPorID struct {
+// PorID é o registro único da tarefa pedida: o que o NM tem dela e o texto do acervo, cada parte com a origem.
+type PorID struct {
 	ID          string          `json:"id"`
 	LinkClickUp string          `json:"linkClickUp"`
 	NoNM        []tarefaNoNM    `json:"noNM,omitempty"`
@@ -63,29 +65,22 @@ type tarefaNoNM struct {
 	id                        pgtype.UUID
 }
 
-// verTarefaClickUp monta a ver_tarefa_clickup do Caco.
-func verTarefaClickUp(pool *pgxpool.Pool) acervo.TarefaPorIDBase {
-	return func(ctx context.Context, quem sessao.Identidade, id string) (any, error) {
-		return lerTarefaPorID(ctx, pool, quem, id)
-	}
-}
-
-// lerTarefaPorID junta a tarefa do NM e o texto do acervo; sem nenhum dos dois, acervo.ErrTarefaNaoEncontrada. O
+// Ler junta a tarefa do NM e o texto do acervo; sem nenhum dos dois, acervo.ErrTarefaNaoEncontrada. O
 // registro lido do texto pelo LerClickUp só entra quando o NM não tem a tarefa: os dados estruturados vêm do NM.
-func lerTarefaPorID(ctx context.Context, pool *pgxpool.Pool, quem sessao.Identidade, id string) (tarefaPorID, error) {
+func Ler(ctx context.Context, pool *pgxpool.Pool, quem sessao.Identidade, id string) (PorID, error) {
 	tenant := quem.TenantID
 	nm, err := tarefasNoNM(ctx, pool, quem, id)
 	if err != nil {
-		return tarefaPorID{}, err
+		return PorID{}, err
 	}
 	textos, err := textosNoAcervo(ctx, pool, tenant, id, len(nm) == 0)
 	if err != nil {
-		return tarefaPorID{}, err
+		return PorID{}, err
 	}
 	if len(nm) == 0 && len(textos) == 0 {
-		return tarefaPorID{}, tarefaEscondida(ctx, pool, tenant, id)
+		return PorID{}, tarefaEscondida(ctx, pool, tenant, id)
 	}
-	r := tarefaPorID{ID: id, LinkClickUp: "https://app.clickup.com/t/" + id, NoNM: nm, NoAcervo: textos, Avisos: []string{avisoHistoricoClickUp}}
+	r := PorID{ID: id, LinkClickUp: "https://app.clickup.com/t/" + id, NoNM: nm, NoAcervo: textos, Avisos: []string{avisoHistoricoClickUp}}
 	if len(nm) > 1 {
 		r.Avisos = append(r.Avisos, fmt.Sprintf("a tarefa está %d vezes no NM: importada pelo ClickNM e pela pasta do cliente", len(nm)))
 	}
@@ -93,62 +88,30 @@ func lerTarefaPorID(ctx context.Context, pool *pgxpool.Pool, quem sessao.Identid
 }
 
 // origensNoNM são os dois caminhos que gravam a tarefa do ClickUp no NM, na ordem da consulta.
-var origensNoNM = map[int]string{
+var origensNoNM = map[int32]string{
 	1: "tarefa importada do ClickUp no NM (importacoes_mapa → tarefas)",
 	2: "tarefa importada do Markdown do ClickUp na pasta do cliente (sem mapa; autor e data dos comentários são os da importação)",
 }
 
-// sqlTarefasNoNM acha a tarefa pelo ID do ClickUp: pelo mapa da importação do ClickNM (0138:44) e pela importação do
-// Markdown na pasta do cliente, que grava chave_origem 'clickup:<id>' sem mapa (controladoria/importar_clickup.go:94).
-const sqlTarefasNoNM = `WITH alvo AS (
-		SELECT m.id_interno AS id, 1 AS caminho FROM importacoes_mapa m
-		WHERE m.tenant_id = $1 AND m.fonte = 'clickup' AND m.tipo = 'tarefa' AND m.id_externo = $2
-		UNION ALL
-		SELECT t.id, 2 FROM tarefas t WHERE t.tenant_id = $1 AND t.origem = 'importacao' AND t.chave_origem = 'clickup:' || $2)
-	SELECT t.id, a.caminho, t.descricao, coalesce(s.nome, t.status), t.prioridade, t.prazo, coalesce(e.nome, ''),
-		coalesce(p.nome, ''), coalesce(l.nome, ''), t.descricao_rica,
-		ARRAY(SELECT u.nome FROM tarefas_responsaveis r JOIN usuarios u ON u.tenant_id = r.tenant_id AND u.id = r.usuario_id
-			WHERE r.tenant_id = t.tenant_id AND r.tarefa_id = t.id ORDER BY u.nome)
-	FROM alvo a
-	JOIN tarefas t ON t.tenant_id = $1 AND t.id = a.id
-	LEFT JOIN status_tarefa s ON s.tenant_id = t.tenant_id AND s.id = t.status_id
-	LEFT JOIN listas l ON l.tenant_id = t.tenant_id AND l.id = t.lista_id
-	LEFT JOIN pastas p ON p.tenant_id = l.tenant_id AND p.id = l.pasta_id
-	LEFT JOIN espacos e ON e.tenant_id = l.tenant_id AND e.id = l.espaco_id
-	ORDER BY a.caminho`
-
 // tarefasNoNM lê a tarefa (as duas, se entrou pelos dois caminhos) com comentários, anexos e histórico; a de espaço
 // privado que quem pede não vê fica de fora, como se não existisse.
 func tarefasNoNM(ctx context.Context, pool *pgxpool.Pool, quem sessao.Identidade, id string) ([]tarefaNoNM, error) {
-	rows, err := pool.Query(ctx, sqlTarefasNoNM, quem.TenantID, id)
+	linhas, err := db.New(pool).TarefasImportadasPorID(ctx, db.TarefasImportadasPorIDParams{TenantID: quem.TenantID, IDExterno: id})
 	if err != nil {
 		return nil, fmt.Errorf("tarefa no NM: %w", err)
 	}
-	var ts []tarefaNoNM
-	for rows.Next() {
-		var t tarefaNoNM
-		var caminho int
-		var rica []byte
-		if err := rows.Scan(&t.id, &caminho, &t.Titulo, &t.Status, &t.Prioridade, &t.Prazo, &t.Espaco, &t.Pasta, &t.Lista,
-			&rica, &t.Responsaveis); err != nil {
-			rows.Close()
-			return nil, fmt.Errorf("tarefa no NM: %w", err)
-		}
-		t.Origem, t.Descricao = origensNoNM[caminho], textoDaDescricao(rica)
-		ts = append(ts, t)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("tarefa no NM: %w", err)
-	}
 	var visiveis []tarefaNoNM
-	for _, t := range ts {
-		err := tarefa.ConferirVisivel(ctx, pool, quem, t.id)
+	for _, l := range linhas {
+		err := tarefa.ConferirVisivel(ctx, pool, quem, l.ID)
 		if errors.Is(err, tarefa.ErrNaoEncontrada) {
 			continue
 		}
 		if err != nil {
 			return nil, fmt.Errorf("tarefa no NM: %w", err)
 		}
+		t := tarefaNoNM{Origem: origensNoNM[l.Caminho], Titulo: l.Titulo, Status: l.Status, Prioridade: l.Prioridade,
+			Prazo: tarefa.Instante(l.Prazo), Espaco: l.Espaco, Pasta: l.Pasta, Lista: l.Lista, Responsaveis: l.Responsaveis,
+			Descricao: textoDaDescricao(l.DescricaoRica), id: l.ID}
 		if err := completarTarefaNoNM(ctx, pool, quem.TenantID, &t); err != nil {
 			return nil, err
 		}
@@ -164,15 +127,7 @@ func completarTarefaNoNM(ctx context.Context, pool *pgxpool.Pool, tenant pgtype.
 	t.Titulo, t.Status, t.Espaco, t.Pasta, t.Lista = m(t.Titulo), m(t.Status), m(t.Espaco), m(t.Pasta), m(t.Lista)
 	cota := cotaDeTexto{resta: cotaPorParte}
 	t.Descricao, t.DescricaoCaracteresDeFora = cota.caber(m(t.Descricao))
-	var err error
-	if t.Comentarios, t.ComentariosAntigosDeFora, err = maisRecentes(ctx, pool, sqlComentariosNoNM, tenant, t.id, &cota, lerComentario); err != nil {
-		return err
-	}
-	if t.Anexos, t.AnexosAntigosDeFora, err = maisRecentes(ctx, pool, sqlAnexosNoNM, tenant, t.id, &cota, lerAnexo); err != nil {
-		return err
-	}
-	t.Historico, t.HistoricoAntigoDeFora, err = maisRecentes(ctx, pool, sqlHistoricoNoNM, tenant, t.id, &cota, lerMudanca)
-	return err
+	return lerItens(ctx, db.New(pool), tenant, t, &cota)
 }
 
 // textoDaDescricao lê descricao_rica: os blocos da 055-B ({"blocos":[{"texto":...}]}) ou um texto JSON; outro formato

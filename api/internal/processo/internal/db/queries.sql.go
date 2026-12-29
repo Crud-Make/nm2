@@ -11,6 +11,24 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const advogadoAtivoDoCliente = `-- name: AdvogadoAtivoDoCliente :one
+SELECT u.id FROM clientes c JOIN usuarios u ON u.tenant_id = c.tenant_id AND u.id = c.advogado_id
+    AND u.ativo WHERE c.tenant_id = $1 AND c.id = $2
+`
+
+type AdvogadoAtivoDoClienteParams struct {
+	TenantID  pgtype.UUID
+	ClienteID pgtype.UUID
+}
+
+// Quem recebe o aviso da movimentação que veio do e-mail; sem advogado ativo, sem linha.
+func (q *Queries) AdvogadoAtivoDoCliente(ctx context.Context, arg AdvogadoAtivoDoClienteParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, advogadoAtivoDoCliente, arg.TenantID, arg.ClienteID)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
 const apagarContaGmail = `-- name: ApagarContaGmail :exec
 DELETE FROM gmail_contas WHERE tenant_id = $1
 `

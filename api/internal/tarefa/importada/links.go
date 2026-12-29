@@ -1,4 +1,4 @@
-package main
+package importada
 
 import (
 	"context"
@@ -13,6 +13,7 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/conhecimento"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 	"github.com/Crud-Make/nm2/api/internal/tarefa"
+	"github.com/Crud-Make/nm2/api/internal/tarefa/internal/db"
 )
 
 // Ligação do acervo com as tarefas importadas do ClickUp (spec 091, item 6): o mapa importacoes_mapa (módulo tarefa,
@@ -48,66 +49,52 @@ func linksDasTarefas(ctx context.Context, pool *pgxpool.Pool, quem sessao.Identi
 
 // tarefasDoAcervo conta as tarefas distintas dos trechos ativos que batem (ou não) com uma tarefa importada no NM.
 func tarefasDoAcervo(ctx context.Context, pool *pgxpool.Pool, tenant pgtype.UUID) (ligadas, soltas int, err error) {
-	err = pool.QueryRow(ctx, `WITH ids AS (
-			SELECT DISTINCT t.tarefa_id FROM trechos_conhecimento t
-			JOIN fontes_conhecimento f ON f.tenant_id = t.tenant_id AND f.id = t.fonte_id AND f.versao_ativa_id = t.versao_id
-			WHERE t.tenant_id = $1 AND t.tarefa_id IS NOT NULL AND f.estado <> 'arquivada')
-		SELECT count(*) FILTER (WHERE ta.id IS NOT NULL)::integer, count(*) FILTER (WHERE ta.id IS NULL)::integer
-		FROM ids
-		LEFT JOIN importacoes_mapa m ON m.tenant_id = $1 AND m.fonte = 'clickup' AND m.tipo = 'tarefa' AND m.id_externo = ids.tarefa_id
-		LEFT JOIN tarefas ta ON ta.tenant_id = m.tenant_id AND ta.id = m.id_interno`, tenant).Scan(&ligadas, &soltas)
+	n, err := db.New(pool).ContarTarefasDoAcervo(ctx, tenant)
 	if err != nil {
 		return 0, 0, fmt.Errorf("tarefas do acervo: %w", err)
 	}
-	return ligadas, soltas, nil
+	return int(n.Ligadas), int(n.Soltas), nil
 }
 
-// auditoriaDoAcervo é a auditoria da base mais a conta das tarefas ligadas ao NM.
-type auditoriaDoAcervo struct {
+// Auditoria é a auditoria da base mais a conta das tarefas ligadas ao NM.
+type Auditoria struct {
 	conhecimento.Auditoria
 	TarefasNoNM     int `json:"tarefasLigadasAoNM"`
 	TarefasForaDoNM int `json:"tarefasSemTarefaNoNM"`
 }
 
-// auditarAcervo monta a auditar_acervo do Caco.
-func auditarAcervo(pool *pgxpool.Pool, base *conhecimento.Servico) acervo.AuditarBase {
-	return func(ctx context.Context, tenant pgtype.UUID) (any, error) {
-		a, err := base.Auditar(ctx, tenant)
-		if err != nil {
-			return nil, err
-		}
-		r := auditoriaDoAcervo{Auditoria: a}
-		r.TarefasNoNM, r.TarefasForaDoNM, err = tarefasDoAcervo(ctx, pool, tenant)
-		if err != nil {
-			return nil, err
-		}
-		return r, nil
+// Auditar é a auditar_acervo do Caco.
+func Auditar(ctx context.Context, pool *pgxpool.Pool, base *conhecimento.Servico, tenant pgtype.UUID) (Auditoria, error) {
+	a, err := base.Auditar(ctx, tenant)
+	if err != nil {
+		return Auditoria{}, err
 	}
+	r := Auditoria{Auditoria: a}
+	r.TarefasNoNM, r.TarefasForaDoNM, err = tarefasDoAcervo(ctx, pool, tenant)
+	return r, err
 }
 
-// validarFragmentos monta a validar_fragmentos do Caco (spec 091): o mesmo relatório da GET /v1/conhecimento/validacao,
-// com duplicidades e títulos; como a rota, só da direção (marca ComDirecao no ctx), porque nomeia fontes de toda área.
-func validarFragmentos(pool *pgxpool.Pool, base *conhecimento.Servico) acervo.ValidarBase {
-	return func(ctx context.Context, tenant pgtype.UUID, arquivo string) (any, error) {
-		if !conhecimento.DaDirecao(ctx) {
-			return "Sem acesso: a validação do acervo inteiro é só da direção.", nil
-		}
-		return relatorioDeValidacao(ctx, pool, base, tenant, arquivo)
+// ValidarFragmentos é a validar_fragmentos do Caco (spec 091): o mesmo relatório da GET /v1/conhecimento/validacao, com
+// duplicidades e títulos; como a rota, só da direção (marca ComDirecao no ctx), porque nomeia fontes de toda área.
+func ValidarFragmentos(ctx context.Context, pool *pgxpool.Pool, base *conhecimento.Servico, tenant pgtype.UUID, arquivo string) (any, error) {
+	if !conhecimento.DaDirecao(ctx) {
+		return "Sem acesso: a validação do acervo inteiro é só da direção.", nil
 	}
+	return Validar(ctx, pool, base, tenant, arquivo)
 }
 
 // tarefaDoFragmento lê o ID do cabeçalho "[Tarefa <id>]" que a indexação põe em cada fragmento (spec 091, item 3).
 var tarefaDoFragmento = regexp.MustCompile(`^\[Tarefa ([A-Za-z0-9_-]+)\]`)
 
-// comLinksDasTarefas põe nos trechos o link da tarefa importada no NM (spec 091, item 6); uma consulta por resposta.
-func comLinksDasTarefas(ctx context.Context, pool *pgxpool.Pool, tenant pgtype.UUID, ts []acervo.Trecho) error {
+// LigarTrechos põe nos trechos o link da tarefa importada no NM que quem pede vê (spec 091, item 6); uma consulta por resposta.
+func LigarTrechos(ctx context.Context, pool *pgxpool.Pool, quem sessao.Identidade, ts []acervo.Trecho) error {
 	ids := make([]string, 0, len(ts))
 	for _, t := range ts {
 		if m := tarefaDoFragmento.FindStringSubmatch(t.Conteudo); m != nil {
 			ids = append(ids, m[1])
 		}
 	}
-	links, err := linksDasTarefas(ctx, pool, leitorDe(ctx, tenant), ids)
+	links, err := linksDasTarefas(ctx, pool, quem, ids)
 	if err != nil {
 		return err
 	}

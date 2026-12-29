@@ -3774,3 +3774,98 @@ JOIN tarefas t ON t.tenant_id = l.tenant_id AND t.lista_id = l.id
 WHERE e.tenant_id = @tenant_id AND e.privado
   AND NOT EXISTS (SELECT 1 FROM espacos_membros m
                   WHERE m.tenant_id = e.tenant_id AND m.espaco_id = e.id AND m.usuario_id = @usuario_id);
+
+-- name: TarefasImportadasPorID :many
+-- A tarefa pelo ID do ClickUp, pelos dois caminhos que a gravam (spec 091): o mapa da importação do ClickNM (0138:44) e a
+-- importação do Markdown na pasta do cliente, que grava chave_origem 'clickup:<id>' sem mapa.
+WITH alvo AS (
+    SELECT m.id_interno AS id, 1 AS caminho FROM importacoes_mapa m
+    WHERE m.tenant_id = @tenant_id AND m.fonte = 'clickup' AND m.tipo = 'tarefa' AND m.id_externo = @id_externo::text
+    UNION ALL
+    SELECT t.id, 2 FROM tarefas t
+    WHERE t.tenant_id = @tenant_id AND t.origem = 'importacao' AND t.chave_origem = 'clickup:' || @id_externo::text)
+SELECT t.id, a.caminho::integer AS caminho, t.descricao AS titulo, coalesce(s.nome, t.status)::text AS status, t.prioridade,
+       t.prazo, coalesce(e.nome, '')::text AS espaco, coalesce(p.nome, '')::text AS pasta, coalesce(l.nome, '')::text AS lista,
+       t.descricao_rica,
+       ARRAY(SELECT u.nome FROM tarefas_responsaveis r JOIN usuarios u ON u.tenant_id = r.tenant_id AND u.id = r.usuario_id
+             WHERE r.tenant_id = t.tenant_id AND r.tarefa_id = t.id ORDER BY u.nome)::text[] AS responsaveis
+FROM alvo a
+JOIN tarefas t ON t.tenant_id = @tenant_id AND t.id = a.id
+LEFT JOIN status_tarefa s ON s.tenant_id = t.tenant_id AND s.id = t.status_id
+LEFT JOIN listas l ON l.tenant_id = t.tenant_id AND l.id = t.lista_id
+LEFT JOIN pastas p ON p.tenant_id = l.tenant_id AND p.id = l.pasta_id
+LEFT JOIN espacos e ON e.tenant_id = l.tenant_id AND e.id = l.espaco_id
+ORDER BY a.caminho;
+
+-- name: ComentariosRecentes :many
+-- Do mais recente para o mais antigo; n é a posição na ordem de todos e total conta antes do LIMIT.
+WITH c AS (
+    SELECT id, pai_id, autor_id, texto, criado_em, row_number() OVER (ORDER BY criado_em, id) AS n, count(*) OVER () AS total
+    FROM tarefas_comentarios WHERE tenant_id = @tenant_id AND tarefa_id = @tarefa_id)
+SELECT c.n::integer AS n, coalesce(p.n, 0)::integer AS resposta_de, coalesce(u.nome, '')::text AS autor, c.criado_em, c.texto,
+       c.total::integer AS total
+FROM c LEFT JOIN c p ON p.id = c.pai_id
+LEFT JOIN usuarios u ON u.tenant_id = @tenant_id AND u.id = c.autor_id
+ORDER BY c.n DESC LIMIT @limite;
+
+-- name: AnexosRecentes :many
+SELECT nome, criado_em, (count(*) OVER ())::integer AS total FROM tarefas_anexos
+WHERE tenant_id = @tenant_id AND tarefa_id = @tarefa_id ORDER BY criado_em DESC, id DESC LIMIT @limite;
+
+-- name: HistoricoRecente :many
+SELECT h.campo, coalesce(h.antes::text, '')::text AS antes, coalesce(h.depois::text, '')::text AS depois,
+       coalesce(u.nome, '')::text AS autor, h.fonte, h.em, (count(*) OVER ())::integer AS total
+FROM tarefas_historico h LEFT JOIN usuarios u ON u.tenant_id = h.tenant_id AND u.id = h.autor_id
+WHERE h.tenant_id = @tenant_id AND h.tarefa_id = @tarefa_id ORDER BY h.em DESC, h.id DESC LIMIT @limite;
+
+-- name: TrechosDaTarefa :many
+-- Trechos da versão ativa de fonte não arquivada, pela fonte e posição, com o arquivo do Drive mais recente da fonte
+-- (drive_arquivos não é único por fonte); só as fontes que quem pede vê (spec 092, regra 1). Tabelas do conhecimento e
+-- do drive, só leitura.
+SELECT f.id::text AS fonte_id, f.nome, coalesce(d.arquivo_id, '')::text AS arquivo, coalesce(d.caminho, '')::text AS caminho,
+       t.conteudo
+FROM trechos_conhecimento t
+JOIN fontes_conhecimento f ON f.tenant_id = t.tenant_id AND f.id = t.fonte_id AND f.versao_ativa_id = t.versao_id
+LEFT JOIN LATERAL (SELECT a.arquivo_id, a.caminho FROM drive_arquivos a
+                   WHERE a.tenant_id = f.tenant_id AND a.fonte_id = f.id ORDER BY a.modificado_em DESC LIMIT 1) d ON true
+WHERE t.tenant_id = @tenant_id AND t.tarefa_id = @id_externo::text AND f.estado <> 'arquivada'
+  AND (@direcao::boolean OR NOT f.restrita_direcao)
+  AND (@direcao::boolean OR cardinality(f.areas) = 0 OR f.areas && @areas::text[])
+ORDER BY f.nome, f.id, t.posicao;
+
+-- name: TarefaTemTrecho :one
+-- Diz se o acervo tem a tarefa em alguma fonte, sem o filtro de quem vê: separa a escondida da que não existe.
+SELECT EXISTS (SELECT 1 FROM trechos_conhecimento t
+               JOIN fontes_conhecimento f ON f.tenant_id = t.tenant_id AND f.id = t.fonte_id AND f.versao_ativa_id = t.versao_id
+               WHERE t.tenant_id = @tenant_id AND t.tarefa_id = @id_externo::text AND f.estado <> 'arquivada')::boolean AS existe;
+
+-- name: TitulosImportados :many
+-- A tarefa importada que ainda existe, por ID do ClickUp.
+SELECT m.id_externo, t.id::text AS id, t.descricao AS titulo FROM importacoes_mapa m
+JOIN tarefas t ON t.tenant_id = m.tenant_id AND t.id = m.id_interno
+WHERE m.tenant_id = @tenant_id AND m.fonte = 'clickup' AND m.tipo = 'tarefa' AND m.id_externo = ANY(@ids_externos::text[]);
+
+-- name: CabecalhosDasTarefas :many
+-- Por tarefa e fonte, cada primeira linha distinta dos trechos ativos, com a primeira parte em que aparece e o título da
+-- tarefa importada (nulo sem tarefa no NM).
+SELECT t.tarefa_id::text AS tarefa, f.nome AS fonte, split_part(t.conteudo, E'\n', 1)::text AS linha,
+       (min(t.posicao)::integer + 1)::integer AS parte, ta.descricao AS importado
+FROM trechos_conhecimento t
+JOIN fontes_conhecimento f ON f.tenant_id = t.tenant_id AND f.id = t.fonte_id AND f.versao_ativa_id = t.versao_id
+LEFT JOIN importacoes_mapa m ON m.tenant_id = t.tenant_id AND m.fonte = 'clickup' AND m.tipo = 'tarefa'
+    AND m.id_externo = t.tarefa_id
+LEFT JOIN tarefas ta ON ta.tenant_id = m.tenant_id AND ta.id = m.id_interno
+WHERE t.tenant_id = @tenant_id AND t.tarefa_id IS NOT NULL AND f.estado <> 'arquivada'
+GROUP BY t.tarefa_id, f.nome, split_part(t.conteudo, E'\n', 1), ta.descricao
+ORDER BY t.tarefa_id, f.nome, 4;
+
+-- name: ContarTarefasDoAcervo :one
+-- As tarefas distintas dos trechos ativos que batem (ou não) com uma tarefa importada no NM.
+WITH ids AS (
+    SELECT DISTINCT t.tarefa_id FROM trechos_conhecimento t
+    JOIN fontes_conhecimento f ON f.tenant_id = t.tenant_id AND f.id = t.fonte_id AND f.versao_ativa_id = t.versao_id
+    WHERE t.tenant_id = @tenant_id AND t.tarefa_id IS NOT NULL AND f.estado <> 'arquivada')
+SELECT (count(*) FILTER (WHERE ta.id IS NOT NULL))::integer AS ligadas, (count(*) FILTER (WHERE ta.id IS NULL))::integer AS soltas
+FROM ids
+LEFT JOIN importacoes_mapa m ON m.tenant_id = @tenant_id AND m.fonte = 'clickup' AND m.tipo = 'tarefa' AND m.id_externo = ids.tarefa_id
+LEFT JOIN tarefas ta ON ta.tenant_id = m.tenant_id AND ta.id = m.id_interno;

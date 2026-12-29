@@ -704,3 +704,8 @@ GROUP BY x.processo_id;
 -- Spec 107, item 2: as partes contrárias que dividem alguma palavra com o tema da pesquisa.
 SELECT DISTINCT parte_contraria::text FROM processos
 WHERE tenant_id = @tenant_id AND regexp_split_to_array(nome_normalizado(parte_contraria), '[^[:alnum:]]+') && @palavras::text[];
+
+-- name: AdvogadoAtivoDoCliente :one
+-- Quem recebe o aviso da movimentação que veio do e-mail; sem advogado ativo, sem linha.
+SELECT u.id FROM clientes c JOIN usuarios u ON u.tenant_id = c.tenant_id AND u.id = c.advogado_id
+    AND u.ativo WHERE c.tenant_id = @tenant_id AND c.id = @cliente_id;

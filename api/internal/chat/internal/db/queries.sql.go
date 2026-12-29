@@ -167,6 +167,56 @@ func (q *Queries) AnexosDasMensagens(ctx context.Context, arg AnexosDasMensagens
 	return items, nil
 }
 
+const anexosParaReprocessar = `-- name: AnexosParaReprocessar :many
+SELECT a.tenant_id, a.caminho::uuid AS midia_id, a.nome_arquivo, me.conversa_id, me.autor_id, u.papel
+FROM chat_anexos a JOIN chat_mensagens me ON me.tenant_id = a.tenant_id AND me.id = a.mensagem_id
+JOIN usuarios u ON u.tenant_id = a.tenant_id AND u.id = me.autor_id
+WHERE a.criado_em BETWEEN ($1::text)::timestamptz AND ($2::text)::timestamptz AND me.tipo = 'arquivo' ORDER BY a.criado_em
+`
+
+type AnexosParaReprocessarParams struct {
+	De  string
+	Ate string
+}
+
+type AnexosParaReprocessarRow struct {
+	TenantID    pgtype.UUID
+	MidiaID     pgtype.UUID
+	NomeArquivo string
+	ConversaID  pgtype.UUID
+	AutorID     pgtype.UUID
+	Papel       string
+}
+
+// Exceção ao filtro de tenant: comando de manutenção que refaz os anexos de todos os escritórios no período; cada linha
+// leva o tenant dela e não sai segredo.
+func (q *Queries) AnexosParaReprocessar(ctx context.Context, arg AnexosParaReprocessarParams) ([]AnexosParaReprocessarRow, error) {
+	rows, err := q.db.Query(ctx, anexosParaReprocessar, arg.De, arg.Ate)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []AnexosParaReprocessarRow
+	for rows.Next() {
+		var i AnexosParaReprocessarRow
+		if err := rows.Scan(
+			&i.TenantID,
+			&i.MidiaID,
+			&i.NomeArquivo,
+			&i.ConversaID,
+			&i.AutorID,
+			&i.Papel,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const arquivarConversa = `-- name: ArquivarConversa :exec
 UPDATE chat_conversas SET arquivada_em = coalesce(arquivada_em, now()), atualizada_em = now()
 WHERE tenant_id = $1 AND id = $2
