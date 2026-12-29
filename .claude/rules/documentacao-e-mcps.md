@@ -7,9 +7,11 @@ Vale para a sessão principal e para os agentes. MCP fora do ar: avisar e usar a
 
 | Camada | Antes | Depois |
 |---|---|---|
-| Go | gopls: `go_workspace` no início, `go_file_context` ao ler cada arquivo `.go`, `go_symbol_references` antes de mudar um símbolo, `go_package_api`; pacote externo: **pkgsite** | gopls `go_diagnostics` (e `go_vulncheck` se mudou dependência) |
+| Go | gopls: `go_workspace` no início, `go_file_context` ao ler cada arquivo `.go`, `go_symbol_references` antes de mudar um símbolo, `go_package_api`; pacote externo: **pkgsite** | `"$(go env GOPATH)/bin/gopls" check <arquivos>` dentro do `api/` do worktree (e `go_vulncheck` se mudou dependência) |
 | Meta | **meta_social_technologies** (`devtools_discovery`) | — |
 | API do Claude | MCP de docs **claude-platform** (`search_docs`, `get_doc`) | — |
+
+O MCP do gopls só enxerga o checkout principal: em worktree o `go_diagnostics` dá "undefined" falso; as consultas valem para o código que já está na `main`.
 
 Front e Postgres não têm MCP oficial ligado: vale a referência local abaixo.
 
