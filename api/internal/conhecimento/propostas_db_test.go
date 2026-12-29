@@ -352,6 +352,9 @@ func TestAnotarCorrecao_FicaComAutorEHistorico(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	if err := b.s.AnotarCorrecao(t.Context(), b.a, " ", "Sem pergunta."); err != nil {
+		t.Fatal(err)
+	}
 	h := b.fila(t, true)
 	if len(h) != 2 || h[0].Estado != "aprovada" || h[0].Autores[0] != "Admin" || h[1].Estado != "substituida" || h[1].DecididaPor != "Admin" {
 		t.Fatalf("histórico = %+v", h)

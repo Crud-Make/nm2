@@ -23,8 +23,8 @@ const FonteCorrecoes = "Correções do Caco"
 // foi ensinado para a mesma pergunta.
 func (s *Servico) AnotarCorrecao(ctx context.Context, quem sessao.Identidade, pergunta, resposta string) error {
 	pergunta, resposta = limparPergunta(pergunta), limparResposta(resposta)
-	if pergunta == "" || resposta == "" {
-		return errFAQVazio
+	if pergunta == "" || resposta == "" { // recado do Caco corrigido sem pergunta antes: não há par, fica só a memória dele
+		return nil
 	}
 	var anotada db.ConhecimentosProposto
 	err := s.mudarCorrecoes(ctx, quem.TenantID, quem.UsuarioID, func(tx pgx.Tx) ([]string, error) {
