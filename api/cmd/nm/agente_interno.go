@@ -229,7 +229,7 @@ func trechosDaBase(ctx context.Context, pool *pgxpool.Pool, naBase buscarNaBase,
 	slog.InfoContext(ctx, "agente_interno.etapa", "etapa", "busca_base", "dur_ms", (time.Since(inicio) - espera).Milliseconds(), "reformulacoes", quantas)
 	ts := make([]acervo.Trecho, 0, len(r.Itens))
 	for _, i := range r.Itens {
-		ts = append(ts, acervo.Trecho{Conteudo: i.Conteudo, Nota: i.Nota, Fonte: i.Fonte, Mencao: i.Mencao})
+		ts = append(ts, acervo.Trecho{Conteudo: i.Conteudo, Nota: i.Nota, Fonte: i.Fonte, Situacao: i.Situacao, Mencao: i.Mencao})
 	}
 	if e := comLinksDoDrive(ctx, pool, t, ts); e != nil {
 		slog.WarnContext(ctx, "acervo: links do drive", "erro", e) // sem link o rodapé sai só com o nome

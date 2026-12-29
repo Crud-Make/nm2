@@ -1,16 +1,19 @@
 package conhecimento
 
 import (
+	"context"
 	"errors"
 	"io"
 	"io/fs"
 	"net/http"
 	"path"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/Crud-Make/nm2/api/internal/conhecimento/internal/db"
 	"github.com/Crud-Make/nm2/api/internal/midia"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 )
@@ -54,7 +57,7 @@ func (s *Servico) criarHTTP(w http.ResponseWriter, r *http.Request) {
 		falhar(w, r, "criar", err)
 		return
 	}
-	responder(w, http.StatusCreated, f)
+	s.devolver(w, r, http.StatusCreated, f.ID)
 }
 
 func (s *Servico) enviarHTTP(w http.ResponseWriter, r *http.Request) {
@@ -82,7 +85,7 @@ func (s *Servico) enviarHTTP(w http.ResponseWriter, r *http.Request) {
 			falhar(w, r, "enviar", err)
 			return
 		}
-		responder(w, http.StatusCreated, f)
+		s.devolver(w, r, http.StatusCreated, f.ID)
 	}
 }
 
@@ -92,8 +95,8 @@ func (s *Servico) editarHTTP(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	tenant, _ := sessao.TenantID(r.Context())
-	if _, err := lerFonte(r.Context(), s.pool, tenant, id); err != nil {
+	quem, _ := sessao.Ler(r.Context())
+	if _, err := lerFonte(r.Context(), s.pool, quem.TenantID, id); err != nil {
 		falhar(w, r, "editar", err)
 		return
 	}
@@ -112,22 +115,59 @@ func (s *Servico) editarHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		corpo.Nome = &nome
 	}
-	var f Fonte
-	var err error
-	if corpo.RestritaDirecao != nil {
-		f, err = s.MarcarRestrita(r.Context(), tenant, id, *corpo.RestritaDirecao)
+	var valeAte pgtype.Date
+	if corpo.Situacao != nil {
+		var motivo string
+		if valeAte, motivo = lerSituacao(*corpo.Situacao, corpo.ValeAte, time.Now()); motivo != "" {
+			sessao.Problema(w, http.StatusUnprocessableEntity, motivo) // a tela mostra o title
+			return
+		}
 	}
-	if err == nil && corpo.Areas != nil {
-		f, err = s.MarcarAreas(r.Context(), tenant, id, *corpo.Areas)
-	}
-	if err == nil && (corpo.Nome != nil || corpo.Texto != nil) {
-		f, err = s.Editar(r.Context(), tenant, id, corpo.Nome, corpo.Texto)
-	}
-	if err != nil {
+	if err := s.aplicar(r.Context(), quem, id, corpo, valeAte); err != nil {
 		falhar(w, r, "editar", err)
 		return
 	}
-	responder(w, http.StatusOK, f)
+	s.devolver(w, r, http.StatusOK, id.String())
+}
+
+// aplicar faz as mudanças pedidas, cada uma no próprio caso de uso.
+func (s *Servico) aplicar(ctx context.Context, quem sessao.Identidade, id pgtype.UUID, e edicao, valeAte pgtype.Date) error {
+	if e.RestritaDirecao != nil {
+		if _, err := s.MarcarRestrita(ctx, quem.TenantID, id, *e.RestritaDirecao); err != nil {
+			return err
+		}
+	}
+	if e.Areas != nil {
+		if _, err := s.MarcarAreas(ctx, quem.TenantID, id, *e.Areas); err != nil {
+			return err
+		}
+	}
+	if e.Situacao != nil {
+		if err := s.MarcarSituacao(ctx, quem, id, *e.Situacao, valeAte); err != nil {
+			return err
+		}
+	}
+	if e.Nome == nil && e.Texto == nil {
+		return nil
+	}
+	_, err := s.Editar(ctx, quem.TenantID, id, e.Nome, e.Texto)
+	return err
+}
+
+// devolver responde com a fonte relida: a situação automática só o banco sabe.
+func (s *Servico) devolver(w http.ResponseWriter, r *http.Request, status int, fonteID string) {
+	tenant, _ := sessao.TenantID(r.Context())
+	var id pgtype.UUID
+	err := id.Scan(fonteID)
+	var f db.LerFonteRow
+	if err == nil {
+		f, err = lerFonte(r.Context(), s.pool, tenant, id)
+	}
+	if err != nil {
+		falhar(w, r, "reler", err)
+		return
+	}
+	responder(w, status, deLida(f))
 }
 
 // edicao é o corpo do PATCH; a rota é admin (direção): restrita e áreas não reindexam.
@@ -136,11 +176,20 @@ type edicao struct {
 	Texto           *string   `json:"texto"`
 	RestritaDirecao *bool     `json:"restritaDirecao"`
 	Areas           *[]string `json:"areas"`
+	Situacao        *string   `json:"situacao"`
+	ValeAte         *string   `json:"valeAte"` // só junto da situação, que troca a data inteira
 }
 
 func (c edicao) valida() bool {
-	vazio := c.Nome == nil && c.Texto == nil && c.RestritaDirecao == nil && c.Areas == nil
-	return !vazio && (c.Areas == nil || sessao.AreasValidas(*c.Areas)) && (c.Texto == nil || strings.TrimSpace(*c.Texto) != "")
+	vazio := c.Nome == nil && c.Texto == nil && c.RestritaDirecao == nil && c.Areas == nil && c.Situacao == nil
+	return !vazio && c.situacaoValida() && (c.Areas == nil || sessao.AreasValidas(*c.Areas)) && (c.Texto == nil || strings.TrimSpace(*c.Texto) != "")
+}
+
+func (c edicao) situacaoValida() bool {
+	if c.Situacao == nil {
+		return c.ValeAte == nil
+	}
+	return *c.Situacao == situacaoAutomatica || frasesDaSituacao[*c.Situacao] != ""
 }
 
 func (s *Servico) arquivarHTTP(w http.ResponseWriter, r *http.Request) {

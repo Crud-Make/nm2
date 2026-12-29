@@ -39,6 +39,18 @@ type Fonte struct {
 	AtualizadaEm    time.Time  `json:"atualizadaEm"`
 	RestritaDirecao bool       `json:"restritaDirecao"`
 	Areas           []string   `json:"areas"`
+	Situacao        string     `json:"situacao"`                  // a que vale hoje
+	SituacaoMarcada string     `json:"situacaoMarcada,omitempty"` // a marca da direção; vazia, a automática
+	ValeAte         string     `json:"valeAte,omitempty"`
+}
+
+// comMarca põe a situação de hoje, a marca da direção e a data dela.
+func (f Fonte) comMarca(atual string, marca pgtype.Text, valeAte pgtype.Date) Fonte {
+	f.Situacao, f.SituacaoMarcada = atual, marca.String
+	if valeAte.Valid {
+		f.ValeAte = valeAte.Time.Format(formatoData)
+	}
+	return f
 }
 
 // lerJSON decodifica sem campo desconhecido; corpo grande dá 413, inválido 400.
