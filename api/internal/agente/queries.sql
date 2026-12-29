@@ -880,3 +880,22 @@ SELECT coalesce((SELECT c.consulta_estruturada FROM caco_config c WHERE c.tenant
 INSERT INTO caco_config (tenant_id, consulta_estruturada) VALUES (sqlc.arg(tenant_id), sqlc.arg(ligada))
 ON CONFLICT (tenant_id) DO UPDATE SET consulta_estruturada = EXCLUDED.consulta_estruturada
 RETURNING consulta_estruturada;
+
+-- name: ConsultasAguardandoEquipe :many
+-- Spec 110: as consultas que esperam resposta da equipe, a espera maior primeiro. Lê conversas e contatos (dono: conversa
+-- e contato) só para o nome e quem assumiu, como a caixa.
+SELECT q.conversa_id, q.aguardando_desde, ct.nome AS contato, c.assumida_por
+FROM consultas q
+JOIN conversas c ON c.tenant_id = q.tenant_id AND c.id = q.conversa_id
+JOIN contatos ct ON ct.tenant_id = c.tenant_id AND ct.id = c.contato_id
+WHERE q.tenant_id = @tenant_id AND q.status = 'aguardando_equipe'
+ORDER BY q.aguardando_desde, q.id;
+
+-- name: RetornosVivosAte :many
+-- Spec 110: os retornos prometidos ainda não disparados nem cancelados, com hora antes de ate (vencidos incluídos).
+SELECT r.conversa_id, r.para_quando, ct.nome AS contato, COALESCE(c.assumida_por, r.agendado_por_usuario)::uuid AS responsavel_id
+FROM retornos r
+JOIN conversas c ON c.tenant_id = r.tenant_id AND c.id = r.conversa_id
+JOIN contatos ct ON ct.tenant_id = c.tenant_id AND ct.id = c.contato_id
+WHERE r.tenant_id = @tenant_id AND r.disparado_em IS NULL AND r.cancelado_em IS NULL AND r.para_quando < @ate
+ORDER BY r.para_quando, r.id;

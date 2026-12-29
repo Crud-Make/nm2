@@ -23,10 +23,10 @@ Se a mensagem diz "ClickUp", é acervo, mesmo pedindo para consultar ou contar t
 const instrucoesDoClassificador = `Você encaminha o pedido de uma pessoa da equipe de um escritório para o agente certo.
 Domínios:
 - financeiro: recebimentos, valores a receber, pagamentos de clientes.
-- analise: painel empresarial ou jurídico, números e indicadores do escritório.
-- tarefas: listas e tarefas do ClickNM (o sistema de tarefas atual), status de lista, ligações, criar tarefa.
+- analise: como está o escritório agora (quem espera atendimento, tarefas atrasadas, processos que pedem atenção, quem responde por um cliente, processo ou tarefa, o que é para hoje, quem está sobrecarregado, riscos); painel empresarial ou jurídico, números e indicadores.
+- tarefas: listas e tarefas do ClickNM (o sistema de tarefas atual), status de lista, ligações, criar tarefa, distribuir tarefas entre a equipe, marcar retornos ou acompanhamento de cliente ou processo.
 - agenda: reuniões, horários, marcar ou desmarcar reunião.
-- processos: processo, andamento, prazo processual; redigir, minutar ou fazer documento jurídico (petição, contrato, procuração, declaração, ofício, notificação, parecer); cálculo judicial ou planilha de cálculo (atrasados do INSS, alimentos, atualização de débito, verbas trabalhistas, execução penal, prescrição), ver ou anexar um cálculo.
+- processos: processo, andamento, prazo processual; redigir, minutar ou fazer documento jurídico (petição, contrato, procuração, declaração, ofício, notificação, parecer); cálculo judicial ou planilha de cálculo (atrasados do INSS, alimentos, atualização de débito, verbas trabalhistas, execução penal, prescrição), ver ou anexar um cálculo; relatório de cliente, de processo ou da operação.
 - comercial: funil, leads, etapas, mover lead de etapa.
 - atendimento: conversas com clientes, contatos, etiquetas, notas, automações, mandar mensagem a cliente.
 - ensino: ensinar, corrigir ou mudar o jeito do atendimento automático (Dr. Carlos), o manual dele; ou contar algo para guardar na memória (fato da vida do Dr. Carlos, do escritório ou do sistema).
@@ -56,12 +56,23 @@ var instrucoesComRegistros = strings.NewReplacer(linhasDoAcervo, `- acervo: cont
 Se a mensagem diz "ClickUp", é acervo só quando pede o conteúdo ou o significado; para contar, listar ou agrupar, é registros.`,
 	"|acervo|email|", "|acervo|registros|email|").Replace(instrucoesDoClassificador)
 
+// comCoordenador acrescenta ao prompt o domínio que consulta mais de uma área (spec 109); as outras linhas ficam iguais.
+var comCoordenador = strings.NewReplacer("- nenhum: qualquer outra coisa.", `- coordenador: pergunta que só se responde juntando duas ou mais das áreas acima (o prazo do processo e quem está com a tarefa; o que o cliente deve e como está a ação dele), ou problema jurídico concreto, contado para saber o que fazer, qual medida cabe, que prazo corre ou que documento juntar ("o cliente foi intimado e perdeu o prazo, o que cabe?").
+Não é coordenador: o que uma área responde sozinha, mesmo com várias perguntas nela; lei, artigo ou código pedido pelo nome (leis); súmula, tema, julgado ou entendimento de tribunal pedido pelo nome (jurisprudencia); ordem para fazer algo no sistema, redigir documento ou fazer cálculo (a área da ação); conceito jurídico geral, sem caso (nenhum).
+- nenhum: qualquer outra coisa.
+Em "principal", só com coordenador, ponha a área da lista que mais responde sozinha; no resto, "".`,
+	"|jurisprudencia|nenhum>", "|jurisprudencia|coordenador|nenhum>",
+	`"confianca": <0 a 1>, `, `"confianca": <0 a 1>, "principal": "<área ou vazio>", `)
+
 // classificar pergunta o domínio ao modelo rápido; domínio inventado ou confiança baixa vale nenhum. O uso volta
 // mesmo na falha. Sem registros (a chave da spec 094), o prompt é o de antes dela e o domínio não existe.
-func classificar(ctx context.Context, m ia.Modelo, conversa []ia.Mensagem, registros bool) (escolha, ia.Uso, error) {
+func classificar(ctx context.Context, m ia.Modelo, conversa []ia.Mensagem, registros, coordena bool) (escolha, ia.Uso, error) {
 	instrucoes := instrucoesDoClassificador
 	if registros {
 		instrucoes = instrucoesComRegistros
+	}
+	if coordena {
+		instrucoes = comCoordenador.Replace(instrucoes)
 	}
 	resp, err := m.Conversar(ctx, ia.Pedido{Modelo: ia.ModeloRapido, Estavel: instrucoes,
 		Mensagens: conversa, MaxTokens: tetoDoClassificador, Esforco: ia.EsforcoBaixo})
@@ -73,11 +84,11 @@ func classificar(ctx context.Context, m ia.Modelo, conversa []ia.Mensagem, regis
 		return escolha{}, resp.Uso, err
 	}
 	e := saida.escolha(conversa)
-	if saida.Dominio == dominioRegistros && !registros {
+	if saida.Dominio == dominioRegistros && !registros || saida.Dominio == dominioCoord && !coordena {
 		return e, resp.Uso, nil
 	}
 	switch saida.Dominio {
-	case dominioFinanceiro, dominioAnalise, dominioTarefas, dominioAgenda, dominioProcessos, dominioComercial, dominioAtend, dominioEnsino, dominioAcervo, dominioRegistros, dominioEmail, dominioControl, dominioLeis, dominioJurisp:
+	case dominioFinanceiro, dominioAnalise, dominioTarefas, dominioAgenda, dominioProcessos, dominioComercial, dominioAtend, dominioEnsino, dominioAcervo, dominioRegistros, dominioEmail, dominioControl, dominioLeis, dominioJurisp, dominioCoord:
 		if saida.Confianca >= confiancaMinimaInterna {
 			e.dominio = saida.Dominio
 		}

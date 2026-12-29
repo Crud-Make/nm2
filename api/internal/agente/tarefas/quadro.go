@@ -168,16 +168,8 @@ func diaDe(p *time.Time) string {
 
 // pessoaDaEquipe acha a pessoa ativa pelo nome inteiro ou por um dos nomes; nenhuma ou mais de uma = falso.
 func pessoaDaEquipe(ps []usuario.Pessoa, nome string) (usuario.Pessoa, bool) {
-	nome = strings.ToLower(strings.TrimSpace(nome))
-	var achados []usuario.Pessoa
-	for _, p := range ps {
-		completo := strings.ToLower(strings.TrimSpace(p.Nome))
-		if nome != "" && (completo == nome || slices.Contains(strings.Fields(completo), nome)) {
-			achados = append(achados, p)
-		}
+	if achadas := usuario.PorNome(ps, nome); len(achadas) == 1 {
+		return achadas[0], true
 	}
-	if len(achados) != 1 {
-		return usuario.Pessoa{}, false
-	}
-	return achados[0], true
+	return usuario.Pessoa{}, false
 }

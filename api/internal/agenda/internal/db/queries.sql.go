@@ -710,7 +710,7 @@ func (q *Queries) ListarReunioesDaConversa(ctx context.Context, arg ListarReunio
 }
 
 const listarReunioesDoPeriodo = `-- name: ListarReunioesDoPeriodo :many
-SELECT r.id, r.conversa_id, r.inicio, r.fim, r.link, ct.nome AS cliente
+SELECT r.id, r.conversa_id, r.inicio, r.fim, r.link, ct.nome AS cliente, c.assumida_por
 FROM reunioes r
 JOIN conversas c ON c.tenant_id = r.tenant_id AND c.id = r.conversa_id
 JOIN contatos ct ON ct.tenant_id = c.tenant_id AND ct.id = c.contato_id
@@ -727,12 +727,13 @@ type ListarReunioesDoPeriodoParams struct {
 }
 
 type ListarReunioesDoPeriodoRow struct {
-	ID         pgtype.UUID
-	ConversaID pgtype.UUID
-	Inicio     pgtype.Timestamptz
-	Fim        pgtype.Timestamptz
-	Link       string
-	Cliente    string
+	ID          pgtype.UUID
+	ConversaID  pgtype.UUID
+	Inicio      pgtype.Timestamptz
+	Fim         pgtype.Timestamptz
+	Link        string
+	Cliente     string
+	AssumidaPor pgtype.UUID
 }
 
 // Reuniões marcadas do escritório num período, com o nome do cliente (spec 063, agente da equipe).
@@ -752,6 +753,7 @@ func (q *Queries) ListarReunioesDoPeriodo(ctx context.Context, arg ListarReunioe
 			&i.Fim,
 			&i.Link,
 			&i.Cliente,
+			&i.AssumidaPor,
 		); err != nil {
 			return nil, err
 		}

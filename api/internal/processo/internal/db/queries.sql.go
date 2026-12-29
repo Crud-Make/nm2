@@ -1951,6 +1951,56 @@ func (q *Queries) PrazoParaTarefa(ctx context.Context, arg PrazoParaTarefaParams
 	return i, err
 }
 
+const prazosEmAbertoAte = `-- name: PrazosEmAbertoAte :many
+SELECT pz.id, m.processo_id, p.numero_cnj, COALESCE(p.parte_contraria, '')::text AS parte_contraria, pz.data_limite
+FROM prazos pz
+JOIN movimentacoes m ON m.tenant_id = pz.tenant_id AND m.id = pz.movimentacao_id
+JOIN processos p ON p.tenant_id = m.tenant_id AND p.id = m.processo_id
+WHERE pz.tenant_id = $1 AND pz.cumprido_em IS NULL AND pz.data_limite <= $2::date
+ORDER BY pz.data_limite, pz.id
+`
+
+type PrazosEmAbertoAteParams struct {
+	TenantID pgtype.UUID
+	Ate      pgtype.Date
+}
+
+type PrazosEmAbertoAteRow struct {
+	ID             pgtype.UUID
+	ProcessoID     pgtype.UUID
+	NumeroCnj      string
+	ParteContraria string
+	DataLimite     pgtype.Date
+}
+
+// Spec 110: todos os prazos não cumpridos com data limite até o dia dado, vencidos incluídos (a regra do
+// SomarPrazosDoPainel), sem o corte de 12 da ListarPrazosEmAberto.
+func (q *Queries) PrazosEmAbertoAte(ctx context.Context, arg PrazosEmAbertoAteParams) ([]PrazosEmAbertoAteRow, error) {
+	rows, err := q.db.Query(ctx, prazosEmAbertoAte, arg.TenantID, arg.Ate)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []PrazosEmAbertoAteRow
+	for rows.Next() {
+		var i PrazosEmAbertoAteRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.ProcessoID,
+			&i.NumeroCnj,
+			&i.ParteContraria,
+			&i.DataLimite,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const prazosEmAbertoDoCliente = `-- name: PrazosEmAbertoDoCliente :many
 SELECT pz.id, m.processo_id, p.numero_cnj, pz.data_limite
 FROM prazos pz
@@ -2240,6 +2290,52 @@ func (q *Queries) RenovarToken(ctx context.Context, arg RenovarTokenParams) (int
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const responsaveisDosProcessos = `-- name: ResponsaveisDosProcessos :many
+SELECT x.processo_id, array_agg(DISTINCT x.usuario_id)::uuid[] AS responsaveis
+FROM (
+    SELECT p.id AS processo_id, unnest(ARRAY[cl.advogado_id, cl.estagiario_id]) AS usuario_id
+    FROM processos p
+    JOIN clientes_contatos cc ON cc.tenant_id = p.tenant_id AND cc.contato_id = p.contato_id
+    JOIN clientes cl ON cl.tenant_id = cc.tenant_id AND cl.id = cc.cliente_id AND cl.arquivado_em IS NULL
+    WHERE p.tenant_id = $1
+    UNION ALL
+    (SELECT DISTINCT ON (m.processo_id) m.processo_id, cx.responsavel_id
+     FROM movimentacoes m
+     JOIN caixas_movimentacao cx ON cx.tenant_id = m.tenant_id AND cx.id = m.caixa_id AND cx.responsavel_id IS NOT NULL
+     WHERE m.tenant_id = $1
+     ORDER BY m.processo_id, m.data_movimento DESC, m.id DESC)
+) x
+JOIN usuarios u ON u.tenant_id = $1 AND u.id = x.usuario_id AND u.ativo
+GROUP BY x.processo_id
+`
+
+type ResponsaveisDosProcessosRow struct {
+	ProcessoID   pgtype.UUID
+	Responsaveis []pgtype.UUID
+}
+
+// Spec 110: quem responde por cada processo, só gente ativa: o responsável da caixa da movimentação mais nova que tem um
+// (spec 073) e o advogado e o estagiário das pastas não arquivadas do cliente. Processo sem ninguém não volta.
+func (q *Queries) ResponsaveisDosProcessos(ctx context.Context, tenantID pgtype.UUID) ([]ResponsaveisDosProcessosRow, error) {
+	rows, err := q.db.Query(ctx, responsaveisDosProcessos, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ResponsaveisDosProcessosRow
+	for rows.Next() {
+		var i ResponsaveisDosProcessosRow
+		if err := rows.Scan(&i.ProcessoID, &i.Responsaveis); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const responsavelDoEscritorio = `-- name: ResponsavelDoEscritorio :one
