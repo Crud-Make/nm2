@@ -96,6 +96,30 @@ func (q *Queries) AdminMaisAntigo(ctx context.Context, tenantID pgtype.UUID) (pg
 	return id, err
 }
 
+const adminsAtivos = `-- name: AdminsAtivos :many
+SELECT id FROM usuarios WHERE tenant_id = $1 AND papel = 'admin' AND ativo ORDER BY criado_em
+`
+
+func (q *Queries) AdminsAtivos(ctx context.Context, tenantID pgtype.UUID) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, adminsAtivos, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var id pgtype.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const adotarPares = `-- name: AdotarPares :exec
 INSERT INTO conhecimentos_propostos (tenant_id, pergunta, pergunta_chave, resposta_sugerida, resposta_chave, resposta, estado)
 SELECT $1, unnest($2::text[]), unnest($3::text[]), unnest($4::text[]), unnest($5::text[]),
@@ -2057,17 +2081,25 @@ func (q *Queries) RetirarEnsinamento(ctx context.Context, arg RetirarEnsinamento
 const retirarSugestao = `-- name: RetirarSugestao :exec
 DELETE FROM conhecimentos_propostos
 WHERE tenant_id = $1 AND autor_id = $2 AND mensagem_id = $3 AND estado = 'proposta' AND outros_autores = '{}'
+  AND resposta_chave <> $4
 `
 
 type RetirarSugestaoParams struct {
 	TenantID   pgtype.UUID
 	AutorID    pgtype.UUID
 	MensagemID pgtype.UUID
+	Manter     string
 }
 
-// Reavaliar a mesma resposta do Caco troca a sugestão anterior da pessoa; a que outra pessoa também fez fica.
+// Reavaliar a mesma resposta do Caco troca a sugestão anterior da pessoa; a que outra pessoa também fez fica, e a que veio
+// igual de novo (@manter é a chave dela) também, para a direção não receber o mesmo recado.
 func (q *Queries) RetirarSugestao(ctx context.Context, arg RetirarSugestaoParams) error {
-	_, err := q.db.Exec(ctx, retirarSugestao, arg.TenantID, arg.AutorID, arg.MensagemID)
+	_, err := q.db.Exec(ctx, retirarSugestao,
+		arg.TenantID,
+		arg.AutorID,
+		arg.MensagemID,
+		arg.Manter,
+	)
 	return err
 }
 
@@ -2172,7 +2204,7 @@ VALUES ($1, $2, $3, $4, $5,
 ON CONFLICT (tenant_id, pergunta_chave, resposta_chave) WHERE estado = 'proposta' DO UPDATE
 SET outros_autores = CASE WHEN p.autor_id = excluded.autor_id OR excluded.autor_id = ANY (p.outros_autores) THEN p.outros_autores
         ELSE array_append(p.outros_autores, excluded.autor_id) END, atualizado_em = now()
-RETURNING id
+RETURNING id, (xmax = 0)::boolean AS nova
 `
 
 type SugerirConhecimentoParams struct {
@@ -2186,8 +2218,13 @@ type SugerirConhecimentoParams struct {
 	MensagemID       pgtype.UUID
 }
 
+type SugerirConhecimentoRow struct {
+	ID   pgtype.UUID
+	Nova bool
+}
+
 // A mesma correção de duas pessoas é uma proposta só (spec 112, item 9): a segunda entra em outros_autores.
-func (q *Queries) SugerirConhecimento(ctx context.Context, arg SugerirConhecimentoParams) (pgtype.UUID, error) {
+func (q *Queries) SugerirConhecimento(ctx context.Context, arg SugerirConhecimentoParams) (SugerirConhecimentoRow, error) {
 	row := q.db.QueryRow(ctx, sugerirConhecimento,
 		arg.TenantID,
 		arg.Pergunta,
@@ -2198,9 +2235,9 @@ func (q *Queries) SugerirConhecimento(ctx context.Context, arg SugerirConhecimen
 		arg.AutorID,
 		arg.MensagemID,
 	)
-	var id pgtype.UUID
-	err := row.Scan(&id)
-	return id, err
+	var i SugerirConhecimentoRow
+	err := row.Scan(&i.ID, &i.Nova)
+	return i, err
 }
 
 const tarefasNoAcervo = `-- name: TarefasNoAcervo :many
@@ -2247,6 +2284,22 @@ func (q *Queries) TarefasNoAcervo(ctx context.Context, tenantID pgtype.UUID) ([]
 		return nil, err
 	}
 	return items, nil
+}
+
+const temFonteSoDaDirecao = `-- name: TemFonteSoDaDirecao :one
+SELECT EXISTS (SELECT 1 FROM fontes_conhecimento WHERE tenant_id = $1 AND nome = ANY($2::text[]) AND restrita_direcao)
+`
+
+type TemFonteSoDaDirecaoParams struct {
+	TenantID pgtype.UUID
+	Nomes    []string
+}
+
+func (q *Queries) TemFonteSoDaDirecao(ctx context.Context, arg TemFonteSoDaDirecaoParams) (bool, error) {
+	row := q.db.QueryRow(ctx, temFonteSoDaDirecao, arg.TenantID, arg.Nomes)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
 }
 
 const temFontes = `-- name: TemFontes :one

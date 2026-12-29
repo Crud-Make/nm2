@@ -481,6 +481,51 @@ func (q *Queries) DeixarDeSerPrincipal(ctx context.Context, arg DeixarDeSerPrinc
 	return err
 }
 
+const falasDoAgenteDesde = `-- name: FalasDoAgenteDesde :many
+SELECT do_agente, texto FROM chat_mensagens
+WHERE tenant_id = $1 AND conversa_id = $2 AND criada_em > $3
+  AND (do_agente OR autor_id = $4)
+ORDER BY criada_em, id
+`
+
+type FalasDoAgenteDesdeParams struct {
+	TenantID   pgtype.UUID
+	ConversaID pgtype.UUID
+	Desde      pgtype.Timestamptz
+	UsuarioID  pgtype.UUID
+}
+
+type FalasDoAgenteDesdeRow struct {
+	DoAgente bool
+	Texto    string
+}
+
+// Spec 113, item 5: o que a pessoa e o agente disseram na conversa deles depois de @desde, na ordem em que foi gravado.
+func (q *Queries) FalasDoAgenteDesde(ctx context.Context, arg FalasDoAgenteDesdeParams) ([]FalasDoAgenteDesdeRow, error) {
+	rows, err := q.db.Query(ctx, falasDoAgenteDesde,
+		arg.TenantID,
+		arg.ConversaID,
+		arg.Desde,
+		arg.UsuarioID,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []FalasDoAgenteDesdeRow
+	for rows.Next() {
+		var i FalasDoAgenteDesdeRow
+		if err := rows.Scan(&i.DoAgente, &i.Texto); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const gravarAnexo = `-- name: GravarAnexo :exec
 INSERT INTO chat_anexos (tenant_id, mensagem_id, caminho, nome_arquivo, mime, tamanho, duracao_segundos, sha256)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8)

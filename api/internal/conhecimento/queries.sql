@@ -452,12 +452,14 @@ VALUES (sqlc.arg(tenant_id), sqlc.arg(pergunta), sqlc.arg(pergunta_chave), sqlc.
 ON CONFLICT (tenant_id, pergunta_chave, resposta_chave) WHERE estado = 'proposta' DO UPDATE
 SET outros_autores = CASE WHEN p.autor_id = excluded.autor_id OR excluded.autor_id = ANY (p.outros_autores) THEN p.outros_autores
         ELSE array_append(p.outros_autores, excluded.autor_id) END, atualizado_em = now()
-RETURNING id;
+RETURNING id, (xmax = 0)::boolean AS nova;
 
 -- name: RetirarSugestao :exec
--- Reavaliar a mesma resposta do Caco troca a sugestão anterior da pessoa; a que outra pessoa também fez fica.
+-- Reavaliar a mesma resposta do Caco troca a sugestão anterior da pessoa; a que outra pessoa também fez fica, e a que veio
+-- igual de novo (@manter é a chave dela) também, para a direção não receber o mesmo recado.
 DELETE FROM conhecimentos_propostos
-WHERE tenant_id = @tenant_id AND autor_id = @autor_id AND mensagem_id = @mensagem_id AND estado = 'proposta' AND outros_autores = '{}';
+WHERE tenant_id = @tenant_id AND autor_id = @autor_id AND mensagem_id = @mensagem_id AND estado = 'proposta' AND outros_autores = '{}'
+  AND resposta_chave <> @manter;
 
 -- name: EnsinouPelaMensagem :one
 -- Antes da trava das correções: a avaliação comum, sem nada no ar para retirar, não mexe na FAQ.
@@ -552,6 +554,12 @@ WHERE a.tenant_id = @tenant_id AND f.nome = ANY(@nomes::text[]) AND f.estado <> 
 
 -- name: AdminMaisAntigo :one
 SELECT id FROM usuarios WHERE tenant_id = @tenant_id AND papel = 'admin' AND ativo ORDER BY criado_em LIMIT 1;
+
+-- name: AdminsAtivos :many
+SELECT id FROM usuarios WHERE tenant_id = @tenant_id AND papel = 'admin' AND ativo ORDER BY criado_em;
+
+-- name: TemFonteSoDaDirecao :one
+SELECT EXISTS (SELECT 1 FROM fontes_conhecimento WHERE tenant_id = @tenant_id AND nome = ANY(@nomes::text[]) AND restrita_direcao);
 
 -- name: PastaDoRemetente :one
 SELECT id FROM clientes WHERE tenant_id = @tenant_id AND arquivado_em IS NULL AND lower(email) = @email::text LIMIT 1;

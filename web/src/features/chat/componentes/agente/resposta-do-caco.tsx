@@ -1,12 +1,13 @@
 import type { ReactNode } from "react";
 
+import { LinkDoCaco } from "./link-do-caco";
 import { Markdown } from "./markdown";
 
 // o bloco que o servidor põe no fim da resposta (acervo/fontes.go); aceita o último item ainda chegando
 const FONTES = /(?:^|\n\n)\*\*Fontes consultadas\*\*((?:\n- .+)+)(?:\n- ?)?\s*$/;
 
 // [abrir no NM](/tarefas?...), [abrir no ClickUp](https://...) e endereço solto; o resto fica literal (nome com _ ou *)
-const LINK = /\[([^\]]+)\]\((https?:\/\/[^\s)]+|\/(?!\/)[^\s)]+)\)|https?:\/\/\S+/g;
+const LINK = /\[([^\]]+)\]\((https?:\/\/[^\s)]+|\/(?![/\\])[^\s)]*)\)|https?:\/\/\S+/g;
 
 function comLinks(item: string): ReactNode[] {
   const out: ReactNode[] = [];
@@ -14,15 +15,9 @@ function comLinks(item: string): ReactNode[] {
   for (const m of item.matchAll(LINK)) {
     out.push(
       item.slice(ultimo, m.index),
-      <a
-        key={m.index}
-        href={m[2] ?? m[0]}
-        target="_blank"
-        rel="noreferrer"
-        className="break-all underline"
-      >
+      <LinkDoCaco key={m.index} href={m[2] ?? m[0]} className="break-all underline">
         {m[1] ?? m[0]}
-      </a>,
+      </LinkDoCaco>,
     );
     ultimo = m.index + m[0].length;
   }

@@ -6,7 +6,7 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 )
 
-// A correção da direção que veio de tarefa privada fica com quem corrigiu: nem memória do escritório, nem FAQ da base.
+// A correção da direção que cita tarefa privada fica com quem corrigiu: nem memória do escritório, nem FAQ da base.
 func TestAvaliacao_CorrecaoDeTarefaPrivadaNaoVaiParaOEscritorio(t *testing.T) {
 	for _, c := range []struct {
 		nome, certa  string
@@ -16,9 +16,9 @@ func TestAvaliacao_CorrecaoDeTarefaPrivadaNaoVaiParaOEscritorio(t *testing.T) {
 		{"comum", "Você recebeu R$ 20", []string{"consultar_recebimentos"}, true},
 		{"cita a tarefa", "Veja " + tituloPrivado, []string{}, false},
 		{"cita depois do corte da memória", longo(600) + tituloPrivado, []string{}, false},
-		{"leu tarefa", "O sócio sai em março", []string{"listar_tarefas_da_lista"}, false},
+		{"leu tarefa sem citar", "O prazo interno é de 5 dias", []string{"listar_tarefas_da_lista"}, true},
 		{"coordenada sem tarefa", "Você recebeu R$ 20", []string{"consultar_area", "consultar_recebimentos", "calcular_prazo"}, true},
-		{"coordenada que leu tarefa", "O sócio sai em março", []string{"consultar_area", "listar_tarefas_da_lista"}, false},
+		{"coordenada que leu tarefa sem citar", "O prazo interno é de 5 dias", []string{"consultar_area", "listar_tarefas_da_lista"}, true},
 	} {
 		t.Run(c.nome, func(t *testing.T) {
 			s := novaMemoriaPrivada(t)

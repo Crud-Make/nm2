@@ -59,48 +59,64 @@ type Parecido struct {
 // Sugerir põe a correção na fila da direção e troca a que a pessoa já tinha feito da mesma mensagem; sem resposta certa, só
 // retira a anterior. Devolve false quando não há o que propor ou o texto cita um caso (spec 112, item 7).
 func (s *Servico) Sugerir(ctx context.Context, quem sessao.Identidade, g Sugestao) (foi bool, err error) {
-	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		foi, err = proporNa(ctx, tx, quem, g)
+	var contar func()
+	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) (err error) {
+		foi, contar, err = proporNa(ctx, s, tx, quem, g)
 		return err
 	})
-	return foi && err == nil, err
+	if err != nil {
+		return false, err
+	}
+	if contar != nil {
+		contar()
+	}
+	return foi, nil
 }
 
-func proporNa(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, g Sugestao) (bool, error) {
-	if err := retirarSugestao(ctx, tx, quem, g.Mensagem); err != nil {
-		return false, err
-	}
+// proporNa devolve em contar o recado à direção, só da proposta que ainda não estava na fila; roda depois do commit.
+func proporNa(ctx context.Context, s *Servico, tx pgx.Tx, quem sessao.Identidade, g Sugestao) (foi bool, contar func(), err error) {
 	pergunta, resposta := limparPergunta(g.Pergunta), limparResposta(g.Resposta)
-	if pergunta == "" || resposta == "" {
-		return false, nil
+	cita := false
+	if foi = pergunta != "" && resposta != ""; foi {
+		if cita, err = CitaCaso(ctx, tx, quem.TenantID, g.Pergunta, g.RespostaDada, g.Resposta); err != nil {
+			return false, nil, err
+		}
 	}
-	if cita, err := citaCaso(ctx, tx, quem.TenantID, g.Pergunta, g.RespostaDada, g.Resposta); cita || err != nil {
-		return false, err
+	if !foi || cita {
+		return false, nil, retirarSugestao(ctx, tx, quem, g.Mensagem, "")
+	}
+	if err := retirarSugestao(ctx, tx, quem, g.Mensagem, chaveDoTexto(resposta)); err != nil {
+		return false, nil, err
 	}
 	g.Pergunta, g.Resposta = pergunta, resposta
-	if _, err := sugerirNa(ctx, tx, quem, g); err != nil {
-		return false, err
+	p, err := sugerirNa(ctx, tx, quem, g)
+	if err != nil {
+		return false, nil, err
 	}
-	slog.InfoContext(ctx, "conhecimento.proposto", "tenant_id", quem.TenantID.String())
-	return true, nil
+	slog.InfoContext(ctx, "conhecimento.proposto", "tenant_id", quem.TenantID.String(), "nova", p.Nova)
+	if p.Nova {
+		contar = func() { contarADirecao(ctx, s, quem, p.ID, pergunta) }
+	}
+	return true, contar, nil
 }
 
-func retirarSugestao(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, mensagem pgtype.UUID) error {
+// retirarSugestao tira a que a pessoa fez da mesma mensagem, menos a de resposta com a chave manter.
+func retirarSugestao(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, mensagem pgtype.UUID, manter string) error {
 	if err := db.New(tx).RetirarSugestao(ctx, db.RetirarSugestaoParams{TenantID: quem.TenantID, AutorID: quem.UsuarioID,
-		MensagemID: mensagem}); err != nil {
+		MensagemID: mensagem, Manter: manter}); err != nil {
 		return fmt.Errorf("retirar sugestão anterior: %w", err)
 	}
 	return nil
 }
 
-func sugerirNa(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, g Sugestao) (pgtype.UUID, error) {
-	id, err := db.New(tx).SugerirConhecimento(ctx, db.SugerirConhecimentoParams{TenantID: quem.TenantID, Pergunta: g.Pergunta,
+func sugerirNa(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, g Sugestao) (db.SugerirConhecimentoRow, error) {
+	p, err := db.New(tx).SugerirConhecimento(ctx, db.SugerirConhecimentoParams{TenantID: quem.TenantID, Pergunta: g.Pergunta,
 		PerguntaChave: chaveDoTexto(g.Pergunta), RespostaDada: g.RespostaDada, RespostaSugerida: g.Resposta,
 		RespostaChave: chaveDoTexto(g.Resposta), AutorID: quem.UsuarioID, MensagemID: g.Mensagem})
 	if err != nil {
-		return id, fmt.Errorf("gravar sugestão: %w", err)
+		return p, fmt.Errorf("gravar sugestão: %w", err)
 	}
-	return id, nil
+	return p, nil
 }
 
 // ListarPropostas devolve a fila da direção (o que espera decisão e o que venceu) ou o histórico.

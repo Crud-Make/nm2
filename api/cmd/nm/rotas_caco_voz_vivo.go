@@ -12,6 +12,7 @@ import (
 
 	"github.com/Crud-Make/nm2/api/internal/agente"
 	"github.com/Crud-Make/nm2/api/internal/agente/acervo"
+	"github.com/Crud-Make/nm2/api/internal/agente/analise"
 	"github.com/Crud-Make/nm2/api/internal/agente/equipe"
 	"github.com/Crud-Make/nm2/api/internal/agente/processos"
 	cacoproativo "github.com/Crud-Make/nm2/api/internal/caco"
@@ -74,7 +75,6 @@ func init() {
 		o := fala.NovoOpenAI(d.m.chaves.Fonte().De(chaves.OpenAI), &http.Client{})
 		teto := tetoInterno(d.cfg, d.pool)
 		leis := mcpleis.Novo(d.cfg.LeisMCPURL, nil)
-		situacao := contextoDoCaco(abrirGmail(d.cfg, d.pool), d.pool, d.m.agenda)
 		v := cacoproativo.VozAoVivo{
 			Persona: equipe.ContextoInterno,
 			Portao: func(ctx context.Context, t pgtype.UUID) *equipe.Portao {
@@ -84,13 +84,6 @@ func init() {
 				c, _, err := chat.AbrirConversaDoAgente(ctx, d.pool, d.usuarios.Nomes, quem)
 				return c.ID, err
 			},
-			Nome: func(ctx context.Context, quem sessao.Identidade) string {
-				ns, _ := d.usuarios.Nomes(ctx, quem.TenantID, []pgtype.UUID{quem.UsuarioID})
-				if n := ns[quem.UsuarioID]; n != "" {
-					return n
-				}
-				return "uma pessoa da equipe"
-			},
 			Memorias: func(ctx context.Context, a cacoproativo.Alvo, assunto string) ([]string, error) {
 				ms, err := orquestrador.MemoriasContexto(ctx, d.pool, a.Leitor(), assunto, 40)
 				r := make([]string, len(ms))
@@ -99,7 +92,9 @@ func init() {
 				}
 				return r, err
 			},
-			Situacao:  func(ctx context.Context, a cacoproativo.Alvo) (string, error) { return situacao(ctx, a, time.Now()) },
+			Falas: func(ctx context.Context, quem sessao.Identidade, conversa string, desde time.Time) ([]fala.FalaDaSessao, error) {
+				return chat.FalasDesde(ctx, d.pool, quem, conversa, desde)
+			},
 			Acervo:    acervoDaVoz(d, leis).BuscarPorVoz,
 			Registrar: orquestrador.GravarRegistro(d.pool),
 			Lei: func(ctx context.Context, pergunta, norma, artigo string) (string, error) {
@@ -136,9 +131,11 @@ func gastoDaVozAoVivo(d dependencias) func(context.Context, sessao.Identidade, [
 	}
 }
 
-// leiturasDaVoz liga à voz as leituras do Caco de texto: Processos para todos, o Drive só para Gestor (como o acervo).
+// leiturasDaVoz liga à voz as leituras do Caco de texto: Operação e Processos para todos, o Drive só para Gestor (como o acervo).
 func leiturasDaVoz(d dependencias) []cacoproativo.Leitura {
-	ls := []cacoproativo.Leitura{{Papel: sessao.Atendente, Ferramentas: processos.FerramentasDeLeitura, Executar: processos.NovaEquipe(d.pool, nil).ExecutarLeitura}}
+	op := analise.New(d.pool, nil, nil, nil, nil).ComOperacao(novoOperador(d.pool, d.usuarios, d.m.agenda))
+	ls := []cacoproativo.Leitura{{Papel: sessao.Atendente, Ferramentas: analise.FerramentasDeLeitura, Executar: op.ExecutarLeitura},
+		{Papel: sessao.Atendente, Ferramentas: processos.FerramentasDeLeitura, Executar: processos.NovaEquipe(d.pool, nil).ExecutarLeitura}}
 	if dr, err := moduloDrive(d.cfg, d.pool, d.m.base); err == nil {
 		ac := acervoDeQuem{acervo.New(nil, nil).ComDrive(dr).ComLeitura(leitorSemCorrecaoPrivada{dr, d.pool})}
 		ls = append(ls, cacoproativo.Leitura{Papel: sessao.Gestor, Ferramentas: acervo.FerramentasDeLeitura, Executar: ac.ExecutarLeitura})

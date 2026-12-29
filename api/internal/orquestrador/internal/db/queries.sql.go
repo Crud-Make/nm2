@@ -585,6 +585,55 @@ func (q *Queries) FecharPedidoInterno(ctx context.Context, arg FecharPedidoInter
 	return result.RowsAffected(), nil
 }
 
+const fontesLidasNaTroca = `-- name: FontesLidasNaTroca :many
+SELECT DISTINCT unnest(c.fontes)::text AS fonte
+FROM consultas_agente_interno c
+WHERE c.tenant_id = $1 AND c.usuario_id = $2 AND c.criada_em >= (
+    SELECT min(u.criada_em) FROM (
+        SELECT m.criada_em FROM chat_mensagens m
+        WHERE m.tenant_id = $1 AND m.conversa_id = $3
+          AND (m.criada_em, m.id) <= (SELECT a.criada_em, a.id FROM chat_mensagens a
+                                      WHERE a.tenant_id = $1 AND a.conversa_id = $3 AND a.id = $4)
+        ORDER BY m.criada_em DESC, m.id DESC
+        LIMIT $5) u)
+`
+
+type FontesLidasNaTrocaParams struct {
+	TenantID   pgtype.UUID
+	UsuarioID  pgtype.UUID
+	ConversaID pgtype.UUID
+	Ate        pgtype.UUID
+	Limite     int32
+}
+
+// As fontes da base que a pessoa recebeu desde a primeira das últimas @limite mensagens da conversa até @ate. A consulta não
+// guarda o pedido: outra conversa dela no mesmo intervalo também conta, para o lado seguro.
+func (q *Queries) FontesLidasNaTroca(ctx context.Context, arg FontesLidasNaTrocaParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, fontesLidasNaTroca,
+		arg.TenantID,
+		arg.UsuarioID,
+		arg.ConversaID,
+		arg.Ate,
+		arg.Limite,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var fonte string
+		if err := rows.Scan(&fonte); err != nil {
+			return nil, err
+		}
+		items = append(items, fonte)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const gravarCacoAvaliacao = `-- name: GravarCacoAvaliacao :one
 INSERT INTO caco_avaliacoes (tenant_id, mensagem_id, usuario_id, nota, motivo)
 VALUES ($1, $2, $3, $4, $5)

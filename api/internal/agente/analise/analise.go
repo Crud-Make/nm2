@@ -122,7 +122,7 @@ func (a *Agente) ResponderEquipe(ctx context.Context, p equipe.Pedido) (equipe.R
 			return equipe.Devolver(ctx, c.Nome, t, v, err, "Não consegui ler o Bom dia agora.")
 		case VerOperacao.Nome:
 			if a.op != nil {
-				return a.verOperacao(ctx, c, p)
+				return a.verOperacao(ctx, c, p, nil)
 			}
 		}
 		return equipe.Recusar(ctx, equipe.Desconhecida, t, "Ferramenta desconhecida.")

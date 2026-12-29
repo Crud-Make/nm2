@@ -39,12 +39,13 @@ type CacoMemoria struct {
 	Texto        string    `json:"texto"`
 	ClienteID    string    `json:"clienteId,omitempty"`
 	ClienteNome  string    `json:"clienteNome,omitempty"`
+	PodeEditar   bool      `json:"podeEditar"`
 	CriadaEm     time.Time `json:"criadaEm"`
 	AtualizadaEm time.Time `json:"atualizadaEm"`
 }
 
-func cacoMemoriaDe(m db.CacoMemoria, nome, cliente string) CacoMemoria {
-	out := CacoMemoria{ID: m.ID.String(), UsuarioNome: nome, ClienteNome: cliente, Tipo: m.Tipo, Texto: m.Texto, CriadaEm: m.CriadaEm.Time,
+func cacoMemoriaDe(quem sessao.Identidade, m db.CacoMemoria, nome, cliente string) CacoMemoria {
+	out := CacoMemoria{PodeEditar: podeMudar(quem, doEscritorio(m)), ID: m.ID.String(), UsuarioNome: nome, ClienteNome: cliente, Tipo: m.Tipo, Texto: m.Texto, CriadaEm: m.CriadaEm.Time,
 		AtualizadaEm: m.AtualizadaEm.Time}
 	if m.UsuarioID.Valid {
 		out.UsuarioID = m.UsuarioID.String()
@@ -54,6 +55,8 @@ func cacoMemoriaDe(m db.CacoMemoria, nome, cliente string) CacoMemoria {
 	}
 	return out
 }
+
+func doEscritorio(m db.CacoMemoria) bool { return !m.UsuarioID.Valid && !m.ClienteID.Valid }
 
 // blocoDoContexto é o que o Caco lembra para esta pergunta, pronto para o prompt; falha de leitura não derruba a resposta.
 func blocoDoContexto(ctx context.Context, b db.DBTX, p db.PedidosAgenteInterno, quem sessao.Identidade, conversa []ia.Mensagem) string {
@@ -109,7 +112,7 @@ func (n *Memorias) ListarMemorias(ctx context.Context, quem sessao.Identidade, e
 	}
 	out := make([]CacoMemoria, 0, len(ms))
 	for _, m := range ms {
-		out = append(out, cacoMemoriaDe(m.CacoMemoria, m.UsuarioNome, m.ClienteNome))
+		out = append(out, cacoMemoriaDe(quem, m.CacoMemoria, m.UsuarioNome, m.ClienteNome))
 	}
 	return out, nil
 }
@@ -134,10 +137,19 @@ func (n *Memorias) verMemoria(ctx context.Context, quem sessao.Identidade, id pg
 	return m, nil
 }
 
+// memoriaParaMudar é a verMemoria que quem pede pode editar ou apagar: a do escritório, só a direção (errSoADirecao).
+func (n *Memorias) memoriaParaMudar(ctx context.Context, quem sessao.Identidade, id pgtype.UUID) (db.CacoMemoria, error) {
+	m, err := n.verMemoria(ctx, quem, id)
+	if err == nil && !podeMudar(quem, doEscritorio(m)) {
+		err = errSoADirecao
+	}
+	return m, err
+}
+
 // EditarMemoria corrige texto e tipo; vazio mantém o que era. De outra pessoa ou esquecida é ErrNaoEncontrada; texto novo
 // que cita tarefa privada não entra na do escritório nem na do cliente (errMemoriaPrivada).
 func (n *Memorias) EditarMemoria(ctx context.Context, quem sessao.Identidade, id pgtype.UUID, texto, tipo string) (CacoMemoria, error) {
-	atual, err := n.verMemoria(ctx, quem, id)
+	atual, err := n.memoriaParaMudar(ctx, quem, id)
 	if err != nil {
 		return CacoMemoria{}, err
 	}
@@ -159,12 +171,12 @@ func (n *Memorias) EditarMemoria(ctx context.Context, quem sessao.Identidade, id
 	if err != nil {
 		return CacoMemoria{}, fmt.Errorf("editar memória do Caco: %w", err)
 	}
-	return cacoMemoriaDe(m, "", ""), nil
+	return cacoMemoriaDe(quem, m, "", ""), nil
 }
 
 // EsquecerMemoria marca a memória esquecida; repetir não é erro (204), a que a pessoa não vê é ErrNaoEncontrada.
 func (n *Memorias) EsquecerMemoria(ctx context.Context, quem sessao.Identidade, id pgtype.UUID) error {
-	m, err := n.verMemoria(ctx, quem, id)
+	m, err := n.memoriaParaMudar(ctx, quem, id)
 	if err != nil {
 		return err
 	}
