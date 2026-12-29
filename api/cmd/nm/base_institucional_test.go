@@ -103,11 +103,11 @@ func TestBaseInstitucional_ChegaAoModeloEmTodaArea(t *testing.T) {
 	if err := pool.QueryRow(t.Context(), "INSERT INTO clientes (tenant_id, nome) VALUES ($1, 'Cliente Fictício') RETURNING id", tenant).Scan(&cliente); err != nil {
 		t.Fatal(err)
 	}
-	base := materialIndexado(t, pool, admin, map[string]string{"Tabela.md": "", "Direção.md": "restrita_direcao = true",
-		"Financeiro.md": "areas = '{financeiro}'", "Contrato.pdf": "cliente_id = '" + cliente.String() + "'",
+	base := materialIndexado(t, pool, admin, map[string]string{"CACO-Tabela.md": "", "CACO-Direção.md": "restrita_direcao = true",
+		"CACO-Financeiro.md": "areas = '{financeiro}'", "CACO-Contrato.pdf": "cliente_id = '" + cliente.String() + "'",
 		"E-mail 01/02/2026 10:00 · Assunto · 18c2f3a4": "", "ClickUp · Lista": ""})
 	outro, anaDoOutro := escritorioDoClickUp(t, pool)
-	materialIndexado(t, pool, sessao.Identidade{TenantID: outro, UsuarioID: anaDoOutro}, map[string]string{"Alheio.md": ""})
+	materialIndexado(t, pool, sessao.Identidade{TenantID: outro, UsuarioID: anaDoOutro}, map[string]string{"CACO-Alheio.md": ""})
 	semArea, daArea := atendente(t, pool, tenant), atendente(t, pool, tenant)
 	daArea.Areas = []string{"financeiro"}
 
@@ -115,10 +115,10 @@ func TestBaseInstitucional_ChegaAoModeloEmTodaArea(t *testing.T) {
 		nome string
 		quem sessao.Identidade
 		ve   string
-	}{{"sem área", semArea, "Tabela.md"}, {"da área", daArea, "Tabela.md Financeiro.md"}, {"direção", admin, "Tabela.md Financeiro.md Direção.md"}} {
+	}{{"sem área", semArea, "CACO-Tabela.md"}, {"da área", daArea, "CACO-Tabela.md CACO-Financeiro.md"}, {"direção", admin, "CACO-Tabela.md CACO-Financeiro.md CACO-Direção.md"}} {
 		for _, dominio := range []string{"nenhum", "financeiro"} {
 			pedido := perguntarAoCaco(t, pool, base, c.quem, dominio)
-			for _, fonte := range []string{"Tabela.md", "Financeiro.md", "Direção.md", "Contrato.pdf", "E-mail 01/02", "ClickUp · Lista", "Alheio.md"} {
+			for _, fonte := range []string{"CACO-Tabela.md", "CACO-Financeiro.md", "CACO-Direção.md", "CACO-Contrato.pdf", "E-mail 01/02", "ClickUp · Lista", "CACO-Alheio.md"} {
 				if tem := strings.Contains(pedido, "Serviço Alfa, segundo "+fonte); tem != strings.Contains(c.ve, fonte) {
 					t.Errorf("%s em %s: %s no pedido = %v", c.nome, dominio, fonte, tem)
 				}

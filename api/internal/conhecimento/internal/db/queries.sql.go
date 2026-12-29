@@ -817,21 +817,18 @@ const fontesInstitucionais = `-- name: FontesInstitucionais :many
 SELECT f.id FROM fontes_conhecimento f
 WHERE f.tenant_id = $1 AND f.estado <> 'arquivada' AND f.versao_ativa_id IS NOT NULL
   AND f.cliente_id IS NULL AND f.processo_id IS NULL
-  AND f.nome NOT ILIKE 'E-mail %' AND f.texto NOT LIKE 'E-mail recebido em %'
-  AND NOT coalesce(starts_with(lower(f.nome), lower(left(f.nome_arquivo, 80)) || ' · '), false)
-  AND f.nome NOT ILIKE '%clickup%' AND coalesce(f.nome_arquivo, '') NOT ILIKE '%clickup%'
   AND NOT EXISTS (SELECT 1 FROM trechos_conhecimento t
       WHERE t.tenant_id = f.tenant_id AND t.fonte_id = f.id AND t.tarefa_id IS NOT NULL)
-  AND NOT EXISTS (SELECT 1 FROM importacoes_mapa m JOIN midias mi ON mi.tenant_id = m.tenant_id AND mi.id = m.id_interno
-      WHERE m.tenant_id = f.tenant_id AND m.fonte = 'clickup' AND m.tipo IN ('doc', 'pagina_doc') AND mi.nome_arquivo = f.nome_arquivo)
+  AND (f.tipo = 'faq' OR f.nome LIKE 'CACO-%'
+      OR EXISTS (SELECT 1 FROM bases_canal_conhecimento b WHERE b.tenant_id = f.tenant_id AND b.fonte_id = f.id)
+      OR EXISTS (SELECT 1 FROM drive_arquivos d
+          WHERE d.tenant_id = f.tenant_id AND d.fonte_id = f.id AND d.caminho ILIKE 'TREINAMENTO CACO/%'))
 `
 
-// Spec 103, item 2: material do escritório, sem cliente nem processo, que não é e-mail nem exportação do ClickUp. Na
-// dúvida, fora: a pergunta que não pediu dado de cliente não o leva ao modelo. Quem vê o quê continua nas buscas.
-// E-mail (cmd/nm/memoria_do_email.go): o prefixo do nome ou o começo do texto, que fica se a fonte for renomeada; o
-// anexo dele se chama "<arquivo, até 80> · <id do e-mail>".
-// ClickUp: o nome ou o arquivo o cita, algum trecho é de tarefa ou é página de Doc importada, que entra sem marca
-// nenhuma (leitura cruzada de importacoes_mapa e midias).
+// Spec 103, item 2: só o que a direção pôs para o Caco: a pasta TREINAMENTO CACO do Drive, as bases CACO-*, o canal de
+// conhecimento e as FAQs (as correções entre elas). O resto (anexo do chat, e-mail, ClickUp, outra pasta do Drive) pode
+// ser de cliente sem trazer a marca, então fica fora. Quem vê o quê continua nas buscas.
+// shortcut: a pasta e o prefixo do nome dizem o que é oficial; trocar pela marca de oficial e vigente quando ela existir.
 func (q *Queries) FontesInstitucionais(ctx context.Context, tenantID pgtype.UUID) ([]pgtype.UUID, error) {
 	rows, err := q.db.Query(ctx, fontesInstitucionais, tenantID)
 	if err != nil {

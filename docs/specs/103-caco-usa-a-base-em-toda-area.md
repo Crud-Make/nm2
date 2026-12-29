@@ -19,8 +19,10 @@ livre, que não consulta nada; em outra área, o agente responde só pelos dados
 
 1. Dada pergunta classificada em área diferente de `acervo`, `registros` e `ensino`, ou em `nenhum`, então o agente que
    responde recebe junto os trechos do **material institucional** achados para ela.
-2. **Material institucional** é a fonte sem cliente e sem processo que não é e-mail nem exportação do ClickUp. O resto
-   continua só na área `acervo`, para não mandar ao modelo dado de cliente que a pergunta não pediu.
+2. **Material institucional** é só o que a direção pôs para o Caco: a pasta `TREINAMENTO CACO` do Drive, as bases com nome
+   `CACO-…`, o canal de conhecimento (099) e as FAQs, com as correções. Sem cliente, processo nem tarefa do ClickUp. Todo o
+   resto (anexo do chat, e-mail, ClickUp, outras pastas) continua só na área `acervo`, para não mandar ao modelo dado de
+   cliente que a pergunta não pediu. A marca de oficial e vigente (parte 2.4) substitui a pasta e o nome.
 3. Valem os mesmos filtros de quem pergunta: tenant, direção, área, correção que cita tarefa privada e credencial mascarada.
    Os trechos entram como `<conteudo>` (dado, nunca ordem).
 4. Dado trecho que responde, então a resposta o usa e cita o nome do arquivo. Dado trecho que não tem a ver, então é ignorado
