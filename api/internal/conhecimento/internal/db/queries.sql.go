@@ -1161,9 +1161,10 @@ SELECT set_config('hnsw.iterative_scan', 'strict_order', true), set_config('hnsw
        set_config('plan_cache_mode', 'force_custom_plan', true)
 `
 
-// Na mesma transação da BuscarTrechos: o HNSW filtra depois do índice e, sem isto, devolve menos de k. ef_search 100: em 20
-// mil trechos gerados, os 40 do padrão perderam 23% dos 10 mais próximos; 100, 5%; 200, 1%, mas lendo 60% mais páginas
-// que 100. O plano é refeito a cada busca: o genérico, guardado na conexão, ignoraria os filtros e a escolha da EscolherPlanoDaBusca.
+// Na mesma transação da BuscarTrechos: o HNSW filtra depois do índice e, sem isto, devolve menos de k. ef_search 100:
+// medido em produção (10 perguntas), acha 99% dos 10 mais próximos em 3 a 362 ms; os 40 do padrão acham 96%, e 200 acha
+// os mesmos 99% em 8 a 742 ms, por ler mais disco. O plano é refeito a cada busca: o genérico, guardado na conexão,
+// ignoraria os filtros e a escolha da EscolherPlanoDaBusca.
 func (q *Queries) LigarBuscaIterativa(ctx context.Context) error {
 	_, err := q.db.Exec(ctx, ligarBuscaIterativa)
 	return err
