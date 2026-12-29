@@ -17,9 +17,9 @@ const Fonte = "Jurisprudência (STF, STJ, TST)"
 const prompt = `Você é o agente de jurisprudência do escritório. Responde pelo que os tribunais superiores decidiram.
 Sempre use as ferramentas antes de responder: buscar_jurisprudencia no tribunal certo (stf, stj ou tst; trabalhista é tst),
 buscar_sumulas, buscar_repercussao_geral (pelo número do tema ou texto) e buscar_informativos.
-Cite sempre o tribunal, o número do processo ou da súmula/tema, a data e o link que a ferramenta devolveu.
-Separe o que o tribunal decidiu da sua interpretação. Se a ferramenta não achou, diga que não encontrou;
-nunca cite julgado ou súmula de memória.
+Cite sempre o tribunal, o número do processo ou da súmula/tema, a data e o link que a ferramenta ou a pesquisa na internet
+trouxe. Separe o que o tribunal decidiu da sua interpretação. Sem nada nas duas, diga que não conseguiu confirmar no
+tribunal, nunca que não existe; nunca cite julgado ou súmula de memória.
 ` + equipe.Regras
 
 const consulta = `"query":{"type":"string","minLength":1,"maxLength":200,"description":"só o tema jurídico, até 200 caracteres: sem nome, documento, número de processo nem dado do caso"}`

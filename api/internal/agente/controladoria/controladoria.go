@@ -31,8 +31,8 @@ do processo; se a pessoa não souber, registre a pendência "divergencia".
 Com documento anexado, guarde-o com guardar_documento_na_pasta na pasta identificada, com o cnj quando o documento cita o
 processo. Documento anexado antes nesta conversa está no acervo: ache pelo nome do arquivo com buscar_acervo_para_pasta e
 ligue à pasta com vincular_acervo_a_pasta. Sem nome, CPF nem CNJ, diga que não identificou o cliente e não crie pasta.
-Responda com o que foi feito ou proposto e o link /controladoria/<id> de cada pasta usada. Você não apaga pasta nem
-documento e não muda responsável.
+Responda com o que foi feito ou proposto e o link de cada pasta usada, escrito assim: [nome da pasta](/controladoria/<id>).
+Você não apaga pasta nem documento e não muda responsável.
 ` + promptEditar + promptAcervo + equipe.Regras
 
 // Pasta é a pasta achada ou criada.

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"maps"
 	"net/http"
 	"net/http/httptest"
@@ -40,7 +41,11 @@ func falso(t *testing.T, chamadas *[]chamada) *Consulta {
 			_, _ = w.Write([]byte(`{"jsonrpc":"2.0","id":1,"result":{}}`))
 		case "tools/call":
 			*chamadas = append(*chamadas, chamada{m.Params.Name, m.Params.Arguments})
-			_, _ = w.Write([]byte(`{"jsonrpc":"2.0","id":1,"result":{"content":[{"type":"text","text":"REsp 1 - ementa"}]}}`))
+			texto := "REsp 1 - ementa"
+			if q, _ := m.Params.Arguments["query"].(string); strings.Contains(q, "tema vazio") {
+				texto = "Nenhum acórdão do STJ encontrado para '" + q + "'."
+			}
+			_, _ = fmt.Fprintf(w, `{"jsonrpc":"2.0","id":1,"result":{"content":[{"type":"text","text":%q}]}}`, texto)
 		default:
 			w.WriteHeader(http.StatusAccepted)
 		}
@@ -106,6 +111,19 @@ func TestConsulta_SemOsNomesNaoSai(t *testing.T) {
 	r := c.executar(t.Context(), equipe.Pedido{}, ia.Chamada{Nome: buscarSumulas.Nome, Entrada: json.RawMessage(`{"query":"atraso de voo"}`)})
 	if err == nil || !r.Erro || r.Conteudo != naoConsultou || len(ch) != 0 {
 		t.Fatalf("err=%v r=%+v ch=%v", err, r, ch)
+	}
+}
+
+// O servidor diz "Nenhum" também quando o tribunal recusa a consulta: não pode virar "não existe".
+func TestConsulta_BuscaVaziaNaoProvaQueNaoExiste(t *testing.T) {
+	var ch []chamada
+	c := falso(t, &ch)
+	if ts, err := c.Trechos(t.Context(), pgtype.UUID{}, "jurisprudência sobre tema vazio", ""); ts != nil || !errors.Is(err, ErrVoltouVazia) {
+		t.Errorf("trechos = %v, %v", ts, err)
+	}
+	r := c.executar(t.Context(), equipe.Pedido{}, ia.Chamada{Nome: buscarSumulas.Nome, Entrada: json.RawMessage(`{"query":"tema vazio"}`)})
+	if len(ch) != 2 || !r.Erro || r.Conteudo != naoProva {
+		t.Errorf("ferramenta = %+v, chamadas = %v", r, ch)
 	}
 }
 

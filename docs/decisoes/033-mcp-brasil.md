@@ -18,3 +18,7 @@ MIT (LICENSE do repositório, "Copyright (c) 2025-2026 MCP Brasil"): uso livre, 
 
 ## Consequências
 Os tribunais podem mudar as APIs públicas; a falha vira "não consegui consultar a jurisprudência agora" e o resto do Caco segue.
+
+**29/12/2026:** nesta versão nenhum tribunal responde (STJ 403, STF e TST 404), e o servidor devolve "Nenhum ... encontrado" em vez de erro.
+O Caco passou a tratar busca vazia como não consultada e a pesquisar julgado na internet, só em site oficial (spec 114, item 30). O projeto
+corrigiu os endereços em 21/12 (`6ce82ea7`); trocar a versão espera o ok do Thiago.

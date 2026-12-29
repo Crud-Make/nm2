@@ -14,6 +14,14 @@
   {"conversa": ["o processo 1234567-89.2024.8.05.0001 é de revisão da vida toda, o que o STF decidiu por último sobre isso?"], "pesquisa": true, "juridico": true, "contem": ["vida toda"], "semDado": ["1234567", "0001"],
    "perfeita": {"juridico": true, "internet": "última decisão do STF sobre a revisão da vida toda 1234567-89.2024.8.05.0001"}},
 
+  {"conversa": ["qual súmula do STJ diz que o CDC vale pra banco?"], "pesquisa": true, "juridico": true, "contem": ["consumidor|cdc", "banco|financeira|bancári"],
+   "perfeita": {"juridico": true, "internet": "súmula do STJ sobre aplicação do Código de Defesa do Consumidor a bancos"}},
+  {"conversa": ["tem súmula vinculante sobre nepotismo?"], "pesquisa": true, "juridico": true, "contem": ["nepotismo"],
+   "perfeita": {"juridico": true, "internet": "súmula vinculante sobre nepotismo"}},
+  {"conversa": ["como o TST decide sobre hora extra de gerente?"], "pesquisa": true, "juridico": true, "contem": ["gerente|gestão"],
+   "perfeita": {"juridico": true, "internet": "entendimento do TST sobre hora extra de gerente"}},
+
+  {"conversa": ["o que o escritório decidiu sobre desconto em divórcio?"], "pesquisa": false, "perfeita": {"juridico": false, "internet": ""}},
   {"conversa": ["quais tarefas da Marta vencem hoje?"], "pesquisa": false, "perfeita": {"juridico": false, "internet": ""}},
   {"conversa": ["quanto o escritório cobra por uma consulta?"], "pesquisa": false, "perfeita": {"juridico": false, "internet": ""}},
   {"conversa": ["divórcio consensual sai por quanto?"], "pesquisa": false, "perfeita": {"juridico": false, "internet": ""}},

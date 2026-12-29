@@ -54,6 +54,20 @@ Da varredura (Thiago, 29/12/2026: "vasculhe"), o que fazia o Caco errar sem ning
 21. Dado o nome inteiro de um cliente, então é ele o escolhido, mesmo que outro nome o contenha ("Maria Souza" e "Maria Souza Lima").
 22. Dada a pergunta sobre como o próprio Caco age, então ela vai à área que faria aquilo e a resposta sai das regras dele; o procedimento do
     escritório vem depois.
+23. Dado "até segunda", "sexta às 9h" ou "amanhã", então a data do cartão é a certa: no chat, na voz e na conversa sem área, o Caco recebe o
+    dia da semana e a data de cada um dos próximos sete dias, em vez de fazer a conta.
+24. Dada a tarefa pedida para alguém citado pelo nome, então o cartão sai no nome dessa pessoa, nunca no da conta que pediu.
+25. Dada a pergunta do próximo prazo de processo, então a resposta traz o primeiro depois da janela lida, e não só "nada até amanhã".
+26. Dado o pedido de distribuir tarefas ou de dizer com quem elas ficam, então ele vai à área de Tarefas, que lê as atrasadas e as sem
+    responsável.
+27. Dadas duas consultas de lei ou de julgado ao mesmo tempo, então cada uma recebe a própria resposta: o servidor responde pelo número do
+    pedido, que se repetia na mesma sessão.
+28. Dada a pergunta de quem cuida de um caso ou cliente, então ela vai à área que lê o responsável; o acervo fica com quem cuida de cada
+    tipo de serviço.
+29. Dada a pasta citada na resposta da controladoria, então ela vem como link que abre, e não como endereço solto.
+30. Dada a busca de julgado que volta vazia, então o Caco diz que não conseguiu consultar o tribunal, e nunca que o julgado não existe: o
+    servidor devolve "nenhum encontrado" também quando o tribunal recusa a consulta. Súmula, julgado e entendimento de tribunal vão sempre
+    à pesquisa na internet, nos sites oficiais.
 
 ## Agente integrado
 
