@@ -20,6 +20,7 @@ type casoDeCoordenacao struct {
 	Conversa  []string
 	Dominios  []string
 	Principal []string // as áreas principais aceitas, só no coordenador
+	Acao      bool     // a pessoa também pediu uma ação (spec 111)
 }
 
 func errosDeCoordenacao(t *testing.T, modelo func(casoDeCoordenacao) ia.Modelo) []string {
@@ -35,8 +36,8 @@ func errosDeCoordenacao(t *testing.T, modelo func(casoDeCoordenacao) ia.Modelo) 
 	var erradas []string
 	for _, c := range casos {
 		e, _, err := classificar(t.Context(), modelo(c), casoDeIntencao{Conversa: c.Conversa}.mensagens(), true, true)
-		if err != nil || !slices.Contains(c.Dominios, e.dominio) || e.dominio == dominioCoord && !slices.Contains(c.Principal, e.principal) {
-			erradas = append(erradas, fmt.Sprintf("%s: %s (%s) %v", c.Conversa[len(c.Conversa)-1], e.dominio, e.principal, err))
+		if err != nil || !slices.Contains(c.Dominios, e.dominio) || e.acao != c.Acao || e.dominio == dominioCoord && !slices.Contains(c.Principal, e.principal) {
+			erradas = append(erradas, fmt.Sprintf("%s: %s (%s, ação %v) %v", c.Conversa[len(c.Conversa)-1], e.dominio, e.principal, e.acao, err))
 		}
 	}
 	return erradas
@@ -56,18 +57,34 @@ func TestEvalCoordenadorComProvedor(t *testing.T) {
 type modeloDeCoordenacao struct{ caso casoDeCoordenacao }
 
 func (m modeloDeCoordenacao) Conversar(_ context.Context, p ia.Pedido) (ia.Resposta, error) {
-	for _, regra := range []string{"- coordenador: pergunta que só se responde juntando", "|coordenador|nenhum>", `"principal": "<área ou vazio>"`} {
+	for _, regra := range []string{"- coordenador: pergunta que só se responde juntando", "|coordenador|nenhum>", `"principal": "<área ou vazio>", "acao": <true|false>`} {
 		if !strings.Contains(p.Estavel, regra) {
 			return ia.Resposta{}, fmt.Errorf("prompt do classificador sem %q", regra)
 		}
 	}
 	principal := append(m.caso.Principal, "")[0]
-	return ia.Resposta{Texto: fmt.Sprintf(`{"dominio":%q,"confianca":0.9,"principal":%q}`, m.caso.Dominios[0], principal)}, nil
+	return ia.Resposta{Texto: fmt.Sprintf(`{"dominio":%q,"confianca":0.9,"principal":%q,"acao":%v}`, m.caso.Dominios[0], principal, m.caso.Acao)}, nil
 }
 
 func TestEvalCoordenadorHarness(t *testing.T) {
 	if e := errosDeCoordenacao(t, func(c casoDeCoordenacao) ia.Modelo { return modeloDeCoordenacao{c} }); len(e) != 0 {
 		t.Fatalf("o harness recusa a resposta perfeita:\n%s", strings.Join(e, "\n"))
+	}
+}
+
+// "acao" só vale com o coordenador e só como true: ausente, texto ou outra área não ligam a preparar_acao.
+func TestClassificar_AcaoSoNoCoordenador(t *testing.T) {
+	for saida, quer := range map[string]bool{
+		`{"dominio":"coordenador","confianca":0.9,"acao":true}`:   true,
+		`{"dominio":"coordenador","confianca":0.9}`:               false,
+		`{"dominio":"coordenador","confianca":0.9,"acao":"true"}`: false,
+		`{"dominio":"coordenador","confianca":0.2,"acao":true}`:   false,
+		`{"dominio":"tarefas","confianca":0.9,"acao":true}`:       false,
+	} {
+		e, _, err := classificar(t.Context(), modeloFixo(saida), []ia.Mensagem{{Papel: ia.PapelUsuario, Texto: "oi"}}, false, true)
+		if err != nil || e.acao != quer {
+			t.Errorf("%s: acao = %v, %v", saida, e.acao, err)
+		}
 	}
 }
 

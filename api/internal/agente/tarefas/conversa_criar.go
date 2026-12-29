@@ -11,7 +11,6 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/agente/equipe"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
 	"github.com/Crud-Make/nm2/api/internal/tarefa"
-	"github.com/Crud-Make/nm2/api/internal/usuario"
 )
 
 type entradaCriar struct {
@@ -44,7 +43,7 @@ func (v *vez) criarTarefa(ctx context.Context, ch ia.Chamada) ia.Resultado {
 // para a pessoa completar no cartão.
 func (v *vez) rascunho(ctx context.Context, ch ia.Chamada) (r equipe.Rascunho, res ia.Resultado, completo bool) {
 	t := v.p.Quem.TenantID
-	if v.proposta != nil || v.criada.Valid {
+	if v.temCartao(ctx) {
 		return r, equipe.Recusar(ctx, ch.Nome, t, "Já tratei uma tarefa nesta resposta; responda à pessoa."), false
 	}
 	var e entradaCriar
@@ -113,10 +112,8 @@ func (v *vez) responsavel(ctx context.Context, nome string) (pgtype.UUID, error)
 	if err != nil {
 		return pgtype.UUID{}, err
 	}
-	if achadas := usuario.PorNome(ps, nome); len(achadas) == 1 {
-		return achadas[0].ID, nil
-	}
-	return pgtype.UUID{}, nil
+	p, _ := pessoaDaEquipe(ps, nome)
+	return p.ID, nil
 }
 
 func tituloDe(err error) string {

@@ -29,7 +29,7 @@ func (v *vez) listarTarefas(ctx context.Context, ch ia.Chamada) ia.Resultado {
 		return equipe.Recusar(ctx, ch.Nome, v.p.Quem.TenantID, "Entrada inválida: listaId é o id de uma lista.")
 	}
 	pg, err := tarefa.TarefasDaListaClickNM(ctx, v.c.pool, v.p.Quem, id, e.IncluirFechadas, max(e.Pagina, 1))
-	return equipe.Devolver(ctx, ch.Nome, v.p.Quem.TenantID, pg, err, naoAchou)
+	return equipe.DevolverConteudo(ctx, ch.Nome, v.p.Quem.TenantID, "lista "+id.String(), pg, err, naoAchou)
 }
 
 func (v *vez) verStatus(ctx context.Context, ch ia.Chamada) ia.Resultado {
@@ -59,5 +59,5 @@ func (v *vez) verLigacao(ctx context.Context, ch ia.Chamada) ia.Resultado {
 	if err == nil {
 		parecer = d.Parecer
 	}
-	return equipe.Devolver(ctx, ch.Nome, v.p.Quem.TenantID, map[string]any{"parecer": parecer}, err, naoAchou)
+	return equipe.DevolverConteudo(ctx, ch.Nome, v.p.Quem.TenantID, "ligação "+id.String(), map[string]any{"parecer": parecer}, err, naoAchou)
 }

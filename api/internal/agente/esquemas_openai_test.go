@@ -39,10 +39,11 @@ import (
 // asDoModelo são as ferramentas de todos os agentes que falam pelo pacote ia: atendimento, equipe (o Caco) e rodada.
 var asDoModelo = slices.Concat(agente.FerramentasConhecidas, caco.Ferramentas,
 	analise.Ferramentas, atendimento.Ferramentas, comercial.Ferramentas, financas.Ferramentas, reunioes.Ferramentas,
-	jurisprudencia.Ferramentas, leis.Ferramentas, tarefas.FerramentasDaConversa, registros.Ferramentas(sessao.Admin),
+	jurisprudencia.Ferramentas, leis.Ferramentas, tarefas.FerramentasDaConversa, tarefas.FerramentasDeProposta, registros.Ferramentas(sessao.Admin),
 	processos.FerramentasDaEquipe, processos.FerramentasDeCalculo,
-	[]ia.Ferramenta{analise.VerOperacao, processos.RedigirDocumento, ensino.ProporAjuste, email.ListarEmails, email.LerEmail,
+	[]ia.Ferramenta{analise.VerOperacao, processos.RedigirDocumento, processos.VerDadosDoRelatorio, processos.ProporRelatorio, ensino.ProporAjuste, email.ListarEmails, email.LerEmail,
 		fatos.FerramentaResponder, coordenador.Ferramenta([]coordenador.Area{{Nome: "leis"}}),
+		coordenador.FerramentaDeAcao([]coordenador.Area{{Nome: "tarefas"}}),
 		acervo.ConsultarAcervo, acervo.EstadoDrive, acervo.BuscarArquivosDrive, acervo.ImportarPastaDrive,
 		acervo.ListarPastaDrive, acervo.LerDocumento, acervo.AuditarPastaDrive, acervo.AuditarAcervo,
 		acervo.ValidarFragmentos, acervo.VerTarefaClickUp,

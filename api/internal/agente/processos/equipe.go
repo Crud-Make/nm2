@@ -10,6 +10,7 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/agente/equipe"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
+	"github.com/Crud-Make/nm2/api/internal/producao"
 )
 
 const promptEquipe = `Você é o agente de Processos da equipe. Responde sobre os processos do escritório: achar um processo
@@ -31,8 +32,9 @@ const papelDaEscrita = sessao.Atendente
 type Equipe struct {
 	pool     *pgxpool.Pool
 	modelo   ia.Modelo
-	redige   bool      // false: sem redigir_documento
-	calculos *calculos // nil: sem as ferramentas de cálculo (spec 094)
+	redige   bool           // false: sem redigir_documento
+	calculos *calculos      // nil: sem as ferramentas de cálculo (spec 094)
+	nomes    producao.Nomes // nil: sem o relatório (spec 111)
 }
 
 // NovaEquipe recebe o pool e o modelo da plataforma.
@@ -49,19 +51,26 @@ func (e *Equipe) ResponderEquipe(ctx context.Context, p equipe.Pedido) (equipe.R
 	return r, err
 }
 
-// prompt é o do Processos mais as regras dos cálculos quando eles estão ligados.
+// prompt é o do Processos mais as regras do relatório e dos cálculos quando cada um está ligado.
 func (e *Equipe) prompt() string {
-	if e.calculos == nil {
-		return promptEquipe
+	p := promptEquipe
+	if e.nomes != nil {
+		p += promptRelatorio
 	}
-	return promptEquipe + promptCalculos
+	if e.calculos != nil {
+		p += promptCalculos
+	}
+	return p
 }
 
-// ferramentas são as do Processos mais redigir_documento e os cálculos quando cada um está ligado.
+// ferramentas são as do Processos mais redigir_documento, o relatório e os cálculos quando cada um está ligado.
 func (e *Equipe) ferramentas() []ia.Ferramenta {
 	fs := slices.Clone(FerramentasDaEquipe)
 	if e.redige {
 		fs = append(fs, RedigirDocumento)
+	}
+	if e.nomes != nil {
+		fs = append(fs, VerDadosDoRelatorio, ProporRelatorio)
 	}
 	if e.calculos != nil {
 		fs = append(fs, FerramentasDeCalculo...)
@@ -97,6 +106,10 @@ func (v *vez) chamar(ctx context.Context, ch ia.Chamada) ia.Resultado {
 	case RedigirDocumento.Nome:
 		if v.e.redige {
 			return v.redigir(ctx, ch)
+		}
+	case VerDadosDoRelatorio.Nome, ProporRelatorio.Nome:
+		if v.e.nomes != nil {
+			return v.chamarRelatorio(ctx, ch)
 		}
 	}
 	return equipe.Recusar(ctx, equipe.Desconhecida, v.p.Quem.TenantID, "Ferramenta desconhecida.")

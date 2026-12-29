@@ -134,7 +134,7 @@ func barrar(ctx context.Context, fs []ia.Ferramenta, c ia.Chamada) (ia.Resultado
 	if p != nil && p.SoLeitura {
 		Negar(ctx, f.Nome, MotivoNivelBloqueado, nil)
 		return ia.Resultado{Conteudo: "Esta consulta é só para ler: nada foi feito nem proposto. Responda com o que leu e " +
-			"diga que a ação precisa ser pedida numa mensagem própria.", Erro: true}, true
+			"diga que a ação não foi feita.", Erro: true}, true
 	}
 	if p == nil || p.Dominio == "" || !viraCartao(p, f.Nivel) {
 		Negar(ctx, f.Nome, MotivoNivelBloqueado, nil)
@@ -173,7 +173,7 @@ func resumoDe(f ia.Ferramenta, entrada json.RawMessage) string {
 		if i == 0 {
 			parte = ": " + n + ": " + string(campos[n])
 		}
-		if utf8.RuneCountInString(b.String())+utf8.RuneCountInString(parte) > maxResumo-1 {
+		if utf8.RuneCountInString(b.String())+utf8.RuneCountInString(parte) > MaxResumo-1 {
 			b.WriteString("…")
 			break
 		}
@@ -182,8 +182,8 @@ func resumoDe(f ia.Ferramenta, entrada json.RawMessage) string {
 	return b.String()
 }
 
-// maxResumo é o CHECK da coluna resumo (0153).
-const maxResumo = 2000
+// MaxResumo é o CHECK da coluna resumo (0153).
+const MaxResumo = 2000
 
 func dada(fs []ia.Ferramenta, nome string) (ia.Ferramenta, bool) {
 	for _, f := range fs {

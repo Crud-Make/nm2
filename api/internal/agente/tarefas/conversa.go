@@ -3,6 +3,7 @@ package tarefas
 import (
 	"context"
 	"encoding/json"
+	"slices"
 
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -21,7 +22,7 @@ se ela citar, prioridade e lista. Para trocar o responsável de uma tarefa use a
 prazo processual (data limite de um processo pelo CNJ) use criar_prazo. Para ligar uma tarefa à pasta de um cliente use
 vincular_tarefa_a_pasta, só com o cliente que a pessoa disse; nunca escolha o cliente sozinho. Os três aparecem em Ações do Caco com Desfazer. Não invente o que ela não disse; o que faltar ela completa no cartão.
 De uma ligação, cite só o que foi prometido e, se couber, sugira a tarefa: nunca crie a partir da ligação sem ela pedir.
-` + equipe.Regras
+`
 
 // Equipe devolve as pessoas ativas do tenant (usuario.Modulo.Equipe): o responsável dito por nome só sai dali.
 type Equipe func(ctx context.Context, tenant pgtype.UUID) ([]usuario.Pessoa, error)
@@ -55,17 +56,27 @@ func (c *Conversa) ResponderEquipe(ctx context.Context, p equipe.Pedido) (equipe
 	if pt := equipe.DoPortao(ctx); pt != nil {
 		pt.Conferir = v.conferirAlvo
 	}
-	r, err := equipe.Rodar(ctx, c.modelo, equipe.Pedir(promptConversa, FerramentasDaConversa, p), v.chamar)
-	r.Proposta, r.TarefaCriada = v.proposta, v.criada
+	r, err := equipe.Rodar(ctx, c.modelo, pedir(p), v.chamar)
+	r.Proposta, r.TarefaCriada, r.Acao = v.proposta, v.criada, v.acao
 	return r, err
 }
 
-// vez guarda, numa resposta, a proposta ou a tarefa criada: uma só por resposta.
+// maxTokensDaConversa deixa caber a chamada com 20 ids de tarefa.
+const maxTokensDaConversa = 3000
+
+func pedir(p equipe.Pedido) ia.Pedido {
+	ped := equipe.Pedir(promptConversa+promptPropostas+equipe.Regras, slices.Concat(FerramentasDaConversa, FerramentasDeProposta), p)
+	ped.MaxTokens = maxTokensDaConversa
+	return ped
+}
+
+// vez guarda, numa resposta, a proposta, a ação ou a tarefa criada: uma só por resposta.
 type vez struct {
 	c        *Conversa
 	p        equipe.Pedido
 	proposta *equipe.PropostaNova
 	criada   pgtype.UUID
+	acao     *equipe.Acao
 }
 
 func (v *vez) chamar(ctx context.Context, ch ia.Chamada) ia.Resultado {
@@ -86,6 +97,12 @@ func (v *vez) chamar(ctx context.Context, ch ia.Chamada) ia.Resultado {
 		return v.criarPrazo(ctx, ch)
 	case VincularTarefaAPasta.Nome:
 		return v.vincularAPasta(ctx, ch)
+	case VerTarefasADistribuir.Nome:
+		return v.verADistribuir(ctx, ch)
+	case ProporDistribuicao.Nome:
+		return v.proporDistribuicao(ctx, ch)
+	case ProporAcompanhamento.Nome:
+		return v.proporAcompanhamento(ctx, ch)
 	}
 	return equipe.Recusar(ctx, equipe.Desconhecida, v.p.Quem.TenantID, "Ferramenta desconhecida.")
 }

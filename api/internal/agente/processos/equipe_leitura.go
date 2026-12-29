@@ -5,6 +5,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/jackc/pgx/v5/pgxpool"
+
 	"github.com/Crud-Make/nm2/api/internal/agente/equipe"
 	"github.com/Crud-Make/nm2/api/internal/calculo"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
@@ -122,11 +125,16 @@ func (v *vez) ver(ctx context.Context, ch ia.Chamada) ia.Resultado {
 
 // resolver acha o único processo do tenant que casa com o texto; recusa não vazia vai ao modelo como está.
 func (v *vez) resolver(ctx context.Context, texto string) (processo.Ficha, string, error) {
+	return AcharProcesso(ctx, v.e.pool, v.p.Quem.TenantID, texto)
+}
+
+// AcharProcesso é o resolver para quem não é o Processos (a proposta de acompanhamento, spec 111).
+func AcharProcesso(ctx context.Context, pool *pgxpool.Pool, tenant pgtype.UUID, texto string) (processo.Ficha, string, error) {
 	texto = strings.TrimSpace(texto)
 	if texto == "" {
 		return processo.Ficha{}, "Diga o número ou a parte contrária do processo.", nil
 	}
-	pg, err := processo.ListarProcessos(ctx, v.e.pool, v.p.Quem.TenantID, processo.Filtro{Busca: texto})
+	pg, err := processo.ListarProcessos(ctx, pool, tenant, processo.Filtro{Busca: texto})
 	switch {
 	case err != nil:
 		return processo.Ficha{}, "", err
@@ -139,7 +147,7 @@ func (v *vez) resolver(ctx context.Context, texto string) (processo.Ficha, strin
 		}
 		return processo.Ficha{}, maisDeUm + strings.Join(ns, ", ") + ".", nil
 	}
-	f, err := processo.VerFicha(ctx, v.e.pool, v.p.Quem.TenantID, pg.Itens[0].ID)
+	f, err := processo.VerFicha(ctx, pool, tenant, pg.Itens[0].ID)
 	return f, "", err
 }
 
