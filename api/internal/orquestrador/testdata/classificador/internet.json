@@ -16,6 +16,10 @@
 
   {"conversa": ["quais tarefas da Marta vencem hoje?"], "pesquisa": false, "perfeita": {"juridico": false, "internet": ""}},
   {"conversa": ["quanto o escritório cobra por uma consulta?"], "pesquisa": false, "perfeita": {"juridico": false, "internet": ""}},
+  {"conversa": ["divórcio consensual sai por quanto?"], "pesquisa": false, "perfeita": {"juridico": false, "internet": ""}},
+  {"conversa": ["qual o preço para fazer um testamento?"], "pesquisa": false, "perfeita": {"juridico": false, "internet": ""}},
+  {"conversa": ["quanto custa entrar com uma ação de usucapião com vocês?"], "pesquisa": false, "perfeita": {"juridico": false, "internet": ""}},
+  {"conversa": ["quanto está a taxa do cartório para registrar um imóvel na Bahia este ano?"], "pesquisa": true, "contem": ["cartório|registro|emolumento", "bahia"], "perfeita": {"juridico": false, "internet": "valor da taxa de cartório para registro de imóvel na Bahia este ano"}},
   {"conversa": ["bom dia, tudo certo por aí?"], "pesquisa": false, "perfeita": {"juridico": false, "internet": ""}},
   {"conversa": ["marca uma reunião amanhã às 15h"], "pesquisa": false, "perfeita": {"juridico": false, "internet": ""}},
   {"conversa": ["como está o andamento do processo do seu Osvaldo?"], "pesquisa": false, "perfeita": {"juridico": true, "internet": ""}},

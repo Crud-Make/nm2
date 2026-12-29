@@ -170,11 +170,12 @@ SELECT set_config('enable_sort', CASE WHEN sqlc.arg(pelo_indice)::boolean THEN '
        set_config('enable_indexscan', CASE WHEN sqlc.arg(pelo_indice)::boolean THEN 'on' ELSE 'off' END, true);
 
 -- name: FontesInstitucionais :many
--- Spec 103, item 2, e 106, item 4: o que vai em toda área é o oficial e vigente, nunca de cliente, processo ou tarefa do
--- ClickUp, mesmo marcado. Quem vê o quê continua nas buscas.
-SELECT f.id FROM fontes_conhecimento f
+-- Spec 103, item 2, e 106, item 4: o que vai em toda área é o oficial e vigente e, depois dele, o histórico; nunca o não
+-- validado nem o de cliente, processo ou tarefa do ClickUp, mesmo marcado. Quem vê o quê continua nas buscas.
+SELECT f.id, s.situacao FROM fontes_conhecimento f
 JOIN situacoes_fontes s ON s.tenant_id = f.tenant_id AND s.fonte_id = f.id
-WHERE f.tenant_id = @tenant_id AND f.estado <> 'arquivada' AND f.versao_ativa_id IS NOT NULL AND s.situacao = 'oficial' AND s.geral;
+WHERE f.tenant_id = @tenant_id AND f.estado <> 'arquivada' AND f.versao_ativa_id IS NOT NULL
+  AND s.situacao IN ('oficial', 'historica') AND s.geral;
 
 -- name: BuscarTrechos :many
 -- fontes: só essas (spec 103); nulo, todas.

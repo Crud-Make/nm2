@@ -1048,26 +1048,32 @@ func (q *Queries) FontesDasTarefas(ctx context.Context, arg FontesDasTarefasPara
 }
 
 const fontesInstitucionais = `-- name: FontesInstitucionais :many
-SELECT f.id FROM fontes_conhecimento f
+SELECT f.id, s.situacao FROM fontes_conhecimento f
 JOIN situacoes_fontes s ON s.tenant_id = f.tenant_id AND s.fonte_id = f.id
-WHERE f.tenant_id = $1 AND f.estado <> 'arquivada' AND f.versao_ativa_id IS NOT NULL AND s.situacao = 'oficial' AND s.geral
+WHERE f.tenant_id = $1 AND f.estado <> 'arquivada' AND f.versao_ativa_id IS NOT NULL
+  AND s.situacao IN ('oficial', 'historica') AND s.geral
 `
 
-// Spec 103, item 2, e 106, item 4: o que vai em toda área é o oficial e vigente, nunca de cliente, processo ou tarefa do
-// ClickUp, mesmo marcado. Quem vê o quê continua nas buscas.
-func (q *Queries) FontesInstitucionais(ctx context.Context, tenantID pgtype.UUID) ([]pgtype.UUID, error) {
+type FontesInstitucionaisRow struct {
+	ID       pgtype.UUID
+	Situacao string
+}
+
+// Spec 103, item 2, e 106, item 4: o que vai em toda área é o oficial e vigente e, depois dele, o histórico; nunca o não
+// validado nem o de cliente, processo ou tarefa do ClickUp, mesmo marcado. Quem vê o quê continua nas buscas.
+func (q *Queries) FontesInstitucionais(ctx context.Context, tenantID pgtype.UUID) ([]FontesInstitucionaisRow, error) {
 	rows, err := q.db.Query(ctx, fontesInstitucionais, tenantID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []pgtype.UUID
+	var items []FontesInstitucionaisRow
 	for rows.Next() {
-		var id pgtype.UUID
-		if err := rows.Scan(&id); err != nil {
+		var i FontesInstitucionaisRow
+		if err := rows.Scan(&i.ID, &i.Situacao); err != nil {
 			return nil, err
 		}
-		items = append(items, id)
+		items = append(items, i)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

@@ -80,11 +80,19 @@ func MedidaDaReformulacao(ctx context.Context) (quantas int, espera time.Duratio
 	if r == nil || r.espera == 0 {
 		return 0, 0
 	}
+	return len(r.prontas()), r.espera
+}
+
+// prontas são as reformulações que já chegaram, sem esperar por elas.
+func (r *Reformulacao) prontas() []string {
+	if r == nil {
+		return nil
+	}
 	select {
 	case <-r.chegou:
-		return len(r.textos), r.espera
+		return r.textos
 	default:
-		return 0, r.espera
+		return nil
 	}
 }
 
