@@ -1,0 +1,52 @@
+# 114 — Respostas do Caco medidas com o modelo real
+
+- **Status:** aprovada pelo Thiago (ordem de 29/12/2026: "vamos medir as respostas com o modelo real" e "corrige as respostas erradas")
+- **Continua:** 080 (leis), 094 (evals), 103 e 106 (base em toda área), 104 (busca), 109 (coordenador), 110 (operação), 113 (confiança)
+
+## Definição do dono
+
+- **Quem usa:** toda a equipe, no chat; quem mexe no Caco, na bateria.
+- **Por quê:** todo item do CACO 7.0 estava "falta medir com o modelo real". Só o encaminhamento era medido, nunca a resposta que a pessoa lê.
+- **O que a pessoa vê:** nenhuma tela nova. O Caco passa a acertar o que está abaixo.
+
+## A bateria
+
+`api/cmd/nm/testdata/caco_respostas.json`: perguntas de um escritório fictício, respondidas pela mesma montagem da produção
+(`montarModulos`, `montarInterno`), com modelo, embedding, leis e julgados de verdade, num banco descartável. Confere o que a resposta
+tem de ter, o que não pode ter, a fonte citada e o cartão. Como rodar: `docs/produto/094-validacao-ia.md`.
+
+A régua é por texto: aprova resposta com o dado certo e conclusão ruim. Por isso o relatório traz cada resposta inteira, para ler.
+
+## Comportamento esperado
+
+1. Dado um processo ligado a um cliente, quando a pessoa fala do processo pelo nome do cliente, inteiro ou em parte, com ou sem acento,
+   então o Caco o acha. Se não acha, diz que não achou, e não que o processo não existe.
+2. Dada a pergunta de qualquer pessoa da equipe, então o Caco sabe de quem é a conta: "eu", "meu" e "pra mim" são ela. O nome não dá
+   permissão nenhuma, e o Caco segue sem chamar a pessoa pelo nome da conta.
+3. Dado um material que a direção marcou como histórico, ou oficial vencido, então ele chega ao Caco em toda área, com a situação ao lado, e
+   nunca tira o lugar do vigente (muda o item 4 da 106).
+4. Dada uma lei citada com nome e número juntos, então a consulta ao texto oficial funciona. Quando o servidor de leis diz o que faltou, o
+   Caco recebe o motivo e não diz que a consulta está fora do ar.
+5. Dado o provedor de IA mudo ou com falha passageira, então a pergunta é refeita uma vez, dentro do prazo; chave recusada, falta de
+   crédito e recusa do modelo não se repetem.
+6. Dada uma tarefa com cliente, então a leitura de tarefas traz o nome dele a quem pode ver.
+7. Dada uma leitura da operação sem nada de fora, então a resposta não recita "0 ficaram fora da lista".
+8. Dado um endereço com espaço em volta no link da resposta, então ele abre do mesmo jeito.
+9. As baterias de encaminhamento rodam como a produção: com a consulta estruturada desligada, menos a dela.
+
+## Agente integrado
+
+**Embedded AI Agent.** É o próprio Caco. Nenhuma ferramenta nova; nenhuma ganha poder de gravar. Prova: a bateria acima.
+
+## Valor e medição
+
+Elimina conferir à mão o que o Caco respondeu. Mede-se por acertos da bateria, antes e depois (seção abaixo).
+
+## Resultado
+
+A PREENCHER
+
+## Fora do escopo
+
+- Voz: mesma base e mesmas áreas, mas a ligação não passa por esta bateria.
+- Outro modelo como juiz das respostas: a régua por texto e a leitura bastam hoje.
