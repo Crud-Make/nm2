@@ -33,9 +33,9 @@ func init() {
 		mi := minutas.New(b.pool, nil, arquivos)
 		chave := []byte("chave-do-gate")
 		var todas []rota.Rota
-		todas = append(todas, n.RotasMemoria(v)...)
+		todas = append(todas, orquestrador.NovasMemorias(b.pool, nil, orquestrador.Teto{}, pessoas).RotasMemoria(v)...)
 		todas = append(todas, n.RotasAvaliacao(v)...)
-		todas = append(todas, n.RotaVozEncerrada(v)...)
+		todas = append(todas, orquestrador.NovasMemorias(b.pool, nil, orquestrador.Teto{}, pessoas).RotaVozEncerrada(v)...)
 		todas = append(todas, caco.VozAoVivo{Estourado: tetoEstourado}.Rotas(v)...)
 		todas = append(todas, chat.RotasFalasAoVivo(v, b.pool, b.usuarios.Nomes, nil)...)
 		todas = append(todas, chat.RotasVozCaco(v, b.pool, b.midias, nil)...)

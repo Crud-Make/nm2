@@ -53,6 +53,11 @@ func novaMemoriaPrivada(t *testing.T, roteiro ...iateste.Passo) memoriaPrivada {
 	return s
 }
 
+// memoria monta as memórias na hora da chamada: o teste troca o modelo de a.n no meio.
+func (a ambienteInterno) memoria() *Memorias {
+	return NovasMemorias(a.n.pool, a.n.modelo, a.n.teto, a.n.pessoas)
+}
+
 // guardar grava a memória direto no banco, como o histórico; dono nulo = do escritório.
 func (s memoriaPrivada) guardar(t *testing.T, dono pgtype.UUID, texto string) (id pgtype.UUID) {
 	t.Helper()
@@ -85,17 +90,17 @@ func TestMemoriaPrivada_TelaERotasPorID(t *testing.T) {
 	outro := s.equipe(t)
 	s.leitores["outro escritório"] = sessao.Identidade{TenantID: outro.tenant, UsuarioID: outro.usuario, Papel: sessao.Admin}
 	for nome, q := range s.leitores {
-		_, corpo := s.pedir(t, s.n.listarMemoriasHTTP, q, citada, "")
+		_, corpo := s.pedir(t, s.memoria().listarMemoriasHTTP, q, citada, "")
 		daCasa := q.TenantID == s.e.tenant
 		if strings.Contains(corpo, "SEPARACAO") != veOPrivado[nome] || strings.Contains(corpo, comum) != daCasa ||
 			strings.Contains(corpo, "Contrato novo") != daCasa {
 			t.Errorf("%s: lista = %s", nome, corpo)
 		}
 		quer := map[bool][2]int{true: {http.StatusOK, http.StatusNoContent}, false: {http.StatusNotFound, http.StatusNotFound}}[veOPrivado[nome]]
-		if st, corpo := s.pedir(t, s.n.editarMemoriaHTTP, q, citada, `{"tipo":"combinado"}`); st != quer[0] {
+		if st, corpo := s.pedir(t, s.memoria().editarMemoriaHTTP, q, citada, `{"tipo":"combinado"}`); st != quer[0] {
 			t.Errorf("%s: editar = %d %s", nome, st, corpo)
 		}
-		if st, _ := s.pedir(t, s.n.esquecerMemoriaHTTP, q, citada, ""); st != quer[1] {
+		if st, _ := s.pedir(t, s.memoria().esquecerMemoriaHTTP, q, citada, ""); st != quer[1] {
 			t.Errorf("%s: esquecer = %d, quer %d", nome, st, quer[1])
 		}
 		s.scan(t, `UPDATE caco_memorias SET esquecida_em = NULL WHERE id = $1 RETURNING id`, &citada, citada)
@@ -136,7 +141,7 @@ func (s memoriaPrivada) memorizar(t *testing.T, ferramentas []string) {
 	if ferramentas == nil {
 		s.scan(t, `DELETE FROM pedidos_agente_interno WHERE tenant_id = $1 RETURNING id`, new(pgtype.UUID), s.e.tenant)
 	}
-	err := s.n.Memorizar(t.Context(), eventos.Recebido{TenantID: s.e.tenant, Dados: eventos.Dados{"usuarioId": s.e.usuario.String(),
+	err := s.memoria().Memorizar(t.Context(), eventos.Recebido{TenantID: s.e.tenant, Dados: eventos.Dados{"usuarioId": s.e.usuario.String(),
 		"conversaId": s.e.conversa.String(), "respostaId": resposta.String(), "resultado": resultadoRespondeu}})
 	if err != nil {
 		t.Fatal(err)
@@ -206,17 +211,17 @@ func TestMemoriaPrivada_EditarADoEscritorio(t *testing.T) {
 	minha := s.guardar(t, s.leitores["admin"].UsuarioID, comum)
 	corpo := `{"texto":"Resolver ` + tituloPrivado + `"}`
 	for nome, q := range s.leitores {
-		if st, r := s.pedir(t, s.n.editarMemoriaHTTP, q, id, corpo); st != http.StatusBadRequest {
+		if st, r := s.pedir(t, s.memoria().editarMemoriaHTTP, q, id, corpo); st != http.StatusBadRequest {
 			t.Errorf("%s: %d %s", nome, st, r)
 		}
 	}
 	if got := s.texto(t, id); got != comum {
 		t.Errorf("do escritório ficou %q", got)
 	}
-	if st, r := s.pedir(t, s.n.editarMemoriaHTTP, s.leitores["admin"], minha, corpo); st != http.StatusOK {
+	if st, r := s.pedir(t, s.memoria().editarMemoriaHTTP, s.leitores["admin"], minha, corpo); st != http.StatusOK {
 		t.Errorf("pessoal: %d %s", st, r)
 	}
-	if st, r := s.pedir(t, s.n.editarMemoriaHTTP, s.leitores["fora"], id, `{"texto":"Fecha às 19h"}`); st != http.StatusOK {
+	if st, r := s.pedir(t, s.memoria().editarMemoriaHTTP, s.leitores["fora"], id, `{"texto":"Fecha às 19h"}`); st != http.StatusOK {
 		t.Errorf("comum: %d %s", st, r)
 	}
 }

@@ -43,13 +43,13 @@ func clienteDe(ctx context.Context, b db.DBTX, tenant, pasta pgtype.UUID, texto 
 // anotarCliente grava no pedido o cliente de que a pergunta fala, para a resposta, o job da memória e a avaliação usarem o
 // mesmo. A pergunta de continuação ("e o que decidimos com ela?") vale pela forma completa, que traz o nome já dito. Falha
 // não derruba a resposta: segue sem memória de cliente.
-func (n *Interno) anotarCliente(ctx context.Context, p db.PedidosAgenteInterno, pasta pgtype.UUID, conversa []ia.Mensagem, completa string) pgtype.UUID {
-	id, citou, err := clienteDe(ctx, n.pool, p.TenantID, pasta, ultimaFala(conversa))
+func anotarCliente(ctx context.Context, b db.DBTX, p db.PedidosAgenteInterno, pasta pgtype.UUID, conversa []ia.Mensagem, completa string) pgtype.UUID {
+	id, citou, err := clienteDe(ctx, b, p.TenantID, pasta, ultimaFala(conversa))
 	if err == nil && !citou && completa != "" {
-		id, _, err = clienteDe(ctx, n.pool, p.TenantID, pasta, completa)
+		id, _, err = clienteDe(ctx, b, p.TenantID, pasta, completa)
 	}
 	if err == nil && id.Valid {
-		id, err = db.New(n.pool).AnotarClienteDoPedido(ctx, db.AnotarClienteDoPedidoParams{TenantID: p.TenantID, ID: p.ID, ClienteID: id})
+		id, err = db.New(b).AnotarClienteDoPedido(ctx, db.AnotarClienteDoPedidoParams{TenantID: p.TenantID, ID: p.ID, ClienteID: id})
 	}
 	if err != nil {
 		logFalha(ctx, p, "cliente da pergunta", err)

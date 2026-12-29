@@ -28,7 +28,7 @@ const prazoMemorizar = 40 * time.Second
 // Memorizar é o assinante em job da resposta do Caco (spec 078): o modelo rápido lê a última troca e o que o Caco já
 // lembra e devolve até 5 operações (lembrar, atualizar a parecida, esquecer). Falha da IA não repete o job; com o Caco
 // suspenso (spec 092) não faz nada.
-func (n *Interno) Memorizar(ctx context.Context, r eventos.Recebido) error {
+func (n *Memorias) Memorizar(ctx context.Context, r eventos.Recebido) error {
 	usuario, conversa, pedido := r.Dados.ID("usuarioId"), r.Dados.ID("conversaId"), r.Dados.ID("pedidoId")
 	var resposta pgtype.UUID
 	if resposta.Scan(r.Dados["respostaId"]) != nil || !usuario.Valid || !conversa.Valid ||

@@ -413,7 +413,7 @@ func TestInternet_NaoViraMemoria(t *testing.T) {
 	a.scan(t, `SELECT id FROM chat_mensagens WHERE tenant_id = $1 AND do_agente`, &resposta, e.tenant)
 	r := recebidoDe(e, resposta)
 	r.Dados["respostaId"], r.Dados["resultado"] = resposta.String(), resultadoRespondeu
-	if err := a.n.Memorizar(t.Context(), r); err != nil {
+	if err := a.memoria().Memorizar(t.Context(), r); err != nil {
 		t.Fatal(err)
 	}
 	ps := a.modelo.Pedidos()

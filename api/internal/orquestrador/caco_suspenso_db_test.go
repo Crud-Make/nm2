@@ -43,14 +43,14 @@ func TestInterno_CacoSuspensoNaoMemorizaNemResumeVoz(t *testing.T) {
 	}
 	r := eventos.Recebido{TenantID: e.tenant, Dados: eventos.Dados{"usuarioId": e.usuario.String(), "conversaId": e.conversa.String(),
 		"respostaId": e.mensagem.String(), "resultado": resultadoRespondeu, "falas": "3"}}
-	if err := a.n.Memorizar(t.Context(), r); err != nil {
+	if err := a.memoria().Memorizar(t.Context(), r); err != nil {
 		t.Fatal(err)
 	}
 	if n := len(a.modelo.Pedidos()); n != 0 {
 		t.Errorf("a memória chamou a IA %d vez(es) com o Caco suspenso", n)
 	}
 	antes := len(a.modelo.Pedidos())
-	if err := a.n.ResumirVoz(t.Context(), r); err != nil {
+	if err := a.memoria().ResumirVoz(t.Context(), r); err != nil {
 		t.Fatal(err)
 	}
 	if n := len(a.modelo.Pedidos()) - antes; n != 0 {

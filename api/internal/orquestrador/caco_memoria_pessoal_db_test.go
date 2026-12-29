@@ -36,16 +36,16 @@ func TestMemoriaPessoal_SoDoDono(t *testing.T) {
 		if nome == "rodada" {
 			continue // sem sessão, não chega às rotas
 		}
-		if _, corpo := s.pedir(t, s.n.listarMemoriasHTTP, q, id, ""); strings.Contains(corpo, pessoal) != quer {
+		if _, corpo := s.pedir(t, s.memoria().listarMemoriasHTTP, q, id, ""); strings.Contains(corpo, pessoal) != quer {
 			t.Errorf("%s: lista = %s", nome, corpo)
 		}
 		if quer {
 			continue
 		}
-		if st, corpo := s.pedir(t, s.n.editarMemoriaHTTP, q, id, `{"texto":"trocado"}`); st != http.StatusNotFound || strings.Contains(corpo, pessoal) {
+		if st, corpo := s.pedir(t, s.memoria().editarMemoriaHTTP, q, id, `{"texto":"trocado"}`); st != http.StatusNotFound || strings.Contains(corpo, pessoal) {
 			t.Errorf("%s: editar = %d %s", nome, st, corpo)
 		}
-		if st, _ := s.pedir(t, s.n.esquecerMemoriaHTTP, q, id, ""); st != http.StatusNotFound {
+		if st, _ := s.pedir(t, s.memoria().esquecerMemoriaHTTP, q, id, ""); st != http.StatusNotFound {
 			t.Errorf("%s: esquecer = %d", nome, st)
 		}
 	}
@@ -69,7 +69,7 @@ func TestMemoriaPessoal_ConversaDeOutroNaoMexe(t *testing.T) {
 		t.Errorf("a memória do dono ficou %q", got)
 	}
 	for _, acao := range []string{"atualizar", acaoRepetir, "esquecer"} { // o SQL também segura, sem a conferência de antes
-		if err := s.n.aplicarMemoria(t.Context(), s.e.tenant, s.e.usuario, pgtype.UUID{}, operacaoDeMemoria{Acao: acao, ID: id.String(), Tipo: "fato", Texto: "x"}); err != nil {
+		if err := s.memoria().aplicarMemoria(t.Context(), s.e.tenant, s.e.usuario, pgtype.UUID{}, operacaoDeMemoria{Acao: acao, ID: id.String(), Tipo: "fato", Texto: "x"}); err != nil {
 			t.Fatal(err)
 		}
 	}

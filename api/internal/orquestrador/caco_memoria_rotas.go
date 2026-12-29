@@ -15,7 +15,7 @@ import (
 )
 
 // RotasMemoria entrega a tela "O que o Caco lembra" (spec 078): cada pessoa vê as suas e as do escritório.
-func (n *Interno) RotasMemoria(v sessao.Validador) []rota.Rota {
+func (n *Memorias) RotasMemoria(v sessao.Validador) []rota.Rota {
 	proteger := func(porMinuto int, h http.HandlerFunc) http.HandlerFunc {
 		return sessao.Proteger(v, sessao.Atendente, limite.Novo(porMinuto, time.Minute), h)
 	}
@@ -27,7 +27,7 @@ func (n *Interno) RotasMemoria(v sessao.Validador) []rota.Rota {
 	}
 }
 
-func (n *Interno) listarMemoriasHTTP(w http.ResponseWriter, r *http.Request) {
+func (n *Memorias) listarMemoriasHTTP(w http.ResponseWriter, r *http.Request) {
 	escopo := r.URL.Query().Get("escopo")
 	switch escopo {
 	case "":
@@ -42,7 +42,7 @@ func (n *Interno) listarMemoriasHTTP(w http.ResponseWriter, r *http.Request) {
 	responderInterna(w, r, map[string]any{"itens": itens}, err)
 }
 
-func (n *Interno) editarMemoriaHTTP(w http.ResponseWriter, r *http.Request) {
+func (n *Memorias) editarMemoriaHTTP(w http.ResponseWriter, r *http.Request) {
 	id, ok := idDaProposta(w, r)
 	if !ok {
 		return
@@ -80,7 +80,7 @@ func (n *Interno) editarMemoriaHTTP(w http.ResponseWriter, r *http.Request) {
 	responderInterna(w, r, m, err)
 }
 
-func (n *Interno) esquecerMemoriaHTTP(w http.ResponseWriter, r *http.Request) {
+func (n *Memorias) esquecerMemoriaHTTP(w http.ResponseWriter, r *http.Request) {
 	var id pgtype.UUID
 	if id.Scan(r.PathValue("id")) != nil {
 		sessao.Problema(w, http.StatusNotFound, tituloNaoEncontrada)

@@ -40,7 +40,7 @@ caracteres com responsável e prazo quando ditos; nenhuma: [].`
 // ResumirVoz é o assinante em job de agente_interno.voz_encerrada.v1: o modelo rápido resume as últimas falas da
 // ligação, o Caco grava "Resumo da ligação" na conversa e as pendências viram memória. Falha da IA não repete o job; com
 // o Caco suspenso (spec 092) não faz nada.
-func (n *Interno) ResumirVoz(ctx context.Context, r eventos.Recebido) error {
+func (n *Memorias) ResumirVoz(ctx context.Context, r eventos.Recebido) error {
 	usuario, conversa := r.Dados.ID("usuarioId"), r.Dados.ID("conversaId")
 	qtd, _ := strconv.Atoi(r.Dados["falas"])
 	if !usuario.Valid || !conversa.Valid || qtd < minFalasResumo || n.teto.Estourado(ctx, r.TenantID) {
