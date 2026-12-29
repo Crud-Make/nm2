@@ -14,6 +14,7 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/agente/acervo"
 	"github.com/Crud-Make/nm2/api/internal/agente/analise"
 	"github.com/Crud-Make/nm2/api/internal/agente/equipe"
+	"github.com/Crud-Make/nm2/api/internal/agente/leis"
 	"github.com/Crud-Make/nm2/api/internal/agente/processos"
 	cacoproativo "github.com/Crud-Make/nm2/api/internal/caco"
 	"github.com/Crud-Make/nm2/api/internal/chat"
@@ -38,21 +39,19 @@ const leiNaoAchada = "Não achei isso na base de legislação. Diga que não ach
 func textoDaLei(ctx context.Context, l leisDaVoz, pergunta, norma, artigo string) (string, error) {
 	ctx, cancelar := context.WithTimeout(ctx, mcpleis.Prazo)
 	defer cancelar()
-	var (
-		txt string
-		err error
-	)
+	ferramenta, args := "buscar_norma", map[string]any{"referencia": norma, "limite": 3}
 	switch {
 	case norma != "" && artigo != "":
-		txt, err = l.Chamar(ctx, "ler_artigo", map[string]any{"norma": norma, "artigo": artigo})
+		ferramenta, args = "ler_artigo", map[string]any{"norma": norma, "artigo": artigo}
 	case pergunta != "":
-		args := map[string]any{"consulta": pergunta, "limite": 3}
+		ferramenta, args = "buscar_texto", map[string]any{"consulta": pergunta, "limite": 3}
 		if norma != "" {
 			args["norma"] = norma
 		}
-		txt, err = l.Chamar(ctx, "buscar_texto", args)
-	default:
-		txt, err = l.Chamar(ctx, "buscar_norma", map[string]any{"referencia": norma, "limite": 3})
+	}
+	txt, err := l.Chamar(ctx, ferramenta, args)
+	if leis.CorrigirNorma(args, err) {
+		txt, err = l.Chamar(ctx, ferramenta, args)
 	}
 	switch {
 	case errors.Is(err, mcpleis.ErrFerramenta):
@@ -63,20 +62,17 @@ func textoDaLei(ctx context.Context, l leisDaVoz, pergunta, norma, artigo string
 	case strings.TrimSpace(txt) == "":
 		return leiNaoAchada, nil
 	}
-	if r := []rune(txt); len(r) > 1500 {
-		txt = string(r[:1500]) + "…"
-	}
-	return txt + "\nCite a norma, o artigo e a fonte acima; nada além disso.", nil
+	return cacoproativo.Cortar(txt, 1500) + "\nCite a norma, o artigo e a fonte acima; nada além disso.", nil
 }
 
 // Conversa por voz ao vivo com o Caco (spec 081): sessão efêmera da Realtime API, ferramentas de leitura e a transcrição.
 func init() {
 	registrar(func(d dependencias) []rota.Rota {
 		o := fala.NovoOpenAI(d.m.chaves.Fonte().De(chaves.OpenAI), &http.Client{})
-		teto := tetoInterno(d.cfg, d.pool)
 		leis := mcpleis.Novo(d.cfg.LeisMCPURL, nil)
 		v := cacoproativo.VozAoVivo{
 			Persona: equipe.ContextoInterno,
+			Nomes:   d.usuarios.Nomes,
 			Portao: func(ctx context.Context, t pgtype.UUID) *equipe.Portao {
 				return agente.PortaoDoCaco(ctx, d.pool, t, "")
 			},
@@ -107,7 +103,7 @@ func init() {
 			Acoes:     acoesDaVoz(d),
 			Propostas: &cacoproativo.Propostas{},
 			Chave:     o.SessaoAoVivo,
-			Estourado: teto.Estourado,
+			Estourado: tetoInterno(d.cfg, d.pool).Estourado,
 		}
 		return append(v.Rotas(d.usuarios.Validador()), chat.RotasFalasAoVivo(d.usuarios.Validador(), d.pool, d.usuarios.Nomes, gastoDaVozAoVivo(d))...)
 	})
@@ -135,7 +131,7 @@ func gastoDaVozAoVivo(d dependencias) func(context.Context, sessao.Identidade, [
 func leiturasDaVoz(d dependencias) []cacoproativo.Leitura {
 	op := analise.New(d.pool, nil, nil, nil, nil).ComOperacao(novoOperador(d.pool, d.usuarios, d.m.agenda))
 	ls := []cacoproativo.Leitura{{Papel: sessao.Atendente, Ferramentas: analise.FerramentasDeLeitura, Executar: op.ExecutarLeitura},
-		{Papel: sessao.Atendente, Ferramentas: processos.FerramentasDeLeitura, Executar: processos.NovaEquipe(d.pool, nil).ExecutarLeitura}}
+		{Papel: sessao.Atendente, Ferramentas: processos.FerramentasDeLeitura, Executar: processos.NovaEquipe(d.pool, nil).ComRelatorio(d.usuarios.Nomes).ExecutarLeitura}}
 	if dr, err := moduloDrive(d.cfg, d.pool, d.m.base); err == nil {
 		ac := acervoDeQuem{acervo.New(nil, nil).ComDrive(dr).ComLeitura(leitorSemCorrecaoPrivada{dr, d.pool})}
 		ls = append(ls, cacoproativo.Leitura{Papel: sessao.Gestor, Ferramentas: acervo.FerramentasDeLeitura, Executar: ac.ExecutarLeitura})

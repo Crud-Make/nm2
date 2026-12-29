@@ -85,7 +85,7 @@ func Executar(ctx context.Context, cli *mcp.Cliente, p equipe.Pedido, c ia.Chama
 		return equipe.Recusar(ctx, c.Nome, p.Quem.TenantID, "Entrada inválida.")
 	}
 	texto, err := cli.Chamar(ctx, nome, args)
-	if corrigirNorma(args, err) {
+	if CorrigirNorma(args, err) {
 		texto, err = cli.Chamar(ctx, nome, args)
 	}
 	frase := "Não consegui consultar a legislação agora; diga isso à pessoa."
@@ -96,9 +96,9 @@ func Executar(ctx context.Context, cli *mcp.Cliente, p equipe.Pedido, c ia.Chama
 	return equipe.Devolver(ctx, c.Nome, p.Quem.TenantID, texto, err, frase)
 }
 
-// corrigirNorma troca, em args, a norma que o servidor não entendeu ("CPC (Lei nº 13.105/2015)") pela que está dentro
+// CorrigirNorma troca, em args, a norma que o servidor não entendeu ("CPC (Lei nº 13.105/2015)") pela que está dentro
 // dela. O número com ano vem antes do nome, que pode ser só o começo de outro: "Código Civil de 1916 (Lei 3.071/1916)".
-func corrigirNorma(args map[string]any, err error) bool {
+func CorrigirNorma(args map[string]any, err error) bool {
 	if !errors.Is(err, mcp.ErrFerramenta) || !reNormaRecusada.MatchString(err.Error()) {
 		return false
 	}

@@ -52,6 +52,23 @@ func TestConversar_TextoParcialChegaDuranteAResposta(t *testing.T) {
 	}
 }
 
+// A marca chega partida em dois pedaços do stream: aberta não aparece na tela, fechada vira o nome do arquivo.
+func TestConversar_MarcaInternaPartidaNoStream(t *testing.T) {
+	corpo := `data: {"type":"response.output_text.delta","delta":"Vence em maio \ue200cite\ue202Contr"}` + "\n\n" +
+		`data: {"type":"response.output_text.delta","delta":"ato.pdf\ue201."}` + "\n\n" +
+		`data: {"type":"response.completed","response":{"status":"completed","output":[{"type":"message","content":[{"type":"output_text",` +
+		`"text":"Vence em maio \ue200cite\ue202Contrato.pdf\ue201."}]}]}}` + "\n\n"
+	var parciais []string
+	r, err := servidor(t, http.StatusOK, corpo, nil).Conversar(ComParcial(t.Context(), func(s string) { parciais = append(parciais, s) }), pedidoSimples())
+	if err != nil {
+		t.Fatal(err)
+	}
+	const quero = "Vence em maio (Contrato.pdf)."
+	if r.Texto != quero || parciais[0] != "Vence em maio" || parciais[len(parciais)-1] != quero {
+		t.Errorf("texto = %q, parciais = %q; quero o começo sem a marca aberta e %q no fim", r.Texto, parciais, quero)
+	}
+}
+
 func TestConversar_StreamFalhouCaiNaChamadaInteira(t *testing.T) {
 	falhas := map[string]struct {
 		status int
