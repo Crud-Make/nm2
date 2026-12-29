@@ -12,6 +12,7 @@
 ## Comportamento esperado
 
 1. **Criar tarefa** e **elaborar minuta** já existem; passam a sair também de resposta que cruzou áreas, com o que foi lido.
+   **Feito:** `preparar_acao` no coordenador (decisão 040), uma por pergunta e só com o pedido da pessoa na última mensagem.
 2. **Sugerir distribuição:** dado um conjunto de tarefas atrasadas ou sem responsável, o Caco propõe quem assume cada uma, com o
    motivo (carga atual, quem já cuida do cliente) e o antes e depois. Um cartão só, com a lista inteira.
 3. **Organizar acompanhamento:** dado um cliente ou processo, propõe as próximas datas de retorno e, aceito, cria uma tarefa por
@@ -30,7 +31,7 @@
 ## Agente integrado
 
 **Agentic Workflow.** Ferramentas novas, todas só com cartão (nível 2): `propor_distribuicao`, `propor_acompanhamento`,
-`propor_relatorio`.
+`propor_relatorio`. No coordenador, `preparar_acao` pede o cartão à área dona da ação.
 
 ## Dados
 
