@@ -37,6 +37,8 @@ type Portao struct {
 	Suspenso bool
 	Liberada string
 	Proposta *Acao
+	// SoPropoe é o pedido que leu a internet (spec 107): nada grava sem o cartão, nem com o teto do tenant acima do padrão.
+	SoPropoe bool
 	// Conferir, se o dono der, recusa a chamada antes de ela virar proposta (o alvo que quem pede não vê).
 	Conferir func(context.Context, ia.Chamada) (r ia.Resultado, recusada bool)
 	Modelo   ia.Modelo    // o aceite troca o modelo pelo Roteirizado
@@ -83,8 +85,25 @@ func Permite(ctx context.Context, nome string, nivel int) bool {
 		if p.Liberada != "" && p.Liberada == nome {
 			return true
 		}
+		if p.SoPropoe {
+			teto = min(teto, TetoPadrao)
+			if nivel == NivelAssistente && !soMontaCartao(nome) {
+				return false
+			}
+		}
 	}
 	return nivel >= NivelConsultivo && nivel <= teto
+}
+
+// viraCartao diz se a ferramenta barrada vira proposta em vez de negada.
+func viraCartao(p *Portao, nivel int) bool {
+	return nivel == NivelExecutivo || nivel == NivelAutonomo || p.SoPropoe && nivel == NivelAssistente && p.Teto >= NivelAssistente
+}
+
+// soMontaCartao são as de nível 2 que já param no cartão. As outras (rascunho de documento, cálculo) gravam na hora, e a
+// ferramenta nova nasce contada entre elas.
+func soMontaCartao(nome string) bool {
+	return strings.HasPrefix(nome, "propor_") || nome == "anexar_calculo_ao_processo"
 }
 
 // barrar decide antes de rodar a ferramenta: suspenso recusa; acima do teto, nível 3 e 4 viram proposta (cartão) e o
@@ -105,7 +124,7 @@ func barrar(ctx context.Context, fs []ia.Ferramenta, c ia.Chamada) (ia.Resultado
 		}
 		return ia.Resultado{}, false
 	}
-	if p == nil || p.Dominio == "" || (f.Nivel != NivelExecutivo && f.Nivel != NivelAutonomo) {
+	if p == nil || p.Dominio == "" || !viraCartao(p, f.Nivel) {
 		Negar(ctx, f.Nome, MotivoNivelBloqueado, nil)
 		return ia.Resultado{Conteudo: "Isso eu não posso fazer: está acima do que o escritório liberou para o Caco, " +
 			"mesmo para quem administra. Diga isso à pessoa e ofereça uma minuta ou uma proposta para ela fazer.", Erro: true}, true
