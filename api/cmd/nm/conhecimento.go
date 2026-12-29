@@ -53,6 +53,9 @@ const instrucaoFoto = "Transcreva todo o texto visível desta imagem, fiel, e de
 	"Responda só com isso, em português, sem comentários."
 
 const instrucaoPDF = "Transcreva o texto deste documento digitalizado, fiel, sem resumir, na ordem das páginas. " +
+	"Tabela: uma linha de texto por linha da tabela, com o nome do item e todos os valores dele juntos, células separadas por \" | \"; " +
+	"a primeira linha é o cabeçalho das colunas. Copie cada número exatamente como está. Não adivinhe nem complete: " +
+	"palavra, número ou célula que não dá para ler sai como [ilegível]. " +
 	"Responda só com o texto transcrito, sem comentários."
 
 func (l leitorDeMidia) LerImagem(ctx context.Context, tenant pgtype.UUID, mime string, dados []byte) (string, error) {

@@ -69,13 +69,19 @@ func conferirAuditoria(t *testing.T, a Auditoria) {
 	}
 }
 
-// Spec 091, item 9: fonte do Drive indexada pelo fragmentador antigo volta para a fila mesmo com o mesmo hash, e a
-// reindexação grava a versão nova com tarefa_id; a do fragmentador atual não volta.
-func TestRefragmentar_SoDriveNoFragmentadorAntigo(t *testing.T) {
+// Spec 091, item 9, e spec 105, item 5: fonte do fragmentador antigo, do Drive ou enviada à mão, volta para a fila mesmo
+// com o mesmo hash; com os mesmos trechos, a versão ativa é confirmada sem embedding. A do fragmentador atual e a lida
+// em parte não voltam.
+func TestRefragmentar_TodaOrigemNoFragmentadorAntigo(t *testing.T) {
 	b := novaBase(t)
 	antiga := b.indexada(t, b.a, "Drive · espacos/12/006.md", tipoDocumento, espacoClickUp)
 	atual := b.indexada(t, b.a, "Drive · espacos/12/007.md", tipoDocumento, espacoClickUp)
 	outra := b.indexada(t, b.a, "Manual", tipoDocumento, espacoClickUp)
+	parcial := b.indexada(t, b.a, "Preços", tipoDocumento, espacoClickUp)
+	if _, err := b.pool.Exec(t.Context(), `UPDATE versoes_conhecimento SET fragmentador = $2 WHERE fonte_id = $1`,
+		parcial, -fragmentadorAtual); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := b.pool.Exec(t.Context(), `UPDATE versoes_conhecimento v SET fragmentador = 1 FROM fontes_conhecimento f
 		WHERE f.tenant_id = v.tenant_id AND f.versao_ativa_id = v.id AND f.id = ANY($1)`,
 		[]any{antiga, outra}); err != nil {
@@ -84,10 +90,10 @@ func TestRefragmentar_SoDriveNoFragmentadorAntigo(t *testing.T) {
 	if _, err := b.s.Refragmentar(t.Context(), 1000); err != nil {
 		t.Fatal(err)
 	}
-	if e := b.estado(t, b.a, antiga); e != estadoIndexando {
-		t.Fatalf("a antiga do Drive ficou %s", e)
+	if a, o := b.estado(t, b.a, antiga), b.estado(t, b.a, outra); a != estadoIndexando || o != estadoIndexando {
+		t.Fatalf("a antiga do Drive ficou %s e a enviada à mão, %s", a, o)
 	}
-	if b.estado(t, b.a, atual) != estadoPronta || b.estado(t, b.a, outra) != estadoPronta {
+	if b.estado(t, b.a, atual) != estadoPronta || b.estado(t, b.a, parcial) != estadoPronta {
 		t.Fatal("refragmentou fonte que não devia")
 	}
 	antes := b.falso.chamadas.Load()
@@ -98,7 +104,7 @@ func TestRefragmentar_SoDriveNoFragmentadorAntigo(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if b.falso.chamadas.Load() == antes || f.Estado != estadoPronta || f.FragmentadorAtivo != fragmentadorAtual {
+	if b.falso.chamadas.Load() != antes || f.Estado != estadoPronta || f.FragmentadorAtivo != fragmentadorAtual {
 		t.Fatalf("reindexação: estado %s, fragmentador %d", f.Estado, f.FragmentadorAtivo)
 	}
 }

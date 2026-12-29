@@ -94,6 +94,16 @@ func textoNoOriginal(corpo, original string) bool {
 	return false
 }
 
+// linhasNoOriginal confere linha a linha: o trecho de tabela repete o título e o cabeçalho, longe da linha dele.
+func linhasNoOriginal(corpo, original string) bool {
+	for l := range strings.Lines(corpo) {
+		if !strings.Contains(original, semEspacos(l)) {
+			return false
+		}
+	}
+	return true
+}
+
 // problemasDoTrecho aplica as regras a, b e c a um trecho; estranhos são os IDs de outra tarefa rotulados ou de
 // marcador do export (o marcador da tarefa seguinte dentro do trecho é a mistura de tarefas).
 func problemasDoTrecho(t trechoGravado, original string, conferirTexto bool) (tipos, estranhos []string) {
@@ -101,7 +111,7 @@ func problemasDoTrecho(t trechoGravado, original string, conferirTexto bool) (ti
 		tipos = append(tipos, ProblemaCabecalho)
 	}
 	corpo := corpoDoTrecho(t)
-	if conferirTexto && !textoNoOriginal(corpo, original) {
+	if conferirTexto && !textoNoOriginal(corpo, original) && (t.tarefa != "" || !linhasNoOriginal(corpo, original)) {
 		tipos = append(tipos, ProblemaTextoAusente)
 	}
 	for _, id := range append(idsRotulados(corpo), idsDosMarcadores(corpo)...) {

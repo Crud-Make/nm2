@@ -107,10 +107,10 @@ func (q *Queries) ArquivarFonte(ctx context.Context, arg ArquivarFonteParams) (i
 const ativarVersao = `-- name: AtivarVersao :execrows
 WITH fonte AS (
     UPDATE fontes_conhecimento f
-    SET versao_ativa_id = $4, estado = 'pronta', motivo = '', atualizada_em = now()
+    SET versao_ativa_id = $4, estado = 'pronta', motivo = $5, atualizada_em = now()
     FROM versoes_conhecimento nova
-    WHERE f.tenant_id = $3 AND f.id = $5 AND f.estado <> 'arquivada'
-      AND f.versao_ativa_id IS NOT DISTINCT FROM $6::uuid
+    WHERE f.tenant_id = $3 AND f.id = $6 AND f.estado <> 'arquivada'
+      AND f.versao_ativa_id IS NOT DISTINCT FROM $7::uuid
       AND nova.tenant_id = f.tenant_id AND nova.id = $4 AND nova.fonte_id = f.id
       AND nova.hash_conteudo = f.hash_conteudo
     RETURNING f.id
@@ -125,6 +125,7 @@ type AtivarVersaoParams struct {
 	Tokens     int32
 	TenantID   pgtype.UUID
 	VersaoID   pgtype.UUID
+	Motivo     string
 	FonteID    pgtype.UUID
 	AnteriorID pgtype.UUID
 }
@@ -137,6 +138,7 @@ func (q *Queries) AtivarVersao(ctx context.Context, arg AtivarVersaoParams) (int
 		arg.Tokens,
 		arg.TenantID,
 		arg.VersaoID,
+		arg.Motivo,
 		arg.FonteID,
 		arg.AnteriorID,
 	)
@@ -492,6 +494,43 @@ func (q *Queries) ChavesDasFontesCanal(ctx context.Context, tenantID pgtype.UUID
 		return nil, err
 	}
 	return items, nil
+}
+
+const confirmarVersao = `-- name: ConfirmarVersao :execrows
+WITH fonte AS (
+    UPDATE fontes_conhecimento f SET estado = 'pronta', motivo = $4, atualizada_em = now()
+    WHERE f.tenant_id = $2 AND f.id = $5 AND f.estado <> 'arquivada'
+      AND f.versao_ativa_id = $3::uuid AND f.hash_conteudo = $6
+    RETURNING f.id
+)
+UPDATE versoes_conhecimento v SET fragmentador = $1
+WHERE v.tenant_id = $2 AND v.id = $3::uuid AND v.fonte_id IN (SELECT id FROM fonte)
+`
+
+type ConfirmarVersaoParams struct {
+	Fragmentador int16
+	TenantID     pgtype.UUID
+	VersaoID     pgtype.UUID
+	Motivo       string
+	FonteID      pgtype.UUID
+	HashConteudo string
+}
+
+// O corte novo deu os mesmos trechos: a versão ativa segue no ar e só passa a contar como do fragmentador atual.
+// 0 linhas: a fonte mudou no meio (o job relê).
+func (q *Queries) ConfirmarVersao(ctx context.Context, arg ConfirmarVersaoParams) (int64, error) {
+	result, err := q.db.Exec(ctx, confirmarVersao,
+		arg.Fragmentador,
+		arg.TenantID,
+		arg.VersaoID,
+		arg.Motivo,
+		arg.FonteID,
+		arg.HashConteudo,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const contarFontesPorEstado = `-- name: ContarFontesPorEstado :many
@@ -1172,9 +1211,10 @@ SELECT set_config('hnsw.iterative_scan', 'strict_order', true), set_config('hnsw
        set_config('plan_cache_mode', 'force_custom_plan', true)
 `
 
-// Na mesma transação da BuscarTrechos: o HNSW filtra depois do índice e, sem isto, devolve menos de k. ef_search 100: em 20
-// mil trechos gerados, os 40 do padrão perderam 23% dos 10 mais próximos; 100, 5%; 200, 1%, mas lendo 60% mais páginas
-// que 100. O plano é refeito a cada busca: o genérico, guardado na conexão, ignoraria os filtros e a escolha da EscolherPlanoDaBusca.
+// Na mesma transação da BuscarTrechos: o HNSW filtra depois do índice e, sem isto, devolve menos de k. ef_search 100:
+// medido em produção (10 perguntas), acha 99% dos 10 mais próximos em 3 a 362 ms; os 40 do padrão acham 96%, e 200 acha
+// os mesmos 99% em 8 a 742 ms, por ler mais disco. O plano é refeito a cada busca: o genérico, guardado na conexão,
+// ignoraria os filtros e a escolha da EscolherPlanoDaBusca.
 func (q *Queries) LigarBuscaIterativa(ctx context.Context) error {
 	_, err := q.db.Exec(ctx, ligarBuscaIterativa)
 	return err
@@ -1326,8 +1366,9 @@ func (q *Queries) ListarFontes(ctx context.Context, arg ListarFontesParams) ([]L
 const listarParaRefragmentar = `-- name: ListarParaRefragmentar :many
 SELECT f.tenant_id, f.id FROM fontes_conhecimento f
 JOIN versoes_conhecimento v ON v.tenant_id = f.tenant_id AND v.id = f.versao_ativa_id
-WHERE f.estado = 'pronta' AND f.nome LIKE 'Drive · %' AND v.fragmentador < $1
-ORDER BY f.tenant_id, f.id
+WHERE f.estado = 'pronta' AND abs(v.fragmentador) < $1::smallint
+ORDER BY NOT (f.nome LIKE 'CACO-%' OR EXISTS (SELECT 1 FROM drive_arquivos d
+             WHERE d.tenant_id = f.tenant_id AND d.fonte_id = f.id AND d.caminho ILIKE 'TREINAMENTO CACO/%')), f.tenant_id, f.id
 LIMIT $2
 `
 
@@ -1341,8 +1382,9 @@ type ListarParaRefragmentarRow struct {
 	ID       pgtype.UUID
 }
 
-// Job de sistema (todos os escritórios, spec 091 item 9): fontes do Drive prontas cuja versão ativa veio de um
-// fragmentador anterior. Só as prontas: a que falhou não volta sozinha a cada rodada.
+// Job de sistema (todos os escritórios, spec 091 item 9 e spec 105 item 5): fontes prontas, de qualquer origem, cuja
+// versão ativa veio de um fragmentador anterior. Só as prontas: a que falhou não volta sozinha a cada rodada; a lida em
+// parte (número negativo) só volta quando o fragmentador sobe. A pasta TREINAMENTO CACO e as bases CACO-* vão primeiro.
 func (q *Queries) ListarParaRefragmentar(ctx context.Context, arg ListarParaRefragmentarParams) ([]ListarParaRefragmentarRow, error) {
 	rows, err := q.db.Query(ctx, listarParaRefragmentar, arg.Fragmentador, arg.Limite)
 	if err != nil {

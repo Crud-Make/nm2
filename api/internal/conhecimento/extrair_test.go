@@ -25,6 +25,11 @@ func pdfVazio() []byte {
 		"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << >> >>",
 		"<< /Length 0 >>\nstream\n\nendstream",
 	}
+	return montarPDF(objs)
+}
+
+// montarPDF numera os objetos (o 1 é o catálogo) e escreve o índice.
+func montarPDF(objs []string) []byte {
 	var b bytes.Buffer
 	b.WriteString("%PDF-1.4\n")
 	offsets := make([]int, len(objs))

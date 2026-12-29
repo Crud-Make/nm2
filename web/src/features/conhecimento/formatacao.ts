@@ -39,8 +39,13 @@ export function situacaoEmFrase({ situacao, valeAte }: Material): string {
     : `${SITUACOES[situacao]}, vale até ${dia}`;
 }
 
+// pronta com motivo é a lida em parte
 export function podeIndexarDeNovo(material: Material): boolean {
-  return material.estado === "falhou" || material.estado === "sem_credencial";
+  return (
+    material.estado === "falhou" ||
+    material.estado === "sem_credencial" ||
+    (material.estado === "pronta" && Boolean(material.motivo))
+  );
 }
 
 // documento enviado como arquivo não troca o texto pela tela (409 da API)
