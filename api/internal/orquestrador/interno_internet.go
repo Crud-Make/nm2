@@ -52,6 +52,7 @@ type pesquisa struct {
 	bloco  string // entra no pedido de quem responde
 	aviso  string // por que não pesquisou ou não deu certo; o código põe na resposta
 	fontes []ia.Citacao
+	links  []string // os do material do escritório e da conversa: ficam no corpo da resposta
 	custo  float64
 	pediu  bool // houve tema: vale a regra dos links
 	saiu   bool // o tema foi ao provedor
@@ -86,11 +87,7 @@ func (n *Interno) pesquisar(ctx context.Context, p db.PedidosAgenteInterno, domi
 	if err != nil {
 		return nao("sem_nomes", avisoInternetFalhou, err)
 	}
-	var ditas []string
-	for _, m := range conversa {
-		ditas = append(ditas, m.Texto)
-	}
-	tema, ok := minutas.TemaPublico(e.tema, strings.Join(ditas, "\n"), nomes)
+	tema, ok := minutas.TemaPublico(e.tema, strings.Join(textosDe(conversa), "\n"), nomes)
 	if !ok {
 		return nao("tema_recusado", avisoTemaRecusado, nil)
 	}
@@ -103,6 +100,14 @@ func (n *Interno) pesquisar(ctx context.Context, p db.PedidosAgenteInterno, domi
 	}
 	n.mostrarParcial(p, textoPesquisando)
 	return n.chamarInternet(ctx, p, tema, e.juridico || dominio == dominioLeis || dominio == dominioJurisp || leis.CitaLei.MatchString(tema))
+}
+
+func textosDe(conversa []ia.Mensagem) []string {
+	ts := make([]string, len(conversa))
+	for i, m := range conversa {
+		ts[i] = m.Texto
+	}
+	return ts
 }
 
 // chamarInternet faz a pesquisa do tema já limpo e grava o que ela usou.
@@ -174,5 +179,5 @@ func (n *Interno) concluirPesquisa(ctx context.Context, p db.PedidosAgenteIntern
 		logFalha(ctx, p, "gravar pesquisa na internet", err)
 	}
 	slog.InfoContext(ctx, "agente_interno.internet", "tenant_id", p.TenantID.String(), "pedido_id", p.ID.String(),
-		"resultado", resultado, "buscas_web", uso.BuscasWeb, "fontes", len(fontes), "dur_ms", durou.Milliseconds())
+		"resultado", resultado, "custo_desconhecido", resultado == internetDemorou, "buscas_web", uso.BuscasWeb, "fontes", len(fontes), "dur_ms", durou.Milliseconds())
 }

@@ -44,6 +44,7 @@ type Portao struct {
 	Modelo   ia.Modelo    // o aceite troca o modelo pelo Roteirizado
 	Anexo    *Anexo       // o documento anexado no pedido, já guardado; vai no roteiro da proposta
 	Cliente  string       // a pasta aberta na tela (pgtype.UUID em texto); vai no roteiro
+	Lidos    []string     // o que as ferramentas devolveram: de onde pode vir um link do escritório (spec 107, item 6)
 	feitas   []ia.Chamada // chamadas de leitura antes da proposta: o aceite as repete para chegar ao mesmo destino
 }
 

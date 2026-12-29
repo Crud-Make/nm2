@@ -171,7 +171,7 @@ func (n *Interno) responderConversa(ctx context.Context, p db.PedidosAgenteInter
 	}
 	esperarInternet := n.pesquisarInternet(ctx, p, dominio, e, conversa) // corre junto com a busca na base
 	material := base(ctx, p, dominio, e.buscas)
-	internet := esperarInternet()
+	internet := esperarInternet().comLinksDe(append(textosDe(conversa), material)...)
 	falhou.custo += internet.custo
 	if dominio == dominioNenhum { // fora dos domínios: chat livre com a memória do escritório
 		s := n.conversaLivre(n.comParcial(ctx, p, internet.parcial), p, quem, conversa, material+internet.bloco, falhou.custo)
@@ -208,7 +208,7 @@ func (n *Interno) responderConversa(ctx context.Context, p db.PedidosAgenteInter
 		s = n.conversaLivre(n.comParcial(ctx, p, internet.parcial), p, quem, conversa, vazio+internet.bloco, s.custo)
 		s.dominio, s.ferramentas = dominio, resp.Ferramentas
 	}
-	return internet.aplicar(s, time.Now())
+	return internet.comLinksDe(pt.Lidos...).aplicar(s, time.Now())
 }
 
 // acervoVazio é o bloco que diz a quem responde pela internet o que houve com a base: consultada sem achar nada ou fora
