@@ -124,7 +124,7 @@ func conferirOpcoes(ops, anterior []OpcaoCampo) ([]OpcaoCampo, error) {
 	saida := make([]OpcaoCampo, 0, len(ops))
 	for _, o := range ops {
 		o.Nome = strings.TrimSpace(o.Nome)
-		if n := utf8.RuneCountInString(o.Nome); n < 1 || n > 60 || temNUL(o.Nome) {
+		if n := utf8.RuneCountInString(o.Nome); n < 1 || n > 60 || TemNUL(o.Nome) {
 			return nil, regra422("Nome da opção deve ter de 1 a 60 caracteres")
 		}
 		if !padraoCor.MatchString(o.Cor) {

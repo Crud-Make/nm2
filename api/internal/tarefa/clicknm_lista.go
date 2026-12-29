@@ -113,17 +113,17 @@ func listaUnica(ctx context.Context, q *db.Queries, quem sessao.Identidade, espa
 
 func criarListaHTTP(b Transacional) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		chave, ok := chaveValidaOuRecusa(w, r)
+		chave, ok := ChaveValidaOuRecusa(w, r)
 		if !ok {
 			return
 		}
 		var c corpoLista
 		var espaco pgtype.UUID
-		err := lerCorpo(r, &c)
+		err := LerCorpo(r, &c)
 		mudar, pasta, okPasta := c.pasta()
 		if err != nil || c.EspacoID == nil || espaco.Scan(*c.EspacoID) != nil || c.Nome == nil || c.Posicao != nil ||
 			!okPasta || (mudar && !pasta.Valid) {
-			recusarCorpo(w, err)
+			RecusarCorpo(w, err)
 			return
 		}
 		if t := conferirNomeCor(c.Nome, c.Cor); t != "" {
@@ -134,9 +134,9 @@ func criarListaHTTP(b Transacional) http.HandlerFunc {
 		quem, _ := sessao.Ler(r.Context())
 		l, err := CriarLista(r.Context(), b, quem, espaco, pasta, c)
 		if err != nil {
-			falharClickNM(w, r, "criar lista", err)
+			FalharClickNM(w, r, "criar lista", err)
 			return
 		}
-		responder(w, http.StatusCreated, l)
+		Responder(w, http.StatusCreated, l)
 	}
 }

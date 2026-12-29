@@ -44,7 +44,7 @@ func painelVisivel(ctx context.Context, q *db.Queries, quem sessao.Identidade, i
 // resto é como não gerado, na leitura e no limite de 5 min.
 func leituraDoResumo(quem sessao.Identidade, v db.Visualizaco) db.LerResumoPainelParams {
 	return db.LerResumoPainelParams{TenantID: quem.TenantID, VisualizacaoID: v.ID, UsuarioID: quem.UsuarioID,
-		SoSemPrivado: lidoPorQuemNaoVe(v) && !podeVerPrivado(quem.Papel)}
+		SoSemPrivado: lidoPorQuemNaoVe(v) && !PodeVerPrivado(quem.Papel)}
 }
 
 // LerResumoPainel devolve o resumo guardado do painel; nil quando ainda não foi gerado (204).

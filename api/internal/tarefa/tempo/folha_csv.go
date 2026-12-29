@@ -1,4 +1,4 @@
-package tarefa
+package tempo
 
 import (
 	"bytes"
@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
+	"github.com/Crud-Make/nm2/api/internal/tarefa"
 )
 
 // bomUTF8 faz o Excel em pt-BR abrir o CSV como UTF-8 (decisão 024).
@@ -75,7 +76,7 @@ func protegerCelulas(celulas []string) []string {
 	return celulas
 }
 
-func exportarFolhaHTTP(b Banco, d Donos) http.HandlerFunc {
+func exportarFolhaHTTP(b tarefa.Banco, d tarefa.Donos) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		u, dia, ok := pedidoDaFolha(r)
 		if !ok {

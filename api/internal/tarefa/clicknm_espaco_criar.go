@@ -43,7 +43,7 @@ type corpoEspaco struct {
 func conferirNomeCor(nome, cor *string) string {
 	if nome != nil {
 		*nome = strings.TrimSpace(*nome)
-		if n := utf8.RuneCountInString(*nome); n < 1 || n > 100 || temNUL(*nome) {
+		if n := utf8.RuneCountInString(*nome); n < 1 || n > 100 || TemNUL(*nome) {
 			return tituloNomeNo
 		}
 	}
@@ -57,7 +57,7 @@ func (c corpoEspaco) conferir() string {
 	if t := conferirNomeCor(c.Nome, c.Cor); t != "" {
 		return t
 	}
-	if c.Icone != nil && (utf8.RuneCountInString(*c.Icone) > 40 || temNUL(*c.Icone)) {
+	if c.Icone != nil && (utf8.RuneCountInString(*c.Icone) > 40 || TemNUL(*c.Icone)) {
 		return tituloIcone
 	}
 	if len(c.Membros) > 200 {
@@ -157,8 +157,8 @@ func textoDe(s *string) pgtype.Text {
 	return pgtype.Text{String: *s, Valid: true}
 }
 
-// chaveValidaOuRecusa lê a Idempotency-Key (ausente = nula) e recusa com 400 a fora do formato do contrato.
-func chaveValidaOuRecusa(w http.ResponseWriter, r *http.Request) (pgtype.UUID, bool) {
+// ChaveValidaOuRecusa lê a Idempotency-Key (ausente = nula) e recusa com 400 a fora do formato do contrato.
+func ChaveValidaOuRecusa(w http.ResponseWriter, r *http.Request) (pgtype.UUID, bool) {
 	var chave pgtype.UUID
 	if h := r.Header.Get("Idempotency-Key"); h != "" && chave.Scan(h) != nil {
 		sessao.Problema(w, http.StatusBadRequest, tituloChave)
@@ -169,13 +169,13 @@ func chaveValidaOuRecusa(w http.ResponseWriter, r *http.Request) (pgtype.UUID, b
 
 func criarEspacoHTTP(b Transacional) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		chave, ok := chaveValidaOuRecusa(w, r)
+		chave, ok := ChaveValidaOuRecusa(w, r)
 		if !ok {
 			return
 		}
 		var c corpoEspaco
-		if err := lerCorpo(r, &c); err != nil || c.Nome == nil || c.Cor == nil || c.Privado == nil || c.Posicao != nil {
-			recusarCorpo(w, err)
+		if err := LerCorpo(r, &c); err != nil || c.Nome == nil || c.Cor == nil || c.Privado == nil || c.Posicao != nil {
+			RecusarCorpo(w, err)
 			return
 		}
 		if t := c.conferir(); t != "" {
@@ -186,9 +186,9 @@ func criarEspacoHTTP(b Transacional) http.HandlerFunc {
 		quem, _ := sessao.Ler(r.Context())
 		e, err := CriarEspaco(r.Context(), b, quem, c)
 		if err != nil {
-			falharClickNM(w, r, "criar espaço", err)
+			FalharClickNM(w, r, "criar espaço", err)
 			return
 		}
-		responder(w, http.StatusCreated, e)
+		Responder(w, http.StatusCreated, e)
 	}
 }

@@ -14,15 +14,15 @@ import (
 
 // RotasClickNMCards entrega a consulta de um card do painel (spec 055-I; decisão 025).
 func RotasClickNMCards(v sessao.Validador, b Transacional) []rota.Rota {
-	return []rota.Rota{{Metodo: http.MethodPost, Caminho: "/v1/clicknm/consulta-card", Handler: limitarCorpo(corpoMaxConsulta,
+	return []rota.Rota{{Metodo: http.MethodPost, Caminho: "/v1/clicknm/consulta-card", Handler: LimitarCorpo(corpoMaxConsulta,
 		sessao.Proteger(v, sessao.Atendente, limite.Novo(120, time.Minute), consultarCardHTTP(b)))}}
 }
 
 func consultarCardHTTP(b Transacional) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		var p PedidoCard
-		if err := lerCorpo(r, &p); err != nil {
-			recusarCorpo(w, err)
+		if err := LerCorpo(r, &p); err != nil {
+			RecusarCorpo(w, err)
 			return
 		}
 		quem, _ := sessao.Ler(r.Context())
@@ -32,9 +32,9 @@ func consultarCardHTTP(b Transacional) http.HandlerFunc {
 			return
 		}
 		if err != nil {
-			falharClickNM(w, r, "consultar card", err)
+			FalharClickNM(w, r, "consultar card", err)
 			return
 		}
-		responder(w, http.StatusOK, res)
+		Responder(w, http.StatusOK, res)
 	}
 }

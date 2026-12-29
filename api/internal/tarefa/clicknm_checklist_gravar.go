@@ -29,7 +29,7 @@ const (
 
 func textoInvalido(s string, maximo int) bool {
 	n := utf8.RuneCountInString(s)
-	return n < 1 || n > maximo || temNUL(s)
+	return n < 1 || n > maximo || TemNUL(s)
 }
 
 // CriarChecklist cria o checklist no fim da tarefa, com os itens dados na ordem (spec 055, item 12).
@@ -56,7 +56,7 @@ func CriarChecklist(ctx context.Context, b Transacional, quem sessao.Identidade,
 }
 
 func criarChecklistNaTransacao(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, tarefa pgtype.UUID, nome string, itens []string) (pgtype.UUID, error) {
-	if _, err := tarefaVisivel(ctx, tx, quem, tarefa); err != nil {
+	if _, err := TarefaVisivel(ctx, tx, quem, tarefa); err != nil {
 		return pgtype.UUID{}, err
 	}
 	if _, err := travarLinha(ctx, tx, quem.TenantID, tarefa); err != nil {

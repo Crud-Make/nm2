@@ -106,8 +106,8 @@ func editarAlvoMetaHTTP(b Transacional) http.HandlerFunc {
 			return
 		}
 		var e EdicaoAlvoMeta
-		if err := lerCorpo(r, &e); err != nil {
-			recusarCorpo(w, err)
+		if err := LerCorpo(r, &e); err != nil {
+			RecusarCorpo(w, err)
 			return
 		}
 		a, err := EditarAlvoMeta(r.Context(), b, quem, id, e)

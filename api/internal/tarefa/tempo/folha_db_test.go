@@ -1,4 +1,4 @@
-package tarefa
+package tempo
 
 import (
 	"errors"
@@ -10,6 +10,7 @@ import (
 
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/testebanco"
+	"github.com/Crud-Make/nm2/api/internal/tarefa"
 	"github.com/Crud-Make/nm2/api/internal/tarefa/internal/db"
 )
 
@@ -21,9 +22,9 @@ func TestFolhaDaSemanaPapelEEspacoPrivado(t *testing.T) {
 	c := novoClickNM(t, pool)
 	d := equipeDoPool(pool)
 	publica := naEntrada(t, pool, c, db.CriarTarefaParams{Descricao: "Pública"})
-	_, lista, st := privado(t, pool, c)
+	lista, aFazer := listaPrivada(t, pool, c)
 	sigilo := naEntrada(t, pool, c, db.CriarTarefaParams{Descricao: "Sigilo"})
-	paraLista(t, pool, c, sigilo, lista, uuidDe(t, st["A fazer"]))
+	paraLista(t, pool, c, sigilo, lista, aFazer)
 	bia, caio := atendenteNovo(t, pool, c.escritorio), atendenteNovo(t, pool, c.escritorio)
 	// terça 03/11/2026 às 23h30 em São Paulo já é quarta em UTC: conta na terça.
 	terca := time.Date(2026, 11, 4, 2, 30, 0, 0, time.UTC)
@@ -73,23 +74,23 @@ func TestTempoTenantBNaoAlcancaA(t *testing.T) {
 	ctx := t.Context()
 	c := novoClickNM(t, pool)
 	d := equipeDoPool(pool)
-	tarefa := naEntrada(t, pool, c, db.CriarTarefaParams{})
-	l, err := LancarTempo(ctx, pool, d, c.quem(), tarefa, NovoTempo{Inicio: time.Now().Add(-time.Hour), Fim: time.Now(), DuracaoSeg: 3600})
+	tarefaID := naEntrada(t, pool, c, db.CriarTarefaParams{})
+	l, err := LancarTempo(ctx, pool, d, c.quem(), tarefaID, NovoTempo{Inicio: time.Now().Add(-time.Hour), Fim: time.Now(), DuracaoSeg: 3600})
 	if err != nil {
 		t.Fatal(err)
 	}
 	b := novoEscritorio(t, pool)
 	quemB := sessao.Identidade{TenantID: b.tenant, UsuarioID: b.usuario, Papel: sessao.Admin}
-	if _, err := ListarTempo(ctx, pool, d, quemB, tarefa); !errors.Is(err, ErrNaoEncontrada) {
+	if _, err := ListarTempo(ctx, pool, d, quemB, tarefaID); !errors.Is(err, tarefa.ErrNaoEncontrada) {
 		t.Fatalf("listar do A = %v", err)
 	}
-	if _, err := IniciarCronometro(ctx, pool, d, quemB, tarefa); !errors.Is(err, ErrNaoEncontrada) {
+	if _, err := IniciarCronometro(ctx, pool, d, quemB, tarefaID); !errors.Is(err, tarefa.ErrNaoEncontrada) {
 		t.Fatalf("cronômetro na tarefa do A = %v", err)
 	}
 	if err := ApagarTempo(ctx, pool, quemB, uuidDe(t, l.ID)); !errors.Is(err, ErrTempoNaoEncontrado) {
 		t.Fatalf("apagar o do A = %v", err)
 	}
-	if _, err := GravarEstimativas(ctx, pool, quemB, tarefa, nil); !errors.Is(err, ErrNaoEncontrada) {
+	if _, err := GravarEstimativas(ctx, pool, quemB, tarefaID, nil); !errors.Is(err, tarefa.ErrNaoEncontrada) {
 		t.Fatalf("estimativas do A = %v", err)
 	}
 	f, err := VerFolha(ctx, pool, d, quemB, pgtype.UUID{}, time.Now())

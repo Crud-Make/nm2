@@ -24,7 +24,7 @@ func ReagirComentario(ctx context.Context, b Transacional, d Donos, quem sessao.
 		return ComentarioTarefa{}, err
 	}
 	if !slices.Contains(emojisDaReacao, emoji) {
-		return ComentarioTarefa{}, recusaDoCampo("Reação fora das 7 do chat", "emoji")
+		return ComentarioTarefa{}, RecusaDoCampo("Reação fora das 7 do chat", "emoji")
 	}
 	err = eventos.EmTransacao(ctx, b, func(tx pgx.Tx) error {
 		q := db.New(tx)
@@ -41,7 +41,7 @@ func ReagirComentario(ctx context.Context, b Transacional, d Donos, quem sessao.
 		if mudou == 0 {
 			return nil
 		}
-		acesso, err := tarefaVisivel(ctx, tx, quem, c.TarefaID)
+		acesso, err := TarefaVisivel(ctx, tx, quem, c.TarefaID)
 		if err != nil {
 			return err
 		}
@@ -65,6 +65,6 @@ func reagirComentarioHTTP(b Transacional, d Donos, tirar bool) http.HandlerFunc 
 			falharConversa(w, r, "reagir ao comentário", err)
 			return
 		}
-		responder(w, http.StatusOK, c)
+		Responder(w, http.StatusOK, c)
 	}
 }

@@ -128,7 +128,7 @@ func conferirTextoMeta(s *string, campo string, minimo, maximo int) error {
 		return nil
 	}
 	*s = strings.TrimSpace(*s)
-	if n := utf8.RuneCountInString(*s); n < minimo || n > maximo || temNUL(*s) {
+	if n := utf8.RuneCountInString(*s); n < minimo || n > maximo || TemNUL(*s) {
 		return regraCampoMeta("Texto inválido", campo)
 	}
 	return nil

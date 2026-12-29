@@ -1,4 +1,4 @@
-package tarefa
+package tempo
 
 import (
 	"context"
@@ -12,11 +12,12 @@ import (
 
 	"github.com/Crud-Make/nm2/api/internal/plataforma/eventos"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
+	"github.com/Crud-Make/nm2/api/internal/tarefa"
 	"github.com/Crud-Make/nm2/api/internal/tarefa/internal/db"
 )
 
 // errChaveDeOutraPessoa recusa a Idempotency-Key que outra pessoa já usou na tarefa: devolver o lançamento dela vazaria.
-var errChaveDeOutraPessoa = &ErrRegraClickNM{Status: http.StatusUnprocessableEntity, Titulo: "A Idempotency-Key já foi usada por outra pessoa"}
+var errChaveDeOutraPessoa = &tarefa.ErrRegraClickNM{Status: http.StatusUnprocessableEntity, Titulo: "A Idempotency-Key já foi usada por outra pessoa"}
 
 // NovoTempo é o lançamento manual já conferido; Usuario inválido (zero) = quem lança.
 type NovoTempo struct {
@@ -32,14 +33,14 @@ type NovoTempo struct {
 // LancarTempo grava o lançamento manual com o histórico e o tempo.lancado.v1; por outra pessoa só o gestor ou o admin,
 // e ela tem que ser da equipe. A mesma Idempotency-Key na tarefa devolve o já lançado,
 // só a quem o lançou.
-func LancarTempo(ctx context.Context, b Transacional, d Donos, quem sessao.Identidade, tarefa pgtype.UUID, n NovoTempo) (LancamentoTempo, error) {
-	if _, err := tarefaVisivel(ctx, b, quem, tarefa); err != nil {
+func LancarTempo(ctx context.Context, b tarefa.Transacional, d tarefa.Donos, quem sessao.Identidade, tarefaID pgtype.UUID, n NovoTempo) (LancamentoTempo, error) {
+	if _, err := tarefa.TarefaVisivel(ctx, b, quem, tarefaID); err != nil {
 		return LancamentoTempo{}, err
 	}
 	if err := conferirDonoDoTempo(ctx, d, quem, &n.Usuario); err != nil {
 		return LancamentoTempo{}, err
 	}
-	p := db.LancarTempoParams{TenantID: quem.TenantID, TarefaID: tarefa, UsuarioID: n.Usuario,
+	p := db.LancarTempoParams{TenantID: quem.TenantID, TarefaID: tarefaID, UsuarioID: n.Usuario,
 		Inicio: pgtype.Timestamptz{Time: n.Inicio, Valid: true}, Fim: pgtype.Timestamptz{Time: n.Fim, Valid: true},
 		DuracaoSeg: n.DuracaoSeg, Faturavel: n.Faturavel, Notas: n.Notas, Tags: semTagsNulas(n.Tags),
 		CriadoPor: quem.UsuarioID, ChaveIdempotencia: n.Chave}
@@ -49,10 +50,10 @@ func LancarTempo(ctx context.Context, b Transacional, d Donos, quem sessao.Ident
 		if l, err = db.New(tx).LancarTempo(ctx, p); err != nil {
 			return err
 		}
-		return registrarTempo(ctx, tx, quem, tarefa, nil, &l, true)
+		return registrarTempo(ctx, tx, quem, tarefaID, nil, &l, true)
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
-		l, err = db.New(b).TempoPorChave(ctx, db.TempoPorChaveParams{TenantID: quem.TenantID, TarefaID: tarefa, ChaveIdempotencia: n.Chave})
+		l, err = db.New(b).TempoPorChave(ctx, db.TempoPorChaveParams{TenantID: quem.TenantID, TarefaID: tarefaID, ChaveIdempotencia: n.Chave})
 		if err == nil && l.CriadoPor != quem.UsuarioID {
 			return LancamentoTempo{}, errChaveDeOutraPessoa
 		}
@@ -65,7 +66,7 @@ func LancarTempo(ctx context.Context, b Transacional, d Donos, quem sessao.Ident
 
 // conferirDonoDoTempo põe quem lança como dono quando não veio ninguém; outra pessoa exige gestor (403) e ser da
 // equipe (422).
-func conferirDonoDoTempo(ctx context.Context, d Donos, quem sessao.Identidade, usuario *pgtype.UUID) error {
+func conferirDonoDoTempo(ctx context.Context, d tarefa.Donos, quem sessao.Identidade, usuario *pgtype.UUID) error {
 	if !usuario.Valid || *usuario == quem.UsuarioID {
 		*usuario = quem.UsuarioID
 		return nil
@@ -78,7 +79,7 @@ func conferirDonoDoTempo(ctx context.Context, d Donos, quem sessao.Identidade, u
 		return fmt.Errorf("conferir pessoa do lançamento: %w", err)
 	}
 	if _, ok := nomes[*usuario]; !ok {
-		return recusaDoCampo("A pessoa não é da equipe", "usuarioId")
+		return tarefa.RecusaDoCampo("A pessoa não é da equipe", "usuarioId")
 	}
 	return nil
 }
@@ -103,8 +104,8 @@ type corpoLancarTempo struct {
 // novo confere o formato (400) e as regras (422 com o campo).
 func (c corpoLancarTempo) novo(agora time.Time) (NovoTempo, error) {
 	var n NovoTempo
-	if (c.Duracao != nil && c.Inicio != nil && c.Fim != nil) || !uuidOpcional(c.UsuarioID, &n.Usuario) {
-		return n, ErrPedidoInvalido
+	if (c.Duracao != nil && c.Inicio != nil && c.Fim != nil) || !tarefa.UUIDOpcional(c.UsuarioID, &n.Usuario) {
+		return n, tarefa.ErrPedidoInvalido
 	}
 	var err error
 	if n.Inicio, n.Fim, n.DuracaoSeg, err = intervalo(c.Duracao, c.Inicio, c.Fim, agora); err != nil {
@@ -120,19 +121,19 @@ func (c corpoLancarTempo) novo(agora time.Time) (NovoTempo, error) {
 	return n, nil
 }
 
-func lancarTempoHTTP(b Transacional, d Donos) http.HandlerFunc {
+func lancarTempoHTTP(b tarefa.Transacional, d tarefa.Donos) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		id, ok := tarefaVisivelDoCaminho(w, r, b)
+		id, ok := tarefa.TarefaVisivelDoCaminho(w, r, b)
 		if !ok {
 			return
 		}
-		chave, ok := chaveValidaOuRecusa(w, r)
+		chave, ok := tarefa.ChaveValidaOuRecusa(w, r)
 		if !ok {
 			return
 		}
 		var c corpoLancarTempo
-		if err := lerCorpo(r, &c); err != nil {
-			recusarCorpo(w, err)
+		if err := tarefa.LerCorpo(r, &c); err != nil {
+			tarefa.RecusarCorpo(w, err)
 			return
 		}
 		quem, _ := sessao.Ler(r.Context())
@@ -141,7 +142,7 @@ func lancarTempoHTTP(b Transacional, d Donos) http.HandlerFunc {
 			n.Chave = chave
 			var l LancamentoTempo
 			if l, err = LancarTempo(r.Context(), b, d, quem, id, n); err == nil {
-				responder(w, http.StatusCreated, l)
+				tarefa.Responder(w, http.StatusCreated, l)
 				return
 			}
 		}

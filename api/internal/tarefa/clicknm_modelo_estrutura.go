@@ -37,7 +37,7 @@ type ModeloEstrutura struct {
 // novo (spec 055-A2, item 9). Nome repetido no escritório é 422; a mesma chave devolve o já salvo.
 func SalvarComoTemplate(ctx context.Context, b Transacional, quem sessao.Identidade, tipo string, id pgtype.UUID, nome string, chave pgtype.UUID) (ModeloEstrutura, error) {
 	nome = strings.TrimSpace(nome)
-	if n := utf8.RuneCountInString(nome); n < 1 || n > 60 || temNUL(nome) {
+	if n := utf8.RuneCountInString(nome); n < 1 || n > 60 || TemNUL(nome) {
 		return ModeloEstrutura{}, regra422(tituloNomeModeloEstrutura)
 	}
 	var m db.CriarModeloEstruturaRow

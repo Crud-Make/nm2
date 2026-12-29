@@ -50,7 +50,7 @@ func conferirTipo(nome, icone *string) error {
 			return regra422(tituloNomeTipo)
 		}
 	}
-	if icone != nil && (len([]rune(*icone)) > 40 || temNUL(*icone)) {
+	if icone != nil && (len([]rune(*icone)) > 40 || TemNUL(*icone)) {
 		return regra422(tituloIconeTipo)
 	}
 	return nil

@@ -1,4 +1,4 @@
-package tarefa
+package tempo
 
 import (
 	"net/http"
@@ -22,8 +22,8 @@ func TestCronometroDeTarefaSemAcessoMascaraONome(t *testing.T) {
 	if _, err := IniciarCronometro(ctx, pool, d, bia, sigilo); err != nil {
 		t.Fatal(err)
 	}
-	_, lista, st := privado(t, pool, c)
-	paraLista(t, pool, c, sigilo, lista, uuidDe(t, st["A fazer"]))
+	lista, aFazer := listaPrivada(t, pool, c)
+	paraLista(t, pool, c, sigilo, lista, aFazer)
 	v, err := VerCronometro(ctx, pool, bia)
 	if err != nil || v.LancamentoID == "" || v.Tarefa.Descricao != descricaoSemAcesso || v.Tarefa.ListaID != "" {
 		t.Fatalf("cronômetro sem acesso = %+v, %v", v, err)
@@ -41,18 +41,18 @@ func TestIdempotencyKeyDeOutraPessoaNaoDevolveOLancamento(t *testing.T) {
 	ctx := t.Context()
 	c := novoClickNM(t, pool)
 	d := equipeDoPool(pool)
-	tarefa := naEntrada(t, pool, c, db.CriarTarefaParams{})
+	tarefaID := naEntrada(t, pool, c, db.CriarTarefaParams{})
 	bia, caio := atendenteNovo(t, pool, c.escritorio), atendenteNovo(t, pool, c.escritorio)
 	n := NovoTempo{Inicio: time.Now().Add(-time.Hour), Fim: time.Now(), DuracaoSeg: 3600,
 		Chave: uuidDe(t, "0199a000-0000-7000-8000-0000000000aa")}
-	l, err := LancarTempo(ctx, pool, d, bia, tarefa, n)
+	l, err := LancarTempo(ctx, pool, d, bia, tarefaID, n)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if de, err := LancarTempo(ctx, pool, d, caio, tarefa, n); !ehRegra(err, http.StatusUnprocessableEntity) {
+	if de, err := LancarTempo(ctx, pool, d, caio, tarefaID, n); !ehRegra(err, http.StatusUnprocessableEntity) {
 		t.Fatalf("chave de Bia usada por Caio = %+v, %v; quer 422", de, err)
 	}
-	if de, err := LancarTempo(ctx, pool, d, bia, tarefa, n); err != nil || de.ID != l.ID {
+	if de, err := LancarTempo(ctx, pool, d, bia, tarefaID, n); err != nil || de.ID != l.ID {
 		t.Fatalf("a mesma pessoa repete a chave = %+v, %v", de, err)
 	}
 }

@@ -55,7 +55,7 @@ func atualizarAlvoMetaHTTP(b Transacional) http.HandlerFunc {
 		if !ok {
 			return
 		}
-		chave, ok := chaveValidaOuRecusa(w, r)
+		chave, ok := ChaveValidaOuRecusa(w, r)
 		if !ok {
 			return
 		}
@@ -65,8 +65,8 @@ func atualizarAlvoMetaHTTP(b Transacional) http.HandlerFunc {
 			return
 		}
 		var c AtualizacaoAlvoMeta
-		if err := lerCorpo(r, &c); err != nil {
-			recusarCorpo(w, err)
+		if err := LerCorpo(r, &c); err != nil {
+			RecusarCorpo(w, err)
 			return
 		}
 		c.Chave = chave

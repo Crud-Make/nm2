@@ -19,7 +19,7 @@ func ComentarPelaAutomacao(ctx context.Context, b Transacional, tenant, id pgtyp
 		if _, err := travarLinha(ctx, tx, tenant, id); err != nil {
 			return err
 		}
-		acesso, err := tarefaVisivel(ctx, tx, quem, id)
+		acesso, err := TarefaVisivel(ctx, tx, quem, id)
 		if err != nil {
 			return err
 		}

@@ -28,7 +28,7 @@ func conferirD2(cfg ConfigVisualizacao) error {
 		return erroConfig("calculos", "Até 30 itens")
 	}
 	for coluna, calc := range cfg.Calculos {
-		if coluna == "" || utf8.RuneCountInString(coluna) > 100 || temNUL(coluna) || !calculosTabela[calc] {
+		if coluna == "" || utf8.RuneCountInString(coluna) > 100 || TemNUL(coluna) || !calculosTabela[calc] {
 			return erroConfig("calculos", tituloConfigInvalida)
 		}
 	}

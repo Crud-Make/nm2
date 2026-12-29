@@ -1,4 +1,4 @@
-package tarefa
+package tempo
 
 import (
 	"context"
@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
+	"github.com/Crud-Make/nm2/api/internal/tarefa"
 	"github.com/Crud-Make/nm2/api/internal/tarefa/internal/db"
 )
 
@@ -28,13 +29,13 @@ func carregarFusoDaFolha() *time.Location {
 
 // FolhaDeHoras é o schema FolhaDeHoras: segunda a domingo, linhas por tarefa e colunas por dia.
 type FolhaDeHoras struct {
-	Semana            string         `json:"semana"`
-	Usuario           Responsavel    `json:"usuario"`
-	Dias              []string       `json:"dias"`
-	Linhas            []LinhaDaFolha `json:"linhas"`
-	TotaisPorDia      []int64        `json:"totaisPorDia"`
-	TotalSeg          int64          `json:"totalSeg"`
-	TotalFaturavelSeg int64          `json:"totalFaturavelSeg"`
+	Semana            string             `json:"semana"`
+	Usuario           tarefa.Responsavel `json:"usuario"`
+	Dias              []string           `json:"dias"`
+	Linhas            []LinhaDaFolha     `json:"linhas"`
+	TotaisPorDia      []int64            `json:"totaisPorDia"`
+	TotalSeg          int64              `json:"totalSeg"`
+	TotalFaturavelSeg int64              `json:"totalFaturavelSeg"`
 }
 
 // LinhaDaFolha é uma tarefa da folha com os segundos de cada dia.
@@ -46,7 +47,7 @@ type LinhaDaFolha struct {
 
 // VerFolha monta a folha da pessoa na semana que contém o dia; a de outra pessoa só o gestor ou o admin (403), e ela
 // tem que ser da equipe (404). Só entram as tarefas que quem pede vê (espaço privado da A1).
-func VerFolha(ctx context.Context, b Banco, d Donos, quem sessao.Identidade, usuario pgtype.UUID, dia time.Time) (FolhaDeHoras, error) {
+func VerFolha(ctx context.Context, b tarefa.Banco, d tarefa.Donos, quem sessao.Identidade, usuario pgtype.UUID, dia time.Time) (FolhaDeHoras, error) {
 	if !usuario.Valid {
 		usuario = quem.UsuarioID
 	}
@@ -63,12 +64,12 @@ func VerFolha(ctx context.Context, b Banco, d Donos, quem sessao.Identidade, usu
 	}
 	segunda := segundaDaSemana(dia)
 	ls, err := db.New(b).FolhaDaSemana(ctx, db.FolhaDaSemanaParams{TenantID: quem.TenantID, UsuarioID: usuario,
-		VePrivado: podeVerPrivado(quem.Papel), LeitorID: quem.UsuarioID, Semana: pgtype.Date{Time: segunda, Valid: true}})
+		VePrivado: tarefa.PodeVerPrivado(quem.Papel), LeitorID: quem.UsuarioID, Semana: pgtype.Date{Time: segunda, Valid: true}})
 	if err != nil {
 		return FolhaDeHoras{}, fmt.Errorf("folha da semana: %w", err)
 	}
 	f := montarFolha(segunda, ls)
-	f.Usuario = Responsavel{ID: usuario.String(), Nome: nome}
+	f.Usuario = tarefa.Responsavel{ID: usuario.String(), Nome: nome}
 	return f, nil
 }
 
@@ -127,7 +128,7 @@ func pedidoDaFolha(r *http.Request) (pgtype.UUID, time.Time, bool) {
 	return u, dia, true
 }
 
-func verFolhaHTTP(b Banco, d Donos) http.HandlerFunc {
+func verFolhaHTTP(b tarefa.Banco, d tarefa.Donos) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		u, dia, ok := pedidoDaFolha(r)
 		if !ok {
@@ -140,6 +141,6 @@ func verFolhaHTTP(b Banco, d Donos) http.HandlerFunc {
 			falharTempo(w, r, "ver folha", err)
 			return
 		}
-		responder(w, http.StatusOK, f)
+		tarefa.Responder(w, http.StatusOK, f)
 	}
 }

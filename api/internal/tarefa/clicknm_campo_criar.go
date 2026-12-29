@@ -46,11 +46,11 @@ type corpoCriarCampo struct {
 func conferirNomeDescricao(nome, descricao *string) string {
 	if nome != nil {
 		*nome = strings.TrimSpace(*nome)
-		if n := utf8.RuneCountInString(*nome); n < 1 || n > 100 || temNUL(*nome) {
+		if n := utf8.RuneCountInString(*nome); n < 1 || n > 100 || TemNUL(*nome) {
 			return tituloNomeCampo
 		}
 	}
-	if descricao != nil && (utf8.RuneCountInString(*descricao) > 500 || temNUL(*descricao)) {
+	if descricao != nil && (utf8.RuneCountInString(*descricao) > 500 || TemNUL(*descricao)) {
 		return tituloDescricaoCampo
 	}
 	return ""
@@ -131,13 +131,13 @@ func donoValido(d *DonoCampo) bool {
 
 func criarCampoHTTP(b Banco) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		chave, ok := chaveValidaOuRecusa(w, r)
+		chave, ok := ChaveValidaOuRecusa(w, r)
 		if !ok {
 			return
 		}
 		var c corpoCriarCampo
-		if err := lerCorpo(r, &c); err != nil || c.Nome == nil || !tiposCampo[c.Tipo] || !donoValido(c.Dono) {
-			recusarCorpo(w, err)
+		if err := LerCorpo(r, &c); err != nil || c.Nome == nil || !tiposCampo[c.Tipo] || !donoValido(c.Dono) {
+			RecusarCorpo(w, err)
 			return
 		}
 		if t := conferirNomeDescricao(c.Nome, c.Descricao); t != "" {
@@ -147,9 +147,9 @@ func criarCampoHTTP(b Banco) http.HandlerFunc {
 		quem, _ := sessao.Ler(r.Context())
 		campo, err := CriarCampo(r.Context(), b, quem, c, chave)
 		if err != nil {
-			falharClickNM(w, r, "criar campo", err)
+			FalharClickNM(w, r, "criar campo", err)
 			return
 		}
-		responder(w, http.StatusCreated, campo)
+		Responder(w, http.StatusCreated, campo)
 	}
 }

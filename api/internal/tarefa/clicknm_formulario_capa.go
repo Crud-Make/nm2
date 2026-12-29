@@ -117,7 +117,7 @@ func subirCapaFormularioHTTP(b Transacional, arq Arquivos) http.HandlerFunc {
 		}
 		dados, err := lerCapaFormulario(r)
 		if err != nil {
-			recusarCorpo(w, err)
+			RecusarCorpo(w, err)
 			return
 		}
 		f, err := SubirCapaFormulario(r.Context(), b, arq, quem, id, dados)

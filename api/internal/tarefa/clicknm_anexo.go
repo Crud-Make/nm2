@@ -61,7 +61,7 @@ func anexosDaTarefaTodos(ctx context.Context, q *db.Queries, tenant, tarefa pgty
 	}
 	as := make([]anexoComDono, 0, len(ls))
 	for _, l := range ls {
-		a := AnexoTarefa{ID: l.ID.String(), TarefaID: tarefa.String(), ComentarioID: idOuVazio(l.ComentarioID), Nome: l.Nome,
+		a := AnexoTarefa{ID: l.ID.String(), TarefaID: tarefa.String(), ComentarioID: IDOuVazio(l.ComentarioID), Nome: l.Nome,
 			Mime: l.Mime, Tamanho: l.Tamanho, EnviadoPor: responsavel(l.EnviadoPor, pgtype.Text{String: l.EnviadoPorNome, Valid: true}),
 			CriadoEm: l.CriadoEm.Time}
 		as = append(as, anexoComDono{a, l.ComentarioID})
@@ -71,7 +71,7 @@ func anexosDaTarefaTodos(ctx context.Context, q *db.Queries, tenant, tarefa pgty
 
 // anexosDaTarefa são os anexos da ficha (verTarefaCompleta): os da tarefa, sem os dos comentários.
 func anexosDaTarefa(ctx context.Context, b Banco, quem sessao.Identidade, tarefa pgtype.UUID) ([]AnexoTarefa, error) {
-	if _, err := tarefaVisivel(ctx, b, quem, tarefa); err != nil {
+	if _, err := TarefaVisivel(ctx, b, quem, tarefa); err != nil {
 		return nil, err
 	}
 	todos, err := anexosDaTarefaTodos(ctx, db.New(b), quem.TenantID, tarefa)
@@ -96,7 +96,7 @@ func anexoVisivel(ctx context.Context, b Banco, quem sessao.Identidade, id pgtyp
 	if err != nil {
 		return a, fmt.Errorf("buscar anexo: %w", err)
 	}
-	if _, err := tarefaVisivel(ctx, b, quem, a.TarefaID); err != nil {
+	if _, err := TarefaVisivel(ctx, b, quem, a.TarefaID); err != nil {
 		if errors.Is(err, ErrNaoEncontrada) {
 			return a, ErrAnexoNaoEncontrado
 		}

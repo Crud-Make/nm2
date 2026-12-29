@@ -43,7 +43,7 @@ type corpoEvento struct {
 // evento confere os campos do POST; devolve o status e o título do erro (400 formato, 422 regra).
 func (c corpoEvento) evento() (Evento, int, string) {
 	var e Evento
-	if !uuidOpcional(c.ContatoID, &e.ContatoID) {
+	if !UUIDOpcional(c.ContatoID, &e.ContatoID) {
 		return e, http.StatusBadRequest, "Dados da tarefa inválidos"
 	}
 	if c.Tipo != nil {
@@ -82,7 +82,7 @@ func linkDe(s *string, destino *pgtype.Text) string {
 	if s == nil {
 		return ""
 	}
-	if n := utf8.RuneCountInString(*s); n < 1 || n > 500 || temNUL(*s) {
+	if n := utf8.RuneCountInString(*s); n < 1 || n > 500 || TemNUL(*s) {
 		return tituloLink
 	}
 	*destino = pgtype.Text{String: *s, Valid: true}
@@ -106,33 +106,33 @@ func comEvento(p *db.CriarTarefaParams, e Evento) {
 // corpoEditarEvento separa ausente de null em início, contato e link (o PATCH limpa com null).
 type corpoEditarEvento struct {
 	Tipo        *string  `json:"tipo"`
-	Inicio      opcional `json:"inicio"`
+	Inicio      Opcional `json:"inicio"`
 	DuracaoMin  *int     `json:"duracaoMin"`
-	ContatoID   opcional `json:"contatoId"`
-	LinkReuniao opcional `json:"linkReuniao"`
+	ContatoID   Opcional `json:"contatoId"`
+	LinkReuniao Opcional `json:"linkReuniao"`
 }
 
 func (c corpoEditarEvento) vazio() bool {
-	return c.Tipo == nil && !c.Inicio.presente && c.DuracaoMin == nil && !c.ContatoID.presente && !c.LinkReuniao.presente
+	return c.Tipo == nil && !c.Inicio.Presente && c.DuracaoMin == nil && !c.ContatoID.Presente && !c.LinkReuniao.Presente
 }
 
 // aplicar põe os campos presentes na edição; devolve o status e o título do erro.
 func (c corpoEditarEvento) aplicar(p *db.EditarTarefaParams) (int, string) {
-	if !uuidOpcional(c.ContatoID.valor, &p.ContatoID) {
+	if !UUIDOpcional(c.ContatoID.Valor, &p.ContatoID) {
 		return http.StatusBadRequest, "Dados da tarefa inválidos"
 	}
-	p.MudarInicio, p.MudarContato, p.MudarLink = c.Inicio.presente, c.ContatoID.presente, c.LinkReuniao.presente
+	p.MudarInicio, p.MudarContato, p.MudarLink = c.Inicio.Presente, c.ContatoID.Presente, c.LinkReuniao.Presente
 	if c.Tipo != nil {
 		if !tiposDeEvento[*c.Tipo] {
 			return http.StatusUnprocessableEntity, tituloTipo
 		}
 		p.Tipo = pgtype.Text{String: *c.Tipo, Valid: true}
 	}
-	if c.Inicio.valor != nil && !prazoDe(*c.Inicio.valor, &p.Inicio) {
+	if c.Inicio.Valor != nil && !prazoDe(*c.Inicio.Valor, &p.Inicio) {
 		return http.StatusUnprocessableEntity, tituloInicio
 	}
 	if titulo := duracaoDe(c.DuracaoMin, &p.DuracaoMin); titulo != "" {
 		return http.StatusUnprocessableEntity, titulo
 	}
-	return http.StatusUnprocessableEntity, linkDe(c.LinkReuniao.valor, &p.LinkReuniao)
+	return http.StatusUnprocessableEntity, linkDe(c.LinkReuniao.Valor, &p.LinkReuniao)
 }

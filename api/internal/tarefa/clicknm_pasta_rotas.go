@@ -24,20 +24,20 @@ type PastaHTTP struct {
 // RotasClickNMPasta entrega POST /v1/clicknm/tarefas/{id}/pasta, de equipe (atendente).
 func RotasClickNMPasta(v sessao.Validador, p PastaHTTP) []rota.Rota {
 	h := sessao.Proteger(v, sessao.Atendente, limite.Novo(30, time.Minute), p.vincularHTTP)
-	return []rota.Rota{{Metodo: http.MethodPost, Caminho: "/v1/clicknm/tarefas/{id}/pasta", Handler: limitarCorpo(corpoMaxPasta, h)}}
+	return []rota.Rota{{Metodo: http.MethodPost, Caminho: "/v1/clicknm/tarefas/{id}/pasta", Handler: LimitarCorpo(corpoMaxPasta, h)}}
 }
 
 func (p PastaHTTP) vincularHTTP(w http.ResponseWriter, r *http.Request) {
 	var tarefa, cliente pgtype.UUID
 	if tarefa.Scan(r.PathValue("id")) != nil {
-		sessao.Problema(w, http.StatusNotFound, tituloNaoEncontrada)
+		sessao.Problema(w, http.StatusNotFound, TituloNaoEncontrada)
 		return
 	}
 	var c struct {
 		ClienteID string `json:"clienteId"`
 	}
-	if err := lerCorpo(r, &c); err != nil || cliente.Scan(c.ClienteID) != nil {
-		recusarCorpo(w, err)
+	if err := LerCorpo(r, &c); err != nil || cliente.Scan(c.ClienteID) != nil {
+		RecusarCorpo(w, err)
 		return
 	}
 	quem, _ := sessao.Ler(r.Context())
@@ -46,7 +46,7 @@ func (p PastaHTTP) vincularHTTP(w http.ResponseWriter, r *http.Request) {
 		falharPasta(w, r, err)
 		return
 	}
-	responder(w, http.StatusOK, v)
+	Responder(w, http.StatusOK, v)
 }
 
 // falharPasta: recusa com o status dela (409, 422), 404 e 500 sem detalhe.
@@ -56,7 +56,7 @@ func falharPasta(w http.ResponseWriter, r *http.Request, err error) {
 		return
 	}
 	if errors.Is(err, ErrNaoEncontrada) {
-		sessao.Problema(w, http.StatusNotFound, tituloNaoEncontrada)
+		sessao.Problema(w, http.StatusNotFound, TituloNaoEncontrada)
 		return
 	}
 	falhar(w, r, "clicknm: vincular tarefa à pasta", err)

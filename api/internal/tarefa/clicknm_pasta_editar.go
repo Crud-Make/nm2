@@ -55,9 +55,9 @@ func editarPastaHTTP(b Transacional) http.HandlerFunc {
 		quem, _ := sessao.Ler(r.Context())
 		p, err := EditarPasta(r.Context(), b, quem, id, c)
 		if err != nil {
-			falharClickNM(w, r, "editar pasta", err)
+			FalharClickNM(w, r, "editar pasta", err)
 			return
 		}
-		responder(w, http.StatusOK, p)
+		Responder(w, http.StatusOK, p)
 	}
 }

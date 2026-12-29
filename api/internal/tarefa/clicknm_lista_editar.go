@@ -110,10 +110,10 @@ func editarListaHTTP(b Transacional) http.HandlerFunc {
 			return
 		}
 		var c corpoLista
-		err := lerCorpo(r, &c)
+		err := LerCorpo(r, &c)
 		_, _, pastaOk := c.pasta()
 		if err != nil || c.EspacoID != nil || c.ModeloEstruturaID != nil || !pastaOk || (c.Nome == nil && c.Cor == nil && c.PastaID == nil && c.Posicao == nil) {
-			recusarCorpo(w, err)
+			RecusarCorpo(w, err)
 			return
 		}
 		if t := conferirNomeCor(c.Nome, c.Cor); t != "" {
@@ -123,9 +123,9 @@ func editarListaHTTP(b Transacional) http.HandlerFunc {
 		quem, _ := sessao.Ler(r.Context())
 		l, err := EditarLista(r.Context(), b, quem, id, c)
 		if err != nil {
-			falharClickNM(w, r, "editar lista", err)
+			FalharClickNM(w, r, "editar lista", err)
 			return
 		}
-		responder(w, http.StatusOK, l)
+		Responder(w, http.StatusOK, l)
 	}
 }

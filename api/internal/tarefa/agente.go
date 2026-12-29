@@ -46,7 +46,7 @@ type Pedido struct {
 // Os ids vêm do fato do próprio tenant; a FK composta recusa o de outro escritório.
 func CriarPeloAgente(ctx context.Context, tx pgx.Tx, tenant pgtype.UUID, p Pedido) (id pgtype.UUID, criada bool, err error) {
 	p.normalizar()
-	if !origensDeAgente[p.Origem] || p.ChaveOrigem == "" || p.Motivo == "" || temNUL(p.Motivo) || temNUL(p.ChaveOrigem) || descricaoInvalida(p.Descricao) != "" ||
+	if !origensDeAgente[p.Origem] || p.ChaveOrigem == "" || p.Motivo == "" || TemNUL(p.Motivo) || TemNUL(p.ChaveOrigem) || descricaoInvalida(p.Descricao) != "" ||
 		!prioridades[p.Prioridade] || !eventoDoAgente(p.Evento) {
 		return pgtype.UUID{}, false, ErrPedidoInvalido
 	}

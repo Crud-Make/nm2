@@ -79,7 +79,7 @@ func relacaoValida(ctx context.Context, b Banco, quem sessao.Identidade, listaID
 		return false, nil
 	}
 	for _, l := range ls {
-		if !visivel(quem, l.EspacoPrivado, l.Membro) || (listaID != nil && idOuVazio(l.ListaID) != *listaID) {
+		if !visivel(quem, l.EspacoPrivado, l.Membro) || (listaID != nil && IDOuVazio(l.ListaID) != *listaID) {
 			return false, nil
 		}
 	}

@@ -27,8 +27,8 @@ func (c *campo[T]) UnmarshalJSON(b []byte) error {
 
 // corpoEditarClickNM são os campos da 055-B no PATCH.
 type corpoEditarClickNM struct {
-	TarefaPaiID    opcional             `json:"tarefaPaiId"`
-	TipoID         opcional             `json:"tipoId"`
+	TarefaPaiID    Opcional             `json:"tarefaPaiId"`
+	TipoID         Opcional             `json:"tipoId"`
 	DescricaoRica  campo[DescricaoRica] `json:"descricaoRica"`
 	ResponsavelIDs *[]string            `json:"responsavelIds"`
 	ObservadorIDs  *[]string            `json:"observadorIds"`
@@ -41,7 +41,7 @@ type corpoEditarClickNM struct {
 }
 
 func (c corpoEditarClickNM) vazio() bool {
-	return !c.TarefaPaiID.presente && !c.TipoID.presente && !c.DescricaoRica.presente && c.ResponsavelIDs == nil &&
+	return !c.TarefaPaiID.Presente && !c.TipoID.Presente && !c.DescricaoRica.presente && c.ResponsavelIDs == nil &&
 		c.ObservadorIDs == nil && c.TagIDs == nil && c.PrazoComHora == nil && !c.EstimativaMin.presente &&
 		!c.Pontos.presente && !c.Recorrencia.presente && c.Arquivada == nil
 }
@@ -53,10 +53,10 @@ func (c corpoEditarClickNM) aplicar(p *db.EditarTarefaParams) (Listas, int, stri
 	l.ResponsavelIDs, ok[0] = idsDoCorpo(c.ResponsavelIDs, 20)
 	l.ObservadorIDs, ok[1] = idsDoCorpo(c.ObservadorIDs, 50)
 	l.TagIDs, ok[2] = idsDoCorpo(c.TagIDs, 50)
-	if !ok[0] || !ok[1] || !ok[2] || !uuidOpcional(c.TarefaPaiID.valor, &p.TarefaPaiID) || !uuidOpcional(c.TipoID.valor, &p.TipoID) {
+	if !ok[0] || !ok[1] || !ok[2] || !UUIDOpcional(c.TarefaPaiID.Valor, &p.TarefaPaiID) || !UUIDOpcional(c.TipoID.Valor, &p.TipoID) {
 		return l, http.StatusBadRequest, "Dados da tarefa inválidos"
 	}
-	p.MudarPai, p.MudarTipoID, p.MudarEstimativa, p.MudarPontos = c.TarefaPaiID.presente, c.TipoID.presente, c.EstimativaMin.presente, c.Pontos.presente
+	p.MudarPai, p.MudarTipoID, p.MudarEstimativa, p.MudarPontos = c.TarefaPaiID.Presente, c.TipoID.Presente, c.EstimativaMin.presente, c.Pontos.presente
 	if t := numeroInvalido(c.EstimativaMin.valor, c.Pontos.valor); t != "" {
 		return l, http.StatusUnprocessableEntity, t
 	}

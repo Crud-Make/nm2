@@ -1,4 +1,4 @@
-package tarefa
+package tempo
 
 import (
 	"testing"
@@ -34,10 +34,10 @@ func tarefaFilha(t *testing.T, pool *pgxpool.Pool, e escritorio, pai pgtype.UUID
 	return id
 }
 
-func lancar(t *testing.T, q *db.Queries, e escritorio, tarefa pgtype.UUID, inicio string, seg int32, faturavel bool) db.TempoLancamento {
+func lancar(t *testing.T, q *db.Queries, e escritorio, tarefaID pgtype.UUID, inicio string, seg int32, faturavel bool) db.TempoLancamento {
 	t.Helper()
 	i := momento(t, inicio)
-	l, err := q.LancarTempo(t.Context(), db.LancarTempoParams{TenantID: e.tenant, TarefaID: tarefa, UsuarioID: e.usuario,
+	l, err := q.LancarTempo(t.Context(), db.LancarTempoParams{TenantID: e.tenant, TarefaID: tarefaID, UsuarioID: e.usuario,
 		Inicio: i, Fim: pgtype.Timestamptz{Time: i.Time.Add(time.Duration(seg) * time.Second), Valid: true},
 		DuracaoSeg: seg, Faturavel: faturavel, Tags: []string{}})
 	if err != nil {
@@ -51,8 +51,8 @@ func TestTempoUmCronometroAtivoPorPessoa(t *testing.T) {
 	q := db.New(pool)
 	ctx := t.Context()
 	e := novoEscritorio(t, pool)
-	tarefa := tarefaFilha(t, pool, e, pgtype.UUID{}, 10)
-	iniciar := db.IniciarCronometroParams{TenantID: e.tenant, TarefaID: tarefa, UsuarioID: e.usuario}
+	tarefaID := tarefaFilha(t, pool, e, pgtype.UUID{}, 10)
+	iniciar := db.IniciarCronometroParams{TenantID: e.tenant, TarefaID: tarefaID, UsuarioID: e.usuario}
 
 	if _, err := q.IniciarCronometro(ctx, iniciar); err != nil {
 		t.Fatal(err)
@@ -91,9 +91,9 @@ func TestTempoFimDepoisDoInicio(t *testing.T) {
 	pool := testebanco.Pool(t)
 	q := db.New(pool)
 	e := novoEscritorio(t, pool)
-	tarefa := tarefaFilha(t, pool, e, pgtype.UUID{}, 10)
+	tarefaID := tarefaFilha(t, pool, e, pgtype.UUID{}, 10)
 	i := momento(t, "2026-11-04T12:00:00Z")
-	_, err := q.LancarTempo(t.Context(), db.LancarTempoParams{TenantID: e.tenant, TarefaID: tarefa, UsuarioID: e.usuario,
+	_, err := q.LancarTempo(t.Context(), db.LancarTempoParams{TenantID: e.tenant, TarefaID: tarefaID, UsuarioID: e.usuario,
 		Inicio: i, Fim: i, DuracaoSeg: 60, Tags: []string{}})
 	if codigoPg(err) != "23514" {
 		t.Fatalf("fim igual ao início: %v, quer 23514", err)
@@ -141,10 +141,10 @@ func TestTempoFolhaNoFusoDeSaoPaulo(t *testing.T) {
 	pool := testebanco.Pool(t)
 	q := db.New(pool)
 	e := novoEscritorio(t, pool)
-	tarefa := tarefaFilha(t, pool, e, pgtype.UUID{}, 10)
+	tarefaID := tarefaFilha(t, pool, e, pgtype.UUID{}, 10)
 	// Segunda 09/11 às 01:30 UTC ainda é domingo 08/11 em São Paulo (UTC-3): fica na semana de 02/11.
-	lancar(t, q, e, tarefa, "2026-11-09T01:30:00Z", 600, true)
-	lancar(t, q, e, tarefa, "2026-11-09T03:30:00Z", 300, false)
+	lancar(t, q, e, tarefaID, "2026-11-09T01:30:00Z", 600, true)
+	lancar(t, q, e, tarefaID, "2026-11-09T03:30:00Z", 300, false)
 
 	folha := func(semana string) []db.FolhaDaSemanaRow {
 		t.Helper()

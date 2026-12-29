@@ -42,7 +42,7 @@ func EditarComentario(ctx context.Context, b Transacional, d Donos, quem sessao.
 		if err := avisarComentario(ctx, tx, quem.TenantID, c.TarefaID, m); err != nil {
 			return err
 		}
-		acesso, err := tarefaVisivel(ctx, tx, quem, c.TarefaID)
+		acesso, err := TarefaVisivel(ctx, tx, quem, c.TarefaID)
 		if err != nil {
 			return err
 		}
@@ -80,15 +80,15 @@ func gravarEdicaoComentario(ctx context.Context, tx pgx.Tx, quem sessao.Identida
 type corpoEditarComentario struct {
 	Texto       *string   `json:"texto"`
 	Mencionados *[]string `json:"mencionados"`
-	AtribuidoA  opcional  `json:"atribuidoA"`
+	AtribuidoA  Opcional  `json:"atribuidoA"`
 	Resolvido   *bool     `json:"resolvido"`
 }
 
 // edicao confere o formato (400) e o texto (422).
 func (c corpoEditarComentario) edicao() (EdicaoComentario, int) {
-	e := EdicaoComentario{MudarAtribuido: c.AtribuidoA.presente, Resolvido: c.Resolvido}
-	vazio := c.Texto == nil && c.Mencionados == nil && !c.AtribuidoA.presente && c.Resolvido == nil
-	if vazio || !uuidOpcional(c.AtribuidoA.valor, &e.AtribuidoA) {
+	e := EdicaoComentario{MudarAtribuido: c.AtribuidoA.Presente, Resolvido: c.Resolvido}
+	vazio := c.Texto == nil && c.Mencionados == nil && !c.AtribuidoA.Presente && c.Resolvido == nil
+	if vazio || !UUIDOpcional(c.AtribuidoA.Valor, &e.AtribuidoA) {
 		return e, http.StatusBadRequest
 	}
 	if c.Mencionados != nil {
@@ -119,8 +119,8 @@ func editarComentarioHTTP(b Transacional, d Donos) http.HandlerFunc {
 			return
 		}
 		var c corpoEditarComentario
-		if err := lerCorpo(r, &c); err != nil {
-			recusarCorpo(w, err)
+		if err := LerCorpo(r, &c); err != nil {
+			RecusarCorpo(w, err)
 			return
 		}
 		e, status := c.edicao()
@@ -133,6 +133,6 @@ func editarComentarioHTTP(b Transacional, d Donos) http.HandlerFunc {
 			falharConversa(w, r, "editar comentário", err)
 			return
 		}
-		responder(w, http.StatusOK, com)
+		Responder(w, http.StatusOK, com)
 	}
 }

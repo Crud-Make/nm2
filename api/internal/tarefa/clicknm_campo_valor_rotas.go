@@ -23,7 +23,7 @@ func RotasClickNMCamposValores(v sessao.Validador, b Transacional, d Donos) []ro
 		return sessao.Proteger(v, sessao.Atendente, limite.Novo(60, time.Minute), h)
 	}
 	return []rota.Rota{
-		{Metodo: http.MethodPut, Caminho: caminhoValorCampo, Handler: limitarCorpo(corpoMaxTarefa, p(preencherCampoHTTP(b, d)))},
+		{Metodo: http.MethodPut, Caminho: caminhoValorCampo, Handler: LimitarCorpo(corpoMaxTarefa, p(preencherCampoHTTP(b, d)))},
 		{Metodo: http.MethodDelete, Caminho: caminhoValorCampo, Handler: p(limparCampoHTTP(b, d))},
 		{Metodo: http.MethodPost, Caminho: caminhoVotoCampo, Handler: p(votarCampoHTTP(b, true))},
 		{Metodo: http.MethodDelete, Caminho: caminhoVotoCampo, Handler: p(votarCampoHTTP(b, false))},
@@ -53,8 +53,8 @@ func preencherCampoHTTP(b Transacional, d Donos) http.HandlerFunc {
 			return
 		}
 		var c corpoValorCampo
-		if err := lerCorpo(r, &c); err != nil || c.Valor == nil {
-			recusarCorpo(w, err)
+		if err := LerCorpo(r, &c); err != nil || c.Valor == nil {
+			RecusarCorpo(w, err)
 			return
 		}
 		quem, _ := sessao.Ler(r.Context())
@@ -78,7 +78,7 @@ func limparCampoHTTP(b Transacional, d Donos) http.HandlerFunc {
 // votarCampoHTTP: o voto é idempotente pela chave primária; a Idempotency-Key só é conferida no formato.
 func votarCampoHTTP(b Transacional, votar bool) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if _, ok := chaveValidaOuRecusa(w, r); !ok {
+		if _, ok := ChaveValidaOuRecusa(w, r); !ok {
 			return
 		}
 		tarefa, campo, ok := campoDoCaminho(w, r, b)

@@ -28,7 +28,7 @@ func montarMetas(ctx context.Context, b Banco, d Donos, quem sessao.Identidade, 
 	if err != nil {
 		return nil, err
 	}
-	nomes, err := d.Nomes(ctx, quem.TenantID, validos(criadores))
+	nomes, err := d.Nomes(ctx, quem.TenantID, Validos(criadores))
 	if err != nil {
 		return nil, fmt.Errorf("quem criou as metas: %w", err)
 	}
@@ -107,7 +107,7 @@ func tarefasDosAlvos(ctx context.Context, q *db.Queries, quem sessao.Identidade,
 		escolhidas[t.AlvoID] = append(escolhidas[t.AlvoID], t.TarefaID.String())
 	}
 	ps, err := q.ProgressoDosAlvosTarefas(ctx, db.ProgressoDosAlvosTarefasParams{
-		TenantID: quem.TenantID, AlvoIds: ids, UsuarioID: quem.UsuarioID, VeEspacosPrivados: podeVerPrivado(quem.Papel),
+		TenantID: quem.TenantID, AlvoIds: ids, UsuarioID: quem.UsuarioID, VeEspacosPrivados: PodeVerPrivado(quem.Papel),
 	})
 	if err != nil {
 		return nil, nil, fmt.Errorf("progresso dos alvos tarefas: %w", err)
@@ -165,7 +165,7 @@ func metaDe(m db.Meta, alvos []AlvoMeta, donos []Responsavel, nomes map[pgtype.U
 		ID: m.ID.String(), Numero: m.Numero, Nome: m.Nome, Privada: m.Privada, Progresso: progressoMeta(alvos),
 		Alvos: append([]AlvoMeta{}, alvos...), Donos: append([]Responsavel{}, donos...),
 		CriadoPor: Responsavel{ID: m.CriadoPor.String(), Nome: nomes[m.CriadoPor]}, CriadoEm: m.CriadoEm.Time,
-		AtualizadoEm: m.AtualizadoEm.Time, ArquivadaEm: instante(m.ArquivadaEm),
+		AtualizadoEm: m.AtualizadoEm.Time, ArquivadaEm: Instante(m.ArquivadaEm),
 	}
 	if m.PastaID.Valid {
 		p := m.PastaID.String()

@@ -81,7 +81,7 @@ func statusEsperados(ctx context.Context, tx pgx.Tx, tenant, lista pgtype.UUID, 
 	gs := []GrupoConsulta{}
 	for _, s := range sts {
 		if s.Grupo != GrupoFechado || fechadas {
-			gs = append(gs, GrupoConsulta{Chave: s.ID.String(), Rotulo: s.Nome, Cor: s.Cor, LimiteAndamento: minutos(s.LimiteAndamento)})
+			gs = append(gs, GrupoConsulta{Chave: s.ID.String(), Rotulo: s.Nome, Cor: s.Cor, LimiteAndamento: Minutos(s.LimiteAndamento)})
 		}
 	}
 	return gs, nil

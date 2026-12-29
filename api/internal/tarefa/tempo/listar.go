@@ -1,4 +1,4 @@
-package tarefa
+package tempo
 
 import (
 	"context"
@@ -8,6 +8,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
+	"github.com/Crud-Make/nm2/api/internal/tarefa"
 	"github.com/Crud-Make/nm2/api/internal/tarefa/internal/db"
 )
 
@@ -15,11 +16,11 @@ import (
 const temposMax = 200
 
 // ListarTempo devolve os lançamentos da tarefa, mais novos primeiro, com o cronômetro ativo (spec 055, item 48).
-func ListarTempo(ctx context.Context, b Banco, d Donos, quem sessao.Identidade, tarefa pgtype.UUID) ([]LancamentoTempo, error) {
-	if _, err := tarefaVisivel(ctx, b, quem, tarefa); err != nil {
+func ListarTempo(ctx context.Context, b tarefa.Banco, d tarefa.Donos, quem sessao.Identidade, tarefaID pgtype.UUID) ([]LancamentoTempo, error) {
+	if _, err := tarefa.TarefaVisivel(ctx, b, quem, tarefaID); err != nil {
 		return nil, err
 	}
-	ls, err := db.New(b).ListarTempoDaTarefa(ctx, db.ListarTempoDaTarefaParams{TenantID: quem.TenantID, TarefaID: tarefa})
+	ls, err := db.New(b).ListarTempoDaTarefa(ctx, db.ListarTempoDaTarefaParams{TenantID: quem.TenantID, TarefaID: tarefaID})
 	if err != nil {
 		return nil, fmt.Errorf("lançamentos da tarefa: %w", err)
 	}
@@ -29,7 +30,7 @@ func ListarTempo(ctx context.Context, b Banco, d Donos, quem sessao.Identidade, 
 		nomes[l.UsuarioID] = l.UsuarioNome
 		ids = append(ids, l.CriadoPor)
 	}
-	criadores, err := d.Nomes(ctx, quem.TenantID, validos(ids))
+	criadores, err := d.Nomes(ctx, quem.TenantID, tarefa.Validos(ids))
 	if err != nil {
 		return nil, fmt.Errorf("nomes de quem lançou: %w", err)
 	}
@@ -45,9 +46,9 @@ func ListarTempo(ctx context.Context, b Banco, d Donos, quem sessao.Identidade, 
 	return out, nil
 }
 
-func listarTempoHTTP(b Banco, d Donos) http.HandlerFunc {
+func listarTempoHTTP(b tarefa.Banco, d tarefa.Donos) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		id, ok := idDoCaminho(w, r)
+		id, ok := tarefa.IDDoCaminho(w, r)
 		if !ok {
 			return
 		}
@@ -57,6 +58,6 @@ func listarTempoHTTP(b Banco, d Donos) http.HandlerFunc {
 			falharTempo(w, r, "listar tempo", err)
 			return
 		}
-		responder(w, http.StatusOK, map[string][]LancamentoTempo{"itens": ls})
+		tarefa.Responder(w, http.StatusOK, map[string][]LancamentoTempo{"itens": ls})
 	}
 }

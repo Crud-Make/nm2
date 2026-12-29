@@ -1,4 +1,4 @@
-package tarefa
+package tempo
 
 import "testing"
 

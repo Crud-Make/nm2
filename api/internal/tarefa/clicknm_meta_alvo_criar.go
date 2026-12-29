@@ -107,13 +107,13 @@ func criarAlvoMetaHTTP(b Transacional) http.HandlerFunc {
 			falharMeta(w, r, "ver meta", err)
 			return
 		}
-		chave, ok := chaveValidaOuRecusa(w, r)
+		chave, ok := ChaveValidaOuRecusa(w, r)
 		if !ok {
 			return
 		}
 		var e EntradaAlvoMeta
-		if err := lerCorpo(r, &e); err != nil {
-			recusarCorpo(w, err)
+		if err := LerCorpo(r, &e); err != nil {
+			RecusarCorpo(w, err)
 			return
 		}
 		e.Chave = chave

@@ -17,17 +17,17 @@ import (
 // EdicaoMeta é o corpo do editarMeta; null em pastaId, descricao, cor e prazo limpa, campo ausente fica como está.
 type EdicaoMeta struct {
 	Nome      *string        `json:"nome"`
-	PastaID   opcional       `json:"pastaId"`
-	Descricao opcional       `json:"descricao"`
-	Cor       opcional       `json:"cor"`
-	Prazo     opcional       `json:"prazo"`
+	PastaID   Opcional       `json:"pastaId"`
+	Descricao Opcional       `json:"descricao"`
+	Cor       Opcional       `json:"cor"`
+	Prazo     Opcional       `json:"prazo"`
 	Privada   *bool          `json:"privada"`
 	DonoIDs   *[]pgtype.UUID `json:"donoIds"`
 	Arquivada *bool          `json:"arquivada"`
 }
 
 func (e EdicaoMeta) vazia() bool {
-	return e.Nome == nil && !e.PastaID.presente && !e.Descricao.presente && !e.Cor.presente && !e.Prazo.presente &&
+	return e.Nome == nil && !e.PastaID.Presente && !e.Descricao.Presente && !e.Cor.Presente && !e.Prazo.Presente &&
 		e.Privada == nil && e.DonoIDs == nil && e.Arquivada == nil
 }
 
@@ -37,17 +37,17 @@ func (e EdicaoMeta) parametros(tenant, id pgtype.UUID) (db.EditarMetaParams, err
 	if e.vazia() {
 		return p, errCorpoVazioMeta
 	}
-	prazo, err := conferirMeta(e.Nome, e.Descricao.valor, e.Cor.valor, e.Prazo.valor)
+	prazo, err := conferirMeta(e.Nome, e.Descricao.Valor, e.Cor.Valor, e.Prazo.Valor)
 	if err != nil {
 		return p, err
 	}
-	if e.PastaID.presente && !uuidOpcional(e.PastaID.valor, &p.PastaID) {
+	if e.PastaID.Presente && !UUIDOpcional(e.PastaID.Valor, &p.PastaID) {
 		return p, regraCampoMeta("Pasta inválida", "pastaId")
 	}
-	p.MudarPasta, p.MudarPrazo, p.MudarCor, p.Prazo = e.PastaID.presente, e.Prazo.presente, e.Cor.presente, prazo
-	p.Cor = textoDe(e.Cor.valor)
-	if e.Descricao.presente {
-		p.Descricao = pgtype.Text{String: ouPadrao(e.Descricao.valor, ""), Valid: true}
+	p.MudarPasta, p.MudarPrazo, p.MudarCor, p.Prazo = e.PastaID.Presente, e.Prazo.Presente, e.Cor.Presente, prazo
+	p.Cor = textoDe(e.Cor.Valor)
+	if e.Descricao.Presente {
+		p.Descricao = pgtype.Text{String: ouPadrao(e.Descricao.Valor, ""), Valid: true}
 	}
 	return p, nil
 }
@@ -107,8 +107,8 @@ func editarMetaHTTP(b Transacional, d Donos) http.HandlerFunc {
 			return
 		}
 		var e EdicaoMeta
-		if err := lerCorpo(r, &e); err != nil {
-			recusarCorpo(w, err)
+		if err := LerCorpo(r, &e); err != nil {
+			RecusarCorpo(w, err)
 			return
 		}
 		m, err := EditarMeta(r.Context(), b, d, quem, id, e)

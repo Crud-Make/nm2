@@ -1,4 +1,4 @@
-package tarefa
+package tempo
 
 import (
 	"context"
@@ -12,22 +12,23 @@ import (
 
 	"github.com/Crud-Make/nm2/api/internal/plataforma/eventos"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
+	"github.com/Crud-Make/nm2/api/internal/tarefa"
 	"github.com/Crud-Make/nm2/api/internal/tarefa/internal/db"
 )
 
 // EdicaoTempo é o corpo do PATCH; notas null limpa, campo ausente fica como está.
 type EdicaoTempo struct {
-	Duracao   *string    `json:"duracao"`
-	Inicio    *time.Time `json:"inicio"`
-	Fim       *time.Time `json:"fim"`
-	Notas     opcional   `json:"notas"`
-	Tags      *[]string  `json:"tags"`
-	Faturavel *bool      `json:"faturavel"`
+	Duracao   *string         `json:"duracao"`
+	Inicio    *time.Time      `json:"inicio"`
+	Fim       *time.Time      `json:"fim"`
+	Notas     tarefa.Opcional `json:"notas"`
+	Tags      *[]string       `json:"tags"`
+	Faturavel *bool           `json:"faturavel"`
 }
 
 // EditarTempo aplica a edição do dono, do gestor ou do admin; o cronômetro ativo é ErrCronometroAtivo (409). A
 // duração mantém o início e recalcula o fim; início ou fim sozinhos recalculam a duração.
-func EditarTempo(ctx context.Context, b Transacional, d Donos, quem sessao.Identidade, id pgtype.UUID, c EdicaoTempo) (LancamentoTempo, error) {
+func EditarTempo(ctx context.Context, b tarefa.Transacional, d tarefa.Donos, quem sessao.Identidade, id pgtype.UUID, c EdicaoTempo) (LancamentoTempo, error) {
 	antes, err := tempoVisivel(ctx, b, quem, id)
 	if err != nil {
 		return LancamentoTempo{}, err
@@ -71,9 +72,9 @@ func (c EdicaoTempo) edicao(antes db.TempoLancamento) (db.EditarTempoParams, err
 		p.Inicio, p.Fim = pgtype.Timestamptz{Time: de, Valid: true}, pgtype.Timestamptz{Time: ate, Valid: true}
 		p.DuracaoSeg = pgtype.Int4{Int32: seg, Valid: true}
 	}
-	if c.Notas.presente {
+	if c.Notas.Presente {
 		vazio := ""
-		n, err := notasDoTempo(ptrOu(c.Notas.valor, vazio))
+		n, err := notasDoTempo(ptrOu(c.Notas.Valor, vazio))
 		if err != nil {
 			return p, err
 		}
@@ -96,7 +97,7 @@ func ptrOu[T any](v *T, padrao T) *T {
 	return v
 }
 
-func editarTempoHTTP(b Transacional, d Donos) http.HandlerFunc {
+func editarTempoHTTP(b tarefa.Transacional, d tarefa.Donos) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		id, ok := tempoDoCaminho(w, r)
 		if !ok {
@@ -108,11 +109,11 @@ func editarTempoHTTP(b Transacional, d Donos) http.HandlerFunc {
 			return
 		}
 		var c EdicaoTempo
-		if err := lerCorpo(r, &c); err != nil {
-			recusarCorpo(w, err)
+		if err := tarefa.LerCorpo(r, &c); err != nil {
+			tarefa.RecusarCorpo(w, err)
 			return
 		}
-		vazio := c.Duracao == nil && c.Inicio == nil && c.Fim == nil && !c.Notas.presente && c.Tags == nil && c.Faturavel == nil
+		vazio := c.Duracao == nil && c.Inicio == nil && c.Fim == nil && !c.Notas.Presente && c.Tags == nil && c.Faturavel == nil
 		if vazio || (c.Duracao != nil && c.Fim != nil) {
 			sessao.Problema(w, http.StatusBadRequest, "Dados do lançamento inválidos")
 			return
@@ -122,6 +123,6 @@ func editarTempoHTTP(b Transacional, d Donos) http.HandlerFunc {
 			falharTempo(w, r, "editar lançamento", err)
 			return
 		}
-		responder(w, http.StatusOK, l)
+		tarefa.Responder(w, http.StatusOK, l)
 	}
 }

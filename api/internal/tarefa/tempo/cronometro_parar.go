@@ -1,4 +1,4 @@
-package tarefa
+package tempo
 
 import (
 	"context"
@@ -10,12 +10,13 @@ import (
 
 	"github.com/Crud-Make/nm2/api/internal/plataforma/eventos"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
+	"github.com/Crud-Make/nm2/api/internal/tarefa"
 	"github.com/Crud-Make/nm2/api/internal/tarefa/internal/db"
 )
 
 // PararCronometro fecha o cronômetro ativo da pessoa com a duração, grava o histórico e publica tempo.lancado.v1; sem
 // cronômetro é ErrSemCronometro (404).
-func PararCronometro(ctx context.Context, b Transacional, d Donos, quem sessao.Identidade) (LancamentoTempo, error) {
+func PararCronometro(ctx context.Context, b tarefa.Transacional, d tarefa.Donos, quem sessao.Identidade) (LancamentoTempo, error) {
 	var l *db.TempoLancamento
 	err := eventos.EmTransacao(ctx, b, func(tx pgx.Tx) error {
 		var err error
@@ -43,7 +44,7 @@ func pararNaTransacao(ctx context.Context, tx pgx.Tx, quem sessao.Identidade) (*
 	return &l, nil
 }
 
-func pararCronometroHTTP(b Transacional, d Donos) http.HandlerFunc {
+func pararCronometroHTTP(b tarefa.Transacional, d tarefa.Donos) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		quem, _ := sessao.Ler(r.Context())
 		l, err := PararCronometro(r.Context(), b, d, quem)
@@ -51,6 +52,6 @@ func pararCronometroHTTP(b Transacional, d Donos) http.HandlerFunc {
 			falharTempo(w, r, "parar cronômetro", err)
 			return
 		}
-		responder(w, http.StatusOK, l)
+		tarefa.Responder(w, http.StatusOK, l)
 	}
 }

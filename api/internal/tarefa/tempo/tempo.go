@@ -1,4 +1,5 @@
-package tarefa
+// Package tempo é o controle de tempo do ClickNM: cronômetro, lançamentos, estimativas e folha de horas (spec 055-G).
+package tempo
 
 import (
 	"context"
@@ -11,6 +12,7 @@ import (
 
 	"github.com/Crud-Make/nm2/api/internal/plataforma/eventos"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
+	"github.com/Crud-Make/nm2/api/internal/tarefa"
 	"github.com/Crud-Make/nm2/api/internal/tarefa/internal/db"
 )
 
@@ -32,18 +34,18 @@ const campoHistoricoTempo = "tempo"
 
 // LancamentoTempo é o schema LancamentoTempo; sem Fim nem DuracaoSeg é o cronômetro ativo.
 type LancamentoTempo struct {
-	ID         string       `json:"id"`
-	TarefaID   string       `json:"tarefaId"`
-	Usuario    Responsavel  `json:"usuario"`
-	Inicio     time.Time    `json:"inicio"`
-	Fim        *time.Time   `json:"fim,omitempty"`
-	DuracaoSeg *int32       `json:"duracaoSeg,omitempty"`
-	Faturavel  bool         `json:"faturavel"`
-	Notas      string       `json:"notas,omitempty"`
-	Tags       []string     `json:"tags"`
-	Origem     string       `json:"origem"`
-	CriadoPor  *Responsavel `json:"criadoPor,omitempty"`
-	CriadoEm   time.Time    `json:"criadoEm"`
+	ID         string              `json:"id"`
+	TarefaID   string              `json:"tarefaId"`
+	Usuario    tarefa.Responsavel  `json:"usuario"`
+	Inicio     time.Time           `json:"inicio"`
+	Fim        *time.Time          `json:"fim,omitempty"`
+	DuracaoSeg *int32              `json:"duracaoSeg,omitempty"`
+	Faturavel  bool                `json:"faturavel"`
+	Notas      string              `json:"notas,omitempty"`
+	Tags       []string            `json:"tags"`
+	Origem     string              `json:"origem"`
+	CriadoPor  *tarefa.Responsavel `json:"criadoPor,omitempty"`
+	CriadoEm   time.Time           `json:"criadoEm"`
 }
 
 // refTempo é o que o histórico guarda do lançamento: o id, de quem é e quanto durou.
@@ -56,22 +58,22 @@ type refTempo struct {
 // lancamentoDe monta o schema da linha com os nomes já resolvidos.
 func lancamentoDe(l db.TempoLancamento, nomes map[pgtype.UUID]string) LancamentoTempo {
 	t := LancamentoTempo{
-		ID: l.ID.String(), TarefaID: l.TarefaID.String(), Usuario: Responsavel{ID: l.UsuarioID.String(), Nome: nomes[l.UsuarioID]},
-		Inicio: l.Inicio.Time, Fim: instante(l.Fim), DuracaoSeg: minutos(l.DuracaoSeg), Faturavel: l.Faturavel,
+		ID: l.ID.String(), TarefaID: l.TarefaID.String(), Usuario: tarefa.Responsavel{ID: l.UsuarioID.String(), Nome: nomes[l.UsuarioID]},
+		Inicio: l.Inicio.Time, Fim: tarefa.Instante(l.Fim), DuracaoSeg: tarefa.Minutos(l.DuracaoSeg), Faturavel: l.Faturavel,
 		Notas: l.Notas.String, Tags: l.Tags, Origem: l.Origem, CriadoEm: l.CriadoEm.Time,
 	}
 	if t.Tags == nil {
 		t.Tags = []string{}
 	}
 	if l.CriadoPor.Valid {
-		t.CriadoPor = &Responsavel{ID: l.CriadoPor.String(), Nome: nomes[l.CriadoPor]}
+		t.CriadoPor = &tarefa.Responsavel{ID: l.CriadoPor.String(), Nome: nomes[l.CriadoPor]}
 	}
 	return t
 }
 
 // montarLancamento resolve os nomes da pessoa e de quem lançou e monta o schema.
-func montarLancamento(ctx context.Context, d Donos, tenant pgtype.UUID, l db.TempoLancamento) (LancamentoTempo, error) {
-	nomes, err := d.Nomes(ctx, tenant, validos([]pgtype.UUID{l.UsuarioID, l.CriadoPor}))
+func montarLancamento(ctx context.Context, d tarefa.Donos, tenant pgtype.UUID, l db.TempoLancamento) (LancamentoTempo, error) {
+	nomes, err := d.Nomes(ctx, tenant, tarefa.Validos([]pgtype.UUID{l.UsuarioID, l.CriadoPor}))
 	if err != nil {
 		return LancamentoTempo{}, fmt.Errorf("nomes do lançamento: %w", err)
 	}
@@ -79,7 +81,7 @@ func montarLancamento(ctx context.Context, d Donos, tenant pgtype.UUID, l db.Tem
 }
 
 // tempoVisivel lê o lançamento e confere que a pessoa vê a tarefa dele (espaço privado = 404) e pode mexer nele.
-func tempoVisivel(ctx context.Context, b Banco, quem sessao.Identidade, id pgtype.UUID) (db.TempoLancamento, error) {
+func tempoVisivel(ctx context.Context, b tarefa.Banco, quem sessao.Identidade, id pgtype.UUID) (db.TempoLancamento, error) {
 	l, err := db.New(b).BuscarTempo(ctx, db.BuscarTempoParams{TenantID: quem.TenantID, ID: id})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return l, ErrTempoNaoEncontrado
@@ -87,8 +89,8 @@ func tempoVisivel(ctx context.Context, b Banco, quem sessao.Identidade, id pgtyp
 	if err != nil {
 		return l, fmt.Errorf("buscar lançamento: %w", err)
 	}
-	if _, err := tarefaVisivel(ctx, b, quem, l.TarefaID); err != nil {
-		if errors.Is(err, ErrNaoEncontrada) {
+	if _, err := tarefa.TarefaVisivel(ctx, b, quem, l.TarefaID); err != nil {
+		if errors.Is(err, tarefa.ErrNaoEncontrada) {
 			return l, ErrTempoNaoEncontrado
 		}
 		return l, err
@@ -104,16 +106,16 @@ func tempoVisivel(ctx context.Context, b Banco, quem sessao.Identidade, id pgtyp
 
 // registrarTempo grava a linha campo=tempo no histórico da tarefa; com novo (lançamento fechado), publica
 // tempo.lancado.v1. antes ou depois nulos são o lançamento que nasceu ou saiu.
-func registrarTempo(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, tarefa pgtype.UUID, antes, depois *db.TempoLancamento, novo bool) error {
-	m := Mudanca{Campo: campoHistoricoTempo, Antes: refDoTempo(antes), Depois: refDoTempo(depois)}
-	if err := gravarHistorico(ctx, tx, quem.TenantID, tarefa, quem.UsuarioID, fonteDe(ctx, quem), m); err != nil {
+func registrarTempo(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, tarefaID pgtype.UUID, antes, depois *db.TempoLancamento, novo bool) error {
+	m := tarefa.Mudanca{Campo: campoHistoricoTempo, Antes: refDoTempo(antes), Depois: refDoTempo(depois)}
+	if err := tarefa.GravarHistorico(ctx, tx, quem.TenantID, tarefaID, quem.UsuarioID, tarefa.FonteDe(ctx, quem), m); err != nil {
 		return err
 	}
 	if !novo || depois == nil {
 		return nil
 	}
 	id := depois.ID.String()
-	ev := eventos.Evento{Nome: EventoTempoLancado, Chave: id, Dados: eventos.Dados{"tarefaId": tarefa.String(), "lancamentoId": id}}
+	ev := eventos.Evento{Nome: EventoTempoLancado, Chave: id, Dados: eventos.Dados{"tarefaId": tarefaID.String(), "lancamentoId": id}}
 	if err := eventos.Publicar(ctx, tx, quem.TenantID, ev); err != nil {
 		return fmt.Errorf("publicar tempo lançado: %w", err)
 	}

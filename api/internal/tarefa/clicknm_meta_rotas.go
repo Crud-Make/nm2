@@ -23,18 +23,18 @@ func RotasClickNMMetas(v sessao.Validador, b Transacional, d Donos) []rota.Rota 
 	const pasta, meta, alvo = "/v1/clicknm/metas/pastas/{id}", "/v1/clicknm/metas/{id}", "/v1/clicknm/metas/alvos/{id}"
 	return []rota.Rota{
 		{Metodo: http.MethodGet, Caminho: "/v1/clicknm/metas/pastas", Handler: p(120, listarPastasMetasHTTP(b))},
-		{Metodo: http.MethodPost, Caminho: "/v1/clicknm/metas/pastas", Handler: limitarCorpo(corpoMaxEscrita, p(30, criarPastaMetasHTTP(b)))},
-		{Metodo: http.MethodPatch, Caminho: pasta, Handler: limitarCorpo(corpoMaxEscrita, gerir(60, editarPastaMetasHTTP(b)))},
+		{Metodo: http.MethodPost, Caminho: "/v1/clicknm/metas/pastas", Handler: LimitarCorpo(corpoMaxEscrita, p(30, criarPastaMetasHTTP(b)))},
+		{Metodo: http.MethodPatch, Caminho: pasta, Handler: LimitarCorpo(corpoMaxEscrita, gerir(60, editarPastaMetasHTTP(b)))},
 		{Metodo: http.MethodDelete, Caminho: pasta, Handler: gerir(30, apagarPastaMetasHTTP(b))},
 		{Metodo: http.MethodGet, Caminho: "/v1/clicknm/metas", Handler: p(120, listarMetasHTTP(b, d))},
-		{Metodo: http.MethodPost, Caminho: "/v1/clicknm/metas", Handler: limitarCorpo(corpoMaxMeta, p(30, criarMetaHTTP(b, d)))},
+		{Metodo: http.MethodPost, Caminho: "/v1/clicknm/metas", Handler: LimitarCorpo(corpoMaxMeta, p(30, criarMetaHTTP(b, d)))},
 		{Metodo: http.MethodGet, Caminho: meta, Handler: p(120, verMetaHTTP(b, d))},
-		{Metodo: http.MethodPatch, Caminho: meta, Handler: limitarCorpo(corpoMaxMeta, p(60, editarMetaHTTP(b, d)))},
+		{Metodo: http.MethodPatch, Caminho: meta, Handler: LimitarCorpo(corpoMaxMeta, p(60, editarMetaHTTP(b, d)))},
 		{Metodo: http.MethodDelete, Caminho: meta, Handler: p(30, apagarMetaHTTP(b))},
-		{Metodo: http.MethodPost, Caminho: meta + "/alvos", Handler: limitarCorpo(corpoMaxAlvoMeta, p(30, criarAlvoMetaHTTP(b)))},
-		{Metodo: http.MethodPatch, Caminho: alvo, Handler: limitarCorpo(corpoMaxAlvoMeta, p(60, editarAlvoMetaHTTP(b)))},
+		{Metodo: http.MethodPost, Caminho: meta + "/alvos", Handler: LimitarCorpo(corpoMaxAlvoMeta, p(30, criarAlvoMetaHTTP(b)))},
+		{Metodo: http.MethodPatch, Caminho: alvo, Handler: LimitarCorpo(corpoMaxAlvoMeta, p(60, editarAlvoMetaHTTP(b)))},
 		{Metodo: http.MethodDelete, Caminho: alvo, Handler: p(30, apagarAlvoMetaHTTP(b))},
-		{Metodo: http.MethodPost, Caminho: alvo + "/atualizar", Handler: limitarCorpo(corpoMaxEscrita, p(60, atualizarAlvoMetaHTTP(b)))},
+		{Metodo: http.MethodPost, Caminho: alvo + "/atualizar", Handler: LimitarCorpo(corpoMaxEscrita, p(60, atualizarAlvoMetaHTTP(b)))},
 	}
 }
 
@@ -62,7 +62,7 @@ func falharMeta(w http.ResponseWriter, r *http.Request, onde string, err error) 
 	case errors.Is(err, errCorpoVazioMeta):
 		sessao.Problema(w, http.StatusBadRequest, "Dados inválidos")
 	default:
-		falharClickNM(w, r, onde, err)
+		FalharClickNM(w, r, onde, err)
 	}
 }
 
@@ -76,5 +76,5 @@ func responderMeta(w http.ResponseWriter, r *http.Request, onde string, status i
 		w.WriteHeader(status)
 		return
 	}
-	responder(w, status, corpo)
+	Responder(w, status, corpo)
 }

@@ -1,4 +1,4 @@
-package tarefa
+package tempo
 
 import (
 	"context"
@@ -12,6 +12,7 @@ import (
 
 	"github.com/Crud-Make/nm2/api/internal/plataforma/eventos"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
+	"github.com/Crud-Make/nm2/api/internal/tarefa"
 	"github.com/Crud-Make/nm2/api/internal/tarefa/internal/db"
 )
 
@@ -23,8 +24,8 @@ type CronometroIniciado struct {
 
 // IniciarCronometro para o cronômetro ativo da pessoa (lançamento fechado, com histórico e tempo.lancado.v1) e inicia
 // um na tarefa, na mesma transação: um ativo por pessoa no escritório (spec 055, item 47).
-func IniciarCronometro(ctx context.Context, b Transacional, d Donos, quem sessao.Identidade, tarefa pgtype.UUID) (CronometroIniciado, error) {
-	if _, err := tarefaVisivel(ctx, b, quem, tarefa); err != nil {
+func IniciarCronometro(ctx context.Context, b tarefa.Transacional, d tarefa.Donos, quem sessao.Identidade, tarefaID pgtype.UUID) (CronometroIniciado, error) {
+	if _, err := tarefa.TarefaVisivel(ctx, b, quem, tarefaID); err != nil {
 		return CronometroIniciado{}, err
 	}
 	var parado *db.TempoLancamento
@@ -33,10 +34,10 @@ func IniciarCronometro(ctx context.Context, b Transacional, d Donos, quem sessao
 		if parado, err = pararNaTransacao(ctx, tx, quem); err != nil && !errors.Is(err, ErrSemCronometro) {
 			return err
 		}
-		p := db.IniciarCronometroParams{TenantID: quem.TenantID, TarefaID: tarefa, UsuarioID: quem.UsuarioID, CriadoPor: quem.UsuarioID}
+		p := db.IniciarCronometroParams{TenantID: quem.TenantID, TarefaID: tarefaID, UsuarioID: quem.UsuarioID, CriadoPor: quem.UsuarioID}
 		_, err = db.New(tx).IniciarCronometro(ctx, p)
 		if pg, ok := errors.AsType[*pgconn.PgError](err); ok && pg.Code == "23505" {
-			return &ErrRegraClickNM{Status: http.StatusConflict, Titulo: "Outro cronômetro começou ao mesmo tempo; tente de novo"}
+			return &tarefa.ErrRegraClickNM{Status: http.StatusConflict, Titulo: "Outro cronômetro começou ao mesmo tempo; tente de novo"}
 		}
 		if err != nil {
 			return fmt.Errorf("iniciar cronômetro: %w", err)
@@ -60,9 +61,9 @@ func IniciarCronometro(ctx context.Context, b Transacional, d Donos, quem sessao
 	return out, nil
 }
 
-func iniciarCronometroHTTP(b Transacional, d Donos) http.HandlerFunc {
+func iniciarCronometroHTTP(b tarefa.Transacional, d tarefa.Donos) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		id, ok := idDoCaminho(w, r)
+		id, ok := tarefa.IDDoCaminho(w, r)
 		if !ok {
 			return
 		}
@@ -72,6 +73,6 @@ func iniciarCronometroHTTP(b Transacional, d Donos) http.HandlerFunc {
 			falharTempo(w, r, "iniciar cronômetro", err)
 			return
 		}
-		responder(w, http.StatusCreated, c)
+		tarefa.Responder(w, http.StatusCreated, c)
 	}
 }

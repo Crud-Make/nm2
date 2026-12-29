@@ -33,7 +33,7 @@ func ApagarVisualizacao(ctx context.Context, b Transacional, quem sessao.Identid
 			return regra422(tituloPadraoFica)
 		}
 		n, err := q.ApagarVisualizacao(ctx, db.ApagarVisualizacaoParams{TenantID: quem.TenantID, ID: id,
-			UsuarioID: quem.UsuarioID, VeTodos: podeVerPrivado(quem.Papel)})
+			UsuarioID: quem.UsuarioID, VeTodos: PodeVerPrivado(quem.Papel)})
 		if err != nil {
 			return fmt.Errorf("apagar visualização: %w", err)
 		}

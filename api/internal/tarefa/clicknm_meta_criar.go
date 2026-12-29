@@ -84,7 +84,7 @@ func conferirMeta(nome, descricao, cor, prazo *string) (pgtype.Date, error) {
 	if nome != nil && conferirTextoMeta(nome, "nome", 1, 120) != nil {
 		return p, regraCampoMeta("Nome da meta inválido", "nome")
 	}
-	if descricao != nil && (len([]rune(*descricao)) > 2000 || temNUL(*descricao)) {
+	if descricao != nil && (len([]rune(*descricao)) > 2000 || TemNUL(*descricao)) {
 		return p, regraCampoMeta("Descrição grande demais", "descricao")
 	}
 	if cor != nil && !padraoCor.MatchString(*cor) {
@@ -160,13 +160,13 @@ func ouPadrao[T any](v *T, padrao T) T {
 
 func criarMetaHTTP(b Transacional, d Donos) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		chave, ok := chaveValidaOuRecusa(w, r)
+		chave, ok := ChaveValidaOuRecusa(w, r)
 		if !ok {
 			return
 		}
 		var e EntradaMeta
-		if err := lerCorpo(r, &e); err != nil || e.Nome == nil {
-			recusarCorpo(w, err)
+		if err := LerCorpo(r, &e); err != nil || e.Nome == nil {
+			RecusarCorpo(w, err)
 			return
 		}
 		e.Chave = chave

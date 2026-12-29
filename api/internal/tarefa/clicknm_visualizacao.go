@@ -131,7 +131,7 @@ func podeEditar(v db.Visualizaco, quem sessao.Identidade) bool {
 	if v.Privada || v.Minhas {
 		return false
 	}
-	return !v.Protegida || podeVerPrivado(quem.Papel)
+	return !v.Protegida || PodeVerPrivado(quem.Papel)
 }
 
 func visualizacaoDe(v db.Visualizaco, quem sessao.Identidade) (Visualizacao, error) {
@@ -163,7 +163,7 @@ func configGravavel(ctx context.Context, q *db.Queries, quem sessao.Identidade, 
 // ao mesmo tempo no mesmo nó não baterem no índice único.
 func trocarPadrao(ctx context.Context, q *db.Queries, quem sessao.Identidade, id pgtype.UUID, padrao bool) (db.Visualizaco, error) {
 	v, err := q.TrocarPadraoVisualizacao(ctx, db.TrocarPadraoVisualizacaoParams{Padrao: padrao, TenantID: quem.TenantID,
-		ID: id, UsuarioID: quem.UsuarioID, VeTodos: podeVerPrivado(quem.Papel)})
+		ID: id, UsuarioID: quem.UsuarioID, VeTodos: PodeVerPrivado(quem.Papel)})
 	if semLinha(err) {
 		return v, proibido() // a linha foi lida e conferida antes, na mesma transação
 	}
@@ -183,7 +183,7 @@ func visualizacoesDe(ctx context.Context, d Donos, quem sessao.Identidade, rows 
 	nomes := map[pgtype.UUID]string{}
 	if d.Nomes != nil {
 		var err error
-		if nomes, err = d.Nomes(ctx, quem.TenantID, validos(ids)); err != nil {
+		if nomes, err = d.Nomes(ctx, quem.TenantID, Validos(ids)); err != nil {
 			return nil, fmt.Errorf("nomes de quem criou as visualizações: %w", err)
 		}
 	}

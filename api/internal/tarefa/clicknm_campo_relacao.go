@@ -16,7 +16,7 @@ const maxRelacao = 50
 
 // mascararRelacoes troca a tarefa invisível do valor de relação por {"semAcesso":true}, numa query só, como a Atividade.
 func mascararRelacoes(ctx context.Context, b Banco, quem sessao.Identidade, vs []ValorCampo, relacoes map[string]bool) error {
-	if podeVerPrivado(quem.Papel) {
+	if PodeVerPrivado(quem.Papel) {
 		return nil
 	}
 	var ids []pgtype.UUID
@@ -42,7 +42,7 @@ func mascararRelacoes(ctx context.Context, b Banco, quem sessao.Identidade, vs [
 
 // comOcultas devolve o valor novo da relação com as tarefas do atual que a pessoa não vê: quem não as vê não as tira.
 func comOcultas(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, campoID string, atual, novo []byte) ([]byte, error) {
-	if podeVerPrivado(quem.Papel) || atual == nil {
+	if PodeVerPrivado(quem.Papel) || atual == nil {
 		return novo, nil
 	}
 	ids := idsDoValor(atual)

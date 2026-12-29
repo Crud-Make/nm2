@@ -81,8 +81,8 @@ func ordenarItens(itens []db.ItensDaTarefaRow) []db.ItensDaTarefaRow {
 }
 
 func itemDe(i db.ItensDaTarefaRow) ItemChecklist {
-	return ItemChecklist{ID: i.ID.String(), ChecklistID: i.ChecklistID.String(), PaiID: idOuVazio(i.PaiID), Texto: i.Texto,
-		Responsavel: responsavel(i.ResponsavelID, i.ResponsavelNome), Feito: i.FeitoEm.Valid, FeitoEm: instante(i.FeitoEm),
+	return ItemChecklist{ID: i.ID.String(), ChecklistID: i.ChecklistID.String(), PaiID: IDOuVazio(i.PaiID), Texto: i.Texto,
+		Responsavel: responsavel(i.ResponsavelID, i.ResponsavelNome), Feito: i.FeitoEm.Valid, FeitoEm: Instante(i.FeitoEm),
 		FeitoPor: responsavel(i.FeitoPor, i.FeitoPorNome), Ordem: i.Ordem}
 }
 
@@ -95,7 +95,7 @@ func checklistVisivel(ctx context.Context, b Banco, quem sessao.Identidade, id p
 	if err != nil {
 		return c, fmt.Errorf("buscar checklist: %w", err)
 	}
-	if _, err := tarefaVisivel(ctx, b, quem, c.TarefaID); errors.Is(err, ErrNaoEncontrada) {
+	if _, err := TarefaVisivel(ctx, b, quem, c.TarefaID); errors.Is(err, ErrNaoEncontrada) {
 		return c, ErrChecklistNaoEncontrado
 	} else if err != nil {
 		return c, err
@@ -112,7 +112,7 @@ func itemVisivel(ctx context.Context, b Banco, quem sessao.Identidade, id pgtype
 	if err != nil {
 		return i, fmt.Errorf("buscar item: %w", err)
 	}
-	if _, err := tarefaVisivel(ctx, b, quem, i.TarefaID); errors.Is(err, ErrNaoEncontrada) {
+	if _, err := TarefaVisivel(ctx, b, quem, i.TarefaID); errors.Is(err, ErrNaoEncontrada) {
 		return i, ErrChecklistNaoEncontrado
 	} else if err != nil {
 		return i, err

@@ -24,9 +24,9 @@ func RotasClickNMVisualizacoes(v sessao.Validador, b Transacional, d Donos) []ro
 	}
 	return []rota.Rota{
 		{Metodo: http.MethodGet, Caminho: "/v1/clicknm/visualizacoes", Handler: proteger(120, listarVisualizacoesHTTP(b, d))},
-		{Metodo: http.MethodPost, Caminho: "/v1/clicknm/visualizacoes", Handler: limitarCorpo(corpoMaxVisualizacao, proteger(30, criarVisualizacaoHTTP(b, d)))},
+		{Metodo: http.MethodPost, Caminho: "/v1/clicknm/visualizacoes", Handler: LimitarCorpo(corpoMaxVisualizacao, proteger(30, criarVisualizacaoHTTP(b, d)))},
 		{Metodo: http.MethodGet, Caminho: "/v1/clicknm/visualizacoes/{id}", Handler: proteger(120, verVisualizacaoHTTP(b, d))},
-		{Metodo: http.MethodPatch, Caminho: "/v1/clicknm/visualizacoes/{id}", Handler: limitarCorpo(corpoMaxVisualizacao, proteger(60, editarVisualizacaoHTTP(b, d)))},
+		{Metodo: http.MethodPatch, Caminho: "/v1/clicknm/visualizacoes/{id}", Handler: LimitarCorpo(corpoMaxVisualizacao, proteger(60, editarVisualizacaoHTTP(b, d)))},
 		{Metodo: http.MethodDelete, Caminho: "/v1/clicknm/visualizacoes/{id}", Handler: proteger(30, apagarVisualizacaoHTTP(b))},
 	}
 }
@@ -50,13 +50,13 @@ func listarVisualizacoesHTTP(b Transacional, dn Donos) http.HandlerFunc {
 
 func criarVisualizacaoHTTP(b Transacional, dn Donos) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		chave, ok := chaveValidaOuRecusa(w, r)
+		chave, ok := ChaveValidaOuRecusa(w, r)
 		if !ok {
 			return
 		}
 		var n NovaVisualizacao
-		if err := lerCorpo(r, &n); err != nil {
-			recusarCorpo(w, err)
+		if err := LerCorpo(r, &n); err != nil {
+			RecusarCorpo(w, err)
 			return
 		}
 		quem, _ := sessao.Ler(r.Context())
@@ -74,7 +74,7 @@ func visualizacaoDoCaminho(w http.ResponseWriter, r *http.Request, b Banco) (pgt
 	}
 	quem, _ := sessao.Ler(r.Context())
 	if _, err := buscarVisualizacao(r.Context(), db.New(b), quem, id); err != nil {
-		falharClickNM(w, r, "achar visualização", err)
+		FalharClickNM(w, r, "achar visualização", err)
 		return id, false
 	}
 	return id, true
@@ -99,8 +99,8 @@ func editarVisualizacaoHTTP(b Transacional, dn Donos) http.HandlerFunc {
 			return
 		}
 		var e EdicaoVisualizacao
-		if err := lerCorpo(r, &e); err != nil {
-			recusarCorpo(w, err)
+		if err := LerCorpo(r, &e); err != nil {
+			RecusarCorpo(w, err)
 			return
 		}
 		quem, _ := sessao.Ler(r.Context())

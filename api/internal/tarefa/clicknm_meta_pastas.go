@@ -89,9 +89,9 @@ func inteiroDe(v *int32) pgtype.Int4 {
 // lerCorpoPastaMetas lê e confere o corpo: no POST o nome é obrigatório e a ordem não vem.
 func lerCorpoPastaMetas(w http.ResponseWriter, r *http.Request, criar bool) (corpoPastaMetas, bool) {
 	var c corpoPastaMetas
-	err := lerCorpo(r, &c)
+	err := LerCorpo(r, &c)
 	if err != nil || (criar && (c.Nome == nil || c.Ordem != nil)) || (c.Nome == nil && c.Ordem == nil) {
-		recusarCorpo(w, err)
+		RecusarCorpo(w, err)
 		return c, false
 	}
 	if conferirTextoMeta(c.Nome, "nome", 1, 80) != nil || (c.Ordem != nil && *c.Ordem < 0) {
@@ -111,7 +111,7 @@ func listarPastasMetasHTTP(b Banco) http.HandlerFunc {
 
 func criarPastaMetasHTTP(b Banco) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		chave, ok := chaveValidaOuRecusa(w, r)
+		chave, ok := ChaveValidaOuRecusa(w, r)
 		if !ok {
 			return
 		}

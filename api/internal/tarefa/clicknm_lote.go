@@ -64,7 +64,7 @@ func Lote(ctx context.Context, b Transacional, d Donos, quem sessao.Identidade, 
 }
 
 func aplicarNoLote(ctx context.Context, b Transacional, d Donos, quem sessao.Identidade, id pgtype.UUID, p PedidoLote) (pgtype.UUID, error) {
-	if _, err := tarefaVisivel(ctx, b, quem, id); err != nil {
+	if _, err := TarefaVisivel(ctx, b, quem, id); err != nil {
 		return pgtype.UUID{}, err
 	}
 	switch p.Acao {
