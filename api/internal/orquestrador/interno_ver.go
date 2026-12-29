@@ -21,6 +21,12 @@ var (
 	ErrFaltaDado = errors.New("falta dado para criar a tarefa")
 )
 
+// Responsavel é a pessoa do cartão (schema Responsavel do contrato).
+type Responsavel struct {
+	ID   string `json:"id"`
+	Nome string `json:"nome"`
+}
+
 // VerProposta devolve a proposta só a quem pediu; outro usuário ou escritório recebe ErrNaoEncontrada (404).
 func (n *Interno) VerProposta(ctx context.Context, quem sessao.Identidade, id pgtype.UUID) (PropostaInterna, error) {
 	p, err := buscarInterna(ctx, db.New(n.pool), quem, id)

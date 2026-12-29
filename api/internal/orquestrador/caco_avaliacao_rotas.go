@@ -15,7 +15,7 @@ import (
 // RotasAvaliacao entrega PUT /v1/caco/mensagens/{id}/avaliacao: o 👍/👎 numa resposta do Caco.
 func (n *Interno) RotasAvaliacao(v sessao.Validador) []rota.Rota {
 	return []rota.Rota{{Metodo: http.MethodPut, Caminho: "/v1/caco/mensagens/{id}/avaliacao",
-		Handler: limitarCorpo(16384, sessao.Proteger(v, sessao.Atendente, limite.Novo(60, time.Minute), n.avaliarHTTP))}}
+		Handler: sessao.LimitarCorpo(16384, sessao.Proteger(v, sessao.Atendente, limite.Novo(60, time.Minute), n.avaliarHTTP))}}
 }
 
 func (n *Interno) avaliarHTTP(w http.ResponseWriter, r *http.Request) {

@@ -1,4 +1,4 @@
-package orquestrador
+package proposta
 
 import (
 	"errors"
@@ -166,5 +166,28 @@ func TestPropostas_TenantBNaoVeNemDecide(t *testing.T) {
 	}
 	if lista, err := a.m.Listar(t.Context(), ea.tenant, statusAberta, ea.conversa); err != nil || len(lista) != 2 {
 		t.Fatalf("A listou %d, %v", len(lista), err)
+	}
+}
+
+func TestLimpador_ApagaSoADecisaoAntigaSemProposta(t *testing.T) {
+	a := novoAmbiente(t)
+	com, sem, nova := a.escritorio(t, true), a.escritorio(t, false), a.escritorio(t, false)
+	for _, e := range []escritorio{com, sem, nova} {
+		a.mensagem(t, e)
+	}
+	if _, err := a.pool.Exec(t.Context(), `UPDATE decisoes_orquestrador SET criada_em = now() - interval '31 days'
+		WHERE tenant_id = ANY($1)`, []pgtype.UUID{com.tenant, sem.tenant}); err != nil {
+		t.Fatal(err)
+	}
+	if err := NewLimpador(a.pool).Work(t.Context(), nil); err != nil {
+		t.Fatal(err)
+	}
+	for nome, c := range map[string]struct {
+		e    escritorio
+		quer int
+	}{"antiga com proposta": {com, 2}, "antiga sem proposta": {sem, 0}, "nova": {nova, 2}} {
+		if n := a.contar(t, `SELECT count(*) FROM decisoes_orquestrador WHERE tenant_id = $1`, c.e.tenant); n != c.quer {
+			t.Errorf("%s: sobraram %d, quer %d", nome, n, c.quer)
+		}
 	}
 }

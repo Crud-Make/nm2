@@ -47,22 +47,6 @@ type PedidosAgenteInterno struct {
 	ClienteID     pgtype.UUID
 }
 
-type Proposta struct {
-	TenantID     pgtype.UUID
-	ID           pgtype.UUID
-	Regra        string
-	FatoID       pgtype.UUID
-	ClienteID    pgtype.UUID
-	ConversaID   pgtype.UUID
-	Ferramenta   string
-	Motivo       string
-	Status       string
-	DecididaPor  pgtype.UUID
-	DecididaEm   pgtype.Timestamptz
-	MotivoRecusa pgtype.Text
-	CriadaEm     pgtype.Timestamptz
-}
-
 type PropostasAgenteInterno struct {
 	TenantID     pgtype.UUID
 	ID           pgtype.UUID

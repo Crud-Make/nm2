@@ -7,10 +7,18 @@ import (
 	"slices"
 	"strings"
 	"time"
+	_ "time/tzdata" // a data da consulta não pode depender do fuso do contêiner
 
 	"github.com/Crud-Make/nm2/api/internal/agente/equipe"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
 )
+
+var fusoSP = func() *time.Location {
+	if fuso, err := time.LoadLocation("America/Sao_Paulo"); err == nil {
+		return fuso
+	}
+	return time.FixedZone("-03", -3*60*60)
+}()
 
 const (
 	textoPesquisando    = "Pesquisando na internet…"

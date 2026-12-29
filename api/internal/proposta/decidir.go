@@ -1,4 +1,4 @@
-package orquestrador
+package proposta
 
 import (
 	"context"
@@ -9,7 +9,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/Crud-Make/nm2/api/internal/aviso"
-	"github.com/Crud-Make/nm2/api/internal/orquestrador/internal/db"
+	"github.com/Crud-Make/nm2/api/internal/proposta/internal/db"
 )
 
 var (

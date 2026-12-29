@@ -1,4 +1,4 @@
-package orquestrador
+package proposta
 
 import (
 	"context"
@@ -13,9 +13,9 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/audiencia"
 	"github.com/Crud-Make/nm2/api/internal/aviso"
 	"github.com/Crud-Make/nm2/api/internal/controladoria"
-	"github.com/Crud-Make/nm2/api/internal/orquestrador/internal/db"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/eventos"
 	"github.com/Crud-Make/nm2/api/internal/processo"
+	"github.com/Crud-Make/nm2/api/internal/proposta/internal/db"
 )
 
 // NomeAssinante é a chave de idempotência da entrega do barramento.

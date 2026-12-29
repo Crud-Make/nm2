@@ -20,7 +20,7 @@ import (
 // falas; publica o evento (uma vez por conversa e sessão) e o resumo sai em job, sem segurar a resposta.
 func (n *Interno) RotaVozEncerrada(v sessao.Validador) []rota.Rota {
 	return []rota.Rota{{Metodo: http.MethodPost, Caminho: "/v1/caco/voz/encerrada",
-		Handler: limitarCorpo(1024, sessao.Proteger(v, sessao.Atendente, limite.Novo(20, time.Minute), n.vozEncerradaHTTP))}}
+		Handler: sessao.LimitarCorpo(1024, sessao.Proteger(v, sessao.Atendente, limite.Novo(20, time.Minute), n.vozEncerradaHTTP))}}
 }
 
 func (n *Interno) vozEncerradaHTTP(w http.ResponseWriter, r *http.Request) {

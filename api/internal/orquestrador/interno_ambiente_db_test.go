@@ -46,6 +46,22 @@ type equipeInterna struct {
 	tenant, usuario, outro, conversa, mensagem pgtype.UUID
 }
 
+type ambiente struct{ pool *pgxpool.Pool }
+
+func (a ambiente) scan(t *testing.T, sql string, destino any, args ...any) {
+	t.Helper()
+	if err := a.pool.QueryRow(t.Context(), sql, args...).Scan(destino); err != nil {
+		t.Fatalf("%s: %v", sql, err)
+	}
+}
+
+func (a ambiente) contar(t *testing.T, sql string, args ...any) int {
+	t.Helper()
+	var n int
+	a.scan(t, sql, &n, args...)
+	return n
+}
+
 type ambienteInterno struct {
 	ambiente
 	modelo                       *iateste.Falso

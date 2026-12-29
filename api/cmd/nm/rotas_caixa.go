@@ -4,11 +4,11 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/aviso"
 	"github.com/Crud-Make/nm2/api/internal/contato"
 	"github.com/Crud-Make/nm2/api/internal/conversa"
-	"github.com/Crud-Make/nm2/api/internal/orquestrador"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/rota"
+	"github.com/Crud-Make/nm2/api/internal/proposta"
 )
 
-// Caixa, contatos, CPF, avisos, orquestrador e tempo real (decisão 020).
+// Caixa, contatos, CPF, avisos, propostas e tempo real (decisão 020).
 func init() {
 	registrar(func(d dependencias) []rota.Rota {
 		v := d.usuarios.Validador()
@@ -18,6 +18,6 @@ func init() {
 		rotas = append(rotas, conversa.RotasCPF(v, d.pool, d.m.chaveCPF)...)
 		rotas = append(rotas, d.m.hub.Rotas(d.ctx, v)...)
 		rotas = append(rotas, aviso.Rotas(v, d.pool)...)
-		return append(rotas, orquestrador.New(d.pool, d.m.conversas).Rotas(v)...)
+		return append(rotas, proposta.New(d.pool, d.m.conversas).Rotas(v)...)
 	})
 }

@@ -1,4 +1,4 @@
-package orquestrador
+package proposta
 
 import (
 	"fmt"
