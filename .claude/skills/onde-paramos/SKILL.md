@@ -50,7 +50,7 @@ sem o "sim" do Thiago (ele pediu calma antes de lançar, 25/10).
 
 Com o "sim", a tarefa segue pela skill dela, num worktree e branch próprios (`rules/orquestracao.md`):
 spec aprovada → `entregar-feature`; pedido pequeno já na spec → `feature-pequena`; ideia nova → spec pelo `_modelo.md`;
-trazer do nm-connect ou do NM ONE → `trazer-do-nm-connect` / `trazer-do-nm-one`.
+trazer do nm-connect ou do NM ONE → spec com as regras do `consultor-nm-connect` / `consultor-nm-one`.
 
 ## Fim da sessão
 
