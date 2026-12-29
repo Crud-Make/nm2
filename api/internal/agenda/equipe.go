@@ -12,12 +12,16 @@ import (
 
 // ReuniaoMarcada é uma reunião marcada do escritório, com o nome do cliente (spec 063, agente da equipe).
 type ReuniaoMarcada struct {
-	ID         pgtype.UUID
-	ConversaID pgtype.UUID
-	Inicio     time.Time
-	Fim        time.Time
-	Cliente    string
+	ID          pgtype.UUID
+	ConversaID  pgtype.UUID
+	Inicio      time.Time
+	Fim         time.Time
+	Cliente     string
+	Responsavel pgtype.UUID // quem assumiu a conversa; zero = ninguém
 }
+
+// MaxReunioesDoPeriodo é o corte de ReunioesDoPeriodo: a lista desse tamanho pode estar incompleta.
+const MaxReunioesDoPeriodo = 50
 
 // ReunioesDoPeriodo devolve as reuniões marcadas com início em [de, ate), a mais cedo primeiro, até 50.
 func (m *Modulo) ReunioesDoPeriodo(ctx context.Context, tenant pgtype.UUID, de, ate time.Time) ([]ReuniaoMarcada, error) {
@@ -29,7 +33,7 @@ func (m *Modulo) ReunioesDoPeriodo(ctx context.Context, tenant pgtype.UUID, de, 
 	}
 	itens := make([]ReuniaoMarcada, len(rs))
 	for i, r := range rs {
-		itens[i] = ReuniaoMarcada{ID: r.ID, ConversaID: r.ConversaID, Inicio: r.Inicio.Time, Fim: r.Fim.Time, Cliente: r.Cliente}
+		itens[i] = ReuniaoMarcada{ID: r.ID, ConversaID: r.ConversaID, Inicio: r.Inicio.Time, Fim: r.Fim.Time, Cliente: r.Cliente, Responsavel: r.AssumidaPor}
 	}
 	return itens, nil
 }

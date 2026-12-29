@@ -159,7 +159,7 @@ LIMIT 1;
 
 -- name: ListarReunioesDoPeriodo :many
 -- Reuniões marcadas do escritório num período, com o nome do cliente (spec 063, agente da equipe).
-SELECT r.id, r.conversa_id, r.inicio, r.fim, r.link, ct.nome AS cliente
+SELECT r.id, r.conversa_id, r.inicio, r.fim, r.link, ct.nome AS cliente, c.assumida_por
 FROM reunioes r
 JOIN conversas c ON c.tenant_id = r.tenant_id AND c.id = r.conversa_id
 JOIN contatos ct ON ct.tenant_id = c.tenant_id AND ct.id = c.contato_id

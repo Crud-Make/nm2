@@ -3,7 +3,6 @@ package tarefas
 import (
 	"context"
 	"errors"
-	"slices"
 	"strings"
 	"time"
 
@@ -12,6 +11,7 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/agente/equipe"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
 	"github.com/Crud-Make/nm2/api/internal/tarefa"
+	"github.com/Crud-Make/nm2/api/internal/usuario"
 )
 
 type entradaCriar struct {
@@ -106,26 +106,17 @@ func prazoDito(s string) (*time.Time, bool) {
 
 // responsavel acha a pessoa ativa do tenant pelo nome inteiro ou por um dos nomes; nenhuma ou mais de uma = falta.
 func (v *vez) responsavel(ctx context.Context, nome string) (pgtype.UUID, error) {
-	nome = strings.ToLower(strings.TrimSpace(nome))
-	if nome == "" {
+	if strings.TrimSpace(nome) == "" {
 		return pgtype.UUID{}, nil
 	}
 	ps, err := v.c.equipe(ctx, v.p.Quem.TenantID)
 	if err != nil {
 		return pgtype.UUID{}, err
 	}
-	var achado pgtype.UUID
-	achados := 0
-	for _, p := range ps {
-		completo := strings.ToLower(strings.TrimSpace(p.Nome))
-		if completo == nome || slices.Contains(strings.Fields(completo), nome) {
-			achado, achados = p.ID, achados+1
-		}
+	if achadas := usuario.PorNome(ps, nome); len(achadas) == 1 {
+		return achadas[0].ID, nil
 	}
-	if achados != 1 {
-		return pgtype.UUID{}, nil
-	}
-	return achado, nil
+	return pgtype.UUID{}, nil
 }
 
 func tituloDe(err error) string {

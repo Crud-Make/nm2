@@ -54,7 +54,7 @@ func TitulosPrivadosDo(ctx context.Context, b Banco, tenant pgtype.UUID) (*Titul
 func indexarTitulos(ts []string) *TitulosPrivados {
 	t := &TitulosPrivados{frases: make(map[string]struct{}, len(ts)), curtos: map[string]struct{}{}}
 	for _, titulo := range ts {
-		ps := palavras(titulo)
+		ps := Palavras(titulo)
 		chave := chaveDe(ps)
 		switch n := utf8.RuneCountInString(chave); {
 		case len(ps) > 1 && n >= minTitulo:
@@ -81,7 +81,7 @@ func (t *TitulosPrivados) Citado(textos ...string) bool {
 }
 
 func (t *TitulosPrivados) citadoEm(texto string) bool {
-	ps := palavras(texto)
+	ps := Palavras(texto)
 	falaDeTarefa := slices.ContainsFunc(ps, func(p string) bool {
 		return p == "tarefa" || p == "tarefas" || p == "subtarefa" || p == "subtarefas"
 	})
@@ -110,7 +110,7 @@ func (t *TitulosPrivados) citadoEm(texto string) bool {
 func (t *TitulosPrivados) cortadoEm(texto string) bool {
 	partes := strings.Split(strings.ReplaceAll(texto, "...", "…"), "…")
 	for _, parte := range partes[:len(partes)-1] {
-		ps := palavras(parte)
+		ps := Palavras(parte)
 		for i := len(ps) - 2; i >= 0; i-- { // duas palavras ou mais, como na frase inteira
 			fim := strings.Join(ps[i:], " ")
 			if len(fim) > maxChave {
@@ -142,8 +142,8 @@ var semAcento = strings.NewReplacer("á", "a", "à", "a", "â", "a", "ã", "a", 
 	"í", "i", "ì", "i", "î", "i", "ï", "i", "ó", "o", "ò", "o", "ô", "o", "õ", "o", "ö", "o", "ú", "u", "ù", "u", "û", "u",
 	"ü", "u", "ç", "c", "ñ", "n")
 
-// palavras normaliza o texto: minúsculas, sem acento (junto ou separado da letra) e só letras e números.
-func palavras(s string) []string {
+// Palavras normaliza o texto: minúsculas, sem acento (junto ou separado da letra) e só letras e números.
+func Palavras(s string) []string {
 	s = strings.Map(func(r rune) rune {
 		switch {
 		case unicode.IsLetter(r) || unicode.IsNumber(r):

@@ -57,7 +57,7 @@ func montarInterno(cfg config.Config, pool *pgxpool.Pool, m modulos) *orquestrad
 		Financeiro: financas.New(pool, func(ctx context.Context, t pgtype.UUID, mes time.Time) (any, error) {
 			return agente.LerConsumoDaIA(ctx, pool, t, mes)
 		}, m.modelo),
-		Analise:       analise.New(pool, usuarios.Nomes, novoResumidor(cfg, pool, m, usuarios.Nomes), novoBomDia(cfg, pool, m, usuarios.Nomes), m.modelo),
+		Analise:       analise.New(pool, usuarios.Nomes, novoResumidor(cfg, pool, m, usuarios.Nomes), novoBomDia(cfg, pool, m, usuarios.Nomes), m.modelo).ComOperacao(novoOperador(pool, usuarios, m.agenda)),
 		Tarefas:       tarefas.NovaConversa(pool, donos, usuarios.Equipe, m.ligacoes, m.modelo).ComPasta(pastaDoCliente{pool: pool, base: m.base}),
 		Agenda:        reunioes.New(m.agenda, m.modelo),
 		Processos:     processosComRedigir(cfg, pool, m),

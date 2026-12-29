@@ -31,7 +31,7 @@ var areasConsultaveis = []areaConsultavel{
 	{dominioControl, "a controladoria", "pasta do cliente na controladoria"},
 	{dominioFinanceiro, "financeiro", "recebimentos, valores a receber e pagamentos de clientes"},
 	{dominioAgenda, "agenda", "reuniões e horários"},
-	{dominioAnalise, "painéis", "painéis e indicadores do escritório"},
+	{dominioAnalise, "painéis", "como está a operação agora: quem espera atendimento, tarefas atrasadas, processos que pedem atenção, quem responde por um cliente, processo ou tarefa, o que é para hoje e riscos; painéis e indicadores"},
 	{dominioComercial, "comercial", "funil e leads"},
 	{dominioAtend, "atendimento", "conversas com clientes, contatos e etiquetas"},
 	{dominioEmail, "e-mail", "caixa de entrada do Gmail"},

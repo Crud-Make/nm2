@@ -20,5 +20,17 @@
   {"conversa": ["cria uma tarefa para revisar o recurso do cliente até sexta"], "dominios": ["tarefas"]},
   {"conversa": ["qual a nossa rotina quando chega uma intimação?"], "dominios": ["acervo", "nenhum"]},
   {"conversa": ["me explica em duas linhas o que é prescrição"], "dominios": ["nenhum"]},
-  {"conversa": ["obrigado, era isso"], "dominios": ["nenhum"]}
+  {"conversa": ["obrigado, era isso"], "dominios": ["nenhum"]},
+  {"conversa": ["quais clientes estão esperando atendimento?"], "dominios": ["analise", "atendimento"]},
+  {"conversa": ["tem alguém sem resposta na caixa?"], "dominios": ["analise", "atendimento"]},
+  {"conversa": ["quais tarefas estão atrasadas?"], "dominios": ["analise"]},
+  {"conversa": ["o que o Beto tem atrasado?"], "dominios": ["analise"]},
+  {"conversa": ["quais processos precisam de atenção?"], "dominios": ["analise"]},
+  {"conversa": ["tem processo parado sem responsável?"], "dominios": ["analise", "processos"]},
+  {"conversa": ["quem é o responsável pelo caso da Maria Teste?"], "dominios": ["analise"]},
+  {"conversa": ["quem cuida do processo 1111111-11.2026.8.26.0100?"], "dominios": ["analise", "processos"]},
+  {"conversa": ["o que preciso resolver hoje?"], "dominios": ["analise"]},
+  {"conversa": ["o que a equipe toda tem para hoje?"], "dominios": ["analise"]},
+  {"conversa": ["quais os riscos do escritório agora?"], "dominios": ["analise"]},
+  {"conversa": ["tem alguém sobrecarregado?"], "dominios": ["analise"]}
 ]

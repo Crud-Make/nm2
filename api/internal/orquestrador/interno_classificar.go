@@ -23,7 +23,7 @@ Se a mensagem diz "ClickUp", é acervo, mesmo pedindo para consultar ou contar t
 const instrucoesDoClassificador = `Você encaminha o pedido de uma pessoa da equipe de um escritório para o agente certo.
 Domínios:
 - financeiro: recebimentos, valores a receber, pagamentos de clientes.
-- analise: painel empresarial ou jurídico, números e indicadores do escritório.
+- analise: como está o escritório agora (quem espera atendimento, tarefas atrasadas, processos que pedem atenção, quem responde por um cliente, processo ou tarefa, o que é para hoje, quem está sobrecarregado, riscos); painel empresarial ou jurídico, números e indicadores.
 - tarefas: listas e tarefas do ClickNM (o sistema de tarefas atual), status de lista, ligações, criar tarefa.
 - agenda: reuniões, horários, marcar ou desmarcar reunião.
 - processos: processo, andamento, prazo processual; redigir, minutar ou fazer documento jurídico (petição, contrato, procuração, declaração, ofício, notificação, parecer); cálculo judicial ou planilha de cálculo (atrasados do INSS, alimentos, atualização de débito, verbas trabalhistas, execução penal, prescrição), ver ou anexar um cálculo.

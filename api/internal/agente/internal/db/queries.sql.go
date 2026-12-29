@@ -659,6 +659,49 @@ func (q *Queries) CobrarConsultasParadas(ctx context.Context) ([]CobrarConsultas
 	return items, nil
 }
 
+const consultasAguardandoEquipe = `-- name: ConsultasAguardandoEquipe :many
+SELECT q.conversa_id, q.aguardando_desde, ct.nome AS contato, c.assumida_por
+FROM consultas q
+JOIN conversas c ON c.tenant_id = q.tenant_id AND c.id = q.conversa_id
+JOIN contatos ct ON ct.tenant_id = c.tenant_id AND ct.id = c.contato_id
+WHERE q.tenant_id = $1 AND q.status = 'aguardando_equipe'
+ORDER BY q.aguardando_desde, q.id
+`
+
+type ConsultasAguardandoEquipeRow struct {
+	ConversaID      pgtype.UUID
+	AguardandoDesde pgtype.Timestamptz
+	Contato         string
+	AssumidaPor     pgtype.UUID
+}
+
+// Spec 110: as consultas que esperam resposta da equipe, a espera maior primeiro. Lê conversas e contatos (dono: conversa
+// e contato) só para o nome e quem assumiu, como a caixa.
+func (q *Queries) ConsultasAguardandoEquipe(ctx context.Context, tenantID pgtype.UUID) ([]ConsultasAguardandoEquipeRow, error) {
+	rows, err := q.db.Query(ctx, consultasAguardandoEquipe, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ConsultasAguardandoEquipeRow
+	for rows.Next() {
+		var i ConsultasAguardandoEquipeRow
+		if err := rows.Scan(
+			&i.ConversaID,
+			&i.AguardandoDesde,
+			&i.Contato,
+			&i.AssumidaPor,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const contarNumerosAlheios = `-- name: ContarNumerosAlheios :one
 SELECT count(*) FROM unnest($1::uuid[]) AS u (numero)
 WHERE NOT EXISTS (SELECT 1 FROM canais_whatsapp w WHERE w.tenant_id = $2 AND w.id = u.numero)
@@ -2777,6 +2820,53 @@ type RetomarCacoParams struct {
 func (q *Queries) RetomarCaco(ctx context.Context, arg RetomarCacoParams) error {
 	_, err := q.db.Exec(ctx, retomarCaco, arg.TenantID, arg.UsuarioID, arg.Motivo)
 	return err
+}
+
+const retornosVivosAte = `-- name: RetornosVivosAte :many
+SELECT r.conversa_id, r.para_quando, ct.nome AS contato, COALESCE(c.assumida_por, r.agendado_por_usuario)::uuid AS responsavel_id
+FROM retornos r
+JOIN conversas c ON c.tenant_id = r.tenant_id AND c.id = r.conversa_id
+JOIN contatos ct ON ct.tenant_id = c.tenant_id AND ct.id = c.contato_id
+WHERE r.tenant_id = $1 AND r.disparado_em IS NULL AND r.cancelado_em IS NULL AND r.para_quando < $2
+ORDER BY r.para_quando, r.id
+`
+
+type RetornosVivosAteParams struct {
+	TenantID pgtype.UUID
+	Ate      pgtype.Timestamptz
+}
+
+type RetornosVivosAteRow struct {
+	ConversaID    pgtype.UUID
+	ParaQuando    pgtype.Timestamptz
+	Contato       string
+	ResponsavelID pgtype.UUID
+}
+
+// Spec 110: os retornos prometidos ainda não disparados nem cancelados, com hora antes de ate (vencidos incluídos).
+func (q *Queries) RetornosVivosAte(ctx context.Context, arg RetornosVivosAteParams) ([]RetornosVivosAteRow, error) {
+	rows, err := q.db.Query(ctx, retornosVivosAte, arg.TenantID, arg.Ate)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []RetornosVivosAteRow
+	for rows.Next() {
+		var i RetornosVivosAteRow
+		if err := rows.Scan(
+			&i.ConversaID,
+			&i.ParaQuando,
+			&i.Contato,
+			&i.ResponsavelID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const salvarCacoConfig = `-- name: SalvarCacoConfig :exec

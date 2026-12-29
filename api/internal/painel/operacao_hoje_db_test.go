@@ -1,0 +1,129 @@
+package painel
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/Crud-Make/nm2/api/internal/agenda"
+	"github.com/Crud-Make/nm2/api/internal/conversa"
+)
+
+// montarHoje dá à Ana um item de cada parte de hoje e ao Beto uma tarefa.
+func montarHoje(t *testing.T) *mesaOperacao {
+	t.Helper()
+	m := novaMesaOperacao(t)
+	ana := m.sessoes["ana"].UsuarioID
+	contato := inserir(t, m.pool, `INSERT INTO contatos (tenant_id, canal, id_externo, nome) VALUES ($1, 'whatsapp', uuidv7()::text, 'Cliente Um') RETURNING id`, m.a)
+	pasta := m.pasta(t, m.a, "Cliente Um", ana, nil, false)
+	inserir(t, m.pool, `INSERT INTO clientes_contatos (tenant_id, cliente_id, contato_id) VALUES ($1, $2, $3) RETURNING cliente_id`, m.a, pasta, contato)
+	m.itemBarema(t, m.a, pasta, "RG", 1, "pendente")
+	proc := m.processo(t, m.a, "11111111120268260100", contato, 1, 0)
+	m.processo(t, m.a, "22222222220268260100", contato, 1, 1) // amanhã: não é de hoje
+	m.audiencia(t, pasta, proc, m.agora.Add(3*time.Hour), nil)
+	m.audiencia(t, pasta, proc, m.agora.AddDate(0, 0, 1), nil)
+	m.tarefaAberta(t, m.a, "Vencida", ana, nil, m.agora.AddDate(0, 0, -2), "pendente")
+	m.tarefaAberta(t, m.a, "Vence às 18h", ana, nil, m.agora.Add(6*time.Hour), "pendente")
+	m.tarefaAberta(t, m.a, "Amanhã", ana, nil, m.agora.AddDate(0, 0, 1), "pendente")
+	m.tarefaAberta(t, m.a, "Do Beto", m.sessoes["beto"].UsuarioID, nil, m.agora.Add(time.Hour), "pendente")
+	inserir(t, m.pool, `INSERT INTO tarefas (tenant_id, descricao, origem, responsavel_id, tipo, inicio, duracao_min)
+		VALUES ($1, 'Reunião interna', 'pessoa', $2, 'reuniao', $3, 30) RETURNING id`, m.a, ana, m.agora.Add(time.Hour))
+	m.op.Reunioes = func(context.Context, pgtype.UUID, time.Time, time.Time) ([]agenda.ReuniaoMarcada, error) {
+		return []agenda.ReuniaoMarcada{{ConversaID: idN(1), Inicio: m.agora.Add(2 * time.Hour), Cliente: "Cliente Dois", Responsavel: ana}}, nil
+	}
+	m.op.Retornos = func(context.Context, pgtype.UUID, time.Time) ([]conversa.Espera, error) {
+		return []conversa.Espera{{ConversaID: idN(2), Contato: "Cliente Três", Quando: m.agora.Add(-time.Hour), Responsavel: ana}, {ConversaID: idN(3), Contato: "Sem dono", Quando: m.agora}}, nil
+	}
+	return m
+}
+
+// Pergunta 5: o dia de quem pergunta, com o que já venceu; a direção pede de todos.
+func TestOperacao_Hoje(t *testing.T) {
+	m := montarHoje(t)
+	totais := func(v Operacao) (out []int) {
+		for _, p := range v.Partes {
+			out = append(out, p.Total)
+		}
+		return out
+	}
+	v := m.ver(t, "ana", OperacaoHoje, "", "")
+	if got := totais(v); !slices.Equal(got, []int{1, 1, 2, 2, 1}) {
+		t.Errorf("Ana = %v: %+v", got, v)
+	}
+	if p := v.parte(t, "retornos a clientes"); p.SemResponsavel != 1 || p.Itens[0].Motivos[0] != "retorno prometido e ainda não feito" {
+		t.Errorf("retornos = %+v", p)
+	}
+	conferirNomes(t, "tarefas", v.parte(t, "tarefas").Itens, "Vencida", "Vence às 18h")
+	conferirNomes(t, "reuniões", v.parte(t, "reuniões de hoje").Itens, "Reunião interna", "Reunião com Cliente Dois")
+	if got := totais(m.ver(t, "admin", OperacaoHoje, "todos", "")); !slices.Equal(got, []int{1, 1, 3, 2, 2}) {
+		t.Errorf("todos = %v", got)
+	}
+}
+
+// Pergunta 6: cada risco com a prova; o atendente não recebe a carga nem a tarefa de colega.
+func TestOperacao_Riscos(t *testing.T) {
+	m := montarHoje(t)
+	m.processo(t, m.a, "33333333320268260100", nil, 60, -1)
+	m.conversa(t, m.a, "Sem resposta", "entrada", m.agora.AddDate(0, 0, -20), false)
+	for range 12 {
+		m.tarefaAberta(t, m.a, "Carga", m.sessoes["beto"].UsuarioID, nil, nil, "pendente")
+	}
+	v := m.ver(t, "admin", OperacaoRiscos, "", "")
+	for nome, esperado := range map[string]int{"prazo fatal sem responsável": 1, "prazo vencido": 2, "carga muito acima das outras pessoas": 1,
+		"cliente sem resposta": 1, "processo parado": 1, "pasta sem documento perto de audiência": 2} {
+		if p := v.parte(t, nome); p.Total != esperado || p.Regra == "" || p.Itens[0].Link == "" || len(p.Itens[0].Motivos) == 0 {
+			t.Errorf("%s = %+v", nome, p)
+		}
+	}
+	v = m.ver(t, "beto", OperacaoRiscos, "", "")
+	if slices.ContainsFunc(v.Partes, func(p ParteDaOperacao) bool { return strings.HasPrefix(p.Nome, "carga") }) {
+		t.Error("atendente recebeu a carga da equipe")
+	}
+	if p := v.parte(t, "prazo vencido"); p.Total != 1 || !strings.Contains(v.Visao, "menos as tarefas dos colegas") {
+		t.Errorf("atendente: %+v, visão %q", p, v.Visao)
+	}
+}
+
+// Espaço privado: quem não tem acesso não lê o título em lugar nenhum e não acha a tarefa pelo termo.
+func TestOperacao_EspacoPrivado(t *testing.T) {
+	p := novaMesaPrivada(t)
+	m := novaMesaOperacao(t)
+	m.mesaLembretes, m.a, m.agora = p.mesaLembretes, p.sessoes["admin"].TenantID, time.Now()
+	for _, quem := range []string{"responsavel", "fora"} {
+		for _, pedido := range []PedidoDaOperacao{{OperacaoAtrasadas, "", ""}, {OperacaoHoje, "", ""}, {OperacaoRiscos, "", ""}, {OperacaoResponsavel, "", "sigilo titulo"}} {
+			v := m.ver(t, quem, pedido.Assunto, pedido.Pessoa, pedido.Termo)
+			for _, parte := range v.Partes {
+				for _, it := range parte.Itens {
+					if strings.Contains(it.Nome+it.Cliente, "SIGILO") && parte.Nome != "pastas" {
+						t.Errorf("%s/%s leu %+v", quem, pedido.Assunto, it)
+					}
+				}
+			}
+		}
+	}
+	if r := m.ver(t, "membro", OperacaoResponsavel, "", "sigilo titulo").parte(t, "tarefas abertas"); r.Total == 0 {
+		t.Error("o membro do espaço não achou a tarefa")
+	}
+}
+
+// Regra 10: a leitura que falha é dita e as outras aparecem; sem nada, diz que não há nada pendente.
+func TestOperacao_FalhaENadaPendente(t *testing.T) {
+	m := novaMesaOperacao(t)
+	for _, assunto := range []string{OperacaoAguardando, OperacaoAtrasadas, OperacaoProcessos, OperacaoHoje, OperacaoRiscos} {
+		if v := m.ver(t, "admin", assunto, "", ""); v.Vazio != "Nada pendente." || len(v.NaoResponderam) != 0 || v.LidoEm != m.agora.Format(formatoHora) {
+			t.Errorf("%s vazio = %+v", assunto, v)
+		}
+	}
+	m.conversa(t, m.a, "Na fila", "entrada", m.agora.Add(-time.Hour), true)
+	m.falha = errors.New("banco fora")
+	v := m.ver(t, "ana", OperacaoAguardando, "", "")
+	p := v.parte(t, "clientes aguardando atendimento")
+	if !slices.Equal(v.NaoResponderam, []string{leituraConsultas}) || v.Vazio != "" || p.Total != 1 || !p.Incompleta {
+		t.Errorf("com falha = %+v", v)
+	}
+}
