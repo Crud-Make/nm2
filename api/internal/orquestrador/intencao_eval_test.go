@@ -68,7 +68,7 @@ func errosDeIntencao(t *testing.T, modelo func(casoDeIntencao) ia.Modelo) []stri
 	}
 	var erradas []string
 	for _, c := range casos {
-		e, _, err := classificar(t.Context(), modelo(c), c.mensagens(), true)
+		e, _, err := classificar(t.Context(), modelo(c), c.mensagens(), true, true)
 		if motivo := c.erro(e); err != nil || motivo != "" {
 			erradas = append(erradas, fmt.Sprintf("%s: %s %v", c.Conversa[len(c.Conversa)-1], motivo, err))
 		}

@@ -1,0 +1,126 @@
+package orquestrador
+
+import (
+	"cmp"
+	"context"
+	"slices"
+	"strings"
+
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/Crud-Make/nm2/api/internal/agente/coordenador"
+	"github.com/Crud-Make/nm2/api/internal/agente/equipe"
+	"github.com/Crud-Make/nm2/api/internal/minutas"
+	"github.com/Crud-Make/nm2/api/internal/orquestrador/internal/db"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
+)
+
+// textoSoOTema volta ao coordenador quando a pergunta à lei ou aos julgados levaria dado do caso para fora.
+const textoSoOTema = "Não consultei: esta área só recebe o tema jurídico, em até 200 caracteres, sem nome, documento, número de " +
+	"processo nem dado do caso. Se ainda precisar, pergunte de novo só com o tema."
+
+// areaConsultavel é o que o coordenador sabe de cada área. Ensino fica de fora: só propõe ajuste, não tem o que ler.
+type areaConsultavel struct{ dominio, rotulo, sobre string }
+
+var areasConsultaveis = []areaConsultavel{
+	{dominioProcessos, "processos", "processos do escritório, andamentos e prazos em aberto; calcula a data final de um prazo processual a partir dos dias, da data e da forma da comunicação; vê cálculos judiciais já feitos"},
+	{dominioLeis, "legislação", "texto oficial de lei, artigo, código e Constituição, com a vigência"},
+	{dominioJurisp, "jurisprudência", "súmulas, temas e julgados do STF, STJ e TST"},
+	{dominioAcervo, "a base do escritório", "documentos, modelos, procedimentos e histórico de casos do escritório, Google Drive e ClickUp antigo"},
+	{dominioTarefas, "tarefas", "listas e tarefas do ClickNM e ligações"},
+	{dominioControl, "a controladoria", "pasta do cliente na controladoria"},
+	{dominioFinanceiro, "financeiro", "recebimentos, valores a receber e pagamentos de clientes"},
+	{dominioAgenda, "agenda", "reuniões e horários"},
+	{dominioAnalise, "painéis", "painéis e indicadores do escritório"},
+	{dominioComercial, "comercial", "funil e leads"},
+	{dominioAtend, "atendimento", "conversas com clientes, contatos e etiquetas"},
+	{dominioEmail, "e-mail", "caixa de entrada do Gmail"},
+	{dominioRegistros, "registros do ClickUp", "contagem e lista das tarefas do ClickUp antigo"},
+}
+
+// ComCoordenador liga o coordenador das áreas (spec 109); sem ele, cada pergunta segue para uma área só.
+func (n *Interno) ComCoordenador() *Interno { n.coordena = true; return n }
+
+// consultavel diz se a área pode ser consultada neste pedido; registros depende da chave do escritório.
+func (n *Interno) consultavel(dominio string, registros bool) bool {
+	return n.agente(dominio) != nil && (dominio != dominioRegistros || registros) &&
+		slices.ContainsFunc(areasConsultaveis, func(a areaConsultavel) bool { return a.dominio == dominio })
+}
+
+// principalDe valida a área principal que o classificador mandou junto; sem uma que sirva, a de leis, se está ligada.
+func (n *Interno) principalDe(dominio string, registros bool) string {
+	for _, d := range []string{dominio, dominioLeis} {
+		if n.consultavel(d, registros) {
+			return d
+		}
+	}
+	return ""
+}
+
+// coordenar responde pelo coordenador; se ele falha antes de responder, responde a área principal, como se o
+// classificador a tivesse escolhido.
+func (n *Interno) coordenar(p db.PedidosAgenteInterno, principal string, registros bool) func(context.Context, equipe.Pedido) (equipe.Resposta, error) {
+	return func(ctx context.Context, pe equipe.Pedido) (equipe.Resposta, error) {
+		var areas []coordenador.Area
+		for _, a := range areasConsultaveis {
+			if !n.consultavel(a.dominio, registros) {
+				continue
+			}
+			responder := n.agente(a.dominio).ResponderEquipe
+			if a.dominio == dominioLeis || a.dominio == dominioJurisp {
+				responder = n.soComOTema(p.TenantID, pe.Mensagens, responder)
+			}
+			areas = append(areas, coordenador.Area{Nome: a.dominio, Rotulo: a.rotulo, Sobre: a.sobre, Responder: responder})
+		}
+		resp, err := coordenador.New(n.modelo, areas, func(t string) { n.mostrarParcial(p, t) }).ResponderEquipe(ctx, pe)
+		if err == nil && strings.TrimSpace(resp.Texto) != "" || ctx.Err() != nil || !n.consultavel(principal, registros) {
+			return resp, err
+		}
+		logFalha(ctx, p, "coordenar", err)
+		if pt := equipe.DoPortao(ctx); pt != nil {
+			pt.Dominio = principal // o cartão que nascer é da área que respondeu
+		}
+		r, err := n.agente(principal).ResponderEquipe(ctx, pe)
+		r.Uso.CustoCentavos += resp.Uso.CustoCentavos
+		r.Ferramentas = append(resp.Ferramentas, r.Ferramentas...)
+		return r, err
+	}
+}
+
+// soComOTema limpa a pergunta que sai para o servidor de leis ou para os tribunais, como o tema da internet (spec 107,
+// item 2): o coordenador leu dado do escritório e pode tê-lo escrito nela.
+func (n *Interno) soComOTema(tenant pgtype.UUID, conversa []ia.Mensagem, responder func(context.Context, equipe.Pedido) (equipe.Resposta, error)) func(context.Context, equipe.Pedido) (equipe.Resposta, error) {
+	if n.nomesDoTema == nil {
+		return responder
+	}
+	return func(ctx context.Context, pe equipe.Pedido) (equipe.Resposta, error) {
+		pergunta := pe.Mensagens[0].Texto
+		nomes, err := n.nomesDoTema(ctx, tenant, minutas.PalavrasDoTema(pergunta))
+		if err != nil {
+			return equipe.Resposta{}, err
+		}
+		tema, ok := minutas.TemaPublico(pergunta, textoDe(conversa), nomes)
+		if !ok {
+			return equipe.Resposta{Texto: textoSoOTema}, nil
+		}
+		pe.Mensagens = []ia.Mensagem{{Papel: ia.PapelUsuario, Texto: tema}}
+		return responder(ctx, pe)
+	}
+}
+
+func textoDe(conversa []ia.Mensagem) string {
+	ditas := make([]string, len(conversa))
+	for i, m := range conversa {
+		ditas[i] = m.Texto
+	}
+	return strings.Join(ditas, "\n")
+}
+
+// dominioGravado é o que fica no pedido: a pergunta coordenada grava a área principal, e a ferramenta consultar_area diz
+// que passou pelo coordenador (a coluna só aceita as áreas).
+func dominioGravado(dominio, principal string) string {
+	if dominio == dominioCoord {
+		return cmp.Or(principal, dominioNenhum)
+	}
+	return dominio
+}
