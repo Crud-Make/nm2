@@ -71,20 +71,20 @@ type Documento struct {
 
 var (
 	BuscarPasta = ia.Ferramenta{Nivel: 1, Nome: "buscar_pasta",
-		Descricao: "Busca a pasta do cliente na controladoria pelo nome, CPF ou número do processo (CNJ); mais de uma é homônimo",
+		Descricao: "Busca a pasta do cliente na controladoria pelo nome, sem diferenciar acento, CPF ou número do processo (CNJ); mais de uma é homônimo; temMais quando há outras; arquivadas só vêm quando não há ativa",
 		Esquema: json.RawMessage(`{"type":"object","additionalProperties":false,"required":["termo"],"properties":{
 		"termo":{"type":"string","minLength":2,"maxLength":200}}}`)}
 	CriarPasta = ia.Ferramenta{Nivel: 3, Nome: "criar_pasta",
-		Descricao: "Cria a pasta do cliente na controladoria quando a busca não achou nenhuma",
+		Descricao: "Cria a pasta do cliente na controladoria quando a busca não achou nenhuma, nem arquivada; só depois do aceite no cartão",
 		Esquema: json.RawMessage(`{"type":"object","additionalProperties":false,"required":["nome"],"properties":{
 		"nome":{"type":"string","minLength":2,"maxLength":200},"cpf":{"type":"string","maxLength":20}}}`)}
 	GuardarDocumentoNaPasta = ia.Ferramenta{Nivel: 3, Nome: "guardar_documento_na_pasta",
-		Descricao: "Guarda o documento anexado na conversa na pasta do cliente (origem agente)",
+		Descricao: "Guarda o documento anexado na conversa na pasta do cliente; só depois do aceite no cartão",
 		Esquema: json.RawMessage(`{"type":"object","additionalProperties":false,"required":["pastaId"],"properties":{
 		"pastaId":{"type":"string","format":"uuid"},
 		"cnj":{"type":"string","maxLength":30,"description":"número do processo citado no documento; liga o documento ao processo do cliente"}}}`)}
 	RegistrarPendencia = ia.Ferramenta{Nivel: 3, Nome: "registrar_pendencia",
-		Descricao: "Registra pendência na pasta do cliente para a equipe conferir",
+		Descricao: "Registra pendência na pasta do cliente para a equipe conferir; só depois do aceite no cartão",
 		Esquema: json.RawMessage(`{"type":"object","additionalProperties":false,"required":["pastaId","tipo","texto"],"properties":{
 		"pastaId":{"type":"string","format":"uuid"},
 		"tipo":{"type":"string","enum":["divergencia","cliente_novo"]},
