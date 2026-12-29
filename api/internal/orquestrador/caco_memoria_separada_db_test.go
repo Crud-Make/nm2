@@ -155,6 +155,7 @@ func TestMemoriaSeparada_DonoDecididoPeloCodigo(t *testing.T) {
 			ids := map[string]pgtype.UUID{maria: s.cliente(t, s.e.tenant, "Maria Souza"), joao: s.cliente(t, s.e.tenant, "João Lima")}
 			s.cliente(t, s.e.tenant, "Otávio Prado")
 			s.cliente(t, s.e.tenant, "Otávio Prado")
+			s.promover(t)
 			op := fmt.Sprintf(`{"acao":"lembrar","tipo":"combinado","texto":%q,%s}`, c.texto, strings.ReplaceAll(c.op, "ID", ids[maria].String()))
 			s.memorizarCom(t, ids[c.conversa], append([]string{}, c.ferramentas...), op)
 			if got := s.dono(t, c.texto, map[pgtype.UUID]string{ids[maria]: maria, ids[joao]: joao}); got != c.quero {
@@ -218,7 +219,7 @@ func TestMemoriaSeparada_DecisaoAntigaVoltaPelaPalavra(t *testing.T) {
 	for i := range memoriasNoContexto + 5 {
 		s.guardar(t, pgtype.UUID{}, fmt.Sprintf("Nota %d do café", i))
 	}
-	if err := s.memoria().EsquecerMemoria(t.Context(), s.leitores["fora"], esquecida); err != nil {
+	if err := s.memoria().EsquecerMemoria(t.Context(), s.leitores["admin"], esquecida); err != nil {
 		t.Fatal(err)
 	}
 	got := s.dizer(t, dominioTarefas, "o que decidimos sobre a MOBILIA da recepcao?", "", pgtype.UUID{})

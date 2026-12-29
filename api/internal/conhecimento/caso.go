@@ -15,10 +15,11 @@ import (
 // CitaCaso diz se algum texto cita cliente, número de processo ou tarefa de espaço privado: conhecimento é do escritório,
 // não de um caso (spec 112, item 7).
 func (s *Servico) CitaCaso(ctx context.Context, tenant pgtype.UUID, textos ...string) (bool, error) {
-	return citaCaso(ctx, s.pool, tenant, textos...)
+	return CitaCaso(ctx, s.pool, tenant, textos...)
 }
 
-func citaCaso(ctx context.Context, b db.DBTX, tenant pgtype.UUID, textos ...string) (bool, error) {
+// CitaCaso é o do Servico no pool ou na transação de quem chama.
+func CitaCaso(ctx context.Context, b db.DBTX, tenant pgtype.UUID, textos ...string) (bool, error) {
 	for _, t := range textos {
 		if len(processo.ExtrairCNJs(t)) > 0 || len(controladoria.CNJsDoTexto(t)) > 0 {
 			return true, nil

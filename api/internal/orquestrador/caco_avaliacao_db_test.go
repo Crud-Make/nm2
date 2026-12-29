@@ -30,9 +30,9 @@ func (a ambiente) avaliacao(ensinar func(sessao.Identidade, conhecimento.Sugesta
 	if ensinar == nil {
 		return NovaAvaliacao(a.pool, nil)
 	}
-	return NovaAvaliacao(a.pool, func(_ context.Context, _ pgx.Tx, quem sessao.Identidade, g conhecimento.Sugestao) (func(), error) {
+	return NovaAvaliacao(a.pool, func(_ context.Context, _ pgx.Tx, quem sessao.Identidade, g conhecimento.Sugestao) (bool, func(), error) {
 		ensinar(quem, g)
-		return nil, nil
+		return g.Resposta != "", nil, nil
 	})
 }
 

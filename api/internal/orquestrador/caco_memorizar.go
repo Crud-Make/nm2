@@ -60,7 +60,7 @@ func (n *Memorias) Memorizar(ctx context.Context, r eventos.Recebido) error {
 		slog.WarnContext(ctx, "caco.memoria_falhou", "tenant_id", r.TenantID.String(), "erro", err)
 		return nil
 	}
-	if ops, err = n.conferirOperacoes(ctx, r.TenantID, conversa, resposta, cliente, lembradas, ops); err != nil {
+	if ops, err = n.conferirOperacoes(ctx, quem, conversa, resposta, cliente, lembradas, ops); err != nil {
 		return err
 	}
 	for _, o := range ops {
