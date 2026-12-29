@@ -36,7 +36,7 @@ func (s *Servico) validarFonte(ctx context.Context, tenant pgtype.UUID, f fonteA
 	if len(fv.Problemas) == 0 {
 		v.FontesOK++
 	}
-	if f.fragmentador < fragmentadorAtual {
+	if max(f.fragmentador, -f.fragmentador) < fragmentadorAtual { // negativo: lida em parte
 		fv.Problemas[AvisoRefragmentar]++
 		v.Problemas[AvisoRefragmentar]++
 	}

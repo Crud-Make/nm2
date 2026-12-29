@@ -73,12 +73,14 @@ SELECT @tenant_id, @versao_id, @fonte_id, unnest(@posicoes::integer[]), unnest(@
        unnest(@embeddings::text[])::vector, NULLIF(unnest(@tarefa_ids::text[]), '');
 
 -- name: ListarParaRefragmentar :many
--- Job de sistema (todos os escritórios, spec 091 item 9): fontes do Drive prontas cuja versão ativa veio de um
--- fragmentador anterior. Só as prontas: a que falhou não volta sozinha a cada rodada.
+-- Job de sistema (todos os escritórios, spec 091 item 9 e spec 105 item 5): fontes prontas, de qualquer origem, cuja
+-- versão ativa veio de um fragmentador anterior. Só as prontas: a que falhou não volta sozinha a cada rodada; a lida em
+-- parte (número negativo) só volta quando o fragmentador sobe. A pasta TREINAMENTO CACO e as bases CACO-* vão primeiro.
 SELECT f.tenant_id, f.id FROM fontes_conhecimento f
 JOIN versoes_conhecimento v ON v.tenant_id = f.tenant_id AND v.id = f.versao_ativa_id
-WHERE f.estado = 'pronta' AND f.nome LIKE 'Drive · %' AND v.fragmentador < @fragmentador
-ORDER BY f.tenant_id, f.id
+WHERE f.estado = 'pronta' AND abs(v.fragmentador) < @fragmentador::smallint
+ORDER BY NOT (f.nome LIKE 'CACO-%' OR EXISTS (SELECT 1 FROM drive_arquivos d
+             WHERE d.tenant_id = f.tenant_id AND d.fonte_id = f.id AND d.caminho ILIKE 'TREINAMENTO CACO/%')), f.tenant_id, f.id
 LIMIT @limite;
 
 -- name: ContarFontesPorEstado :many
@@ -111,7 +113,7 @@ WHERE fa.tenant_id = @tenant_id AND f.interno;
 -- desta versão. 0 linhas: outra ativação venceu, a fonte foi arquivada ou editada no meio (o job seguinte indexa).
 WITH fonte AS (
     UPDATE fontes_conhecimento f
-    SET versao_ativa_id = sqlc.arg(versao_id), estado = 'pronta', motivo = '', atualizada_em = now()
+    SET versao_ativa_id = sqlc.arg(versao_id), estado = 'pronta', motivo = sqlc.arg(motivo), atualizada_em = now()
     FROM versoes_conhecimento nova
     WHERE f.tenant_id = sqlc.arg(tenant_id) AND f.id = sqlc.arg(fonte_id) AND f.estado <> 'arquivada'
       AND f.versao_ativa_id IS NOT DISTINCT FROM sqlc.narg(anterior_id)::uuid
@@ -122,6 +124,18 @@ WITH fonte AS (
 UPDATE versoes_conhecimento v
 SET trechos = sqlc.arg(trechos), tokens = sqlc.arg(tokens), ativada_em = now()
 WHERE v.tenant_id = sqlc.arg(tenant_id) AND v.id = sqlc.arg(versao_id) AND v.fonte_id IN (SELECT id FROM fonte);
+
+-- name: ConfirmarVersao :execrows
+-- O corte novo deu os mesmos trechos: a versão ativa segue no ar e só passa a contar como do fragmentador atual.
+-- 0 linhas: a fonte mudou no meio (o job relê).
+WITH fonte AS (
+    UPDATE fontes_conhecimento f SET estado = 'pronta', motivo = sqlc.arg(motivo), atualizada_em = now()
+    WHERE f.tenant_id = sqlc.arg(tenant_id) AND f.id = sqlc.arg(fonte_id) AND f.estado <> 'arquivada'
+      AND f.versao_ativa_id = sqlc.arg(versao_id)::uuid AND f.hash_conteudo = sqlc.arg(hash_conteudo)
+    RETURNING f.id
+)
+UPDATE versoes_conhecimento v SET fragmentador = sqlc.arg(fragmentador)
+WHERE v.tenant_id = sqlc.arg(tenant_id) AND v.id = sqlc.arg(versao_id)::uuid AND v.fonte_id IN (SELECT id FROM fonte);
 
 -- name: LigarBuscaIterativa :exec
 -- Na mesma transação da BuscarTrechos: o HNSW filtra depois do índice e, sem isto, devolve menos de k. ef_search 100:

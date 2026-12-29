@@ -31,10 +31,11 @@ describe("formatação do conhecimento", () => {
     ).not.toMatch(/\bIA\b/);
   });
 
-  it("indexar de novo só quando falhou ou sem chave", () => {
+  it("indexar de novo só quando falhou, sem chave ou lida em parte", () => {
     expect(podeIndexarDeNovo({ ...base, estado: "falhou" })).toBe(true);
     expect(podeIndexarDeNovo({ ...base, estado: "sem_credencial" })).toBe(true);
     expect(podeIndexarDeNovo({ ...base, estado: "pronta" })).toBe(false);
+    expect(podeIndexarDeNovo({ ...base, motivo: "Lida em parte." })).toBe(true);
     expect(podeIndexarDeNovo({ ...base, estado: "sem_texto" })).toBe(false);
   });
 
