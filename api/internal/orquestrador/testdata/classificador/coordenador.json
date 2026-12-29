@@ -45,5 +45,10 @@
   {"conversa": ["Caco, aprenda isto: cliente que falta duas vezes sem avisar vai para o fim da fila"], "dominios": ["ensino"]},
   {"conversa": ["decidimos na reunião de hoje que contrato novo só é arquivado depois de conferido por duas pessoas, guarde isso"], "dominios": ["ensino"]},
   {"conversa": ["quantas testemunhas a nossa procuração precisa ter?"], "dominios": ["acervo", "nenhum"]},
-  {"conversa": ["como a gente faz quando o cliente falta sem avisar?"], "dominios": ["acervo", "nenhum"]}
+  {"conversa": ["como a gente faz quando o cliente falta sem avisar?"], "dominios": ["acervo", "nenhum"]},
+  {"conversa": ["veja os prazos do processo da Maria Teste e quem está com ele, e crie uma tarefa para o recurso"], "dominios": ["coordenador"], "principal": ["processos", "tarefas", "analise"], "acao": true},
+  {"conversa": ["confere se o João Fictício está devendo e como anda a ação dele, e marca uma reunião com ele na sexta às 10h"], "dominios": ["coordenador"], "principal": ["financeiro", "processos", "agenda"], "acao": true},
+  {"conversa": ["o cliente Pedro Exemplo foi intimado ontem da sentença. vê na lei o prazo para recorrer e cria o prazo para a Bia"], "dominios": ["coordenador"], "principal": ["leis", "processos", "tarefas"], "acao": true},
+  {"conversa": ["olha o que a nossa base diz sobre pasta de cliente novo, vê se a Ana Modelo já tem processo e abre a pasta dela"], "dominios": ["coordenador"], "principal": ["acervo", "processos", "controladoria"], "acao": true},
+  {"conversa": ["crie uma tarefa para a Bia revisar o recurso do processo da Maria Teste, com prazo na quinta às 14h e prioridade alta"], "dominios": ["tarefas"]}
 ]

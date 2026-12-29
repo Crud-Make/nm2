@@ -74,7 +74,7 @@ func TestConversaLivre_InternetNaoEnsina(t *testing.T) {
 	s.semCartaoNemTarefa(t, s.e)
 }
 
-// Item 7: a conversa que leu tarefa, cita tarefa privada ou é de um cliente não monta o cartão, nem pelo agente de ensino.
+// Itens 7 e 11: a conversa que leu tarefa ou a internet, cita tarefa privada ou é de um cliente não monta o cartão, nem pelo agente de ensino.
 func TestEnsinar_ConversaDeCasoNaoMontaCartao(t *testing.T) {
 	for nome, prepara := range map[string]func(s *memoriaPrivada) (pasta pgtype.UUID, resposta string){
 		"livre": func(*memoriaPrivada) (pgtype.UUID, string) { return pgtype.UUID{}, "Duas." },
@@ -82,6 +82,12 @@ func TestEnsinar_ConversaDeCasoNaoMontaCartao(t *testing.T) {
 			s.respostaDoCaco(t, s.e, []string{"consultar_area", "listar_tarefas_da_lista"})
 			s.scan(t, `INSERT INTO chat_mensagens (tenant_id, conversa_id, autor_id, texto, criada_em) VALUES ($1, $2, $3, $4, now() + interval '2 seconds')
 				RETURNING id`, &s.e.mensagem, s.e.tenant, s.e.conversa, s.e.usuario, regraDita)
+			return pgtype.UUID{}, "Duas."
+		},
+		"leu a internet": func(s *memoriaPrivada) (pgtype.UUID, string) {
+			s.respostaDoCaco(t, s.e, []string{ferramentaDaInternet})
+			s.scan(t, `INSERT INTO chat_mensagens (tenant_id, conversa_id, autor_id, texto, criada_em) VALUES ($1, $2, $3, $4, now() + interval '2 seconds')
+				RETURNING id`, &s.e.mensagem, s.e.tenant, s.e.conversa, s.e.usuario, "guarda isso")
 			return pgtype.UUID{}, "Duas."
 		},
 		"tarefa privada": func(*memoriaPrivada) (pgtype.UUID, string) { return pgtype.UUID{}, "Veja " + tituloPrivado },

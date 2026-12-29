@@ -23,6 +23,7 @@ var errSemJSON = errors.New("classificador: resposta sem objeto JSON")
 type escolha struct {
 	dominio   string
 	principal string // com o coordenador, a área que mais responde sozinha (spec 109)
+	acao      bool   // com o coordenador, a pessoa pediu uma ação nesta mensagem (spec 111)
 	completa  string // a pergunta por inteiro, quando ela depende da conversa
 	buscas    []string
 	tema      string // o que pesquisar na internet, ainda sem a limpeza (spec 107); vazio, não pesquisa
@@ -34,6 +35,7 @@ type classificacao struct {
 	Dominio   string          `json:"dominio"`
 	Confianca float64         `json:"confianca"`
 	Principal json.RawMessage `json:"principal"`
+	Acao      json.RawMessage `json:"acao"`
 	Continua  json.RawMessage `json:"continua"`
 	Buscas    json.RawMessage `json:"buscas"`
 	Juridico  json.RawMessage `json:"juridico"`

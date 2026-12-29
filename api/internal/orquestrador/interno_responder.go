@@ -197,7 +197,7 @@ func (n *Interno) responderConversa(ctx context.Context, p db.PedidosAgenteInter
 	principal := n.principalDe(e.principal, registros)
 	switch {
 	case dominio == dominioCoord:
-		responder = n.coordenar(p, principal, registros)
+		responder = n.coordenar(p, principal, registros, e.acao)
 	case dominio == dominioAcervo && acervoPronto != nil:
 		responder = acervoPronto
 	default:
@@ -208,7 +208,8 @@ func (n *Interno) responderConversa(ctx context.Context, p db.PedidosAgenteInter
 	if cliente.Valid {
 		pt.Cliente = cliente.String()
 	}
-	pt.SoPropoe = internet.saiu // página da internet não aciona gravação (spec 107, item 5)
+	// página da internet não aciona gravação (spec 107, item 5); ação pedida junto de outras áreas sai em cartão (spec 111)
+	pt.SoPropoe = internet.saiu || e.acao
 	resp, err := responder(equipe.ComPortao(n.comParcial(ctx, p, internet.parcial), pt), pe)
 	if resp.Acao == nil && pt.Proposta != nil {
 		resp.Acao = pt.Proposta

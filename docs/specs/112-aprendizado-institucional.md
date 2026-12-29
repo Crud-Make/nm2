@@ -30,7 +30,7 @@ Correção da direção já vira conhecimento na hora. A de qualquer outra pesso
 8. Correção da direção continua valendo na hora, como hoje, agora com autor, data e histórico.
 9. A mesma correção, sugerida por duas pessoas, é uma proposta só.
 10. Quem sugeriu fica sabendo do resultado, com o motivo quando recusada.
-11. Página da internet não vira proposta sozinha.
+11. Página da internet não vira proposta sozinha: conversa que acabou de pesquisar na internet não monta o cartão.
 
 ## Dados
 

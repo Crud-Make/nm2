@@ -132,8 +132,9 @@ func TestCaco_EntendeAContinuacao(t *testing.T) {
 			if strings.Contains(pedido, "segredo123") {
 				t.Errorf("%s em %s: credencial no pedido", caso.nome, dominio)
 			}
-			if n != caso.embeddings {
-				t.Errorf("%s em %s: %d embeddings, quero %d", caso.nome, dominio, n, caso.embeddings)
+			// A busca adiantada que a área não usa é cancelada, às vezes antes do embedding dela.
+			if n != caso.embeddings && n != caso.embeddings-1 {
+				t.Errorf("%s em %s: %d embeddings, quero %d ou um a menos", caso.nome, dominio, n, caso.embeddings)
 			}
 		}
 	}

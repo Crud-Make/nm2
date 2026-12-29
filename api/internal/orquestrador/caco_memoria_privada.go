@@ -65,11 +65,11 @@ func falasParaMemoria(ctx context.Context, b db.DBTX, tenant, conversa, ate pgty
 	if err != nil {
 		return nil, fmt.Errorf("histórico para a memória: %w", err)
 	}
-	ps, err := db.New(b).PedidosDaTroca(ctx, db.PedidosDaTrocaParams{TenantID: tenant, ConversaID: conversa, Ate: ate, Limite: falasDaOrigem})
+	daInternet, err := trocaLeuInternet(ctx, b, tenant, conversa, ate)
 	if err != nil {
-		return nil, fmt.Errorf("pesquisas da troca: %w", err)
+		return nil, err
 	}
-	if slices.ContainsFunc(ps, func(p db.PedidosDaTrocaRow) bool { return slices.Contains(p.Ferramentas, ferramentaDaInternet) }) {
+	if daInternet {
 		falas = slices.DeleteFunc(falas, func(f chat.Fala) bool { return f.DoAgente })
 	}
 	return falas, nil
@@ -215,4 +215,13 @@ func memoriasDoContexto(ctx context.Context, b db.DBTX, leitor sessao.Identidade
 		}
 	}
 	return out, nil
+}
+
+// trocaLeuInternet diz se a troca até a mensagem dada pesquisou na internet.
+func trocaLeuInternet(ctx context.Context, b db.DBTX, tenant, conversa, ate pgtype.UUID) (bool, error) {
+	ps, err := db.New(b).PedidosDaTroca(ctx, db.PedidosDaTrocaParams{TenantID: tenant, ConversaID: conversa, Ate: ate, Limite: falasDaOrigem})
+	if err != nil {
+		return false, fmt.Errorf("pesquisas da troca: %w", err)
+	}
+	return slices.ContainsFunc(ps, func(p db.PedidosDaTrocaRow) bool { return slices.Contains(p.Ferramentas, ferramentaDaInternet) }), nil
 }

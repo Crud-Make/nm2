@@ -38,8 +38,11 @@ func (n *Interno) ComEnsino(b ensino.Base) *Interno {
 const textoCartaoDeCaso = "Não montei o cartão: esta conversa pode ter informação de cliente ou de tarefa restrita, e isso " +
 	"não vira conhecimento do escritório. Conte de novo numa conversa nova, só o procedimento."
 
+const textoCartaoDaInternet = "Não montei o cartão: esta conversa pesquisou na internet, e o que vem de lá não vira conhecimento " +
+	"do escritório. Se o procedimento é do escritório, conte numa conversa nova."
+
 // semCartaoDeCaso tira o cartão de ensinar da conversa que é de um cliente ou que pode ter lido tarefa privada (spec 112,
-// item 7); sem conseguir conferir, também tira.
+// item 7), ou que pesquisou na internet (item 11); sem conseguir conferir, também tira.
 func (n *Interno) semCartaoDeCaso(ctx context.Context, p db.PedidosAgenteInterno, s saida) saida {
 	if s.acao == nil || s.acao.Tipo != ensino.TipoProporConhecimento {
 		return s
@@ -54,6 +57,12 @@ func (n *Interno) semCartaoDeCaso(ctx context.Context, p db.PedidosAgenteInterno
 	}
 	if deCaso {
 		return saida{resultado: resultadoRespondeu, texto: textoCartaoDeCaso}
+	}
+	if daInternet, err := trocaLeuInternet(ctx, n.pool, p.TenantID, p.ConversaID, p.MensagemID); err != nil || daInternet {
+		if err != nil {
+			logFalha(ctx, p, "conferir ensinamento", err)
+		}
+		return saida{resultado: resultadoRespondeu, texto: textoCartaoDaInternet}
 	}
 	return s
 }
