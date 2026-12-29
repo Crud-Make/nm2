@@ -62,12 +62,16 @@ func (n Cartoes) repetir(ctx context.Context, quem sessao.Identidade, tipo, resu
 		return "", fmt.Errorf("pasta da proposta %s: %w", tipo, ErrPropostaMudou)
 	}
 	pt.Cliente = r.Cliente
-	if _, err := a.ResponderEquipe(equipe.ComPortao(ctx, &pt), pe); err != nil {
+	resp, err := a.ResponderEquipe(equipe.ComPortao(ctx, &pt), pe)
+	if err != nil {
 		return "", fmt.Errorf("repetir %s: %w", tipo, err)
 	}
 	texto, err := desfechoDoCartao(resumo, modelo.devolvido)
 	if err != nil {
 		return "", fmt.Errorf("%s: %w", tipo, err)
+	}
+	if dominio == dominioControl && resp.Aviso != "" { // o documento anexado que este cartão não guarda
+		texto += "\n\n" + resp.Aviso
 	}
 	return texto, nil
 }
