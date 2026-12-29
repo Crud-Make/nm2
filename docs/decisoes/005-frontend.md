@@ -1,6 +1,6 @@
 # 005 — Arquitetura do frontend
 
-- **Status:** aprovada em 21/10/2026
+- **Status:** aprovada em 21/10/2026; revista em 29/12/2026 (seção "Revisão")
 - **Princípio:** o front é uma tela fina sobre a API. Toda regra de negócio mora no Go; o front mostra,
   coleta e chama. Pastas espelham os módulos do backend.
 
@@ -30,7 +30,7 @@ web/src/
 
 **Mão única:** `app` → `features` → `ui` / `api` / `tempo-real`. Uma feature não importa outra; quem junta
 duas features é a rota. Import de fora pela `index.ts` da feature, nunca pelo interior. Cobrado pelo
-**dependency-cruiser** no CI, que também gera o grafo.
+**dependency-cruiser** (`pnpm fronteira`), que também gera o grafo.
 
 ## Peças
 
@@ -55,7 +55,21 @@ duas features é a rota. Import de fora pela `index.ts` da feature, nunca pelo i
 3. Sem `any`, `as unknown as`, `@ts-ignore` (AGENTS.md, regra 7).
 4. Toda tela trata os quatro estados: carregando, vazio, erro e com dados.
 5. Erro de rota cai num error boundary da rota, nunca em tela branca.
-6. Tamanho e estilo iguais ao Go (AGENTS.md, regras 2 a 4): Oxlint com `max-lines-per-function` 40 (teste 80), `max-lines` 250 (teste 400) e os plugins `typescript`, `react` e `react-hooks`; comentário só o porquê, em uma linha.
+6. Tamanho: limites na skill `arquitetura-front`, medidos por `pnpm arquitetura`; comentário só o porquê, em uma linha.
+
+## Revisão de 29/12/2026
+
+Pedido do Thiago: limite, medidor e padrão do front, conferidos na web e na documentação. A estrutura acima fica; o que entrou:
+
+| Assunto | Decisão | Por quê |
+|---|---|---|
+| Medidor | `pnpm arquitetura` compara o branch com a `main` e avisa só o que passou do limite **e** piorou | Os limites e as fronteiras já existiam e ninguém os rodava: 270 funções, 15 arquivos e 13 imports fora da regra viraram ruído |
+| Limite do componente | 60 linhas em `.tsx`; 40 continua em `.ts` | O componente leva a marcação junto; com 40 o aviso pegava 218 componentes, com 60 pega 62 |
+| Limites novos | Complexidade 15, 15 imports por arquivo, 40 arquivos por pasta, 5 `useState` por arquivo | Medidos no código, para pegar só o exagero. Martin Fowler aponta tamanho e complexidade como as falhas de código escrito por IA mais fáceis de pegar com linter |
+| Porta `index.ts` | **Fica**, só com exportação por nome (subpasta grande pode ter a sua) | Bulletproof React e Vite hoje desaconselham o arquivo que reexporta tudo, por carregar código demais. Aqui a porta tem de 1 a 9 nomes e é a fronteira que o dependency-cruiser cobra; dentro da feature o import é direto |
+| Tela sob demanda | Tela nova entra com `lazyRouteComponent` | O pacote inicial tem 3,1 MB (850 kB comprimido), com todas as telas. Teste na rota de Cálculos: uma linha tirou 97 kB, pela própria `index.ts` |
+| Feature-Sliced Design | Continua suplente | A própria documentação do FSD diz para não trocar uma arquitetura que funciona |
+| Peças de `ui/` | São próprias, no estilo do shadcn/ui; o Radix não está instalado | Corrige a tabela "Peças"; foco e teclado de janela e menu são responsabilidade nossa |
 
 ## Suplentes
 
@@ -73,3 +87,14 @@ duas features é a rota. Import de fora pela `index.ts` da feature, nunca pelo i
 - SSE com TanStack Query (invalidação por evento): https://ollioddi.dev/blog/tanstack-sse-guide
 - Oxlint × Biome × ESLint em 2026: https://www.pkgpulse.com/guides/biome-vs-eslint-vs-oxlint-2026
 - Fronteiras de import com dependency-cruiser: https://xebia.com/blog/taking-frontend-architecture-serious-with-dependency-cruiser/
+- Revisão de 29/12/2026, web: [Bulletproof React](https://github.com/alan2207/bulletproof-react/blob/master/docs/project-structure.md),
+  [Vite, desempenho](https://vite.dev/guide/performance), [Feature-Sliced Design](https://feature-sliced.design/docs/get-started/overview),
+  Martin Fowler ([sensores para agentes de código](https://martinfowler.com/articles/sensors-for-coding-agents.html),
+  [React em camadas](https://martinfowler.com/articles/modularizing-react-apps.html)),
+  [colocação, Kent C. Dodds](https://kentcdodds.com/blog/colocation), [queryOptions, TkDodo](https://tkdodo.eu/blog/the-query-options-api)
+- Revisão de 29/12/2026, documentação salva em `docs/referencia/front/`: `react/learn-choosing-the-state-structure.md:25`,
+  `react/learn-you-might-not-need-an-effect.md:28`, `react/learn-passing-data-deeply-with-context.md:845`,
+  `react/learn-preserving-and-resetting-state.md:740`, `react/ref-memo.md:115`, `tanstack-query/query-options.md:8`,
+  `tanstack-query/query-keys.md:81`, `tanstack-query/prefetching.md:416`, `tanstack-router/search-params.md:24`,
+  `tanstack-router/code-splitting.md:324`, `typescript/narrowing.md:660`, `testing-library/intro.md:35`.
+  `lazyRouteComponent` não está na documentação salva: conferido nos tipos instalados e no teste acima
