@@ -1,10 +1,13 @@
 package sessao
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -97,5 +100,44 @@ func TestLimitarPorIPAtrasDoProxy(t *testing.T) {
 	}
 	if a, b, a2 := pedir("203.0.113.1"), pedir("203.0.113.2"), pedir("203.0.113.1"); a != 204 || b != 204 || a2 != 429 {
 		t.Errorf("códigos = %d %d %d, quero 204 204 429", a, b, a2)
+	}
+}
+
+func TestProtegerApagaTemporarioDoEnvio(t *testing.T) {
+	pasta := t.TempDir()
+	t.Setenv("TMPDIR", pasta)
+	var corpo bytes.Buffer
+	m := multipart.NewWriter(&corpo)
+	parte, err := m.CreateFormFile("arquivo", "x.pdf")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := parte.Write(make([]byte, 1<<20)); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.Close(); err != nil {
+		t.Fatal(err)
+	}
+	temporarios := func() int {
+		nomes, err := filepath.Glob(filepath.Join(pasta, "multipart-*"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return len(nomes)
+	}
+	durante := 0
+	v := validadorFalso{id: Identidade{Papel: Atendente}}
+	h := Proteger(v, Atendente, limite.Novo(10, time.Minute), func(_ http.ResponseWriter, r *http.Request) {
+		if err := r.ParseMultipartForm(1); err != nil {
+			t.Error(err)
+		}
+		durante = temporarios()
+	})
+	r := httptest.NewRequest(http.MethodPost, "/", &corpo)
+	r.Header.Set("Content-Type", m.FormDataContentType())
+	r.AddCookie(&http.Cookie{Name: NomeCookie, Value: "t"})
+	h(httptest.NewRecorder(), r)
+	if depois := temporarios(); durante != 1 || depois != 0 {
+		t.Fatalf("temporários durante=%d depois=%d, quero 1 e 0", durante, depois)
 	}
 }
