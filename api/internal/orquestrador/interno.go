@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/Crud-Make/nm2/api/internal/agente/ensino"
 	"github.com/Crud-Make/nm2/api/internal/agente/equipe"
 	"github.com/Crud-Make/nm2/api/internal/conhecimento"
 	"github.com/Crud-Make/nm2/api/internal/orquestrador/internal/db"
@@ -158,6 +159,7 @@ type Interno struct {
 	anotarCorrecao func(ctx context.Context, quem sessao.Identidade, pergunta, resposta string) error
 	// a correção de quem não é da direção espera a decisão dela (spec 112)
 	sugerirConhecimento func(ctx context.Context, quem sessao.Identidade, g conhecimento.Sugestao) (bool, error)
+	ensinar             ensino.Base // o cartão de ensinar ao Caco na conversa livre; nil = não oferece
 }
 
 // AvisoParcial é o texto do Caco ainda sendo escrito, entregue só na memória do hub (sem gravar nem NOTIFY).

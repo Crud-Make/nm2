@@ -182,7 +182,7 @@ func (n *Interno) responderConversa(ctx context.Context, p db.PedidosAgenteInter
 		equipe.Leu(ctx, ia.Chamada{Nome: ferramentaDaInternet}, ia.Resultado{Conteudo: internet.bloco})
 	}
 	if dominio == dominioNenhum { // fora dos domínios: chat livre com a memória do escritório
-		s := n.conversaLivre(n.comParcial(ctx, p, internet.parcial), p, quem, conversa, material+internet.bloco, falhou.custo)
+		s := n.conversaLivre(n.comParcial(ctx, p, internet.parcial), p, quem, conversa, material+internet.bloco, falhou.custo, !internet.saiu)
 		s = s.conferida(conversa, leitura)
 		return internet.aplicar(s, time.Now())
 	}
@@ -217,10 +217,10 @@ func (n *Interno) responderConversa(ctx context.Context, p db.PedidosAgenteInter
 	if err != nil {
 		logFalha(ctx, p, "responder", err)
 	}
-	s := saidaDoDominio(resp, err)
+	s := n.semCartaoDeCaso(ctx, p, saidaDoDominio(resp, err))
 	s.dominio, s.ferramentas, s.custo = dominio, resp.Ferramentas, falhou.custo+resp.Uso.CustoCentavos
 	if vazio := acervoVazio(s, dominio); vazio != "" && len(internet.fontes) > 0 { // o acervo não responde sem trecho seu
-		s = n.conversaLivre(n.comParcial(ctx, p, internet.parcial), p, quem, conversa, vazio+internet.bloco, s.custo)
+		s = n.conversaLivre(n.comParcial(ctx, p, internet.parcial), p, quem, conversa, vazio+internet.bloco, s.custo, false)
 		s.dominio, s.ferramentas = dominio, resp.Ferramentas
 		s = s.conferida(conversa, leitura)
 	}

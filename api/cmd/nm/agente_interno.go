@@ -79,7 +79,7 @@ func montarInterno(cfg config.Config, pool *pgxpool.Pool, m modulos) *orquestrad
 	}
 	chave := agente.NovaConsultaEstruturada(pool, nil)
 	return orquestrador.NovoInterno(pool, m.modelo, tetoInterno(cfg, pool), agentes,
-		orquestrador.Pessoas{Identidade: usuarios.Identidade, Donos: donos}).ComTempoReal(m.hub.Publicar).ComCorrecoes(m.base.AnotarCorrecao).ComPropostas(m.base.Sugerir).
+		orquestrador.Pessoas{Identidade: usuarios.Identidade, Donos: donos}).ComTempoReal(m.hub.Publicar).ComCorrecoes(m.base.AnotarCorrecao).ComPropostas(m.base.Sugerir).ComEnsino(m.base).
 		ComConsultaEstruturada(chave.Ligada).ComBase(baseInstitucional(pool, m.base)).
 		ComInternet(nomesDoEscritorio(pool)).ComCoordenador()
 }

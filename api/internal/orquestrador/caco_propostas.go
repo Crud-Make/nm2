@@ -8,6 +8,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/Crud-Make/nm2/api/internal/agente/ensino"
 	"github.com/Crud-Make/nm2/api/internal/conhecimento"
 	"github.com/Crud-Make/nm2/api/internal/orquestrador/internal/db"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
@@ -26,6 +27,35 @@ var ferramentasSemCaso = map[string]bool{
 func (n *Interno) ComPropostas(sugerir func(ctx context.Context, quem sessao.Identidade, g conhecimento.Sugestao) (bool, error)) *Interno {
 	n.sugerirConhecimento = sugerir
 	return n
+}
+
+// ComEnsino liga o cartão de ensinar ao Caco na conversa livre (spec 112, item 2).
+func (n *Interno) ComEnsino(b ensino.Base) *Interno {
+	n.ensinar = b
+	return n
+}
+
+const textoCartaoDeCaso = "Não montei o cartão: esta conversa pode ter informação de cliente ou de tarefa restrita, e isso " +
+	"não vira conhecimento do escritório. Conte de novo numa conversa nova, só o procedimento."
+
+// semCartaoDeCaso tira o cartão de ensinar da conversa que é de um cliente ou que pode ter lido tarefa privada (spec 112,
+// item 7); sem conseguir conferir, também tira.
+func (n *Interno) semCartaoDeCaso(ctx context.Context, p db.PedidosAgenteInterno, s saida) saida {
+	if s.acao == nil || s.acao.Tipo != ensino.TipoProporConhecimento {
+		return s
+	}
+	deCaso := p.ClienteID.Valid
+	if !deCaso {
+		var err error
+		if deCaso, err = origemPrivada(ctx, n.pool, p.TenantID, p.ConversaID, p.MensagemID, s.acao.Resumo); err != nil {
+			logFalha(ctx, p, "conferir ensinamento", err)
+			deCaso = true
+		}
+	}
+	if deCaso {
+		return saida{resultado: resultadoRespondeu, texto: textoCartaoDeCaso}
+	}
+	return s
 }
 
 // sugestaoDe monta a correção que serve ao escritório; sem resposta certa, ou vinda de tarefa privada, vai sem resposta e

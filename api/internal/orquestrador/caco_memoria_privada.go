@@ -43,6 +43,7 @@ var ferramentasSemTarefa = map[string]bool{
 	"buscar_processos": true, "ver_processo": true, "ler_prazos_em_aberto": true, "listar_processos_parados": true,
 	"propor_concluir_prazo": true, "fazer_calculo": true, "listar_calculos": true, "listar_tipos_de_calculo": true, "ver_calculo": true,
 	"buscar_pasta": true, "criar_pasta": true, "propor_ajuste_do_manual": true, "propor_conhecimento": true, "estado_drive": true, ferramentaDaInternet: true,
+	"calcular_prazo": true, "consultar_area": true, // as ferramentas que a área usou também ficam no pedido
 }
 
 // trocaLeuTarefa diz se a conversa até a mensagem dada pode ter trazido dado de tarefa: alguma ferramenta fora da lista
