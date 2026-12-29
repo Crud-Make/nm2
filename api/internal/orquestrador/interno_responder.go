@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/Crud-Make/nm2/api/internal/agente/leis"
 	"log/slog"
 	"strings"
 	"time"
@@ -18,7 +17,6 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/agente/acervo"
 	"github.com/Crud-Make/nm2/api/internal/agente/equipe"
 	"github.com/Crud-Make/nm2/api/internal/chat"
-	"github.com/Crud-Make/nm2/api/internal/conhecimento"
 	"github.com/Crud-Make/nm2/api/internal/orquestrador/internal/db"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/eventos"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
@@ -139,124 +137,138 @@ func (n *Interno) decidir(ctx context.Context, p db.PedidosAgenteInterno, client
 	return s
 }
 
-// responderConversa classifica e chama o agente do domínio; nenhum erro sobe: vira falhou.
+// pergunta é o estado de uma pergunta da equipe enquanto o Caco a responde.
+type pergunta struct {
+	*Interno
+	pedido    db.PedidosAgenteInterno
+	quem      sessao.Identidade
+	cliente   pgtype.UUID // a pasta aberta na tela
+	conversa  []ia.Mensagem
+	leitura   *equipe.Leitura // o que esta pergunta leu, para conferir as citações da resposta (spec 109, item 8)
+	registros bool            // o domínio registros existe para o escritório
+	escolha   escolha
+	dominio   string // a área que responde, já trocada pelo areaDe
+	material  string // o que a base do escritório trouxe
+	internet  pesquisa
+	custo     float64 // do classificador e da internet
+}
+
+// responderConversa escolhe a área, junta o material e responde; nenhum erro sobe: vira falhou.
 func (n *Interno) responderConversa(ctx context.Context, p db.PedidosAgenteInterno, cliente pgtype.UUID, conversa []ia.Mensagem) saida {
-	falhou := saida{resultado: resultadoFalhou, texto: textoFalhou}
 	quem, err := n.pessoas.Identidade(ctx, p.TenantID, p.UsuarioID) // antes da prévia do acervo: o papel decide a fonte da direção
 	if err != nil {
 		logFalha(ctx, p, "identidade", err)
-		return falhou
+		return saida{resultado: resultadoFalhou, texto: textoFalhou}
 	}
 	acervoPronto, reformularAcervo := n.anteciparAcervo(ctx, quem, cliente, conversa)
 	base, cancelarBase := n.anteciparBase(ctx, quem, conversa)
 	defer cancelarBase()
-	leitura := &equipe.Leitura{} // o que esta pergunta leu, para conferir as citações da resposta (spec 109, item 8)
-	ctx = equipe.ComLeitura(ctx, leitura)
-	registros := n.registrosLigado(ctx, p.TenantID)
-	if registros {
+	a := pergunta{Interno: n, pedido: p, quem: quem, cliente: cliente, conversa: conversa, leitura: &equipe.Leitura{}}
+	ctx = equipe.ComLeitura(ctx, a.leitura)
+	if a.registros = n.registrosLigado(ctx, p.TenantID); a.registros {
 		ctx = acervo.ComConsultaEstruturada(ctx)
 	}
+	if err := a.escolherArea(ctx, reformularAcervo); err != nil {
+		return saida{resultado: resultadoFalhou, texto: textoDaFalha(err), custo: a.custo}
+	}
+	a.juntarMaterial(ctx, base)
+	if a.dominio == dominioNenhum {
+		return a.responderLivre(ctx)
+	}
+	return a.responderPelaArea(ctx, acervoPronto)
+}
+
+// escolherArea classifica a pergunta; a reformulação vai só para a busca que a área usa (spec 104).
+func (a *pergunta) escolherArea(ctx context.Context, reformularAcervo func(completa string, buscas []string)) error {
 	inicio := time.Now()
-	e, uso, err := classificar(ctx, n.modelo, conversa, registros, n.coordena)
-	logDuracao(ctx, p, "classificar", inicio)
-	dominio := n.areaDe(e.dominio, conversa)
-	if dominio != dominioAcervo { // cada reformulação vai só para a busca que a área usa (spec 104)
+	e, uso, err := classificar(ctx, a.modelo, a.conversa, a.registros, a.coordena)
+	logDuracao(ctx, a.pedido, "classificar", inicio)
+	a.escolha, a.dominio, a.custo = e, a.areaDe(e.dominio, a.conversa), uso.CustoCentavos
+	if a.dominio != dominioAcervo {
 		reformularAcervo("", nil)
 	} else {
 		reformularAcervo(e.completa, e.buscas)
 	}
-	falhou.custo = uso.CustoCentavos
 	if err != nil {
-		logFalha(ctx, p, "classificar", err)
-		falhou.texto = textoDaFalha(err)
-		return falhou
+		logFalha(ctx, a.pedido, "classificar", err)
 	}
+	return err
+}
+
+// juntarMaterial acha o cliente de que se fala e traz a base do escritório e a internet, que correm juntas.
+func (a *pergunta) juntarMaterial(ctx context.Context, base func(context.Context, db.PedidosAgenteInterno, string, []string) string) {
 	// de que cliente é a memória que entra (spec 108)
-	p.ClienteID = n.anotarCliente(ctx, p, cliente, conversa, e.completa)
-	esperarInternet := n.pesquisarInternet(ctx, p, dominio, e, conversa) // corre junto com a busca na base
-	material := base(ctx, p, dominio, e.buscas)
-	internet := esperarInternet().comLinksDe(append(textosDe(conversa), material)...)
-	falhou.custo += internet.custo
-	equipe.Leu(ctx, ia.Chamada{Nome: acervo.ConsultarAcervo.Nome}, ia.Resultado{Conteudo: material})
-	if len(internet.fontes) > 0 {
-		equipe.Leu(ctx, ia.Chamada{Nome: ferramentaDaInternet}, ia.Resultado{Conteudo: internet.bloco})
+	a.pedido.ClienteID = a.anotarCliente(ctx, a.pedido, a.cliente, a.conversa, a.escolha.completa)
+	esperarInternet := a.pesquisarInternet(ctx, a.pedido, a.dominio, a.escolha, a.conversa)
+	a.material = base(ctx, a.pedido, a.dominio, a.escolha.buscas)
+	a.internet = esperarInternet().comLinksDe(append(textosDe(a.conversa), a.material)...)
+	a.custo += a.internet.custo
+	equipe.Leu(ctx, ia.Chamada{Nome: acervo.ConsultarAcervo.Nome}, ia.Resultado{Conteudo: a.material})
+	if len(a.internet.fontes) > 0 {
+		equipe.Leu(ctx, ia.Chamada{Nome: ferramentaDaInternet}, ia.Resultado{Conteudo: a.internet.bloco})
 	}
-	if dominio == dominioNenhum { // fora dos domínios: chat livre com a memória do escritório
-		s := n.conversaLivre(n.comParcial(ctx, p, internet.parcial), p, quem, conversa, material+internet.bloco, falhou.custo, !internet.saiu)
-		s = s.conferida(conversa, leitura)
-		return internet.aplicar(s, time.Now())
-	}
-	identidade, err := agente.IdentidadePublicada(ctx, n.pool, p.TenantID)
+}
+
+// responderLivre é a pergunta fora dos domínios: chat livre com a memória do escritório.
+func (a *pergunta) responderLivre(ctx context.Context) saida {
+	s := a.conversaLivre(a.comParcial(ctx, a.pedido, a.internet.parcial), a.pedido, a.quem, a.conversa, a.material+a.internet.bloco, a.custo, !a.internet.saiu)
+	return a.internet.aplicar(s.conferida(a.conversa, a.leitura), time.Now())
+}
+
+// responderPelaArea leva a pergunta ao agente da área e confere e completa o que ele trouxe.
+func (a *pergunta) responderPelaArea(ctx context.Context, acervoPronto func(context.Context, equipe.Pedido) (equipe.Resposta, error)) saida {
+	identidade, err := agente.IdentidadePublicada(ctx, a.pool, a.pedido.TenantID)
 	if err != nil {
-		logFalha(ctx, p, "identidade do escritorio", err)
-		return falhou
+		logFalha(ctx, a.pedido, "identidade do escritorio", err)
+		return saida{resultado: resultadoFalhou, texto: textoFalhou, custo: a.custo}
 	}
-	identidade += n.blocoDoContexto(ctx, p, quem, conversa) // o que o Caco lembra para a pergunta (spec 078)
-	pe := equipe.Pedido{Quem: quem, Mensagens: conversa, Agora: time.Now(), Identidade: identidade, ClienteID: cliente, Base: material + internet.bloco}
-	var responder func(context.Context, equipe.Pedido) (equipe.Resposta, error)
-	principal := n.principalDe(e.principal, registros)
-	switch {
-	case dominio == dominioCoord:
-		responder = n.coordenar(p, principal, registros, e.acao)
-	case dominio == dominioAcervo && acervoPronto != nil:
-		responder = acervoPronto
-	default:
-		responder = n.agente(dominio).ResponderEquipe
+	identidade += a.blocoDoContexto(ctx, a.pedido, a.quem, a.conversa) // o que o Caco lembra para a pergunta (spec 078)
+	pe := equipe.Pedido{Quem: a.quem, Mensagens: a.conversa, Agora: time.Now(), Identidade: identidade, ClienteID: a.cliente, Base: a.material + a.internet.bloco}
+	principal := a.principalDe(a.escolha.principal, a.registros)
+	resp, err := a.chamarArea(ctx, pe, principal, acervoPronto)
+	s := a.semCartaoDeCaso(ctx, a.pedido, saidaDoDominio(resp, err))
+	s.dominio, s.ferramentas, s.custo = a.dominio, resp.Ferramentas, a.custo+resp.Uso.CustoCentavos
+	if vazio := acervoVazio(s, a.dominio); vazio != "" && len(a.internet.fontes) > 0 { // o acervo não responde sem trecho seu
+		s = a.conversaLivre(a.comParcial(ctx, a.pedido, a.internet.parcial), a.pedido, a.quem, a.conversa, vazio+a.internet.bloco, s.custo, false)
+		s.dominio, s.ferramentas = a.dominio, resp.Ferramentas
+		s = s.conferida(a.conversa, a.leitura)
 	}
-	inicio = time.Now()
-	pt := n.portao(ctx, p.TenantID, dominio) // nível e suspensão no despacho de toda ferramenta (spec 092)
-	if cliente.Valid {
-		pt.Cliente = cliente.String()
+	if a.dominio == dominioCoord || a.dominio == dominioLeis || a.dominio == dominioJurisp {
+		s = s.conferida(a.conversa, a.leitura)
 	}
-	// página da internet não aciona gravação (spec 107, item 5); ação pedida junto de outras áreas sai em cartão (spec 111)
-	pt.SoPropoe = internet.saiu || e.acao
-	resp, err := responder(equipe.ComPortao(n.comParcial(ctx, p, internet.parcial), pt), pe)
-	if resp.Acao == nil && pt.Proposta != nil {
-		resp.Acao = pt.Proposta
-	}
-	logDuracao(ctx, p, "responder_"+dominio, inicio)
-	if err != nil {
-		logFalha(ctx, p, "responder", err)
-	}
-	s := n.semCartaoDeCaso(ctx, p, saidaDoDominio(resp, err))
-	s.dominio, s.ferramentas, s.custo = dominio, resp.Ferramentas, falhou.custo+resp.Uso.CustoCentavos
-	if vazio := acervoVazio(s, dominio); vazio != "" && len(internet.fontes) > 0 { // o acervo não responde sem trecho seu
-		s = n.conversaLivre(n.comParcial(ctx, p, internet.parcial), p, quem, conversa, vazio+internet.bloco, s.custo, false)
-		s.dominio, s.ferramentas = dominio, resp.Ferramentas
-		s = s.conferida(conversa, leitura)
-	}
-	if dominio == dominioCoord || dominio == dominioLeis || dominio == dominioJurisp {
-		s = s.conferida(conversa, leitura)
-	}
-	s = internet.comLinksDe(linksPossiveis(leitura)...).aplicar(s, time.Now())
-	s.dominio = dominioGravado(dominio, principal)
+	s = a.internet.comLinksDe(linksPossiveis(a.leitura)...).aplicar(s, time.Now())
+	s.dominio = dominioGravado(a.dominio, principal)
 	return s
 }
 
-// acervoVazio é o bloco que diz a quem responde pela internet o que houve com a base: consultada sem achar nada ou fora
-// do ar; vazio quando o acervo respondeu.
-func acervoVazio(s saida, dominio string) string {
+// chamarArea chama o coordenador, a busca antecipada do acervo ou o agente da área, com o portão de nível e suspensão no
+// despacho de toda ferramenta (spec 092).
+func (a *pergunta) chamarArea(ctx context.Context, pe equipe.Pedido, principal string, acervoPronto func(context.Context, equipe.Pedido) (equipe.Resposta, error)) (equipe.Resposta, error) {
+	var responder func(context.Context, equipe.Pedido) (equipe.Resposta, error)
 	switch {
-	case dominio != dominioAcervo || s.resultado != resultadoRespondeu:
-		return ""
-	case strings.HasPrefix(s.texto, acervo.SemAcervo):
-		return tituloDaBase + "A base do escritório foi consultada e não trouxe nada para a pergunta; diga isso."
-	case s.texto == acervo.SemBusca:
-		return blocoBaseFalhou
+	case a.dominio == dominioCoord:
+		responder = a.coordenar(a.pedido, principal, a.registros, a.escolha.acao)
+	case a.dominio == dominioAcervo && acervoPronto != nil:
+		responder = acervoPronto
+	default:
+		responder = a.agente(a.dominio).ResponderEquipe
 	}
-	return ""
-}
-
-// areaDe troca o domínio do classificador pelo que vai responder: a conversa livre que cita lei responde pelo texto oficial
-// (spec 080), e o domínio sem agente ligado cai na conversa livre.
-func (n *Interno) areaDe(dominio string, conversa []ia.Mensagem) string {
-	if dominio == dominioNenhum && len(conversa) > 0 && leis.CitaLei.MatchString(conversa[len(conversa)-1].Texto) {
-		dominio = dominioLeis
+	inicio := time.Now()
+	pt := a.portao(ctx, a.pedido.TenantID, a.dominio)
+	if a.cliente.Valid {
+		pt.Cliente = a.cliente.String()
 	}
-	if dominio != dominioCoord && n.agente(dominio) == nil {
-		return dominioNenhum
+	// página da internet não aciona gravação (spec 107, item 5); ação pedida junto de outras áreas sai em cartão (spec 111)
+	pt.SoPropoe = a.internet.saiu || a.escolha.acao
+	resp, err := responder(equipe.ComPortao(a.comParcial(ctx, a.pedido, a.internet.parcial), pt), pe)
+	if resp.Acao == nil && pt.Proposta != nil {
+		resp.Acao = pt.Proposta
 	}
-	return dominio
+	logDuracao(ctx, a.pedido, "responder_"+a.dominio, inicio)
+	if err != nil {
+		logFalha(ctx, a.pedido, "responder", err)
+	}
+	return resp, err
 }
 
 // saidaDoDominio vê primeiro o que o agente gravou ou propôs: tarefa criada ou cartão valem mesmo com erro do modelo,
@@ -339,20 +351,4 @@ func cortarFala(f chat.Fala, teto int) string {
 		corpo = string(r[:teto]) + "…\n\n"
 	}
 	return strings.TrimRight(corpo+rodape, "\n")
-}
-
-// antecipador é o agente do acervo que começa a busca antes de saber o domínio.
-type antecipador interface {
-	Antecipar(ctx context.Context, quem sessao.Identidade, pasta pgtype.UUID, pergunta string) func(context.Context, equipe.Pedido) (equipe.Resposta, error)
-}
-
-// anteciparAcervo roda a busca do acervo em paralelo com o classificador (a busca é barata, o modelo não);
-// nil quando o acervo não antecipa ou a conversa está vazia. A busca espera reformular, que se chama uma vez (spec 104).
-func (n *Interno) anteciparAcervo(ctx context.Context, quem sessao.Identidade, cliente pgtype.UUID, conversa []ia.Mensagem) (responder func(context.Context, equipe.Pedido) (equipe.Resposta, error), reformular func(completa string, buscas []string)) {
-	ctx, r := conhecimento.ComReformulacao(ctx, len(conversa) > 1)
-	a, ok := n.agentes.Acervo.(antecipador)
-	if !ok || len(conversa) == 0 {
-		return nil, r.Entregar
-	}
-	return a.Antecipar(ctx, quem, cliente, conversa[len(conversa)-1].Texto), r.Entregar
 }
