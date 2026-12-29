@@ -57,7 +57,7 @@ func montarInterno(cfg config.Config, pool *pgxpool.Pool, m modulos) *orquestrad
 		Financeiro: financas.New(pool, func(ctx context.Context, t pgtype.UUID, mes time.Time) (any, error) {
 			return agente.LerConsumoDaIA(ctx, pool, t, mes)
 		}, m.modelo),
-		Analise:       analise.New(pool, usuarios.Nomes, novoResumidor(cfg, pool, m, usuarios.Nomes), novoBomDia(cfg, pool, m, usuarios.Nomes), m.modelo),
+		Analise:       analise.New(pool, usuarios.Nomes, novoResumidor(cfg, pool, m, usuarios.Nomes), novoBomDia(cfg, pool, m, usuarios.Nomes), m.modelo).ComOperacao(novoOperador(pool, usuarios, m.agenda)),
 		Tarefas:       tarefas.NovaConversa(pool, donos, usuarios.Equipe, m.ligacoes, m.modelo).ComPasta(pastaDoCliente{pool: pool, base: m.base}),
 		Agenda:        reunioes.New(m.agenda, m.modelo),
 		Processos:     processosComRedigir(cfg, pool, m),
@@ -80,7 +80,8 @@ func montarInterno(cfg config.Config, pool *pgxpool.Pool, m modulos) *orquestrad
 	chave := agente.NovaConsultaEstruturada(pool, nil)
 	return orquestrador.NovoInterno(pool, m.modelo, tetoInterno(cfg, pool), agentes,
 		orquestrador.Pessoas{Identidade: usuarios.Identidade, Donos: donos}).ComTempoReal(m.hub.Publicar).ComCorrecoes(m.base.AnotarCorrecao).ComPropostas(m.base.Sugerir).
-		ComConsultaEstruturada(chave.Ligada).ComBase(baseInstitucional(pool, m.base))
+		ComConsultaEstruturada(chave.Ligada).ComBase(baseInstitucional(pool, m.base)).
+		ComInternet(nomesDoEscritorio(pool)).ComCoordenador()
 }
 
 // montarOuvido liga a transcrição do áudio da conversa com o agente (spec 063) à chave da OpenAI da Central (decisão
@@ -242,10 +243,10 @@ func trechosDaBase(ctx context.Context, pool *pgxpool.Pool, naBase buscarNaBase,
 // novoDatajud fica desligado: a base do escritório é a do ClickUp, não o DataJud (Thiago, 16/12/2026).
 func novoDatajud(config.Config) agctl.Datajud { return nil }
 
-// processosComRedigir dá ao Processos da equipe o redigir_documento do Caco da Produção (spec 090) e as ferramentas de
-// cálculo (spec 094).
+// processosComRedigir dá ao Processos da equipe o redigir_documento do Caco da Produção (spec 090), o relatório
+// (spec 111) e as ferramentas de cálculo (spec 094).
 func processosComRedigir(cfg config.Config, pool *pgxpool.Pool, m modulos) *processos.Equipe {
-	return processos.NovaEquipe(pool, m.modelo).ComRedigir().ComCalculos(servicoDeCalculosParaCaco(cfg, pool, m))
+	return processos.NovaEquipe(pool, m.modelo).ComRedigir().ComRelatorio(usuario.New(pool).Nomes).ComCalculos(servicoDeCalculosParaCaco(cfg, pool, m))
 }
 
 // acervoComDrive liga ao acervo a leitura do Google Drive conectado; sem a chave de cifra fica sem as ferramentas.

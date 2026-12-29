@@ -5,7 +5,11 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/jackc/pgx/v5/pgxpool"
+
 	"github.com/Crud-Make/nm2/api/internal/agente/equipe"
+	"github.com/Crud-Make/nm2/api/internal/calculo"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
 	"github.com/Crud-Make/nm2/api/internal/processo"
 )
@@ -72,6 +76,15 @@ func (v *vez) prazos(ctx context.Context) ia.Resultado {
 	return equipe.Devolver(ctx, LerPrazosEmAberto.Nome, v.p.Quem.TenantID, map[string]any{"prazos": ls}, err, falhaDeLeitura)
 }
 
+// calcularPrazo conta o prazo com o calendário forense do sistema; o erro diz ao modelo o campo que falta.
+func (v *vez) calcularPrazo(ctx context.Context, ch ia.Chamada) ia.Resultado {
+	r, err := calculo.PrazoDoJSON(ch.Entrada)
+	if err != nil {
+		return equipe.Recusar(ctx, ch.Nome, v.p.Quem.TenantID, "Não calculei: "+err.Error()+".")
+	}
+	return equipe.Devolver(ctx, ch.Nome, v.p.Quem.TenantID, r, nil, "")
+}
+
 func (v *vez) ver(ctx context.Context, ch ia.Chamada) ia.Resultado {
 	var e struct{ Processo string }
 	if !ler(ch.Entrada, &e) {
@@ -112,11 +125,16 @@ func (v *vez) ver(ctx context.Context, ch ia.Chamada) ia.Resultado {
 
 // resolver acha o único processo do tenant que casa com o texto; recusa não vazia vai ao modelo como está.
 func (v *vez) resolver(ctx context.Context, texto string) (processo.Ficha, string, error) {
+	return AcharProcesso(ctx, v.e.pool, v.p.Quem.TenantID, texto)
+}
+
+// AcharProcesso é o resolver para quem não é o Processos (a proposta de acompanhamento, spec 111).
+func AcharProcesso(ctx context.Context, pool *pgxpool.Pool, tenant pgtype.UUID, texto string) (processo.Ficha, string, error) {
 	texto = strings.TrimSpace(texto)
 	if texto == "" {
 		return processo.Ficha{}, "Diga o número ou a parte contrária do processo.", nil
 	}
-	pg, err := processo.ListarProcessos(ctx, v.e.pool, v.p.Quem.TenantID, processo.Filtro{Busca: texto})
+	pg, err := processo.ListarProcessos(ctx, pool, tenant, processo.Filtro{Busca: texto})
 	switch {
 	case err != nil:
 		return processo.Ficha{}, "", err
@@ -129,7 +147,7 @@ func (v *vez) resolver(ctx context.Context, texto string) (processo.Ficha, strin
 		}
 		return processo.Ficha{}, maisDeUm + strings.Join(ns, ", ") + ".", nil
 	}
-	f, err := processo.VerFicha(ctx, v.e.pool, v.p.Quem.TenantID, pg.Itens[0].ID)
+	f, err := processo.VerFicha(ctx, pool, tenant, pg.Itens[0].ID)
 	return f, "", err
 }
 

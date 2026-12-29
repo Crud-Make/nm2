@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
@@ -33,6 +34,22 @@ func (m *Modulo) Equipe(ctx context.Context, tenantID pgtype.UUID) ([]Pessoa, er
 		ps[i] = Pessoa{ID: l.ID, Nome: l.Nome}
 	}
 	return ps, nil
+}
+
+// PorNome acha na equipe as pessoas ditas pelo nome inteiro ou por um dos nomes; quem chama trata nenhuma e mais de uma.
+func PorNome(equipe []Pessoa, nome string) []Pessoa {
+	nome = strings.ToLower(strings.TrimSpace(nome))
+	if nome == "" {
+		return nil
+	}
+	var achadas []Pessoa
+	for _, p := range equipe {
+		completo := strings.ToLower(strings.TrimSpace(p.Nome))
+		if completo == nome || slices.Contains(strings.Fields(completo), nome) {
+			achadas = append(achadas, p)
+		}
+	}
+	return achadas
 }
 
 // Identidade monta a identidade de um usuário do tenant, com o papel de hoje, para quem age por ele fora de uma

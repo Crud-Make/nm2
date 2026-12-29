@@ -3,7 +3,6 @@ package tarefas
 import (
 	"context"
 	"errors"
-	"slices"
 	"strings"
 	"time"
 
@@ -44,7 +43,7 @@ func (v *vez) criarTarefa(ctx context.Context, ch ia.Chamada) ia.Resultado {
 // para a pessoa completar no cartão.
 func (v *vez) rascunho(ctx context.Context, ch ia.Chamada) (r equipe.Rascunho, res ia.Resultado, completo bool) {
 	t := v.p.Quem.TenantID
-	if v.proposta != nil || v.criada.Valid {
+	if v.temCartao(ctx) {
 		return r, equipe.Recusar(ctx, ch.Nome, t, "Já tratei uma tarefa nesta resposta; responda à pessoa."), false
 	}
 	var e entradaCriar
@@ -106,26 +105,15 @@ func prazoDito(s string) (*time.Time, bool) {
 
 // responsavel acha a pessoa ativa do tenant pelo nome inteiro ou por um dos nomes; nenhuma ou mais de uma = falta.
 func (v *vez) responsavel(ctx context.Context, nome string) (pgtype.UUID, error) {
-	nome = strings.ToLower(strings.TrimSpace(nome))
-	if nome == "" {
+	if strings.TrimSpace(nome) == "" {
 		return pgtype.UUID{}, nil
 	}
 	ps, err := v.c.equipe(ctx, v.p.Quem.TenantID)
 	if err != nil {
 		return pgtype.UUID{}, err
 	}
-	var achado pgtype.UUID
-	achados := 0
-	for _, p := range ps {
-		completo := strings.ToLower(strings.TrimSpace(p.Nome))
-		if completo == nome || slices.Contains(strings.Fields(completo), nome) {
-			achado, achados = p.ID, achados+1
-		}
-	}
-	if achados != 1 {
-		return pgtype.UUID{}, nil
-	}
-	return achado, nil
+	p, _ := pessoaDaEquipe(ps, nome)
+	return p.ID, nil
 }
 
 func tituloDe(err error) string {

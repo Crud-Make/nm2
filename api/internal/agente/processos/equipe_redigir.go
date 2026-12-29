@@ -9,6 +9,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Crud-Make/nm2/api/internal/agente/equipe"
 	"github.com/Crud-Make/nm2/api/internal/controladoria"
@@ -102,22 +103,27 @@ func (v *vez) ligar(ctx context.Context, en entradaRedigir, p *producao.PedidoRe
 	return "", nil
 }
 
-// cliente acha a única pasta ativa do tenant por nome, CPF/CNPJ ou CNJ; recusa não vazia vai ao modelo como está.
 func (v *vez) cliente(ctx context.Context, termo string) (pgtype.UUID, string, error) {
-	ps, err := controladoria.BuscarPasta(ctx, v.e.pool, v.p.Quem.TenantID, termo)
+	p, recusa, err := AcharCliente(ctx, v.e.pool, v.p.Quem.TenantID, termo)
+	return p.ID, recusa, err
+}
+
+// AcharCliente acha a única pasta ativa do tenant por nome, CPF/CNPJ ou CNJ; recusa não vazia vai ao modelo como está.
+func AcharCliente(ctx context.Context, pool *pgxpool.Pool, tenant pgtype.UUID, termo string) (controladoria.PastaAchada, string, error) {
+	ps, err := controladoria.BuscarPasta(ctx, pool, tenant, termo)
 	switch {
 	case err != nil:
-		return pgtype.UUID{}, "", err
+		return controladoria.PastaAchada{}, "", err
 	case len(ps) == 0:
-		return pgtype.UUID{}, "Não achei cliente com esse nome ou CPF/CNPJ.", nil
+		return controladoria.PastaAchada{}, "Não achei cliente com esse nome ou CPF/CNPJ.", nil
 	case len(ps) > 1:
 		ns := make([]string, 0, 5)
 		for _, p := range ps[:min(len(ps), 5)] {
 			ns = append(ns, p.Nome)
 		}
-		return pgtype.UUID{}, "Mais de um cliente casa com isso; pergunte qual: " + strings.Join(ns, ", ") + ".", nil
+		return controladoria.PastaAchada{}, "Mais de um cliente casa com isso; pergunte qual: " + strings.Join(ns, ", ") + ".", nil
 	}
-	return ps[0].ID, "", nil
+	return ps[0], "", nil
 }
 
 // textoDaRedacao diz o desfecho à pessoa; repete é a falha que não tem nome aqui, a do banco.

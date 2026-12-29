@@ -19,6 +19,7 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/agente/atendimento"
 	"github.com/Crud-Make/nm2/api/internal/agente/comercial"
 	"github.com/Crud-Make/nm2/api/internal/agente/controladoria"
+	"github.com/Crud-Make/nm2/api/internal/agente/coordenador"
 	"github.com/Crud-Make/nm2/api/internal/agente/email"
 	"github.com/Crud-Make/nm2/api/internal/agente/ensino"
 	"github.com/Crud-Make/nm2/api/internal/agente/fatos"
@@ -38,10 +39,10 @@ import (
 // asDoModelo são as ferramentas de todos os agentes que falam pelo pacote ia: atendimento, equipe (o Caco) e rodada.
 var asDoModelo = slices.Concat(agente.FerramentasConhecidas, caco.Ferramentas,
 	analise.Ferramentas, atendimento.Ferramentas, comercial.Ferramentas, financas.Ferramentas, reunioes.Ferramentas,
-	jurisprudencia.Ferramentas, leis.Ferramentas, tarefas.FerramentasDaConversa, registros.Ferramentas(sessao.Admin),
+	jurisprudencia.Ferramentas, leis.Ferramentas, tarefas.FerramentasDaConversa, tarefas.FerramentasDeProposta, registros.Ferramentas(sessao.Admin),
 	processos.FerramentasDaEquipe, processos.FerramentasDeCalculo,
-	[]ia.Ferramenta{processos.RedigirDocumento, ensino.ProporAjuste, ensino.ProporConhecimento, email.ListarEmails, email.LerEmail,
-		fatos.FerramentaResponder,
+	[]ia.Ferramenta{analise.VerOperacao, processos.RedigirDocumento, processos.VerDadosDoRelatorio, processos.ProporRelatorio, ensino.ProporAjuste, ensino.ProporConhecimento, email.ListarEmails, email.LerEmail,
+		fatos.FerramentaResponder, coordenador.Ferramenta([]coordenador.Area{{Nome: "leis"}}),
 		acervo.ConsultarAcervo, acervo.EstadoDrive, acervo.BuscarArquivosDrive, acervo.ImportarPastaDrive,
 		acervo.ListarPastaDrive, acervo.LerDocumento, acervo.AuditarPastaDrive, acervo.AuditarAcervo,
 		acervo.ValidarFragmentos, acervo.VerTarefaClickUp,
@@ -72,7 +73,7 @@ func daVoz(t *testing.T) (declaradas []fala.FerramentaAoVivo) {
 	v := caco.VozAoVivo{
 		Estourado: func(context.Context, pgtype.UUID) bool { return false },
 		Conversa:  func(context.Context, sessao.Identidade) (string, error) { return "c", nil },
-		Memorias:  func(context.Context, caco.Alvo) ([]string, error) { return nil, nil },
+		Memorias:  func(context.Context, caco.Alvo, string) ([]string, error) { return nil, nil },
 		Leituras: []caco.Leitura{{Papel: sessao.Atendente, Ferramentas: processos.FerramentasDeLeitura},
 			{Papel: sessao.Gestor, Ferramentas: acervo.FerramentasDeLeitura}},
 		Acoes: map[string]caco.AcaoDeVoz{"criar_prazo": {Papel: sessao.Atendente}},

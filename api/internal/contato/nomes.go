@@ -27,3 +27,12 @@ func Nomes(ctx context.Context, b Banco, tenantID pgtype.UUID, ids []pgtype.UUID
 	}
 	return nomes, nil
 }
+
+// NomesComPalavra devolve os nomes de contato e lead do tenant que têm alguma das palavras (sem acento, em minúscula).
+func NomesComPalavra(ctx context.Context, b Banco, tenantID pgtype.UUID, palavras []string) ([]string, error) {
+	nomes, err := db.New(b).NomesComPalavra(ctx, db.NomesComPalavraParams{TenantID: tenantID, Palavras: palavras})
+	if err != nil {
+		return nil, fmt.Errorf("nomes de contatos pela palavra: %w", err)
+	}
+	return nomes, nil
+}

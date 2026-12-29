@@ -669,3 +669,38 @@ LIMIT 100;
 -- name: TemProcessos :one
 -- Bom dia (093): sem nenhum processo, a revisão prioritária é fonte sem dados.
 SELECT EXISTS (SELECT 1 FROM processos WHERE tenant_id = @tenant_id) AS tem;
+
+-- name: PrazosEmAbertoAte :many
+-- Spec 110: todos os prazos não cumpridos com data limite até o dia dado, vencidos incluídos (a regra do
+-- SomarPrazosDoPainel), sem o corte de 12 da ListarPrazosEmAberto.
+SELECT pz.id, m.processo_id, p.numero_cnj, COALESCE(p.parte_contraria, '')::text AS parte_contraria, pz.data_limite
+FROM prazos pz
+JOIN movimentacoes m ON m.tenant_id = pz.tenant_id AND m.id = pz.movimentacao_id
+JOIN processos p ON p.tenant_id = m.tenant_id AND p.id = m.processo_id
+WHERE pz.tenant_id = sqlc.arg(tenant_id) AND pz.cumprido_em IS NULL AND pz.data_limite <= sqlc.arg(ate)::date
+ORDER BY pz.data_limite, pz.id;
+
+-- name: ResponsaveisDosProcessos :many
+-- Spec 110: quem responde por cada processo, só gente ativa: o responsável da caixa da movimentação mais nova que tem um
+-- (spec 073) e o advogado e o estagiário das pastas não arquivadas do cliente. Processo sem ninguém não volta.
+SELECT x.processo_id, array_agg(DISTINCT x.usuario_id)::uuid[] AS responsaveis
+FROM (
+    SELECT p.id AS processo_id, unnest(ARRAY[cl.advogado_id, cl.estagiario_id]) AS usuario_id
+    FROM processos p
+    JOIN clientes_contatos cc ON cc.tenant_id = p.tenant_id AND cc.contato_id = p.contato_id
+    JOIN clientes cl ON cl.tenant_id = cc.tenant_id AND cl.id = cc.cliente_id AND cl.arquivado_em IS NULL
+    WHERE p.tenant_id = sqlc.arg(tenant_id)
+    UNION ALL
+    (SELECT DISTINCT ON (m.processo_id) m.processo_id, cx.responsavel_id
+     FROM movimentacoes m
+     JOIN caixas_movimentacao cx ON cx.tenant_id = m.tenant_id AND cx.id = m.caixa_id AND cx.responsavel_id IS NOT NULL
+     WHERE m.tenant_id = sqlc.arg(tenant_id)
+     ORDER BY m.processo_id, m.data_movimento DESC, m.id DESC)
+) x
+JOIN usuarios u ON u.tenant_id = sqlc.arg(tenant_id) AND u.id = x.usuario_id AND u.ativo
+GROUP BY x.processo_id;
+
+-- name: PartesComPalavra :many
+-- Spec 107, item 2: as partes contrárias que dividem alguma palavra com o tema da pesquisa.
+SELECT DISTINCT parte_contraria::text FROM processos
+WHERE tenant_id = @tenant_id AND regexp_split_to_array(nome_normalizado(parte_contraria), '[^[:alnum:]]+') && @palavras::text[];

@@ -117,3 +117,17 @@ func TestEquipe_PapelSemPermissaoNemPropoeNemExecuta(t *testing.T) {
 		t.Fatalf("executar sem permissão = %v", err)
 	}
 }
+
+// Spec 109, item 12: a data final sai do cálculo do sistema; sem a data da comunicação, a ferramenta diz o que falta.
+func TestEquipe_CalcularPrazo(t *testing.T) {
+	_, res := perguntarEquipe(t, nil, sessao.Identidade{Papel: sessao.Atendente}, CalcularPrazo.Nome,
+		`{"data":"2026-03-02","forma":"djen_publicacao","dias":15,"emDiasUteis":true,"beneficio":"nenhum"}`)
+	if res.Erro || !strings.Contains(res.Conteudo, `"vencimento":"2026-03-23"`) {
+		t.Errorf("prazo = %+v", res)
+	}
+	_, res = perguntarEquipe(t, nil, sessao.Identidade{Papel: sessao.Atendente}, CalcularPrazo.Nome,
+		`{"data":"","forma":"djen_publicacao","dias":15,"emDiasUteis":true,"beneficio":"nenhum"}`)
+	if !res.Erro || !strings.Contains(res.Conteudo, "data") {
+		t.Errorf("sem data = %+v", res)
+	}
+}

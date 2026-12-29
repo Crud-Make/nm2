@@ -150,12 +150,14 @@ func (n *Interno) responderConversa(ctx context.Context, p db.PedidosAgenteInter
 	acervoPronto, reformularAcervo := n.anteciparAcervo(ctx, quem, cliente, conversa)
 	base, cancelarBase := n.anteciparBase(ctx, quem, conversa)
 	defer cancelarBase()
+	leitura := &equipe.Leitura{} // o que esta pergunta leu, para conferir as citações da resposta (spec 109, item 8)
+	ctx = equipe.ComLeitura(ctx, leitura)
 	registros := n.registrosLigado(ctx, p.TenantID)
 	if registros {
 		ctx = acervo.ComConsultaEstruturada(ctx)
 	}
 	inicio := time.Now()
-	e, uso, err := classificar(ctx, n.modelo, conversa, registros)
+	e, uso, err := classificar(ctx, n.modelo, conversa, registros, n.coordena)
 	logDuracao(ctx, p, "classificar", inicio)
 	dominio := n.areaDe(e.dominio, conversa)
 	if dominio != dominioAcervo { // cada reformulação vai só para a busca que a área usa (spec 104)
@@ -169,26 +171,45 @@ func (n *Interno) responderConversa(ctx context.Context, p db.PedidosAgenteInter
 		falhou.texto = textoDaFalha(err)
 		return falhou
 	}
+	// de que cliente é a memória que entra (spec 108)
+	p.ClienteID = n.anotarCliente(ctx, p, cliente, conversa, e.completa)
+	esperarInternet := n.pesquisarInternet(ctx, p, dominio, e, conversa) // corre junto com a busca na base
+	material := base(ctx, p, dominio, e.buscas)
+	internet := esperarInternet().comLinksDe(append(textosDe(conversa), material)...)
+	falhou.custo += internet.custo
+	equipe.Leu(ctx, ia.Chamada{Nome: acervo.ConsultarAcervo.Nome}, ia.Resultado{Conteudo: material})
+	if len(internet.fontes) > 0 {
+		equipe.Leu(ctx, ia.Chamada{Nome: ferramentaDaInternet}, ia.Resultado{Conteudo: internet.bloco})
+	}
 	if dominio == dominioNenhum { // fora dos domínios: chat livre com a memória do escritório
-		return n.conversaLivre(n.comParcial(ctx, p), p, quem, conversa, base(ctx, p, dominio, e.buscas), falhou.custo)
+		s := n.conversaLivre(n.comParcial(ctx, p, internet.parcial), p, quem, conversa, material+internet.bloco, falhou.custo)
+		s = s.conferida(conversa, leitura)
+		return internet.aplicar(s, time.Now())
 	}
 	identidade, err := agente.IdentidadePublicada(ctx, n.pool, p.TenantID)
 	if err != nil {
 		logFalha(ctx, p, "identidade do escritorio", err)
 		return falhou
 	}
-	identidade += n.blocoDoContexto(ctx, p, quem, cliente) // o que o Caco lembra da pessoa e do escritório (spec 078)
-	pe := equipe.Pedido{Quem: quem, Mensagens: conversa, Agora: time.Now(), Identidade: identidade, ClienteID: cliente, Base: base(ctx, p, dominio, e.buscas)}
-	responder := n.agente(dominio).ResponderEquipe
-	if dominio == dominioAcervo && acervoPronto != nil {
+	identidade += n.blocoDoContexto(ctx, p, quem, conversa) // o que o Caco lembra para a pergunta (spec 078)
+	pe := equipe.Pedido{Quem: quem, Mensagens: conversa, Agora: time.Now(), Identidade: identidade, ClienteID: cliente, Base: material + internet.bloco}
+	var responder func(context.Context, equipe.Pedido) (equipe.Resposta, error)
+	principal := n.principalDe(e.principal, registros)
+	switch {
+	case dominio == dominioCoord:
+		responder = n.coordenar(p, principal, registros)
+	case dominio == dominioAcervo && acervoPronto != nil:
 		responder = acervoPronto
+	default:
+		responder = n.agente(dominio).ResponderEquipe
 	}
 	inicio = time.Now()
 	pt := n.portao(ctx, p.TenantID, dominio) // nível e suspensão no despacho de toda ferramenta (spec 092)
 	if cliente.Valid {
 		pt.Cliente = cliente.String()
 	}
-	resp, err := responder(equipe.ComPortao(n.comParcial(ctx, p), pt), pe)
+	pt.SoPropoe = internet.saiu // página da internet não aciona gravação (spec 107, item 5)
+	resp, err := responder(equipe.ComPortao(n.comParcial(ctx, p, internet.parcial), pt), pe)
 	if resp.Acao == nil && pt.Proposta != nil {
 		resp.Acao = pt.Proposta
 	}
@@ -198,7 +219,31 @@ func (n *Interno) responderConversa(ctx context.Context, p db.PedidosAgenteInter
 	}
 	s := saidaDoDominio(resp, err)
 	s.dominio, s.ferramentas, s.custo = dominio, resp.Ferramentas, falhou.custo+resp.Uso.CustoCentavos
+	if vazio := acervoVazio(s, dominio); vazio != "" && len(internet.fontes) > 0 { // o acervo não responde sem trecho seu
+		s = n.conversaLivre(n.comParcial(ctx, p, internet.parcial), p, quem, conversa, vazio+internet.bloco, s.custo)
+		s.dominio, s.ferramentas = dominio, resp.Ferramentas
+		s = s.conferida(conversa, leitura)
+	}
+	if dominio == dominioCoord || dominio == dominioLeis || dominio == dominioJurisp {
+		s = s.conferida(conversa, leitura)
+	}
+	s = internet.comLinksDe(linksPossiveis(leitura)...).aplicar(s, time.Now())
+	s.dominio = dominioGravado(dominio, principal)
 	return s
+}
+
+// acervoVazio é o bloco que diz a quem responde pela internet o que houve com a base: consultada sem achar nada ou fora
+// do ar; vazio quando o acervo respondeu.
+func acervoVazio(s saida, dominio string) string {
+	switch {
+	case dominio != dominioAcervo || s.resultado != resultadoRespondeu:
+		return ""
+	case strings.HasPrefix(s.texto, acervo.SemAcervo):
+		return tituloDaBase + "A base do escritório foi consultada e não trouxe nada para a pergunta; diga isso."
+	case s.texto == acervo.SemBusca:
+		return blocoBaseFalhou
+	}
+	return ""
 }
 
 // areaDe troca o domínio do classificador pelo que vai responder: a conversa livre que cita lei responde pelo texto oficial
@@ -207,7 +252,7 @@ func (n *Interno) areaDe(dominio string, conversa []ia.Mensagem) string {
 	if dominio == dominioNenhum && len(conversa) > 0 && leis.CitaLei.MatchString(conversa[len(conversa)-1].Texto) {
 		dominio = dominioLeis
 	}
-	if n.agente(dominio) == nil {
+	if dominio != dominioCoord && n.agente(dominio) == nil {
 		return dominioNenhum
 	}
 	return dominio

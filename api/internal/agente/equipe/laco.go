@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"slices"
+	"sync"
 
 	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
 )
@@ -58,6 +59,11 @@ func LacoAte(ctx context.Context, m ia.Modelo, p ia.Pedido, chamar func(context.
 func passo(ctx context.Context, fs []ia.Ferramenta, cs []ia.Chamada, chamar func(context.Context, ia.Chamada) ia.Resultado, fim string, usadas *[]string) ([]ia.Resultado, []byte) {
 	resultados := make([]ia.Resultado, len(cs))
 	var entradaFim []byte
+	var wg sync.WaitGroup
+	var vagas chan struct{} // nil: uma chamada por vez
+	if pt := DoPortao(ctx); pt != nil && pt.Juntas > 1 {
+		vagas = make(chan struct{}, pt.Juntas)
+	}
 	for i, c := range cs {
 		if nome := nomeDada(fs, c.Nome); !slices.Contains(*usadas, nome) {
 			*usadas = append(*usadas, nome)
@@ -68,12 +74,23 @@ func passo(ctx context.Context, fs []ia.Ferramenta, cs []ia.Chamada, chamar func
 			slog.InfoContext(ctx, "agente_interno.laco", "ferramenta", fim, "resultado", "fim_repetido_ignorado")
 		case !barrada && fim != "" && c.Nome == fim:
 			entradaFim = append([]byte{}, c.Entrada...) // nunca nil: entrada vazia também encerra
+		case !barrada && vagas != nil:
+			wg.Go(func() {
+				vagas <- struct{}{}
+				defer func() { <-vagas }()
+				resultados[i] = chamar(ctx, c)
+				resultados[i].ChamadaID = c.ID
+				Leu(ctx, c, resultados[i])
+			})
+			continue
 		case !barrada:
 			r = chamar(ctx, c)
+			Leu(ctx, c, r)
 		}
 		resultados[i] = r
 		resultados[i].ChamadaID = c.ID
 	}
+	wg.Wait()
 	return resultados, entradaFim
 }
 

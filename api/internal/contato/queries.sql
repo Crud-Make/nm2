@@ -141,3 +141,10 @@ LIMIT 2;
 -- Spec 039-A, item 3: contatos criados no período [inicio, fim), WhatsApp e Instagram.
 SELECT count(*)::bigint FROM contatos
 WHERE tenant_id = sqlc.arg(tenant_id) AND criado_em >= sqlc.arg(inicio)::timestamptz AND criado_em < sqlc.arg(fim)::timestamptz;
+
+-- name: NomesComPalavra :many
+-- Spec 107, item 2: os nomes (contato e lead) que dividem alguma palavra, sem acento e em minúscula, com o tema que
+-- quer sair para a internet.
+SELECT DISTINCT nome FROM contatos
+WHERE tenant_id = sqlc.arg(tenant_id) AND nome <> ''
+  AND regexp_split_to_array(nome_normalizado(nome), '[^[:alnum:]]+') && sqlc.arg(palavras)::text[];

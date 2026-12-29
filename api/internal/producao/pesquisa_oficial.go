@@ -12,8 +12,6 @@ import (
 // Limites do schema FonteWeb e da lista de fontes do contrato (spec 093, item 11).
 const (
 	maxFontes      = 20
-	maxURLFonte    = 2048
-	maxTituloFonte = 500
 	maxTrechoFonte = 150
 )
 
@@ -67,21 +65,11 @@ func somarUso(a, b ia.Uso) ia.Uso {
 	return a
 }
 
-// fontesOficiais tira URL repetida mantendo a ordem do texto, até 20, nos tamanhos do contrato; nunca nula.
+// fontesOficiais são as citações no schema do contrato, até 20; nunca nula.
 func fontesOficiais(cs []ia.Citacao) []FonteWeb {
 	fontes := make([]FonteWeb, 0, min(len(cs), maxFontes))
-	vistas := map[string]bool{}
-	for _, c := range cs {
-		url := strings.TrimSpace(c.URL)
-		if url == "" || len(url) > maxURLFonte || vistas[url] || len(fontes) == maxFontes {
-			continue
-		}
-		vistas[url] = true
-		titulo := strings.TrimSpace(cortar(c.Titulo, maxTituloFonte))
-		if titulo == "" {
-			titulo = url
-		}
-		fontes = append(fontes, FonteWeb{URL: url, Titulo: titulo, Trecho: strings.TrimSpace(cortar(c.Trecho, maxTrechoFonte))})
+	for _, c := range ia.Fontes(cs, maxFontes) {
+		fontes = append(fontes, FonteWeb{URL: c.URL, Titulo: c.Titulo, Trecho: strings.TrimSpace(cortar(c.Trecho, maxTrechoFonte))})
 	}
 	return fontes
 }

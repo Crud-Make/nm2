@@ -38,7 +38,7 @@ func perguntar(t *testing.T, pool *pgxpool.Pool, quem sessao.Identidade, passo i
 		t.Fatal(err)
 	}
 	ps := f.Pedidos()
-	if len(ps) != 2 || len(ps[0].Ferramentas) != len(FerramentasDaConversa) {
+	if len(ps) != 2 || len(ps[0].Ferramentas) != len(FerramentasDaConversa)+len(FerramentasDeProposta) {
 		t.Fatalf("pedidos = %d, ferramentas = %d", len(ps), len(ps[0].Ferramentas))
 	}
 	ms := ps[1].Mensagens

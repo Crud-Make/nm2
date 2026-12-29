@@ -321,6 +321,7 @@ type CacoMemoria struct {
 	CriadaEm         pgtype.Timestamptz
 	AtualizadaEm     pgtype.Timestamptz
 	EsquecidaEm      pgtype.Timestamptz
+	SubstituidaPor   pgtype.UUID
 }
 
 type CaixasMovimentacao struct {
@@ -2006,6 +2007,7 @@ type PedidosAgenteInterno struct {
 	Ferramentas   []string
 	CustoCentavos int32
 	CriadaEm      pgtype.Timestamptz
+	ClienteID     pgtype.UUID
 }
 
 type PendenciasCliente struct {
@@ -2074,6 +2076,18 @@ type PesquisasProfunda struct {
 	CriadoPor         pgtype.UUID
 	CriadoEm          pgtype.Timestamptz
 	AtualizadoEm      pgtype.Timestamptz
+}
+
+type PesquisasWebCaco struct {
+	TenantID      pgtype.UUID
+	PedidoID      pgtype.UUID
+	UsuarioID     pgtype.UUID
+	Resultado     string
+	Buscas        int32
+	Enderecos     []string
+	DurMs         int32
+	CustoCentavos pgtype.Numeric
+	CriadaEm      pgtype.Timestamptz
 }
 
 type PlaybooksEtapa struct {

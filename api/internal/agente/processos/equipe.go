@@ -10,12 +10,15 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/agente/equipe"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
+	"github.com/Crud-Make/nm2/api/internal/producao"
 )
 
 const promptEquipe = `Você é o agente de Processos da equipe. Responde sobre os processos do escritório: achar um processo
 pelo número ou pela parte contrária, ver andamentos e prazos de um processo, prazos em aberto e processos parados.
 Quando a pessoa pedir para marcar um prazo como cumprido, chame propor_concluir_prazo; se casar mais de um processo
-ou prazo, pergunte qual. Ao citar um processo, mande o link dele.
+ou prazo, pergunte qual. Data final de prazo sai só de calcular_prazo, nunca de conta sua: os dias, a data e a forma da
+comunicação vêm da pessoa ou do que foi lido; faltando um deles, diga qual falta e dê a regra sem a data. Repasse os
+avisos do cálculo (feriado local e suspensão do tribunal não entram sozinhos). Ao citar um processo, mande o link dele.
 Quando a pessoa pedir para redigir, minutar ou fazer um documento jurídico (petição, contestação, recurso, contrato,
 procuração, declaração, ofício, notificação, parecer), chame redigir_documento com a categoria, o tipo, o pedido com os
 detalhes dela e o cliente ou o processo quando citados: ele grava só um rascunho na Produção Jurídica, que a pessoa
@@ -29,8 +32,9 @@ const papelDaEscrita = sessao.Atendente
 type Equipe struct {
 	pool     *pgxpool.Pool
 	modelo   ia.Modelo
-	redige   bool      // false: sem redigir_documento
-	calculos *calculos // nil: sem as ferramentas de cálculo (spec 094)
+	redige   bool           // false: sem redigir_documento
+	calculos *calculos      // nil: sem as ferramentas de cálculo (spec 094)
+	nomes    producao.Nomes // nil: sem o relatório (spec 111)
 }
 
 // NovaEquipe recebe o pool e o modelo da plataforma.
@@ -47,19 +51,26 @@ func (e *Equipe) ResponderEquipe(ctx context.Context, p equipe.Pedido) (equipe.R
 	return r, err
 }
 
-// prompt é o do Processos mais as regras dos cálculos quando eles estão ligados.
+// prompt é o do Processos mais as regras do relatório e dos cálculos quando cada um está ligado.
 func (e *Equipe) prompt() string {
-	if e.calculos == nil {
-		return promptEquipe
+	p := promptEquipe
+	if e.nomes != nil {
+		p += promptRelatorio
 	}
-	return promptEquipe + promptCalculos
+	if e.calculos != nil {
+		p += promptCalculos
+	}
+	return p
 }
 
-// ferramentas são as do Processos mais redigir_documento e os cálculos quando cada um está ligado.
+// ferramentas são as do Processos mais redigir_documento, o relatório e os cálculos quando cada um está ligado.
 func (e *Equipe) ferramentas() []ia.Ferramenta {
 	fs := slices.Clone(FerramentasDaEquipe)
 	if e.redige {
 		fs = append(fs, RedigirDocumento)
+	}
+	if e.nomes != nil {
+		fs = append(fs, VerDadosDoRelatorio, ProporRelatorio)
 	}
 	if e.calculos != nil {
 		fs = append(fs, FerramentasDeCalculo...)
@@ -88,11 +99,17 @@ func (v *vez) chamar(ctx context.Context, ch ia.Chamada) ia.Resultado {
 		return v.prazos(ctx)
 	case ListarParados.Nome:
 		return v.parados(ctx)
+	case CalcularPrazo.Nome:
+		return v.calcularPrazo(ctx, ch)
 	case ProporConcluirPrazo.Nome:
 		return v.proporConcluir(ctx, ch)
 	case RedigirDocumento.Nome:
 		if v.e.redige {
 			return v.redigir(ctx, ch)
+		}
+	case VerDadosDoRelatorio.Nome, ProporRelatorio.Nome:
+		if v.e.nomes != nil {
+			return v.chamarRelatorio(ctx, ch)
 		}
 	}
 	return equipe.Recusar(ctx, equipe.Desconhecida, v.p.Quem.TenantID, "Ferramenta desconhecida.")

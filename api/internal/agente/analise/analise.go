@@ -5,6 +5,7 @@ package analise
 import (
 	"context"
 	"encoding/json"
+	"slices"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -19,6 +20,10 @@ vendas (ver_painel_empresarial, mensal ou semanal) e prazos fatais, audiências 
 de ver_painel_semana.
 O resumo do dia de quem pergunta (audiências, prazos, tarefas, conversas aguardando) vem de ler_resumo_do_dia.
 "O que eu preciso ver hoje?" do gestor vem de ler_bom_dia (situações com os números e prioridades sugeridas); você não executa nem aprova prioridade.
+Como está a operação agora vem de ver_operacao: quem espera atendimento, tarefas atrasadas, processos que pedem atenção,
+quem responde por um cliente, processo ou tarefa, o que é para hoje e os riscos do escritório. Número, motivo e risco só saem
+dela: diga o total que veio (nunca conte a lista), quantos ficaram fora da lista, de quem é a visão e a hora da leitura, e
+leve o link de cada item. Parte em naoResponderam é dita como não lida, nunca como zero.
 Cite os números como a ferramenta trouxe, sem projeção.
 ` + equipe.Regras
 
@@ -66,6 +71,7 @@ type Agente struct {
 	nomes  painel.Nomes
 	resumo *painel.Resumidor
 	bomDia *painel.Caco
+	op     *painel.Operador
 	modelo ia.Modelo
 }
 
@@ -74,9 +80,16 @@ func New(pool *pgxpool.Pool, nomes painel.Nomes, r *painel.Resumidor, b *painel.
 	return &Agente{pool: pool, nomes: nomes, resumo: r, bomDia: b, modelo: m}
 }
 
+// ComOperacao liga ver_operacao.
+func (a *Agente) ComOperacao(o *painel.Operador) *Agente { a.op = o; return a }
+
 // ResponderEquipe responde à pergunta com os painéis como quem perguntou os vê.
 func (a *Agente) ResponderEquipe(ctx context.Context, p equipe.Pedido) (equipe.Resposta, error) {
-	return equipe.Rodar(ctx, a.modelo, equipe.Pedir(prompt, Ferramentas, p), func(ctx context.Context, c ia.Chamada) ia.Resultado {
+	fs := Ferramentas
+	if a.op != nil {
+		fs = slices.Concat(Ferramentas, []ia.Ferramenta{VerOperacao})
+	}
+	return equipe.Rodar(ctx, a.modelo, equipe.Pedir(prompt, fs, p), func(ctx context.Context, c ia.Chamada) ia.Resultado {
 		t := p.Quem.TenantID
 		switch c.Nome {
 		case VerPainelEmpresarial.Nome:
@@ -107,6 +120,10 @@ func (a *Agente) ResponderEquipe(ctx context.Context, p equipe.Pedido) (equipe.R
 			}
 			v, err := a.bomDia.Ver(ctx, p.Quem, p.Agora)
 			return equipe.Devolver(ctx, c.Nome, t, v, err, "Não consegui ler o Bom dia agora.")
+		case VerOperacao.Nome:
+			if a.op != nil {
+				return a.verOperacao(ctx, c, p)
+			}
 		}
 		return equipe.Recusar(ctx, equipe.Desconhecida, t, "Ferramenta desconhecida.")
 	})

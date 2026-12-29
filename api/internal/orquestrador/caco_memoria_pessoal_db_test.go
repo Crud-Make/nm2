@@ -28,9 +28,9 @@ func TestMemoriaPessoal_SoDoDono(t *testing.T) {
 		"outro escritório": {TenantID: outro.tenant, UsuarioID: dono.UsuarioID, Papel: sessao.Admin}}
 	for nome, q := range leitores {
 		quer := nome == "dono"
-		ms, err := MemoriasContexto(t.Context(), s.pool, q, 40)
-		if err != nil || slices.Contains(ms, Memoria{Tipo: "fato", Texto: pessoal}) != quer ||
-			slices.Contains(ms, Memoria{Tipo: "fato", Texto: comum}) != (q.TenantID == s.e.tenant) {
+		ms, err := MemoriasContexto(t.Context(), s.pool, q, pessoal, 40) // a pergunta é a própria memória: nem a busca por palavra a mostra
+		if err != nil || slices.ContainsFunc(ms, comTexto(pessoal)) != quer ||
+			slices.ContainsFunc(ms, comTexto(comum)) != (q.TenantID == s.e.tenant) {
 			t.Errorf("%s: contexto = %+v, %v", nome, ms, err)
 		}
 		if nome == "rodada" {
@@ -54,6 +54,10 @@ func TestMemoriaPessoal_SoDoDono(t *testing.T) {
 	}
 }
 
+func comTexto(texto string) func(Memoria) bool {
+	return func(m Memoria) bool { return m.Texto == texto }
+}
+
 // A conversa de uma pessoa não troca nem esquece a memória de outra, nem que o modelo devolva o id dela.
 func TestMemoriaPessoal_ConversaDeOutroNaoMexe(t *testing.T) {
 	s := novaMemoriaPrivada(t)
@@ -64,7 +68,7 @@ func TestMemoriaPessoal_ConversaDeOutroNaoMexe(t *testing.T) {
 	if got := s.texto(t, id); got != pessoal {
 		t.Errorf("a memória do dono ficou %q", got)
 	}
-	for _, acao := range []string{"atualizar", "esquecer"} { // o SQL também segura, sem a conferência de antes
+	for _, acao := range []string{"atualizar", acaoRepetir, "esquecer"} { // o SQL também segura, sem a conferência de antes
 		if err := s.n.aplicarMemoria(t.Context(), s.e.tenant, s.e.usuario, pgtype.UUID{}, operacaoDeMemoria{Acao: acao, ID: id.String(), Tipo: "fato", Texto: "x"}); err != nil {
 			t.Fatal(err)
 		}

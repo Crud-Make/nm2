@@ -18,7 +18,8 @@ var ferramentasSemCaso = map[string]bool{
 	"buscar_lei": true, "ler_artigo": true, "buscar_no_texto_da_lei": true, "buscar_jurisprudencia": true, "buscar_sumulas": true,
 	"buscar_repercussao_geral": true, "buscar_informativos": true, "ler_consumo_da_ia": true, "listar_etapas_funil": true,
 	"listar_automacoes": true, "propor_automacao": true, "ler_horarios_livres": true, "listar_tipos_de_calculo": true,
-	"propor_ajuste_do_manual": true, "propor_conhecimento": true, "estado_drive": true,
+	"propor_ajuste_do_manual": true, "propor_conhecimento": true, "estado_drive": true, "calcular_prazo": true,
+	"consultar_area": true, // as ferramentas que a área usou também ficam no pedido
 }
 
 // ComPropostas liga a fila da direção: a resposta certa de quem não é da direção vira proposta (spec 112).

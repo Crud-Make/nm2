@@ -67,7 +67,30 @@ func TestPortao_LiberadaPassa(t *testing.T) {
 func TestResumoCortaPorCampo(t *testing.T) {
 	longo := strings.Repeat("a", 1990)
 	r := resumoDe(ia.Ferramenta{Descricao: "Cria"}, json.RawMessage(`{"nome":"João","texto":"`+longo+`"}`))
-	if utf8.RuneCountInString(r) > maxResumo || !strings.HasPrefix(r, `Cria: nome: "João"`) || strings.Contains(r, "aaa") {
+	if utf8.RuneCountInString(r) > MaxResumo || !strings.HasPrefix(r, `Cria: nome: "João"`) || strings.Contains(r, "aaa") {
 		t.Fatalf("resumo = %.80q (%d)", r, utf8.RuneCountInString(r))
+	}
+}
+
+// Spec 107, item 5: no pedido que leu a internet, nada grava sem o cartão, nem com o tenant liberado até o nível 4.
+func TestPortao_PedidoComInternetSoPropoe(t *testing.T) {
+	for _, c := range []struct {
+		nome            string
+		nivel, teto     int
+		roda, comCartao bool
+	}{
+		{"ver_processo", NivelConsultivo, NivelAutonomo, true, false},
+		{"propor_nota", NivelAssistente, TetoPadrao, true, false},
+		{"redigir_documento", NivelAssistente, TetoPadrao, false, true},
+		{"criar_pasta", NivelExecutivo, NivelAutonomo, false, true},
+		{"propor_ajuste_do_manual", NivelAutonomo, NivelAutonomo, false, true},
+		{"redigir_documento", NivelAssistente, NivelConsultivo, false, false},
+		{"sem_nivel", 0, NivelAutonomo, false, false},
+	} {
+		pt := &Portao{Dominio: "processos", Teto: c.teto, SoPropoe: true}
+		rodou, _ := rodarComPortao(t, pt, ia.Ferramenta{Nome: c.nome, Nivel: c.nivel})
+		if rodou != c.roda || (pt.Proposta != nil) != c.comCartao {
+			t.Errorf("%s com teto %d: rodou = %v, cartão = %v", c.nome, c.teto, rodou, pt.Proposta != nil)
+		}
 	}
 }
