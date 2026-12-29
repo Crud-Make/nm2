@@ -48,6 +48,6 @@ describe("AvaliarResposta", () => {
   it("quem não é admin vê que vale só para si", async () => {
     papel = "membro";
     montar();
-    await screen.findByText("Vale só para você.");
+    await screen.findByText("Vale para você. Se servir a todos, a direção decide.");
   });
 });

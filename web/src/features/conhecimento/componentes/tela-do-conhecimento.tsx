@@ -4,6 +4,7 @@ import { Button } from "@/ui/button";
 import { AvisoDeFalha, Carregando, EstadoErro, EstadoVazio, Esqueleto } from "@/ui/estado";
 
 import { useMateriais, type Material } from "../api/conhecimento";
+import { FilaDePropostas } from "./fila-de-propostas";
 import { COLUNAS, LinhaDoMaterial } from "./linha-do-material";
 import { NovoMaterial } from "./novo-material";
 import { TestarBusca } from "./testar-busca";
@@ -29,6 +30,7 @@ export function TelaDoConhecimento({ admin, ensinar, identidade }: Props) {
           <div className="border-t p-3">{identidade}</div>
         </details>
       )}
+      {admin && <FilaDePropostas />}
       <Secao titulo="Materiais">
         <div className="space-y-3">
           {!admin && (

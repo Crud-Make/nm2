@@ -31,12 +31,17 @@ const SITUACOES: Record<Material["situacao"], string> = {
 };
 
 // a data vem "aaaa-mm-dd", sem hora: trocar a ordem evita o fuso do navegador
+export const dia = (data: string) => data.split("-").reverse().join("/");
+
+const soDia = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo" });
+
+export const diaDoMomento = (momento: string) => soDia.format(new Date(momento));
+
 export function situacaoEmFrase({ situacao, valeAte }: Material): string {
   if (valeAte === undefined) return SITUACOES[situacao];
-  const dia = valeAte.split("-").reverse().join("/");
   return situacao === "historica"
-    ? `Histórica, valeu até ${dia}`
-    : `${SITUACOES[situacao]}, vale até ${dia}`;
+    ? `Histórica, valeu até ${dia(valeAte)}`
+    : `${SITUACOES[situacao]}, vale até ${dia(valeAte)}`;
 }
 
 // pronta com motivo é a lida em parte
