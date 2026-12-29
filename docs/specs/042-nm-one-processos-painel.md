@@ -102,4 +102,4 @@ até 250 linhas, hook em `api/` com o cliente gerado do contrato.
 
 - Cada cenário de 1 a 10 vira teste: Go (soma por tenant, fuso, período, isolamento A/B) e Vitest (estados, clique).
 - Lint, tipos, build, `fronteira`, `trava-front.py`, inventário e Security Gate do contrato passam.
-- Teste de verdade da `revisar-grok` (passo 7b): API e Postgres reais, painel com dados.
+- Teste de verdade: API e Postgres reais, painel com dados.

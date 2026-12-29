@@ -39,4 +39,4 @@ quebrar. Quem escreve continua sendo `agente-banco`, `agente-back` e `agente-fro
 ## Comparar com outro sistema
 
 Já existe, não precisa de skill nova: `melhorar-feature` (o que falta numa feature, cruzando com o nm-connect),
-`estudar-nm-connect` e `trazer-do-nm-connect`. O nm-connect é o fork do DeskcommCRM.
+O nm-connect é o fork do DeskcommCRM.

@@ -1,6 +1,6 @@
 # Raspagem do NM ONE: /business-intelligence (NM ONE 5fc32e5 de 2026-10-29)
 
-Gerado por `scripts/raspa-nm-one.py`; não editar à mão. Regra, não código: nada daqui é copiado.
+Regra, não código: nada daqui é copiado.
 
 É o **teto**: entra tudo que os imports da tela alcançam, inclusive hooks de outro módulo que um componente importa. A coluna Imports diz a quantos passos da página o uso aparece; quanto maior, mais provável que seja de outro módulo. Escrita feita só por rpc e `.from(variável)` não aparecem em Lê/Escreve.
 

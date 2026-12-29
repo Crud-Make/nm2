@@ -117,4 +117,4 @@ Nenhuma rota nova. Usa `GET /v1/eu` (dono da plataforma) e `DELETE /v1/sessao`.
 
 - Cada cenário de 1 a 8 vira teste.
 - `pnpm -C web fronteira`, `scripts/trava-front.py`, lint, tipos e build passam.
-- Teste de verdade (skill `revisar-grok`, passo 7b): navegador contra a API real, troca de ambiente, recolher, sair.
+- Teste de verdade: navegador contra a API real, troca de ambiente, recolher, sair.
