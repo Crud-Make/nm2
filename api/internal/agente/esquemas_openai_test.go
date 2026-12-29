@@ -72,7 +72,7 @@ func daVoz(t *testing.T) (declaradas []fala.FerramentaAoVivo) {
 	v := caco.VozAoVivo{
 		Estourado: func(context.Context, pgtype.UUID) bool { return false },
 		Conversa:  func(context.Context, sessao.Identidade) (string, error) { return "c", nil },
-		Memorias:  func(context.Context, caco.Alvo) ([]string, error) { return nil, nil },
+		Memorias:  func(context.Context, caco.Alvo, string) ([]string, error) { return nil, nil },
 		Leituras: []caco.Leitura{{Papel: sessao.Atendente, Ferramentas: processos.FerramentasDeLeitura},
 			{Papel: sessao.Gestor, Ferramentas: acervo.FerramentasDeLeitura}},
 		Acoes: map[string]caco.AcaoDeVoz{"criar_prazo": {Papel: sessao.Atendente}},
