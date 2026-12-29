@@ -91,6 +91,11 @@ func (s *Servico) buscarHibrido(ctx context.Context, b *busca) (Resultado, error
 	}
 	s.gastarEmbedding(ctx, b.tenant, r.Tokens)
 	b.vetor = vetorTexto(r.Vetores[0])
+	return s.juntarBuscas(ctx, b)
+}
+
+// juntarBuscas roda a busca híbrida de um texto já embedado.
+func (s *Servico) juntarBuscas(ctx context.Context, b *busca) (Resultado, error) {
 	if err := s.consultar(ctx, b); err != nil {
 		return Resultado{}, err
 	}
@@ -114,7 +119,8 @@ type busca struct {
 	fonteDe map[string]pgtype.UUID
 }
 
-// consultar roda as buscas numa transação só (o scan iterativo do HNSW vale para ela); as menções só com ids.
+// consultar roda as buscas numa transação só (o scan iterativo do HNSW vale para ela); as menções só com ids. A por
+// significado é a última: ela troca o plano da transação, que não serve às outras.
 func (s *Servico) consultar(ctx context.Context, b *busca) error {
 	k := int32(b.limite) //nolint:gosec // limite cortado em 10
 	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
@@ -122,19 +128,43 @@ func (s *Servico) consultar(ctx context.Context, b *busca) error {
 		if err := q.LigarBuscaIterativa(ctx); err != nil {
 			return fmt.Errorf("ligar busca iterativa: %w", err)
 		}
-		linhas, err := q.BuscarTrechos(ctx, db.BuscarTrechosParams{TenantID: b.tenant, Embedding: b.vetor,
-			ModeloEmbedding: embedding.Modelo, AgenteID: b.agente, ClienteID: b.cliente, Direcao: b.direcao, Areas: b.areas, K: k, SoCanal: b.soCanal, Fontes: b.fontes})
-		if err != nil {
-			return fmt.Errorf("buscar trechos: %w", err)
-		}
-		for _, l := range linhas {
-			b.porSentido = append(b.porSentido, b.guardar(l.Conteudo, l.FonteNome, l.Nota, l.FonteID))
-		}
 		if err := b.buscarPalavras(ctx, q, k); err != nil {
 			return err
 		}
-		return b.buscarMencoes(ctx, q, k)
+		if err := b.buscarMencoes(ctx, q, k); err != nil {
+			return err
+		}
+		return b.buscarSentido(ctx, q, k)
 	})
+}
+
+// buscarSentido acha os k trechos mais próximos da pergunta. A busca na base inteira vai pelo HNSW; com filtro, ou se
+// ele devolver menos de k (muita fonte que a pessoa não vê, versão velha), pelo plano exato, que não perde trecho.
+func (b *busca) buscarSentido(ctx context.Context, q *db.Queries, k int32) error {
+	ampla := !b.agente.Valid && !b.cliente.Valid && !b.soCanal && b.fontes == nil
+	linhas, err := b.trechosPorSentido(ctx, q, k, ampla)
+	if err == nil && ampla && len(linhas) < int(k) {
+		linhas, err = b.trechosPorSentido(ctx, q, k, false)
+	}
+	if err != nil {
+		return err
+	}
+	for _, l := range linhas {
+		b.porSentido = append(b.porSentido, b.guardar(l.Conteudo, l.FonteNome, l.Nota, l.FonteID))
+	}
+	return nil
+}
+
+func (b *busca) trechosPorSentido(ctx context.Context, q *db.Queries, k int32, peloIndice bool) ([]db.BuscarTrechosRow, error) {
+	if err := q.EscolherPlanoDaBusca(ctx, peloIndice); err != nil {
+		return nil, fmt.Errorf("escolher plano da busca: %w", err)
+	}
+	linhas, err := q.BuscarTrechos(ctx, db.BuscarTrechosParams{TenantID: b.tenant, Embedding: b.vetor,
+		ModeloEmbedding: embedding.Modelo, AgenteID: b.agente, ClienteID: b.cliente, Direcao: b.direcao, Areas: b.areas, K: k, SoCanal: b.soCanal, Fontes: b.fontes})
+	if err != nil {
+		return nil, fmt.Errorf("buscar trechos: %w", err)
+	}
+	return linhas, nil
 }
 
 // buscarPalavras acha os trechos com algum termo da pergunta; sem vetor (provedor fora), a nota vem 0.

@@ -8,6 +8,7 @@ O admin conecta o Drive (OAuth do Google, escopo `drive.readonly`). A cada 5 min
 alterados para a base de conhecimento, com o nome `Drive · <pasta/sub/arquivo>` (até 120 caracteres, cortado no começo).
 Mesmo padrão do Gmail (spec 067). Fora: escrever no Drive, Drives compartilhados.
 **Desde 26/12/2026** só entram as pastas escolhidas (spec 089, item 4); sem pasta escolhida, nada é importado e a leitura por cursor saiu.
+**Desde 28/12/2026** a leitura pedida ao Caco por link ou id segue as mesmas pastas (spec 089, item 4).
 **Desde 28/12/2026** o que é apagado do Drive sai da base (regra abaixo).
 
 ## Valor e medição

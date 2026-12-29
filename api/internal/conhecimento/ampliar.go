@@ -19,13 +19,15 @@ const maxTrechosDeDocumento = 24
 
 // BuscarComDocumentos é a busca do Caco da equipe em texto: a BuscarDoCliente em todas as fontes e, no lugar do acerto
 // solto, o documento pequeno inteiro e na ordem. Pergunta ampla ("cada um da equipe") tem a resposta espalhada por
-// seções que não cabem no limite da busca.
+// seções que não cabem no limite da busca. Com ComReformulacao no ctx, busca também pelas reformulações.
 func (s *Servico) BuscarComDocumentos(ctx context.Context, tenant, cliente pgtype.UUID, pergunta string, limite int) (Resultado, error) {
-	res, b, err := s.buscar(ctx, tenant, cliente, "", pergunta, limite, false)
+	res, b, err := s.buscar(ctx, tenant, cliente, "", pergunta, limite, true) // a consulta é gravada abaixo, já com as reformulações
 	if err != nil {
 		return res, err
 	}
-	return s.ampliar(ctx, b, res, math.MaxInt), nil
+	acertos, inteiro := s.ampliarReformulada(ctx, b, res, math.MaxInt)
+	s.registrar(ctx, tenant, b.agente, acertos, b.fonteDe)
+	return inteiro, nil
 }
 
 // ampliar troca os acertos pelo documento pequeno inteiro enquanto a soma couber em teto caracteres.

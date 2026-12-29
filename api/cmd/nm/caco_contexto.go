@@ -14,15 +14,13 @@ import (
 	cacoproativo "github.com/Crud-Make/nm2/api/internal/caco"
 	"github.com/Crud-Make/nm2/api/internal/controladoria"
 	"github.com/Crud-Make/nm2/api/internal/orquestrador"
-	"github.com/Crud-Make/nm2/api/internal/plataforma/config"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 	"github.com/Crud-Make/nm2/api/internal/processo"
 	"github.com/Crud-Make/nm2/api/internal/tarefa"
 )
 
 // contextoDoCaco liga cacoproativo.Fontes aos módulos donos; o retorno vai em caco.Rodada.Contexto (spec 078).
-func contextoDoCaco(cfg config.Config, pool *pgxpool.Pool, ag *agenda.Modulo) func(context.Context, cacoproativo.Alvo, time.Time) (string, error) {
-	abrir := abrirGmail(cfg, pool)
+func contextoDoCaco(abrir email.Abrir, pool *pgxpool.Pool, ag *agenda.Modulo) func(context.Context, cacoproativo.Alvo, time.Time) (string, error) {
 	return cacoproativo.Fontes{
 		Prazos: func(ctx context.Context, t pgtype.UUID, ate time.Time) ([]string, error) {
 			// shortcut: parte das 12 mais apertadas; com mais de 12 vencendo em 3 dias o resto fica para a próxima rodada.

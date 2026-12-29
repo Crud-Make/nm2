@@ -2,8 +2,6 @@ package orquestrador
 
 import (
 	"context"
-	"encoding/json"
-	"errors"
 	"fmt"
 	"log/slog"
 	"strings"
@@ -15,7 +13,7 @@ import (
 
 const (
 	confiancaMinimaInterna = 0.6  // abaixo, o pedido fica fora do escopo
-	tetoDoClassificador    = 1024 // só o JSON: a folga do raciocínio quem soma é o ia (decisão 038)
+	tetoDoClassificador    = 1024 // só o JSON (as buscas somam uns 150): a folga do raciocínio quem soma é o ia (decisão 038)
 )
 
 // linhasDoAcervo é a parte do prompt que muda com a consulta estruturada (spec 094).
@@ -39,7 +37,12 @@ Domínios:
 - jurisprudencia: como os tribunais decidem: súmula, precedente, julgado, acórdão, tema de repercussão geral, informativo do STF, STJ ou TST.
 - nenhum: qualquer outra coisa.
 Classifique a última mensagem da pessoa, usando as anteriores só como contexto.
-Responda só com JSON, sem texto em volta: {"dominio": "<financeiro|analise|tarefas|agenda|processos|comercial|atendimento|ensino|acervo|email|controladoria|leis|jurisprudencia|nenhum>", "confianca": <0 a 1>}.`
+Em "buscas" ponha até 2 textos curtos, de até 200 caracteres cada, para procurar a resposta no material do escritório:
+- Se a última mensagem só se entende com a conversa, "continua" é true e o primeiro texto é a pergunta completa, com o assunto que veio antes.
+- Os outros dizem a mesma pergunta com os termos que um documento do escritório usaria: sinônimo, termo técnico no lugar do popular ou o contrário, sigla por extenso.
+- Não acrescente nome, número, valor nem fato que não esteja na conversa. Nome próprio, número de processo e ID vão como a pessoa escreveu.
+- Saudação, conversa solta ou ordem que não depende de material: "buscas" vazio.
+Responda só com JSON, sem texto em volta: {"dominio": "<financeiro|analise|tarefas|agenda|processos|comercial|atendimento|ensino|acervo|email|controladoria|leis|jurisprudencia|nenhum>", "confianca": <0 a 1>, "continua": <true|false>, "buscas": ["<texto>"]}.`
 
 // instrucoesComRegistros é o prompt com a consulta estruturada ligada: o acervo fica com o conteúdo e registros conta.
 var instrucoesComRegistros = strings.NewReplacer(linhasDoAcervo, `- acervo: conteúdo e significado do que está no ClickUp (o sistema antigo, diferente do ClickNM): o que diz uma tarefa, Espaço, lista ou comentário, o que foi feito num caso; uma tarefa específica pelo ID; histórico de um caso ou cliente pelo nome (o que foi feito, quem fez); quem cuida de quê, rotinas e procedimentos internos, Docs e documentos do escritório; e-mails antigos já guardados na memória; e o Google Drive do escritório (link de pasta do Drive, pedido para importar ou inventariar uma pasta do Drive, "o drive conectado", arquivos e pastas do Drive).
@@ -47,11 +50,9 @@ var instrucoesComRegistros = strings.NewReplacer(linhasDoAcervo, `- acervo: cont
 Se a mensagem diz "ClickUp", é acervo só quando pede o conteúdo ou o significado; para contar, listar ou agrupar, é registros.`,
 	"|acervo|email|", "|acervo|registros|email|").Replace(instrucoesDoClassificador)
 
-var errSemJSON = errors.New("classificador: resposta sem objeto JSON")
-
 // classificar pergunta o domínio ao modelo rápido; domínio inventado ou confiança baixa vale nenhum. O uso volta
 // mesmo na falha. Sem registros (a chave da spec 094), o prompt é o de antes dela e o domínio não existe.
-func classificar(ctx context.Context, m ia.Modelo, conversa []ia.Mensagem, registros bool) (string, ia.Uso, error) {
+func classificar(ctx context.Context, m ia.Modelo, conversa []ia.Mensagem, registros bool) (escolha, ia.Uso, error) {
 	instrucoes := instrucoesDoClassificador
 	if registros {
 		instrucoes = instrucoesComRegistros
@@ -59,29 +60,23 @@ func classificar(ctx context.Context, m ia.Modelo, conversa []ia.Mensagem, regis
 	resp, err := m.Conversar(ctx, ia.Pedido{Modelo: ia.ModeloRapido, Estavel: instrucoes,
 		Mensagens: conversa, MaxTokens: tetoDoClassificador, Esforco: ia.EsforcoBaixo})
 	if err != nil {
-		return "", resp.Uso, fmt.Errorf("classificar: %w", err)
+		return escolha{}, resp.Uso, fmt.Errorf("classificar: %w", err)
 	}
-	var saida struct {
-		Dominio   string  `json:"dominio"`
-		Confianca float64 `json:"confianca"`
+	saida, err := lerClassificacao(resp.Texto)
+	if err != nil {
+		return escolha{}, resp.Uso, err
 	}
-	ini, fim := strings.Index(resp.Texto, "{"), strings.LastIndex(resp.Texto, "}")
-	if ini < 0 || fim < ini {
-		return "", resp.Uso, errSemJSON
-	}
-	if err := json.Unmarshal([]byte(resp.Texto[ini:fim+1]), &saida); err != nil {
-		return "", resp.Uso, fmt.Errorf("classificador: ler resposta: %w", err)
-	}
+	e := saida.escolha(conversa)
 	if saida.Dominio == dominioRegistros && !registros {
-		return dominioNenhum, resp.Uso, nil
+		return e, resp.Uso, nil
 	}
 	switch saida.Dominio {
 	case dominioFinanceiro, dominioAnalise, dominioTarefas, dominioAgenda, dominioProcessos, dominioComercial, dominioAtend, dominioEnsino, dominioAcervo, dominioRegistros, dominioEmail, dominioControl, dominioLeis, dominioJurisp:
 		if saida.Confianca >= confiancaMinimaInterna {
-			return saida.Dominio, resp.Uso, nil
+			e.dominio = saida.Dominio
 		}
 	}
-	return dominioNenhum, resp.Uso, nil
+	return e, resp.Uso, nil
 }
 
 // ComConsultaEstruturada liga a chave da consulta estruturada (spec 094, cenário 33); sem ela, desligada.
