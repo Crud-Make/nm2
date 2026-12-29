@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/Crud-Make/nm2/api/internal/conhecimento"
 	"github.com/Crud-Make/nm2/api/internal/orquestrador/internal/db"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 )
@@ -36,10 +37,12 @@ func (n *Interno) ComCorrecoes(anotar func(ctx context.Context, quem sessao.Iden
 // AvaliarResposta grava o 👍/👎 da pessoa numa resposta do Caco e o aprendizado que entra no prompt dele:
 // 👎 com motivo ou resposta certa vira memória "correcao"; 👍 vira "acerto" só se a resposta usou ferramenta. Reavaliar troca a anterior.
 // Da direção (admin) com resposta certa, a correção é do escritório: memória sem dono e par na FAQ "Correções do Caco";
-// menos a que veio de tarefa de espaço privado, que fica só com quem corrigiu.
+// menos a que veio de tarefa de espaço privado, que fica só com quem corrigiu. A de quem não é da direção vira proposta.
 func (n *Interno) AvaliarResposta(ctx context.Context, quem sessao.Identidade, mensagem pgtype.UUID, nota int16, motivo, certa string) (CacoAvaliacao, error) {
 	var pergunta string
 	var doEscritorio bool
+	var sugestao conhecimento.Sugestao
+	daDirecao := quem.Papel.Alcanca(sessao.Admin)
 	err := pgx.BeginFunc(ctx, n.pool, func(tx pgx.Tx) error {
 		q := db.New(tx)
 		m, err := q.MensagemDoCacoParaAvaliar(ctx, db.MensagemDoCacoParaAvaliarParams{TenantID: quem.TenantID,
@@ -51,7 +54,12 @@ func (n *Interno) AvaliarResposta(ctx context.Context, quem sessao.Identidade, m
 			return fmt.Errorf("resposta do Caco para avaliar: %w", err)
 		}
 		pergunta = m.Pergunta
-		if doEscritorio, err = correcaoDeTodos(ctx, tx, quem, mensagem, m, motivo, certa); err != nil {
+		if daDirecao {
+			doEscritorio, err = correcaoDeTodos(ctx, tx, quem, mensagem, m, motivo, certa)
+		} else {
+			sugestao, err = sugestaoDe(ctx, tx, quem, mensagem, m, motivo, certa)
+		}
+		if err != nil {
 			return err
 		}
 		if _, err := q.GravarCacoAvaliacao(ctx, db.GravarCacoAvaliacaoParams{TenantID: quem.TenantID, MensagemID: mensagem,
@@ -74,6 +82,11 @@ func (n *Interno) AvaliarResposta(ctx context.Context, quem sessao.Identidade, m
 			return CacoAvaliacao{}, fmt.Errorf("anotar correção na base: %w", err)
 		}
 	}
+	if !daDirecao && n.sugerirConhecimento != nil {
+		if _, err := n.sugerirConhecimento(ctx, quem, sugestao); err != nil {
+			return CacoAvaliacao{}, fmt.Errorf("propor correção à direção: %w", err)
+		}
+	}
 	slog.InfoContext(ctx, "caco.avaliado", "tenant_id", quem.TenantID.String(), "nota", nota, "com_motivo", motivo != "",
 		"do_escritorio", doEscritorio)
 	return CacoAvaliacao{MensagemID: mensagem.String(), Nota: nota, Motivo: motivo, RespostaCerta: certa}, nil
@@ -81,7 +94,7 @@ func (n *Interno) AvaliarResposta(ctx context.Context, quem sessao.Identidade, m
 
 // correcaoDeTodos diz se a correção vai para o escritório: resposta certa da direção em que nada veio de tarefa privada.
 func correcaoDeTodos(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, mensagem pgtype.UUID, m db.MensagemDoCacoParaAvaliarRow, motivo, certa string) (bool, error) {
-	if certa == "" || !quem.Papel.Alcanca(sessao.Admin) {
+	if certa == "" {
 		return false, nil
 	}
 	privada, err := origemPrivada(ctx, tx, quem.TenantID, m.ConversaID, mensagem, m.Pergunta, m.Texto, motivo, certa)

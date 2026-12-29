@@ -22,6 +22,9 @@ O manual é a memória do Dr. Carlos. A pessoa vai ensinar, corrigir, acrescenta
 um fato (da vida dele, do escritório, do sistema) para guardar. Use propor_ajuste_do_manual uma vez: troque o trecho
 exato do manual que precisa mudar e/ou acrescente o texto novo, no mesmo estilo do manual. Isso já guarda na hora,
 sem confirmação. Não invente regra, preço ou prazo que a pessoa não disse. Depois diga em uma frase o que guardou. Se ela só perguntar o que o manual diz, responda pelo manual, sem propor.
+Se o que ela conta é procedimento, regra ou decisão interna que o Caco (o assistente da equipe) deve saber responder, e não o
+jeito de atender o cliente, use propor_conhecimento uma vez, com as palavras dela: vira um cartão que ela confirma. Não diga
+que já guardou. Informação de um cliente, processo ou tarefa não entra.
 ` + equipe.Regras
 
 // Manual é a identidade do escritório (agente.Modulo): ler a publicada e publicar versão nova.
@@ -34,22 +37,38 @@ type Manual interface {
 type Agente struct {
 	manual Manual
 	modelo ia.Modelo
+	base   Base
 }
 
 // New recebe o manual (agente.Modulo) e o modelo da plataforma.
 func New(m Manual, mo ia.Modelo) *Agente { return &Agente{manual: m, modelo: mo} }
 
-// ResponderEquipe propõe o ajuste; só admin ensina (spec 064, item 3).
+// ComBase liga o que se ensina ao Caco (spec 112); sem ela, só o manual.
+func (a *Agente) ComBase(b Base) *Agente {
+	a.base = b
+	return a
+}
+
+// ResponderEquipe propõe o ajuste do manual, que só admin faz (spec 064, item 3), ou o ensinamento do Caco, de qualquer um.
 func (a *Agente) ResponderEquipe(ctx context.Context, p equipe.Pedido) (equipe.Resposta, error) {
-	var acao *equipe.Acao
-	ped := equipe.Pedir(prompt, []ia.Ferramenta{ProporAjuste}, p)
+	var ajustou bool
+	var cartao *equipe.Acao
+	ferramentas := []ia.Ferramenta{ProporAjuste}
+	if a.base != nil {
+		ferramentas = append(ferramentas, ProporConhecimento)
+	}
+	ped := equipe.Pedir(prompt, ferramentas, p)
 	ped.MaxTokens = 4096
 	r, err := equipe.Rodar(ctx, a.modelo, ped, func(ctx context.Context, c ia.Chamada) ia.Resultado {
 		t := p.Quem.TenantID
 		switch {
-		case c.Nome != ProporAjuste.Nome:
+		case c.Nome == ProporConhecimento.Nome && a.base != nil && cartao == nil:
+			ac, res := ProporAprendizado(ctx, a.base, p.Quem, c)
+			cartao = ac
+			return res
+		case c.Nome != ProporAjuste.Nome && c.Nome != ProporConhecimento.Nome:
 			return equipe.Recusar(ctx, equipe.Desconhecida, t, "Ferramenta desconhecida.")
-		case acao != nil:
+		case ajustou || c.Nome == ProporConhecimento.Nome:
 			return equipe.Recusar(ctx, c.Nome, t, "Já propus um ajuste nesta resposta; responda à pessoa.")
 		case !p.Quem.Papel.Alcanca(sessao.Admin):
 			return equipe.Recusar(ctx, c.Nome, t, "Só quem administra o escritório ensina o atendimento; diga isso, sem citar papel.")
@@ -63,9 +82,10 @@ func (a *Agente) ResponderEquipe(ctx context.Context, p equipe.Pedido) (equipe.R
 		if err != nil {
 			return equipe.Recusar(ctx, c.Nome, t, "Não consegui guardar agora; diga isso.")
 		}
-		acao = ac
+		ajustou = true
 		return equipe.Devolver(ctx, c.Nome, t, map[string]any{"guardado": true, "mensagem": msg}, nil, "")
 	})
+	r.Acao = cartao
 	return r, err
 }
 

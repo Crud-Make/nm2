@@ -74,8 +74,11 @@ func aplicar(texto string, e entrada) (string, string) {
 // ErrManualMudou é o manual publicado depois da proposta (spec 064, item 4).
 var ErrManualMudou = errors.New("o manual mudou depois da proposta; peça o ajuste de novo")
 
-// ExecutarAcao publica o manual ajustado com quem aceitou; só admin.
+// ExecutarAcao publica o manual ajustado com quem aceitou, só admin, ou leva o ensinamento do Caco adiante.
 func (a *Agente) ExecutarAcao(ctx context.Context, quem sessao.Identidade, ac equipe.Acao) (string, error) {
+	if ac.Tipo == TipoProporConhecimento && a.base != nil {
+		return a.aprender(ctx, quem, ac.Dados)
+	}
 	if ac.Tipo != TipoAjustar {
 		return "", fmt.Errorf("ensino: ação desconhecida %q", ac.Tipo)
 	}

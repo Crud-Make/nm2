@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Crud-Make/nm2/api/internal/agente/equipe"
+	"github.com/Crud-Make/nm2/api/internal/conhecimento"
 	"github.com/Crud-Make/nm2/api/internal/orquestrador/internal/db"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/eventos"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
@@ -149,6 +150,8 @@ type Interno struct {
 	buscarBase BuscarBase
 
 	anotarCorrecao func(ctx context.Context, quem sessao.Identidade, pergunta, resposta string) error
+	// a correção de quem não é da direção espera a decisão dela (spec 112)
+	sugerirConhecimento func(ctx context.Context, quem sessao.Identidade, g conhecimento.Sugestao) (bool, error)
 }
 
 // AvisoParcial é o texto do Caco ainda sendo escrito, entregue só na memória do hub (sem gravar nem NOTIFY).
