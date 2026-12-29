@@ -24,10 +24,10 @@ func TestAvaliacao_CorrecaoDeTarefaPrivadaNaoVaiParaOEscritorio(t *testing.T) {
 		t.Run(c.nome, func(t *testing.T) {
 			s := novaMemoriaPrivada(t)
 			anotadas := 0
-			s.n.ComCorrecoes(func(context.Context, sessao.Identidade, string, string) error { anotadas++; return nil })
+			av := s.avaliacao(func(context.Context, sessao.Identidade, string, string) error { anotadas++; return nil }, nil)
 			msg := s.respostaDoCaco(t, s.e, c.ferramentas)
 			quem := sessao.Identidade{TenantID: s.e.tenant, UsuarioID: s.e.usuario, Papel: sessao.Admin}
-			if _, err := s.n.AvaliarResposta(t.Context(), quem, msg, -1, "", c.certa); err != nil {
+			if _, err := av.AvaliarResposta(t.Context(), quem, msg, -1, "", c.certa); err != nil {
 				t.Fatal(err)
 			}
 			n := s.contar(t, `SELECT count(*) FROM caco_memorias WHERE tenant_id = $1 AND usuario_id IS NULL`, s.e.tenant)

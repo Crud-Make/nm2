@@ -9,6 +9,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Crud-Make/nm2/api/internal/agente/leis"
 	"github.com/Crud-Make/nm2/api/internal/minutas"
@@ -47,6 +48,19 @@ type NomesComPalavra func(ctx context.Context, tenant pgtype.UUID, palavras []st
 // ComInternet liga a pesquisa na internet (spec 107); sem ela, o tema do classificador é ignorado.
 func (n *Interno) ComInternet(nomes NomesComPalavra) *Interno { n.nomesDoTema = nomes; return n }
 
+// navegador faz a pesquisa na internet de uma pergunta (spec 107).
+type navegador struct {
+	pool    *pgxpool.Pool
+	modelo  ia.Modelo
+	nomes   NomesComPalavra // nil = não pesquisa
+	mostrar func(db.PedidosAgenteInterno, string)
+}
+
+// navegador monta na hora porque os testes trocam campos do Interno depois de criá-lo.
+func (n *Interno) navegador() navegador {
+	return navegador{pool: n.pool, modelo: n.modelo, nomes: n.nomesDoTema, mostrar: n.mostrarParcial}
+}
+
 // pesquisa é o que a internet trouxe para a pergunta; o valor zero é não ter pesquisado.
 type pesquisa struct {
 	bloco  string // entra no pedido de quem responde
@@ -60,8 +74,8 @@ type pesquisa struct {
 
 // pesquisarInternet começa a pesquisa em paralelo com a busca na base; a função devolvida, chamada uma vez, espera por
 // ela, que acaba sozinha no prazo. Sem tema não há banco nem modelo.
-func (n *Interno) pesquisarInternet(ctx context.Context, p db.PedidosAgenteInterno, dominio string, e escolha, conversa []ia.Mensagem) func() pesquisa {
-	if n.nomesDoTema == nil || e.tema == "" {
+func (n navegador) pesquisarInternet(ctx context.Context, p db.PedidosAgenteInterno, dominio string, e escolha, conversa []ia.Mensagem) func() pesquisa {
+	if n.nomes == nil || e.tema == "" {
 		return func() pesquisa { return pesquisa{} }
 	}
 	if dominio == dominioRegistros || dominio == dominioEnsino { // um só responde pela fotografia, o outro grava no manual
@@ -77,13 +91,13 @@ func (n *Interno) pesquisarInternet(ctx context.Context, p db.PedidosAgenteInter
 }
 
 // pesquisar limpa o tema, reserva a vez e pesquisa; tema recusado, limite ou falha voltam com o porquê.
-func (n *Interno) pesquisar(ctx context.Context, p db.PedidosAgenteInterno, dominio string, e escolha, conversa []ia.Mensagem) pesquisa {
+func (n navegador) pesquisar(ctx context.Context, p db.PedidosAgenteInterno, dominio string, e escolha, conversa []ia.Mensagem) pesquisa {
 	nao := func(motivo, aviso string, err error) pesquisa {
 		slog.InfoContext(ctx, "agente_interno.internet", "tenant_id", p.TenantID.String(), "pedido_id", p.ID.String(),
 			"resultado", motivo, "erro", err)
 		return pesquisa{pediu: true, aviso: aviso, bloco: blocoSemInternet}
 	}
-	nomes, err := n.nomesDoTema(ctx, p.TenantID, minutas.PalavrasDoTema(e.tema))
+	nomes, err := n.nomes(ctx, p.TenantID, minutas.PalavrasDoTema(e.tema))
 	if err != nil {
 		return nao("sem_nomes", avisoInternetFalhou, err)
 	}
@@ -98,7 +112,7 @@ func (n *Interno) pesquisar(ctx context.Context, p db.PedidosAgenteInterno, domi
 	if !reservou {
 		return nao("limite", avisoLimiteInternet, nil)
 	}
-	n.mostrarParcial(p, textoPesquisando)
+	n.mostrar(p, textoPesquisando)
 	return n.chamarInternet(ctx, p, tema, e.juridico || dominio == dominioLeis || dominio == dominioJurisp || leis.CitaLei.MatchString(tema))
 }
 
@@ -111,7 +125,7 @@ func textosDe(conversa []ia.Mensagem) []string {
 }
 
 // chamarInternet faz a pesquisa do tema já limpo e grava o que ela usou.
-func (n *Interno) chamarInternet(ctx context.Context, p db.PedidosAgenteInterno, tema string, soOficial bool) pesquisa {
+func (n navegador) chamarInternet(ctx context.Context, p db.PedidosAgenteInterno, tema string, soOficial bool) pesquisa {
 	inicio := time.Now()
 	pedido := ia.Pedido{Modelo: ia.ModeloConversa, Estavel: instrucoesDaPesquisa, MaxTokens: tetoDaInternet, Esforco: ia.EsforcoBaixo,
 		Mensagens: []ia.Mensagem{{Papel: ia.PapelUsuario, Texto: tema}}, PesquisaWeb: true}
@@ -150,7 +164,7 @@ func resultadoDaInternet(ctx context.Context, r ia.Resposta, fontes []ia.Citacao
 
 // reservarPesquisa grava a pesquisa antes de ela sair: até pesquisasPorDia no escritório e uma por pergunta, também com
 // duas ao mesmo tempo ou com o job repetido.
-func (n *Interno) reservarPesquisa(ctx context.Context, p db.PedidosAgenteInterno) (bool, error) {
+func (n navegador) reservarPesquisa(ctx context.Context, p db.PedidosAgenteInterno) (bool, error) {
 	var linhas int64
 	err := pgx.BeginFunc(ctx, n.pool, func(tx pgx.Tx) error {
 		q := db.New(tx)
@@ -166,7 +180,7 @@ func (n *Interno) reservarPesquisa(ctx context.Context, p db.PedidosAgenteIntern
 }
 
 // concluirPesquisa grava o que se usou, também depois do prazo; nunca o tema.
-func (n *Interno) concluirPesquisa(ctx context.Context, p db.PedidosAgenteInterno, resultado string, uso ia.Uso, fontes []ia.Citacao, durou time.Duration) {
+func (n navegador) concluirPesquisa(ctx context.Context, p db.PedidosAgenteInterno, resultado string, uso ia.Uso, fontes []ia.Citacao, durou time.Duration) {
 	ctx, cancelar := context.WithTimeout(context.WithoutCancel(ctx), prazoDoRegistro)
 	defer cancelar()
 	enderecos := make([]string, len(fontes))

@@ -96,7 +96,7 @@ func citaPrivada(ctx context.Context, b db.DBTX, tenant pgtype.UUID, textos ...s
 // conferirOperacoes tira a operação sobre memória que o modelo não viu, dá o dono a cada uma (spec 108) e troca pela
 // memória pessoal a que levaria a outras pessoas (escritório ou cliente) o que veio de tarefa privada: lembrar fica com a
 // pessoa e atualizar a de todos vira uma nova, da pessoa, sem tocar nela. cliente é o da conversa.
-func (n *Interno) conferirOperacoes(ctx context.Context, tenant, conversa, ate, cliente pgtype.UUID, lembradas []memoriaLida, ops []operacaoDeMemoria) ([]operacaoDeMemoria, error) {
+func (n *Memorias) conferirOperacoes(ctx context.Context, tenant, conversa, ate, cliente pgtype.UUID, lembradas []memoriaLida, ops []operacaoDeMemoria) ([]operacaoDeMemoria, error) {
 	vistas := map[string]memoriaLida{}
 	for _, m := range lembradas {
 		vistas[m.ID] = m
@@ -128,7 +128,7 @@ func (n *Interno) conferirOperacoes(ctx context.Context, tenant, conversa, ate, 
 
 // comDono põe o cliente na operação. O fato sobre cliente é do cliente, nunca do escritório; sem cliente identificado, fica
 // com a pessoa. A atualização que levaria o fato de um cliente à memória do escritório ou de outro cliente vira uma nova.
-func (n *Interno) comDono(ctx context.Context, tenant, cliente pgtype.UUID, m memoriaLida, o operacaoDeMemoria) (operacaoDeMemoria, error) {
+func (n *Memorias) comDono(ctx context.Context, tenant, cliente pgtype.UUID, m memoriaLida, o operacaoDeMemoria) (operacaoDeMemoria, error) {
 	if o.Acao != "lembrar" {
 		o.Escritorio, o.Cliente, o.clienteID = false, false, m.ClienteID
 		if o.Acao == "atualizar" && o.Texto == m.Texto && o.Tipo == m.Tipo {

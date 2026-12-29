@@ -54,7 +54,7 @@ func (n *Interno) conversaLivre(ctx context.Context, p db.PedidosAgenteInterno, 
 	var cartao *equipe.Acao
 	texto, uso, usadas, err := equipe.Laco(ctx, n.modelo, ia.Pedido{
 		Modelo: ia.ModeloConversa,
-		Estavel: equipe.ContextoInterno + instrucoes + "\n\n## Memória do escritório\n" + memoria + n.blocoDoContexto(ctx, p, quem, conversa) +
+		Estavel: equipe.ContextoInterno + instrucoes + "\n\n## Memória do escritório\n" + memoria + blocoDoContexto(ctx, n.pool, p, quem, conversa) +
 			"\n\n" + ia.InstrucaoConteudo,
 		Volatil:     "Agora: " + time.Now().Format("02/01/2006 15:04") + base,
 		Mensagens:   conversa,

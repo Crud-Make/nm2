@@ -23,12 +23,6 @@ var ferramentasSemCaso = map[string]bool{
 	"consultar_area": true, // as ferramentas que a área usou também ficam no pedido
 }
 
-// ComPropostas liga a fila da direção: a resposta certa de quem não é da direção vira proposta (spec 112).
-func (n *Interno) ComPropostas(sugerir func(ctx context.Context, quem sessao.Identidade, g conhecimento.Sugestao) (bool, error)) *Interno {
-	n.sugerirConhecimento = sugerir
-	return n
-}
-
 // ComEnsino liga o cartão de ensinar ao Caco na conversa livre (spec 112, item 2).
 func (n *Interno) ComEnsino(b ensino.Base) *Interno {
 	n.ensinar = b

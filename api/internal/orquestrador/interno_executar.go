@@ -25,7 +25,7 @@ var errSemExecutor = errors.New("agente do domínio da ação não executa açõ
 
 // executarNa roda a ação aceita pelo agente dono (prefixo do tipo) com a proposta travada e a marca aceita na mesma
 // transação; erro desfaz o aceite e a proposta segue aberta.
-func (n *Interno) executarNa(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, p db.PropostasAgenteInterno) (aceito, error) {
+func (n Cartoes) executarNa(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, p db.PropostasAgenteInterno) (aceito, error) {
 	if p.HashConteudo.Valid && p.HashConteudo.String != hashConteudo(p.Tipo, p.Resumo, p.Rascunho) {
 		return aceito{}, ErrPropostaMudou
 	}
@@ -48,12 +48,12 @@ func negada(err error) bool {
 }
 
 // executar roda a proposta do portão pelo roteiro (spec 092) ou a ação do dono (spec 063).
-func (n *Interno) executar(ctx context.Context, quem sessao.Identidade, p db.PropostasAgenteInterno) (string, error) {
+func (n Cartoes) executar(ctx context.Context, quem sessao.Identidade, p db.PropostasAgenteInterno) (string, error) {
 	if strings.Contains(p.Tipo, equipe.SepNivel) {
 		return n.repetir(ctx, quem, p.Tipo, p.Resumo, p.Rascunho)
 	}
 	dominio, _, _ := strings.Cut(p.Tipo, ".")
-	ex, ok := n.agente(dominio).(equipe.Executor)
+	ex, ok := n.agentes.de(dominio).(equipe.Executor)
 	if !ok {
 		return "", fmt.Errorf("%s: %w", p.Tipo, errSemExecutor)
 	}

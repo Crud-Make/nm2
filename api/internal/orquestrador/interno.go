@@ -2,8 +2,6 @@ package orquestrador
 
 import (
 	"context"
-	"encoding/json"
-	"fmt"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
@@ -11,7 +9,6 @@ import (
 
 	"github.com/Crud-Make/nm2/api/internal/agente/ensino"
 	"github.com/Crud-Make/nm2/api/internal/agente/equipe"
-	"github.com/Crud-Make/nm2/api/internal/conhecimento"
 	"github.com/Crud-Make/nm2/api/internal/orquestrador/internal/db"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/eventos"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
@@ -114,6 +111,41 @@ type Agentes struct {
 	Registros                                         AgenteDeDominio // nil sem o módulo historico (spec 094)
 }
 
+// de devolve o agente do domínio; nil quando ele não existe ou está desligado.
+func (a Agentes) de(dominio string) AgenteDeDominio {
+	switch dominio {
+	case dominioFinanceiro:
+		return a.Financeiro
+	case dominioAnalise:
+		return a.Analise
+	case dominioTarefas:
+		return a.Tarefas
+	case dominioAgenda:
+		return a.Agenda
+	case dominioProcessos:
+		return a.Processos
+	case dominioComercial:
+		return a.Comercial
+	case dominioAtend:
+		return a.Atendimento
+	case dominioEnsino:
+		return a.Ensino
+	case dominioAcervo:
+		return a.Acervo
+	case dominioEmail:
+		return a.Email
+	case dominioControl:
+		return a.Controladoria
+	case dominioLeis:
+		return a.Leis
+	case dominioJurisp:
+		return a.Jurisprudencia
+	case dominioRegistros:
+		return a.Registros
+	}
+	return nil
+}
+
 // Teto é o gasto de IA do mês do escritório (spec 023), que mora no módulo agente.
 type Teto struct {
 	Estourado func(ctx context.Context, tenant pgtype.UUID) bool
@@ -156,10 +188,7 @@ type Interno struct {
 
 	coordena bool // o classificador conhece o coordenador das áreas (spec 109)
 
-	anotarCorrecao func(ctx context.Context, quem sessao.Identidade, pergunta, resposta string) error
-	// a correção de quem não é da direção espera a decisão dela (spec 112)
-	sugerirConhecimento func(ctx context.Context, quem sessao.Identidade, g conhecimento.Sugestao) (bool, error)
-	ensinar             ensino.Base // o cartão de ensinar ao Caco na conversa livre; nil = não oferece
+	ensinar ensino.Base // o cartão de ensinar ao Caco na conversa livre; nil = não oferece
 }
 
 // AvisoParcial é o texto do Caco ainda sendo escrito, entregue só na memória do hub (sem gravar nem NOTIFY).
@@ -192,40 +221,6 @@ func NovoInterno(pool *pgxpool.Pool, modelo ia.Modelo, teto Teto, agentes Agente
 	return &Interno{pool: pool, modelo: modelo, teto: teto, agentes: agentes, pessoas: pessoas}
 }
 
-func (n *Interno) agente(dominio string) AgenteDeDominio {
-	switch dominio {
-	case dominioFinanceiro:
-		return n.agentes.Financeiro
-	case dominioAnalise:
-		return n.agentes.Analise
-	case dominioTarefas:
-		return n.agentes.Tarefas
-	case dominioAgenda:
-		return n.agentes.Agenda
-	case dominioProcessos:
-		return n.agentes.Processos
-	case dominioComercial:
-		return n.agentes.Comercial
-	case dominioAtend:
-		return n.agentes.Atendimento
-	case dominioEnsino:
-		return n.agentes.Ensino
-	case dominioAcervo:
-		return n.agentes.Acervo
-	case dominioEmail:
-		return n.agentes.Email
-	case dominioControl:
-		return n.agentes.Controladoria
-	case dominioLeis:
-		return n.agentes.Leis
-	case dominioJurisp:
-		return n.agentes.Jurisprudencia
-	case dominioRegistros:
-		return n.agentes.Registros
-	}
-	return nil
-}
-
 // rascunho é o rascunho gravado em jsonb; o responsável vai só pelo id (o nome sai na leitura).
 type rascunho struct {
 	Descricao     string     `json:"descricao"`
@@ -245,60 +240,4 @@ func rascunhoDe(r equipe.Rascunho) rascunho {
 		out.ListaID = r.ListaID.String()
 	}
 	return out
-}
-
-// PropostaInterna é o schema PropostaAgenteInterno do contrato.
-type PropostaInterna struct {
-	ID         string             `json:"id"`
-	Tipo       string             `json:"tipo"`
-	Resumo     string             `json:"resumo"`
-	Status     string             `json:"status"`
-	Rascunho   RascunhoDaProposta `json:"rascunho"`
-	Faltando   []string           `json:"faltando"`
-	TarefaID   string             `json:"tarefaId,omitempty"`
-	CriadaEm   time.Time          `json:"criadaEm"`
-	DecididaEm *time.Time         `json:"decididaEm,omitempty"`
-}
-
-// RascunhoDaProposta é o rascunho como o cartão mostra.
-type RascunhoDaProposta struct {
-	Descricao    string       `json:"descricao,omitempty"`
-	Responsavel  *Responsavel `json:"responsavel,omitempty"`
-	Prazo        *time.Time   `json:"prazo,omitempty"`
-	PrazoComHora bool         `json:"prazoComHora,omitempty"`
-	Prioridade   string       `json:"prioridade,omitempty"`
-	ListaID      string       `json:"listaId,omitempty"`
-}
-
-// paraJSONInterna monta a proposta do contrato com o nome do responsável.
-func (n *Interno) paraJSONInterna(ctx context.Context, p db.PropostasAgenteInterno) (PropostaInterna, error) {
-	out := PropostaInterna{ID: p.ID.String(), Tipo: p.Tipo, Resumo: p.Resumo, Status: p.Status, Faltando: p.Faltando,
-		CriadaEm: p.CriadaEm.Time}
-	if out.Faltando == nil {
-		out.Faltando = []string{}
-	}
-	if p.DecididaEm.Valid {
-		out.DecididaEm = &p.DecididaEm.Time
-	}
-	if p.Tipo != tipoTarefa { // os Dados da ação não vão para a tela: o cartão mostra o resumo
-		return out, nil
-	}
-	var r rascunho
-	if err := json.Unmarshal(p.Rascunho, &r); err != nil {
-		return PropostaInterna{}, fmt.Errorf("ler rascunho: %w", err)
-	}
-	out.Rascunho = RascunhoDaProposta{Descricao: r.Descricao, Prazo: r.Prazo, PrazoComHora: r.PrazoComHora,
-		Prioridade: r.Prioridade, ListaID: r.ListaID}
-	if p.TarefaID.Valid {
-		out.TarefaID = p.TarefaID.String()
-	}
-	var resp pgtype.UUID
-	if r.ResponsavelID != "" && resp.Scan(r.ResponsavelID) == nil {
-		nomes, err := n.pessoas.Donos.Nomes(ctx, p.TenantID, []pgtype.UUID{resp})
-		if err != nil {
-			return PropostaInterna{}, fmt.Errorf("nome do responsável: %w", err)
-		}
-		out.Rascunho.Responsavel = &Responsavel{ID: r.ResponsavelID, Nome: nomes[resp]}
-	}
-	return out, nil
 }

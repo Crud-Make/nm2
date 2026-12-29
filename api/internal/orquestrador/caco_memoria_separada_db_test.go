@@ -108,7 +108,7 @@ func (s *memoriaPrivada) memorizarCom(t *testing.T, cliente pgtype.UUID, ferrame
 	s.scan(t, `UPDATE pedidos_agente_interno SET cliente_id = $2 WHERE mensagem_id = $1 RETURNING id`, &pedido, s.e.mensagem, cliente)
 	modelo := iateste.Novo(iateste.Texto(`{"operacoes":[` + operacoes + `]}`))
 	s.n.modelo = modelo
-	if err := s.n.Memorizar(t.Context(), eventos.Recebido{TenantID: s.e.tenant, Dados: eventos.Dados{"usuarioId": s.e.usuario.String(),
+	if err := s.memoria().Memorizar(t.Context(), eventos.Recebido{TenantID: s.e.tenant, Dados: eventos.Dados{"usuarioId": s.e.usuario.String(),
 		"conversaId": s.e.conversa.String(), "respostaId": resposta.String(), "pedidoId": pedido.String(), "resultado": resultadoRespondeu}}); err != nil {
 		t.Fatal(err)
 	}
@@ -188,7 +188,7 @@ func TestMemoriaSeparada_DecisaoNovaSubstituiAntiga(t *testing.T) {
 		t.Error("mexeu em memória de outro dono")
 	}
 	for _, acao := range []string{"atualizar", acaoRepetir, "esquecer"} { // o SQL também segura, sem a conferência de antes
-		if err := s.n.aplicarMemoria(t.Context(), s.e.tenant, s.e.usuario, pgtype.UUID{}, operacaoDeMemoria{Acao: acao, ID: doJoao.String(),
+		if err := s.memoria().aplicarMemoria(t.Context(), s.e.tenant, s.e.usuario, pgtype.UUID{}, operacaoDeMemoria{Acao: acao, ID: doJoao.String(),
 			Tipo: "fato", Texto: "x", clienteID: maria}); err != nil {
 			t.Fatal(err)
 		}
@@ -219,7 +219,7 @@ func TestMemoriaSeparada_DecisaoAntigaVoltaPelaPalavra(t *testing.T) {
 	for i := range memoriasNoContexto + 5 {
 		s.guardar(t, pgtype.UUID{}, fmt.Sprintf("Nota %d do café", i))
 	}
-	if err := s.n.EsquecerMemoria(t.Context(), s.leitores["fora"], esquecida); err != nil {
+	if err := s.memoria().EsquecerMemoria(t.Context(), s.leitores["fora"], esquecida); err != nil {
 		t.Fatal(err)
 	}
 	got := s.dizer(t, dominioTarefas, "o que decidimos sobre a MOBILIA da recepcao?", "", pgtype.UUID{})
@@ -255,18 +255,18 @@ func TestMemoriaSeparada_Tela(t *testing.T) {
 	maria := s.cliente(t, s.e.tenant, "Maria Souza")
 	id := s.guardarDoCliente(t, s.e.tenant, maria, "Acordo em 3 vezes")
 	q := s.leitores["fora"]
-	if _, corpo := s.pedir(t, s.n.listarMemoriasHTTP, q, id, ""); !strings.Contains(corpo, `"clienteNome":"Maria Souza"`) || !strings.Contains(corpo, maria.String()) {
+	if _, corpo := s.pedir(t, s.memoria().listarMemoriasHTTP, q, id, ""); !strings.Contains(corpo, `"clienteNome":"Maria Souza"`) || !strings.Contains(corpo, maria.String()) {
 		t.Errorf("lista = %s", corpo)
 	}
 	for _, escopo := range []string{"minhas", "escritorio"} {
-		if ms, err := s.n.ListarMemorias(t.Context(), q, escopo); err != nil || len(ms) != 0 {
+		if ms, err := s.memoria().ListarMemorias(t.Context(), q, escopo); err != nil || len(ms) != 0 {
 			t.Errorf("%s: %+v, %v", escopo, ms, err)
 		}
 	}
-	if st, r := s.pedir(t, s.n.editarMemoriaHTTP, q, id, `{"texto":"Resolver `+tituloPrivado+`"}`); st != http.StatusBadRequest {
+	if st, r := s.pedir(t, s.memoria().editarMemoriaHTTP, q, id, `{"texto":"Resolver `+tituloPrivado+`"}`); st != http.StatusBadRequest {
 		t.Errorf("tarefa privada na do cliente: %d %s", st, r)
 	}
-	if st, r := s.pedir(t, s.n.editarMemoriaHTTP, q, id, `{"texto":"Acordo em 4 vezes"}`); st != http.StatusOK || s.texto(t, id) != "Acordo em 4 vezes" {
+	if st, r := s.pedir(t, s.memoria().editarMemoriaHTTP, q, id, `{"texto":"Acordo em 4 vezes"}`); st != http.StatusOK || s.texto(t, id) != "Acordo em 4 vezes" {
 		t.Errorf("editar: %d %s", st, r)
 	}
 	outro := s.equipe(t)
@@ -274,9 +274,9 @@ func TestMemoriaSeparada_Tela(t *testing.T) {
 		s.scan(t, `UPDATE clientes SET arquivado_em = `+quando+` WHERE id = $1 RETURNING id`, &maria, maria)
 	}
 	naoVe := func(nome string, q sessao.Identidade) {
-		_, corpo := s.pedir(t, s.n.listarMemoriasHTTP, q, id, "")
-		editar, _ := s.pedir(t, s.n.editarMemoriaHTTP, q, id, `{"texto":"x"}`)
-		apagar, _ := s.pedir(t, s.n.esquecerMemoriaHTTP, q, id, "")
+		_, corpo := s.pedir(t, s.memoria().listarMemoriasHTTP, q, id, "")
+		editar, _ := s.pedir(t, s.memoria().editarMemoriaHTTP, q, id, `{"texto":"x"}`)
+		apagar, _ := s.pedir(t, s.memoria().esquecerMemoriaHTTP, q, id, "")
 		if strings.Contains(corpo, "Acordo") || editar != http.StatusNotFound || apagar != http.StatusNotFound {
 			t.Errorf("%s: %s, editar %d, apagar %d", nome, corpo, editar, apagar)
 		}
@@ -285,7 +285,7 @@ func TestMemoriaSeparada_Tela(t *testing.T) {
 	arquivar("now()")
 	naoVe("cliente arquivado", q)
 	arquivar("NULL")
-	if st, _ := s.pedir(t, s.n.esquecerMemoriaHTTP, q, id, ""); st != http.StatusNoContent {
+	if st, _ := s.pedir(t, s.memoria().esquecerMemoriaHTTP, q, id, ""); st != http.StatusNoContent {
 		t.Errorf("apagar: %d", st)
 	}
 	s.guardarDoCliente(t, s.e.tenant, maria, "Outra")
@@ -311,13 +311,13 @@ func TestMemoriaSeparada_AvaliacaoSobreCliente(t *testing.T) {
 			s.cliente(t, s.e.tenant, "Otávio Prado")
 			s.cliente(t, s.e.tenant, "Otávio Prado")
 			anotadas := 0
-			s.n.ComCorrecoes(func(context.Context, sessao.Identidade, string, string) error { anotadas++; return nil })
+			av := s.avaliacao(func(context.Context, sessao.Identidade, string, string) error { anotadas++; return nil }, nil)
 			msg := s.respostaDoCaco(t, s.e, []string{"consultar_recebimentos"})
 			if c.naPasta {
 				s.scan(t, `UPDATE pedidos_agente_interno SET cliente_id = $2 WHERE mensagem_id = $1 RETURNING id`, new(pgtype.UUID), s.e.mensagem, maria)
 			}
 			admin := sessao.Identidade{TenantID: s.e.tenant, UsuarioID: s.e.usuario, Papel: sessao.Admin}
-			if _, err := s.n.AvaliarResposta(t.Context(), admin, msg, -1, "", c.certa); err != nil {
+			if _, err := av.AvaliarResposta(t.Context(), admin, msg, -1, "", c.certa); err != nil {
 				t.Fatal(err)
 			}
 			var texto string
@@ -325,7 +325,7 @@ func TestMemoriaSeparada_AvaliacaoSobreCliente(t *testing.T) {
 			if got := s.dono(t, texto, map[pgtype.UUID]string{maria: "maria"}); got != c.quero || (anotadas == 1) != (c.quero == "escritório") {
 				t.Errorf("dono = %s, FAQ = %d", got, anotadas)
 			}
-			if _, err := s.n.AvaliarResposta(t.Context(), admin, msg, 1, "", ""); err != nil {
+			if _, err := av.AvaliarResposta(t.Context(), admin, msg, 1, "", ""); err != nil {
 				t.Fatal(err)
 			}
 			if n := s.contar(t, `SELECT count(*) FROM caco_memorias WHERE tenant_id = $1 AND tipo = 'correcao' AND esquecida_em IS NULL`, s.e.tenant); n != 0 {

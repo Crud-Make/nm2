@@ -37,7 +37,7 @@ func (a ambienteInterno) aceitarPorHTTP(t *testing.T, e equipeInterna, id string
 	r := httptest.NewRequestWithContext(sessao.ComIdentidade(t.Context(), quem(e.tenant, e.usuario)), http.MethodPost, "/", strings.NewReader("{}"))
 	r.SetPathValue("id", id)
 	w := httptest.NewRecorder()
-	a.n.aceitarHTTP(w, r)
+	a.cartoes().aceitarHTTP(w, r)
 	return w.Code, w.Body.String()
 }
 
@@ -119,7 +119,7 @@ func TestInterno_TarefaIncompletaViraCartaoParaCompletar(t *testing.T) {
 		iateste.Chamadas(ia.Chamada{ID: "c1", Nome: "criar_tarefa_pela_conversa", Entrada: json.RawMessage(`{"descricao":"Ligar para o cliente"}`)}),
 		iateste.Texto("Complete no cartão.")))
 	a.perguntar(t, e)
-	p, err := a.n.VerProposta(t.Context(), quem(e.tenant, e.usuario), a.propostaDaConversa(t, e))
+	p, err := a.cartoes().VerProposta(t.Context(), quem(e.tenant, e.usuario), a.propostaDaConversa(t, e))
 	if err != nil || p.Tipo != tipoTarefa || p.Status != internaAberta || !slices.Equal(p.Faltando, []string{"responsavel", "prazo"}) {
 		t.Fatalf("cartão = %+v, %v; quer o de completar com o que falta", p, err)
 	}

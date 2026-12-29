@@ -58,15 +58,15 @@ func TestInterno_AcaoPropostaSoRodaNoAceite(t *testing.T) {
 	if got := a.respostas(t, e); !slices.Equal(got, []string{textoAcao}) || ex.executou() != 0 {
 		t.Fatalf("respostas = %q, execuções = %d", got, ex.executou())
 	}
-	p, err := a.n.VerProposta(t.Context(), quem(e.tenant, e.usuario), id)
+	p, err := a.cartoes().VerProposta(t.Context(), quem(e.tenant, e.usuario), id)
 	if err != nil || p.Tipo != "agenda.marcar_reuniao" || p.Resumo != "Reunião amanhã às 10h" || p.Rascunho != (RascunhoDaProposta{}) {
 		t.Fatalf("proposta = %+v, %v", p, err)
 	}
-	um, err := a.n.AceitarProposta(t.Context(), quem(e.tenant, e.usuario), id, Complemento{})
+	um, err := a.cartoes().AceitarProposta(t.Context(), quem(e.tenant, e.usuario), id, Complemento{})
 	if err != nil || um.Texto != "Marquei a reunião." || um.Tarefa != nil || um.Proposta.Status != internaAceita {
 		t.Fatalf("aceite = %+v, %v", um, err)
 	}
-	if _, err := a.n.AceitarProposta(t.Context(), quem(e.tenant, e.usuario), id, Complemento{}); err != nil || ex.executou() != 1 {
+	if _, err := a.cartoes().AceitarProposta(t.Context(), quem(e.tenant, e.usuario), id, Complemento{}); err != nil || ex.executou() != 1 {
 		t.Fatalf("repetir = %v, execuções = %d", err, ex.executou())
 	}
 	if string(ex.execucoes[0].Dados) == "" || ex.execucoes[0].Tipo != "agenda.marcar_reuniao" {
@@ -79,13 +79,13 @@ func TestInterno_AcaoQueFalhaSegueAberta(t *testing.T) {
 	e := a.equipe(t)
 	ex, id := a.propostaDeAcao(t, e)
 	ex.erroExec = negadaFalsa{}
-	if _, err := a.n.AceitarProposta(t.Context(), quem(e.tenant, e.usuario), id, Complemento{}); !negada(err) {
+	if _, err := a.cartoes().AceitarProposta(t.Context(), quem(e.tenant, e.usuario), id, Complemento{}); !negada(err) {
 		t.Fatalf("negada = %v", err)
 	}
 	if a.status(t, e, id) != internaAberta {
 		t.Fatal("ação que falhou fechou a proposta")
 	}
-	if _, err := a.n.RecusarProposta(t.Context(), quem(e.tenant, e.usuario), id); err != nil || ex.executou() != 0 {
+	if _, err := a.cartoes().RecusarProposta(t.Context(), quem(e.tenant, e.usuario), id); err != nil || ex.executou() != 0 {
 		t.Fatalf("recusar = %v, execuções = %d", err, ex.executou())
 	}
 }
@@ -113,10 +113,10 @@ func TestInterno_AcaoDeOutroNaoEncontrada(t *testing.T) {
 	a := novoInterno(t, classificou("agenda", 0.9))
 	e := a.equipe(t)
 	ex, id := a.propostaDeAcao(t, e)
-	if _, err := a.n.AceitarProposta(t.Context(), quem(e.tenant, e.outro), id, Complemento{}); !errors.Is(err, ErrNaoEncontrada) {
+	if _, err := a.cartoes().AceitarProposta(t.Context(), quem(e.tenant, e.outro), id, Complemento{}); !errors.Is(err, ErrNaoEncontrada) {
 		t.Fatalf("outro usuário = %v", err)
 	}
-	if _, err := a.n.AceitarProposta(t.Context(), quem(pgtype.UUID{Bytes: [16]byte{1}, Valid: true}, e.usuario), id, Complemento{}); !errors.Is(err, ErrNaoEncontrada) {
+	if _, err := a.cartoes().AceitarProposta(t.Context(), quem(pgtype.UUID{Bytes: [16]byte{1}, Valid: true}, e.usuario), id, Complemento{}); !errors.Is(err, ErrNaoEncontrada) {
 		t.Fatalf("outro tenant = %v", err)
 	}
 	if ex.executou() != 0 {

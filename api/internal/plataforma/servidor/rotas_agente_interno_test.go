@@ -14,7 +14,7 @@ import (
 func init() {
 	registrar(func(_ *testing.T, b baseDoGate) []rota.Rota {
 		pessoas := orquestrador.Pessoas{Identidade: b.usuarios.Identidade, Donos: tarefa.Donos{Nomes: b.usuarios.Nomes}}
-		return orquestrador.NovoInterno(b.pool, nil, orquestrador.Teto{}, orquestrador.Agentes{}, pessoas).Rotas(b.usuarios.Validador())
+		return orquestrador.NovosCartoes(b.pool, orquestrador.Agentes{}, pessoas).Rotas(b.usuarios.Validador())
 	})
 	for _, c := range []string{"/v1/agente-interno/propostas/{id}", "/v1/agente-interno/propostas/{id}/aceitar",
 		"/v1/agente-interno/propostas/{id}/recusar"} {

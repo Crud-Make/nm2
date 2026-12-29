@@ -64,9 +64,9 @@ func (n *Interno) comando(ctx context.Context, p db.PedidosAgenteInterno) (saida
 	var a Aceite
 	quem, err := n.pessoas.Identidade(ctx, p.TenantID, p.UsuarioID)
 	if err == nil && aceitar {
-		a, err = n.AceitarProposta(ctx, quem, prop.ID, Complemento{})
+		a, err = NovosCartoes(n.pool, n.agentes, n.pessoas).AceitarProposta(ctx, quem, prop.ID, Complemento{})
 	} else if err == nil {
-		_, err = n.RecusarProposta(ctx, quem, prop.ID)
+		_, err = NovosCartoes(n.pool, n.agentes, n.pessoas).RecusarProposta(ctx, quem, prop.ID)
 	}
 	return saidaDoComando(ctx, p, aceitar, a.Texto, err), true
 }

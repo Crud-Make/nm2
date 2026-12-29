@@ -37,7 +37,7 @@ func TestInterno_DistribuicaoDaPerguntaAoAceite(t *testing.T) {
 		iateste.Novo(iateste.Chamadas(propor("c1", fica, muda), propor("c2", fica)), iateste.Texto("Deixei no cartão.")))
 	a.perguntar(t, e)
 	id := a.propostaDaConversa(t, e)
-	p, err := a.n.VerProposta(t.Context(), quem(e.tenant, e.usuario), id)
+	p, err := a.cartoes().VerProposta(t.Context(), quem(e.tenant, e.usuario), id)
 	if err != nil || p.Tipo != tarefas.AcaoDistribuir || !strings.Contains(p.Resumo, "Para Caio (tem 0 abertas, recebe 2)") {
 		t.Fatalf("cartão = %+v, %v", p, err)
 	}

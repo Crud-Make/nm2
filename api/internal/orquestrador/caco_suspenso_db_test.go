@@ -19,7 +19,7 @@ func TestInterno_CacoSuspensoBloqueiaChatEAceite(t *testing.T) {
 	}
 	chamadas := len(a.modelo.Pedidos())
 
-	if _, err := a.n.AceitarProposta(t.Context(), quem(e.tenant, e.usuario), id, Complemento{}); !errors.Is(err, ErrCacoSuspenso) {
+	if _, err := a.cartoes().AceitarProposta(t.Context(), quem(e.tenant, e.usuario), id, Complemento{}); !errors.Is(err, ErrCacoSuspenso) {
 		t.Fatalf("aceitar = %v, quer ErrCacoSuspenso", err)
 	}
 	a.falar(t, &e, "e o prazo de amanhã?")
@@ -43,14 +43,14 @@ func TestInterno_CacoSuspensoNaoMemorizaNemResumeVoz(t *testing.T) {
 	}
 	r := eventos.Recebido{TenantID: e.tenant, Dados: eventos.Dados{"usuarioId": e.usuario.String(), "conversaId": e.conversa.String(),
 		"respostaId": e.mensagem.String(), "resultado": resultadoRespondeu, "falas": "3"}}
-	if err := a.n.Memorizar(t.Context(), r); err != nil {
+	if err := a.memoria().Memorizar(t.Context(), r); err != nil {
 		t.Fatal(err)
 	}
 	if n := len(a.modelo.Pedidos()); n != 0 {
 		t.Errorf("a memória chamou a IA %d vez(es) com o Caco suspenso", n)
 	}
 	antes := len(a.modelo.Pedidos())
-	if err := a.n.ResumirVoz(t.Context(), r); err != nil {
+	if err := a.memoria().ResumirVoz(t.Context(), r); err != nil {
 		t.Fatal(err)
 	}
 	if n := len(a.modelo.Pedidos()) - antes; n != 0 {

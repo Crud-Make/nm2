@@ -51,7 +51,7 @@ func TestConversaLivre_EnsinarViraUmCartaoESoOAceitePropoe(t *testing.T) {
 	if n := s.contar(t, `SELECT count(*) FROM propostas_agente_interno WHERE tenant_id = $1 AND tipo = 'ensino.propor_conhecimento'`, s.e.tenant); n != 1 || s.propostas(t) != 0 {
 		t.Fatalf("cartões = %d, propostas antes do aceite = %d", n, s.propostas(t))
 	}
-	if _, err := s.n.AceitarProposta(t.Context(), quem(s.e.tenant, s.e.usuario), s.propostaDaConversa(t, s.e), Complemento{}); err != nil {
+	if _, err := s.cartoes().AceitarProposta(t.Context(), quem(s.e.tenant, s.e.usuario), s.propostaDaConversa(t, s.e), Complemento{}); err != nil {
 		t.Fatal(err)
 	}
 	if n := s.propostas(t); n != 1 {
