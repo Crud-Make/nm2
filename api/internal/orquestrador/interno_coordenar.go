@@ -119,7 +119,7 @@ func textoDe(conversa []ia.Mensagem) string {
 // dominioGravado é o que fica no pedido: a pergunta coordenada grava a área principal, e a ferramenta consultar_area diz
 // que passou pelo coordenador (a coluna só aceita as áreas).
 func dominioGravado(dominio, principal string) string {
-	if dominio == dominioCoordenador {
+	if dominio == dominioCoord {
 		return cmp.Or(principal, dominioNenhum)
 	}
 	return dominio

@@ -84,11 +84,11 @@ func classificar(ctx context.Context, m ia.Modelo, conversa []ia.Mensagem, regis
 		return escolha{}, resp.Uso, err
 	}
 	e := saida.escolha(conversa)
-	if saida.Dominio == dominioRegistros && !registros || saida.Dominio == dominioCoordenador && !coordena {
+	if saida.Dominio == dominioRegistros && !registros || saida.Dominio == dominioCoord && !coordena {
 		return e, resp.Uso, nil
 	}
 	switch saida.Dominio {
-	case dominioFinanceiro, dominioAnalise, dominioTarefas, dominioAgenda, dominioProcessos, dominioComercial, dominioAtend, dominioEnsino, dominioAcervo, dominioRegistros, dominioEmail, dominioControl, dominioLeis, dominioJurisp, dominioCoordenador:
+	case dominioFinanceiro, dominioAnalise, dominioTarefas, dominioAgenda, dominioProcessos, dominioComercial, dominioAtend, dominioEnsino, dominioAcervo, dominioRegistros, dominioEmail, dominioControl, dominioLeis, dominioJurisp, dominioCoord:
 		if saida.Confianca >= confiancaMinimaInterna {
 			e.dominio = saida.Dominio
 		}

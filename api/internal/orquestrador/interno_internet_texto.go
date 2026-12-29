@@ -71,7 +71,7 @@ func (pq pesquisa) comRodape(texto, dominio string, agora time.Time) string {
 	corpo, rodape := texto, ""
 	if i := strings.LastIndex(texto, equipe.RodapeFontes); i >= 0 {
 		corpo = texto[:i]
-		if dominio == dominioAcervo || dominio == dominioCoordenador {
+		if dominio == dominioAcervo || dominio == dominioCoord {
 			rodape = strings.TrimRight(texto[i:], "\n")
 		}
 	}

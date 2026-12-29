@@ -194,7 +194,7 @@ func (n *Interno) responderConversa(ctx context.Context, p db.PedidosAgenteInter
 	var responder func(context.Context, equipe.Pedido) (equipe.Resposta, error)
 	principal := n.principalDe(e.principal, registros)
 	switch {
-	case dominio == dominioCoordenador:
+	case dominio == dominioCoord:
 		responder = n.coordenar(p, principal, registros)
 	case dominio == dominioAcervo && acervoPronto != nil:
 		responder = acervoPronto
@@ -222,7 +222,7 @@ func (n *Interno) responderConversa(ctx context.Context, p db.PedidosAgenteInter
 		s.dominio, s.ferramentas = dominio, resp.Ferramentas
 		s = s.conferida(conversa, leitura)
 	}
-	if dominio == dominioCoordenador || dominio == dominioLeis || dominio == dominioJurisp {
+	if dominio == dominioCoord || dominio == dominioLeis || dominio == dominioJurisp {
 		s = s.conferida(conversa, leitura)
 	}
 	s = internet.aplicar(s, time.Now())
@@ -250,7 +250,7 @@ func (n *Interno) areaDe(dominio string, conversa []ia.Mensagem) string {
 	if dominio == dominioNenhum && len(conversa) > 0 && leis.CitaLei.MatchString(conversa[len(conversa)-1].Texto) {
 		dominio = dominioLeis
 	}
-	if dominio != dominioCoordenador && n.agente(dominio) == nil {
+	if dominio != dominioCoord && n.agente(dominio) == nil {
 		return dominioNenhum
 	}
 	return dominio

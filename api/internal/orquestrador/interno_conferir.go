@@ -187,7 +187,8 @@ var (
 // lido é uma leitura pronta para comparar.
 type lido struct {
 	citadas  []citada
-	normas   map[string]bool // todas as que o texto ou o pedido citam: a página do artigo traz a norma no título
+	normas   map[string]bool // as que o texto cita
+	pedidas  map[string]bool // as do pedido do modelo: dizem de que norma é o artigo devolvido, e só isso
 	numeros  map[string]bool
 	contexto string
 	origem   string
@@ -198,26 +199,15 @@ type lido struct {
 // que está nele e não no resultado não foi lido, e resposta curta de "não encontrado" não prova nada.
 func lerLido(l equipe.Lido) (lido, bool) {
 	texto := reEscapeUnicode.ReplaceAllStringFunc(l.Texto, func(s string) string {
-		n, _ := strconv.ParseUint(s[len(s)-4:], 16, 32) // a expressão só casa hexadecimal
+		n, _ := strconv.ParseInt(s[len(s)-4:], 16, 32) // a expressão só casa hexadecimal
 		return string(rune(n))
 	})
 	texto = strings.ReplaceAll(reEscapeJSON.ReplaceAllString(texto, "\n"), `\`, "")
 	if len(texto) < 400 && reNaoAchou.MatchString(texto) {
 		return lido{}, false
 	}
-	out := lido{citadas: citacoesDe(texto), normas: map[string]bool{}, numeros: map[string]bool{}, origem: l.Ferramenta,
-		contexto: strings.ToLower(texto + " " + l.Entrada), dias: map[int]bool{}}
-	for _, n := range normasPeloNome {
-		if n.re.MatchString(texto) || n.re.MatchString(l.Entrada) {
-			out.normas[n.chave] = true
-		}
-	}
-	for _, m := range slices.Concat(reNormaCitada.FindAllStringSubmatch(texto+"\n"+l.Entrada, -1), reURN.FindAllStringSubmatch(texto, -1)) {
-		out.normas[chaveDaNorma(m[1], m[2])] = true
-	}
-	for _, m := range reURN.FindAllStringSubmatch(texto, -1) {
-		out.citadas = append(out.citadas, citada{tipo: citaNorma, numero: chaveDaNorma(m[1], m[2])})
-	}
+	out := lido{citadas: citacoesDe(texto), normas: normasDe(texto), pedidas: normasDe(l.Entrada), numeros: map[string]bool{},
+		origem: l.Ferramenta, contexto: strings.ToLower(texto + " " + l.Entrada), dias: map[int]bool{}}
 	for _, s := range reNumeroLido.FindAllString(texto, -1) {
 		out.numeros[soDigitos.ReplaceAllString(s, "")] = true
 	}
@@ -227,31 +217,40 @@ func lerLido(l equipe.Lido) (lido, bool) {
 	return out, true
 }
 
+// normasDe são as normas que o texto cita, pelo nome, pelo número ou pela URN da fonte oficial.
+func normasDe(texto string) map[string]bool {
+	normas := map[string]bool{}
+	for _, n := range normasPeloNome {
+		if n.re.MatchString(texto) {
+			normas[n.chave] = true
+		}
+	}
+	for _, m := range slices.Concat(reNormaCitada.FindAllStringSubmatch(texto, -1), reURN.FindAllStringSubmatch(texto, -1)) {
+		normas[chaveDaNorma(m[1], m[2])] = true
+	}
+	return normas
+}
+
 // tem diz se a citação está no que foi lido.
 func (l lido) tem(c citada) bool {
 	switch c.tipo {
 	case citaProcesso:
 		return l.numeros[c.numero]
 	case citaNorma:
-		return slices.ContainsFunc(l.citadas, func(o citada) bool { return o.tipo == citaNorma && o.numero == c.numero }) ||
-			slices.ContainsFunc(normasPeloNome, func(n struct {
-				re    *regexp.Regexp
-				chave string
-			}) bool {
-				return n.chave == c.numero && n.re.MatchString(l.contexto)
-			})
-	case citaArtigo:
-		return slices.ContainsFunc(l.citadas, func(o citada) bool {
-			return o.tipo == citaArtigo && o.numero == c.numero &&
-				(c.contexto == "" || o.contexto == c.contexto || o.contexto == "" && l.normas[c.contexto])
-		})
+		return l.normas[c.numero]
+	case citaArtigo: // a página do artigo traz a norma no título, longe do "Art. N"
+		return l.cita(c, l.normas[c.contexto] || l.pedidas[c.contexto])
 	}
-	// a tabela de súmulas e temas do servidor traz o número solto
-	solta := (l.origem == nomeBuscarSumulas && c.tipo == citaSumula || l.origem == nomeBuscarTemas && c.tipo == citaTema) &&
-		l.numeros[c.numero] && (c.contexto == "" || c.contexto == "stf")
-	return solta || slices.ContainsFunc(l.citadas, func(o citada) bool {
+	// a tabela de súmulas e temas do servidor, que é do STF, traz o número solto
+	tabela := l.origem == nomeBuscarSumulas && c.tipo == citaSumula || l.origem == nomeBuscarTemas && c.tipo == citaTema
+	return tabela && l.numeros[c.numero] && (c.contexto == "" || c.contexto == "stf") || l.cita(c, strings.Contains(l.contexto, c.contexto))
+}
+
+// cita procura a mesma citação; a do texto sem norma ou tribunal só vale se o resto da leitura fala dele.
+func (l lido) cita(c citada, falaDoContexto bool) bool {
+	return slices.ContainsFunc(l.citadas, func(o citada) bool {
 		return o.tipo == c.tipo && o.numero == c.numero &&
-			(c.contexto == "" || o.contexto == c.contexto || o.contexto == "" && strings.Contains(l.contexto, c.contexto))
+			(c.contexto == "" || o.contexto == c.contexto || o.contexto == "" && falaDoContexto)
 	})
 }
 

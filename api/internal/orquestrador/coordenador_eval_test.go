@@ -35,7 +35,7 @@ func errosDeCoordenacao(t *testing.T, modelo func(casoDeCoordenacao) ia.Modelo) 
 	var erradas []string
 	for _, c := range casos {
 		e, _, err := classificar(t.Context(), modelo(c), casoDeIntencao{Conversa: c.Conversa}.mensagens(), true, true)
-		if err != nil || !slices.Contains(c.Dominios, e.dominio) || e.dominio == dominioCoordenador && !slices.Contains(c.Principal, e.principal) {
+		if err != nil || !slices.Contains(c.Dominios, e.dominio) || e.dominio == dominioCoord && !slices.Contains(c.Principal, e.principal) {
 			erradas = append(erradas, fmt.Sprintf("%s: %s (%s) %v", c.Conversa[len(c.Conversa)-1], e.dominio, e.principal, err))
 		}
 	}
@@ -77,13 +77,13 @@ func TestClassificar_Coordenador(t *testing.T) {
 	m := modeloFixo(`{"dominio": "coordenador", "confianca": 0.9, "principal": ["leis"]}`)
 	for _, ligado := range []bool{false, true} {
 		e, _, err := classificar(t.Context(), m, conversa, false, ligado)
-		if err != nil || (e.dominio == dominioCoordenador) != ligado || e.principal != "" {
+		if err != nil || (e.dominio == dominioCoord) != ligado || e.principal != "" {
 			t.Errorf("ligado=%v: %+v, %v", ligado, e, err)
 		}
 	}
 	for _, base := range []string{instrucoesDoClassificador, instrucoesComRegistros} {
 		com := comCoordenador.Replace(base)
-		if strings.Contains(base, dominioCoordenador) || len(com) <= len(base) {
+		if strings.Contains(base, dominioCoord) || len(com) <= len(base) {
 			t.Error("o prompt muda com o coordenador desligado")
 		}
 		for l := range strings.SplitSeq(base, "\n") { // as linhas das outras áreas não mudam
