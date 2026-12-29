@@ -39,6 +39,10 @@ type Portao struct {
 	Proposta *Acao
 	// SoPropoe é o pedido que leu a internet (spec 107): nada grava sem o cartão, nem com o teto do tenant acima do padrão.
 	SoPropoe bool
+	// SoLeitura é a consulta que o coordenador faz a uma área (spec 109): só nível 1, e nada vira cartão.
+	SoLeitura bool
+	// Juntas é quantas chamadas do mesmo passo rodam ao mesmo tempo; zero, uma por vez (quem liga cuida da concorrência).
+	Juntas int
 	// Conferir, se o dono der, recusa a chamada antes de ela virar proposta (o alvo que quem pede não vê).
 	Conferir func(context.Context, ia.Chamada) (r ia.Resultado, recusada bool)
 	Modelo   ia.Modelo    // o aceite troca o modelo pelo Roteirizado
@@ -80,6 +84,9 @@ func Permite(ctx context.Context, nome string, nivel int) bool {
 	if p != nil {
 		if p.Suspenso {
 			return false
+		}
+		if p.SoLeitura {
+			return nivel == NivelConsultivo
 		}
 		teto = p.Teto
 		if p.Liberada != "" && p.Liberada == nome {
@@ -123,6 +130,11 @@ func barrar(ctx context.Context, fs []ia.Ferramenta, c ia.Chamada) (ia.Resultado
 			p.feitas = append(p.feitas, c)
 		}
 		return ia.Resultado{}, false
+	}
+	if p != nil && p.SoLeitura {
+		Negar(ctx, f.Nome, MotivoNivelBloqueado, nil)
+		return ia.Resultado{Conteudo: "Esta consulta é só para ler: nada foi feito nem proposto. Responda com o que leu e " +
+			"diga que a ação precisa ser pedida numa mensagem própria.", Erro: true}, true
 	}
 	if p == nil || p.Dominio == "" || !viraCartao(p, f.Nivel) {
 		Negar(ctx, f.Nome, MotivoNivelBloqueado, nil)

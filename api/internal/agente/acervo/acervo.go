@@ -244,6 +244,7 @@ func (a *Agente) responder(ctx context.Context, p equipe.Pedido, pv previa) (equ
 	achados := string(b)
 	if achou {
 		achados = delimitar(ctx, pv.trechos, achados)
+		equipe.Leu(ctx, ia.Chamada{Nome: ConsultarAcervo.Nome}, ia.Resultado{Conteudo: achados}) // a prévia não passa pelo laço
 	}
 	pedido.Volatil += notaDaConsulta(ctx)
 	pedido.Volatil += "\n\n## Trechos já achados no acervo para a última pergunta\n" + achados
