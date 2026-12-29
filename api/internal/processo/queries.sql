@@ -681,10 +681,12 @@ SELECT EXISTS (SELECT 1 FROM processos WHERE tenant_id = @tenant_id) AS tem;
 -- name: PrazosEmAbertoAte :many
 -- Spec 110: todos os prazos não cumpridos com data limite até o dia dado, vencidos incluídos (a regra do
 -- SomarPrazosDoPainel), sem o corte de 12 da ListarPrazosEmAberto.
-SELECT pz.id, m.processo_id, p.numero_cnj, COALESCE(p.parte_contraria, '')::text AS parte_contraria, pz.data_limite
+SELECT pz.id, m.processo_id, p.numero_cnj, COALESCE(p.parte_contraria, '')::text AS parte_contraria, pz.data_limite, pz.dias, pz.corrido,
+       COALESCE(l.tipo, '')::text AS tipo, COALESCE(l.resumo_equipe, '')::text AS resumo_equipe
 FROM prazos pz
 JOIN movimentacoes m ON m.tenant_id = pz.tenant_id AND m.id = pz.movimentacao_id
 JOIN processos p ON p.tenant_id = m.tenant_id AND p.id = m.processo_id
+LEFT JOIN leituras_movimentacao l ON l.tenant_id = m.tenant_id AND l.movimentacao_id = m.id
 WHERE pz.tenant_id = sqlc.arg(tenant_id) AND pz.cumprido_em IS NULL AND pz.data_limite <= sqlc.arg(ate)::date
 ORDER BY pz.data_limite, pz.id;
 

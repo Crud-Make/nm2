@@ -107,13 +107,18 @@ func TestEquipe_VerProcessoDizDoQueEOPrazoEQuemResponde(t *testing.T) {
 	}
 	ms := f.Pedidos()[1].Mensagens
 	var visto struct {
-		Responsaveis   []string
-		PrazosEmAberto []struct{ Resumo string }
+		Responsaveis      []string
+		TotalDeAndamentos int
+		Andamentos        []struct{ Data string }
+		PrazosEmAberto    []struct{ Resumo string }
 	}
 	if err := json.Unmarshal([]byte(ms[len(ms)-1].Resultados[0].Conteudo), &visto); err != nil {
 		t.Fatal(err)
 	}
 	if len(visto.PrazosEmAberto) != 1 || visto.PrazosEmAberto[0].Resumo != "Réplica à contestação" || len(visto.Responsaveis) != 1 || visto.Responsaveis[0] != "Dra. Ana" {
 		t.Errorf("ver = %+v", visto)
+	}
+	if visto.TotalDeAndamentos != andamentos+1 || len(visto.Andamentos) != andamentos {
+		t.Errorf("andamentos = %d de %d, quero %d de %d", len(visto.Andamentos), visto.TotalDeAndamentos, andamentos, andamentos+1)
 	}
 }

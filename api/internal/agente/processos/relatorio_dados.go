@@ -20,8 +20,6 @@ const (
 	maxNaLista     = 5
 	maxAndamentos  = 3
 	maxTextoDoItem = 110
-	// prazosDaLeitura é quantos ListarPrazosEmAberto devolve: cheio, pode haver mais.
-	prazosDaLeitura = 12
 )
 
 // relatorio são os fatos lidos agora, uma linha por fato, e de onde vieram.
@@ -129,7 +127,7 @@ func (v *vez) doCliente(ctx context.Context, r *relatorio, c controladoria.Pasta
 func (v *vez) daOperacao(ctx context.Context, r *relatorio, abertas []tarefa.Aberta) error {
 	t := v.p.Quem.TenantID
 	r.titulo, r.fontes = "Relatório da operação", []string{"Prazos e processos parados em /processos", "tarefas em /tarefas"}
-	prazos, err := processo.ListarPrazosEmAberto(ctx, v.e.pool, t)
+	prazos, err := LerPrazos(ctx, v.e.pool, t, r.em, time.Time{})
 	if err != nil {
 		return err
 	}
@@ -137,20 +135,16 @@ func (v *vez) daOperacao(ctx context.Context, r *relatorio, abertas []tarefa.Abe
 	if err != nil {
 		return err
 	}
-	titulo := "Prazos em aberto"
-	if len(prazos) == prazosDaLeitura {
-		titulo = "Prazos em aberto mais próximos (pode haver outros)"
-	}
-	ps := make([]string, len(prazos))
-	for i, p := range prazos {
-		limite, _ := time.Parse(time.DateOnly, p.DataLimite)
-		ps[i] = data(limite) + " no " + processo.FormatarCNJ(p.NumeroCNJ)
+	ps := make([]string, len(prazos.Prazos))
+	for i, p := range prazos.Prazos {
+		ps[i] = p.DataLimite + " no " + p.Numero
 	}
 	qs := make([]string, len(parados))
 	for i, p := range parados {
 		qs[i] = fmt.Sprintf("%s há %d dias", processo.FormatarCNJ(p.Numero), p.DiasParado)
 	}
-	r.dados = append(r.dados, contagem(titulo, len(ps), ps), contagem("Processos parados", int(total), qs), tarefasAbertas(abertas, r.em))
+	titulo := fmt.Sprintf("Prazos em aberto (%d já vencidos)", prazos.Vencidos)
+	r.dados = append(r.dados, contagem(titulo, prazos.Total, ps), contagem("Processos parados", int(total), qs), tarefasAbertas(abertas, r.em))
 	return nil
 }
 

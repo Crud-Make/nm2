@@ -48,6 +48,8 @@ func (l *leituraDaOperacao) verProcessos(ctx context.Context) {
 // diasAudiencia e os responsáveis.
 func (l *leituraDaOperacao) lerPrazosEAudiencias(ctx context.Context, diasPrazo, diasAudiencia int) (p processosLidos) {
 	t := l.quem.TenantID
+	l.out.Janela = fmt.Sprintf("prazo de processo só até %s e audiência só até %s; o que vem depois não foi lido",
+		l.hoje.AddDate(0, 0, diasPrazo).Format(formatoDia), l.hoje.AddDate(0, 0, diasAudiencia).Format(formatoDia))
 	l.tentar(ctx, leituraPrazos, func(ctx context.Context) (err error) {
 		p.prazos, err = processo.PrazosEmAbertoAte(ctx, l.Banco, t, l.hoje.AddDate(0, 0, diasPrazo))
 		return err
@@ -65,7 +67,7 @@ func (l *leituraDaOperacao) lerPrazosEAudiencias(ctx context.Context, diasPrazo,
 
 func (l *leituraDaOperacao) lerAtivos(ctx context.Context) (ps []processo.Processo) {
 	l.tentar(ctx, leituraAtivos, func(ctx context.Context) (err error) {
-		ps, err = processo.ListarTodos(ctx, l.Banco, l.quem.TenantID, processo.Ativo)
+		ps, err = processo.ListarTodos(ctx, l.Banco, l.quem.TenantID, processo.Filtro{Situacao: processo.Ativo})
 		return err
 	})
 	return ps

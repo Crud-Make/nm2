@@ -16,6 +16,9 @@ type PrazoAte struct {
 	ID, ProcessoID         pgtype.UUID
 	Numero, ParteContraria string
 	DataLimite             time.Time // o dia, em 00:00 UTC, como HojeSP
+	Dias                   int       // o tamanho do prazo, não o que falta
+	Corrido                bool
+	Tipo, Resumo           string // da leitura da movimentação; vazios enquanto não foi lida
 }
 
 // PrazosEmAbertoAte devolve todos os prazos não cumpridos com data limite até o dia dado, vencidos incluídos.
@@ -27,7 +30,7 @@ func PrazosEmAbertoAte(ctx context.Context, b Banco, tenant pgtype.UUID, ate tim
 	out := make([]PrazoAte, len(linhas))
 	for i, l := range linhas {
 		out[i] = PrazoAte{ID: l.ID, ProcessoID: l.ProcessoID, Numero: FormatarCNJ(l.NumeroCnj), ParteContraria: l.ParteContraria,
-			DataLimite: data(l.DataLimite.Time)}
+			DataLimite: data(l.DataLimite.Time), Dias: int(l.Dias), Corrido: l.Corrido, Tipo: l.Tipo, Resumo: l.ResumoEquipe}
 	}
 	return out, nil
 }
@@ -46,8 +49,8 @@ func Responsaveis(ctx context.Context, b Banco, tenant pgtype.UUID) (map[pgtype.
 	return m, nil
 }
 
-// ListarTodos devolve a lista de processos da tela sem paginar, pela mesma consulta; situacao vazia traz todas.
-func ListarTodos(ctx context.Context, b Banco, tenant pgtype.UUID, situacao string) ([]Processo, error) {
-	pg, err := listarProcessos(ctx, b, tenant, Filtro{Situacao: situacao}, math.MaxInt32-1)
+// ListarTodos devolve a lista de processos da tela sem paginar, pela mesma consulta e com os mesmos filtros.
+func ListarTodos(ctx context.Context, b Banco, tenant pgtype.UUID, f Filtro) ([]Processo, error) {
+	pg, err := listarProcessos(ctx, b, tenant, f, math.MaxInt32-1)
 	return pg.Itens, err
 }
