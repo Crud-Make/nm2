@@ -1,6 +1,4 @@
-import { createRoute } from "@tanstack/react-router";
-
-import { PaginaPublica, TelaDeEntrevistas } from "@/features/entrevistas";
+import { createRoute, lazyRouteComponent } from "@tanstack/react-router";
 
 import { autenticada, raiz } from "./rota-autenticada";
 
@@ -8,19 +6,13 @@ import { autenticada, raiz } from "./rota-autenticada";
 export const entrevistaPublica = createRoute({
   getParentRoute: () => raiz,
   path: "/interview/$token",
-  component: function RotaDaFoto() {
-    const { token } = entrevistaPublica.useParams();
-    return <PaginaPublica token={token} />;
-  },
+  component: lazyRouteComponent(() => import("./telas/entrevista-publica"), "RotaDaFoto"),
 });
 
 const entrevistas = createRoute({
   getParentRoute: () => autenticada,
   path: "/interviews",
-  component: function RotaEntrevistas() {
-    const { usuario } = entrevistas.useRouteContext();
-    return <TelaDeEntrevistas admin={usuario.papel === "admin"} />;
-  },
+  component: lazyRouteComponent(() => import("./telas/entrevistas"), "RotaEntrevistas"),
 });
 
 export const rotasDeEntrevistas = [entrevistas] as const;
