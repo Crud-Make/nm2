@@ -25,6 +25,7 @@ func (l *loteTarefas) gravarValores(ctx context.Context, tx pgx.Tx, tarefa pgtyp
 		if !ok || c.Tipo == TipoCampoRelacao || c.Tipo == TipoCampoArquivos {
 			continue
 		}
+		l.pessoas(pessoasDoCampo(cf)) // só para apontar quem não tem par (cenário 22)
 		if err := l.e.gravarValorImportado(ctx, tx, tarefa, t.ID, cf, c, l.ids); err != nil {
 			return err
 		}

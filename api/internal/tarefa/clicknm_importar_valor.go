@@ -146,7 +146,7 @@ func caixaDoValor(c clickup.Campo, _ idsImportados) (any, bool) {
 	return b, err == nil
 }
 
-// pessoasDoValor casa pelo e-mail; quem não casa fica de fora (vai para o relatório pela tarefa).
+// pessoasDoValor casa pelo e-mail; quem não casa fica de fora e vai para o relatório por gravarValores.
 func pessoasDoValor(c clickup.Campo, ids idsImportados) (any, bool) {
 	var us []clickup.Usuario
 	if json.Unmarshal(c.Valor, &us) != nil {

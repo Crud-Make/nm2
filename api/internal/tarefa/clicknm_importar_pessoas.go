@@ -1,6 +1,7 @@
 package tarefa
 
 import (
+	"cmp"
 	"encoding/json"
 	"slices"
 	"strings"
@@ -35,12 +36,26 @@ func pessoasDaTarefa(t clickup.Tarefa) []pessoaDaTarefa {
 	juntar(campoResponsaveis, t.Responsaveis)
 	juntar(campoObservadores, t.Observadores)
 	for _, c := range t.Campos {
-		var us []clickup.Usuario
-		if c.Tipo == "users" && json.Unmarshal(c.Valor, &us) == nil {
-			juntar(campoPersonaliz, us)
-		}
+		juntar(campoPersonaliz, pessoasDoCampo(c))
 	}
 	return ps
+}
+
+// pessoasDoCampo são as citadas no campo de pessoas; a equipe do ClickUp (include_groups) vem só com o nome dela.
+func pessoasDoCampo(c clickup.Campo) []clickup.Usuario {
+	var citadas []struct {
+		clickup.Usuario
+		Equipe string `json:"name"`
+	}
+	if c.Tipo != "users" || json.Unmarshal(c.Valor, &citadas) != nil {
+		return nil
+	}
+	us := make([]clickup.Usuario, len(citadas))
+	for i, u := range citadas {
+		us[i] = u.Usuario
+		us[i].Nome = cmp.Or(u.Nome, u.Equipe)
+	}
+	return us
 }
 
 // pessoasSemPar é o extra da base com quem não está na equipe.
