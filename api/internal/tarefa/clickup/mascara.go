@@ -258,14 +258,6 @@ func (m *Mascarado) TimeEntries(ctx context.Context, workspaceID string, assigne
 	}), err
 }
 
-// Equipes é Cliente.Equipes sem credencial no nome.
-func (m *Mascarado) Equipes(ctx context.Context, workspaceID string) ([]Equipe, error) {
-	es, err := m.cru.Equipes(ctx, workspaceID)
-	return cada(es, m.limparEquipe), err
-}
-
-func (m *Mascarado) limparEquipe(q *Equipe) { m.limpar(&q.Nome) }
-
 // Espacos é Cliente.Espacos sem credencial no nome.
 func (m *Mascarado) Espacos(ctx context.Context, workspaceID string) ([]Espaco, error) {
 	es, err := m.cru.Espacos(ctx, workspaceID)

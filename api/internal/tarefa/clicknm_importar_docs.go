@@ -137,16 +137,11 @@ func lerPaginasDoDoc(ctx context.Context, e *execucao, d clickup.Doc) ([]clickup
 // job cair, a página ainda conta como mudada e volta a ser mandada.
 func (e *execucao) guardarPaginas(ctx context.Context, d clickup.Doc, paginas []clickup.PaginaDoc, cliente pgtype.UUID, travado bool) error {
 	mudadas, err := e.paginasMudadas(ctx, paginas)
-	if err != nil {
+	if err == nil && !travado {
+		err = e.memorizarPaginas(ctx, d, paginas, mudadas, cliente)
+	}
+	if err != nil || len(mudadas) == 0 {
 		return err
-	}
-	if !travado {
-		if err := e.memorizarPaginas(ctx, d, paginas, mudadas, cliente); err != nil {
-			return err
-		}
-	}
-	if len(mudadas) == 0 {
-		return nil
 	}
 	var velhas []pgtype.UUID
 	err = e.gravar(ctx, e.cursor, func(tx pgx.Tx) error {
@@ -192,39 +187,6 @@ func (e *execucao) guardarPagina(ctx context.Context, tx pgx.Tx, d clickup.Doc, 
 	e.somarTotal(tipoMapaPaginaDoc, 1)
 	e.contar(tipoMapaPaginaDoc, !m.velha.Valid)
 	return id, e.mapear(ctx, db.New(tx), tipoMapaPaginaDoc, []string{string(m.pagina.ID)}, []pgtype.UUID{id})
-}
-
-// paginaMudada é a página que ainda não está no mapa ou que o ClickUp atualizou depois da última gravação; velha é a mídia
-// que o mapa aponta, inválida na página nova.
-type paginaMudada struct {
-	pagina clickup.PaginaDoc
-	velha  pgtype.UUID
-}
-
-func (e *execucao) paginasMudadas(ctx context.Context, paginas []clickup.PaginaDoc) ([]paginaMudada, error) {
-	externos := make([]string, 0, len(paginas))
-	for _, p := range paginas {
-		externos = append(externos, string(p.ID))
-	}
-	linhas, err := db.New(e.banco).MapaDatadoDosExternos(ctx, db.MapaDatadoDosExternosParams{
-		TenantID: e.tenant, Fonte: FonteClickUp, Tipo: tipoMapaPaginaDoc, IdsExternos: externos,
-	})
-	if err != nil {
-		return nil, fmt.Errorf("mapa das páginas de Doc: %w", err)
-	}
-	gravadas := make(map[string]db.MapaDatadoDosExternosRow, len(linhas))
-	for _, l := range linhas {
-		gravadas[l.IDExterno] = l
-	}
-	var mudadas []paginaMudada
-	for _, p := range paginas {
-		gravada, ja := gravadas[string(p.ID)]
-		if ja && int64(p.Atualizada) <= gravada.AtualizadoEm.Time.UnixMilli() {
-			continue
-		}
-		mudadas = append(mudadas, paginaMudada{pagina: p, velha: gravada.IDInterno})
-	}
-	return mudadas, nil
 }
 
 // levarAPasta põe na pasta do cliente todas as páginas do Doc, não só as mudadas: a que já está lá não repete, e entram a

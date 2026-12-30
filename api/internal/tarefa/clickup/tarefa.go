@@ -12,22 +12,6 @@ type Prioridade struct {
 	Nome string `json:"priority"`
 }
 
-// Equipe é um grupo de pessoas do ClickUp (group_assignees). Membros vazio = a tarefa não os trouxe; Equipes os lê.
-type Equipe struct {
-	ID      ID        `json:"id"`
-	Nome    string    `json:"name"`
-	Membros []Usuario `json:"members"`
-}
-
-// UnmarshalJSON aceita o objeto ou só o id: a documentação diz "object" em Get Task e "string" em Get Tasks.
-func (q *Equipe) UnmarshalJSON(b []byte) error {
-	type equipe Equipe
-	if json.Unmarshal(b, &q.ID) == nil {
-		return nil
-	}
-	return json.Unmarshal(b, (*equipe)(q))
-}
-
 // ItemChecklist é um item de checklist; Pai aponta o item de cima quando aninhado.
 type ItemChecklist struct {
 	ID          string   `json:"id"`
