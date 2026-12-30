@@ -5,6 +5,7 @@
 -- Cenários 6 e 17: a mesma (origem, chave_origem) devolve a tarefa existente. O DO UPDATE sem mudança existe só para o
 -- RETURNING trazer a linha; criada (xmax = 0) separa a nova da repetição (só a nova publica tarefa.criada.v1).
 -- Sem cliente, o do contato (spec 050, a tarefa do parecer nasce na pasta); sem audiência, a da testemunha (spec 033).
+-- Sem um nem outro, o da tarefa de cima, como na importação (spec 100, item 1.4): é o cliente que diz quem pode ler a subtarefa.
 -- Spec 055-B: lista, status, pai, tipo do tenant e os campos do ClickNM (prazo_com_hora sem valor = true).
 INSERT INTO tarefas (tenant_id, descricao, responsavel_id, prioridade, prazo, precisa_ajuda, cliente_id, processo_id,
                      audiencia_id, movimentacao_id, origem, motivo, chave_origem, criada_por, tipo, inicio, duracao_min,
@@ -12,7 +13,8 @@ INSERT INTO tarefas (tenant_id, descricao, responsavel_id, prioridade, prazo, pr
                      descricao_rica, prazo_com_hora, estimativa_min, pontos, ordem, recorrencia)
 VALUES (@tenant_id, @descricao, sqlc.narg(responsavel_id), @prioridade, sqlc.narg(prazo), @precisa_ajuda,
         coalesce(sqlc.narg(cliente_id)::uuid, (SELECT cc.cliente_id FROM clientes_contatos cc
-                                               WHERE cc.tenant_id = @tenant_id AND cc.contato_id = sqlc.narg(contato_id))),
+                                               WHERE cc.tenant_id = @tenant_id AND cc.contato_id = sqlc.narg(contato_id)),
+                 (SELECT p.cliente_id FROM tarefas p WHERE p.tenant_id = @tenant_id AND p.id = sqlc.narg(tarefa_pai_id))),
         sqlc.narg(processo_id),
         coalesce(sqlc.narg(audiencia_id)::uuid, (SELECT ta.audiencia_id FROM testemunhas_audiencia ta
                                                  WHERE ta.tenant_id = @tenant_id AND ta.id = sqlc.narg(testemunha_id))),
@@ -3817,15 +3819,22 @@ LEFT JOIN espacos e ON e.tenant_id = l.tenant_id AND e.id = l.espaco_id
 ORDER BY a.caminho;
 
 -- name: ComentariosRecentes :many
--- Do mais recente para o mais antigo; n é a posição na ordem de todos e total conta antes do LIMIT.
+-- Os da tarefa e os das subtarefas dadas, do mais recente para o mais antigo, até @limite de cada lado: os das subtarefas não
+-- tiram o lugar dos dela. n é a posição na ordem de todos e total conta o lado inteiro. titulo é o da tarefa que tem o comentário.
 WITH c AS (
-    SELECT id, pai_id, autor_id, texto, criado_em, row_number() OVER (ORDER BY criado_em, id) AS n, count(*) OVER () AS total
-    FROM tarefas_comentarios WHERE tenant_id = @tenant_id AND tarefa_id = @tarefa_id)
+    SELECT id, tarefa_id, pai_id, autor_id, texto, criado_em, tarefa_id = @tarefa_id AS dela,
+           row_number() OVER (ORDER BY criado_em, id) AS n,
+           row_number() OVER (PARTITION BY tarefa_id = @tarefa_id ORDER BY criado_em DESC, id DESC) <= @limite::integer AS recente,
+           count(*) OVER (PARTITION BY tarefa_id = @tarefa_id) AS total
+    FROM tarefas_comentarios
+    WHERE tenant_id = @tenant_id AND (tarefa_id = @tarefa_id OR tarefa_id = ANY(@subtarefas::uuid[])))
 SELECT c.n::integer AS n, coalesce(p.n, 0)::integer AS resposta_de, coalesce(u.nome, '')::text AS autor, c.criado_em, c.texto,
-       c.total::integer AS total
+       c.total::integer AS total, c.dela::boolean AS dela, t.descricao AS titulo
 FROM c LEFT JOIN c p ON p.id = c.pai_id
+JOIN tarefas t ON t.tenant_id = @tenant_id AND t.id = c.tarefa_id
 LEFT JOIN usuarios u ON u.tenant_id = @tenant_id AND u.id = c.autor_id
-ORDER BY c.n DESC LIMIT @limite;
+WHERE c.recente
+ORDER BY c.n DESC;
 
 -- name: AnexosRecentes :many
 SELECT nome, criado_em, (count(*) OVER ())::integer AS total FROM tarefas_anexos
@@ -3998,3 +4007,97 @@ WHERE t.tenant_id = @tenant_id AND t.status = 'concluida'
                                         WHERE m.tenant_id = e.tenant_id AND m.espaco_id = e.id
                                           AND m.usuario_id = @usuario_id::uuid)))
 ORDER BY t.concluida_em DESC, t.id;
+
+-- Spec 116, itens 10 a 12: a demanda inteira (tarefa/importada) e o que falta fazer nas de um cliente (tarefa/docliente).
+
+-- name: SubtarefasDaTarefa :many
+-- As subtarefas de todos os níveis, em ordem de árvore, as irmãs na ordem da tela. A que a pessoa não vê (de espaço privado,
+-- 055-A1, ou de cliente em travados) sai com tudo o que está embaixo dela: o buraco no meio da árvore a denunciaria. O caminho
+-- corta o ciclo. A conclusão com a hora da importação não é a do fato e sai nula.
+WITH RECURSIVE arvore AS (
+    SELECT t.id, 0 AS nivel, ARRAY[t.id] AS caminho, ARRAY[ROW(t.ordem, t.criada_em, t.id)] AS posicao
+    FROM tarefas t WHERE t.tenant_id = @tenant_id AND t.id = @tarefa_id
+    UNION ALL
+    SELECT t.id, a.nivel + 1, a.caminho || t.id, a.posicao || ROW(t.ordem, t.criada_em, t.id)
+    FROM arvore a JOIN tarefas t ON t.tarefa_pai_id = a.id
+    WHERE t.tenant_id = @tenant_id AND t.id <> ALL(a.caminho) AND (t.cliente_id = ANY(@travados::uuid[])) IS NOT TRUE
+      AND (t.lista_id IS NULL OR @ve_privado::boolean
+           OR NOT EXISTS (SELECT 1 FROM listas l
+                          JOIN espacos e ON e.tenant_id = l.tenant_id AND e.id = l.espaco_id
+                          WHERE l.tenant_id = t.tenant_id AND l.id = t.lista_id AND e.privado
+                            AND NOT EXISTS (SELECT 1 FROM espacos_membros m
+                                            WHERE m.tenant_id = e.tenant_id AND m.espaco_id = e.id
+                                              AND m.usuario_id = @usuario_id::uuid)))
+)
+SELECT t.id, a.nivel::integer AS nivel, t.descricao AS titulo, coalesce(s.nome, t.status)::text AS status, t.prazo,
+       (t.status = 'concluida')::boolean AS concluida, (t.arquivada_em IS NOT NULL)::boolean AS arquivada,
+       (CASE WHEN t.origem = 'importacao' AND t.concluida_em = t.criada_em THEN NULL ELSE t.concluida_em END)::timestamptz AS concluida_em,
+       ARRAY(SELECT u.nome FROM usuarios u
+             WHERE u.tenant_id = t.tenant_id
+               AND (u.id = t.responsavel_id OR u.id IN (SELECT r.usuario_id FROM tarefas_responsaveis r
+                                                        WHERE r.tenant_id = t.tenant_id AND r.tarefa_id = t.id))
+             ORDER BY u.nome)::text[] AS responsaveis
+FROM arvore a
+JOIN tarefas t ON t.tenant_id = @tenant_id AND t.id = a.id
+LEFT JOIN status_tarefa s ON s.tenant_id = t.tenant_id AND s.id = t.status_id
+WHERE a.nivel > 0
+ORDER BY a.posicao;
+
+-- name: LigadasDaTarefa :many
+-- A tarefa de cima (acima) e as dependências e relações, só as que a pessoa vê (a mesma regra das subtarefas).
+SELECT x.relacao::text AS relacao, t.id, t.descricao AS titulo, coalesce(s.nome, t.status)::text AS status
+FROM (SELECT 'acima' AS relacao, f.tarefa_pai_id AS id FROM tarefas f WHERE f.tenant_id = @tenant_id AND f.id = @tarefa_id
+      UNION ALL
+      SELECT 'espera por', d.espera_por_id FROM tarefas_dependencias d WHERE d.tenant_id = @tenant_id AND d.tarefa_id = @tarefa_id
+      UNION ALL
+      SELECT 'bloqueia', d.tarefa_id FROM tarefas_dependencias d WHERE d.tenant_id = @tenant_id AND d.espera_por_id = @tarefa_id
+      UNION ALL
+      SELECT 'ligada a', CASE WHEN r.tarefa_a_id = @tarefa_id THEN r.tarefa_b_id ELSE r.tarefa_a_id END
+      FROM tarefas_relacoes r WHERE r.tenant_id = @tenant_id AND (r.tarefa_a_id = @tarefa_id OR r.tarefa_b_id = @tarefa_id)) x
+JOIN tarefas t ON t.tenant_id = @tenant_id AND t.id = x.id
+LEFT JOIN status_tarefa s ON s.tenant_id = t.tenant_id AND s.id = t.status_id
+WHERE (t.cliente_id = ANY(@travados::uuid[])) IS NOT TRUE
+  AND (t.lista_id IS NULL OR @ve_privado::boolean
+       OR NOT EXISTS (SELECT 1 FROM listas l
+                      JOIN espacos e ON e.tenant_id = l.tenant_id AND e.id = l.espaco_id
+                      WHERE l.tenant_id = t.tenant_id AND l.id = t.lista_id AND e.privado
+                        AND NOT EXISTS (SELECT 1 FROM espacos_membros m
+                                        WHERE m.tenant_id = e.tenant_id AND m.espaco_id = e.id
+                                          AND m.usuario_id = @usuario_id::uuid)))
+ORDER BY x.relacao, t.prazo ASC NULLS LAST, t.id;
+
+-- name: DatasDaTarefa :one
+-- da_importacao é a tarefa em que criada_em é a hora em que ela entrou no NM: a importação do Markdown nunca teve a data do
+-- ClickUp, e a do ClickNM grava o histórico (fonte sistema) na mesma hora quando não a teve.
+SELECT t.criada_em, t.inicio, t.concluida_em,
+       (t.origem = 'importacao'
+        AND (t.chave_origem LIKE 'clickup:%'
+             OR EXISTS (SELECT 1 FROM tarefas_historico h WHERE h.tenant_id = t.tenant_id AND h.tarefa_id = t.id
+                        AND h.fonte = 'sistema' AND h.em = t.criada_em)))::boolean AS da_importacao
+FROM tarefas t WHERE t.tenant_id = @tenant_id AND t.id = @id;
+
+-- name: TarefasDosClientes :many
+-- Das tarefas dadas, as que são de um dos clientes.
+SELECT id FROM tarefas WHERE tenant_id = @tenant_id AND id = ANY(@ids::uuid[]) AND cliente_id = ANY(@clientes::uuid[]);
+
+-- name: ItensAbertosDoCliente :many
+-- Os itens de checklist por fazer das tarefas abertas (a regra da TarefasAbertasComResponsaveis) de um cliente, a tarefa mais
+-- antiga primeiro e o item de dentro logo abaixo do de cima. A tarefa de espaço privado que a pessoa não vê (055-A1) não entra
+-- nem no total.
+SELECT t.id AS tarefa_id, t.descricao AS tarefa, c.nome AS checklist, coalesce(p.texto, '')::text AS dentro_de, i.texto,
+       coalesce(u.nome, '')::text AS responsavel, (count(*) OVER ())::integer AS total
+FROM tarefas t
+JOIN checklists c ON c.tenant_id = t.tenant_id AND c.tarefa_id = t.id
+JOIN checklist_itens i ON i.tenant_id = c.tenant_id AND i.checklist_id = c.id AND i.feito_em IS NULL
+LEFT JOIN checklist_itens p ON p.tenant_id = i.tenant_id AND p.id = i.pai_id
+LEFT JOIN usuarios u ON u.tenant_id = i.tenant_id AND u.id = i.responsavel_id
+WHERE t.tenant_id = @tenant_id AND t.cliente_id = @cliente_id AND t.status <> 'concluida' AND t.arquivada_em IS NULL
+  AND (t.lista_id IS NULL OR @ve_privado::boolean
+       OR NOT EXISTS (SELECT 1 FROM listas l
+                      JOIN espacos e ON e.tenant_id = l.tenant_id AND e.id = l.espaco_id
+                      WHERE l.tenant_id = t.tenant_id AND l.id = t.lista_id AND e.privado
+                        AND NOT EXISTS (SELECT 1 FROM espacos_membros m
+                                        WHERE m.tenant_id = e.tenant_id AND m.espaco_id = e.id
+                                          AND m.usuario_id = @usuario_id::uuid)))
+ORDER BY t.criada_em, t.id, c.ordem, c.id, coalesce(p.ordem, i.ordem), coalesce(p.id, i.id), p.id NULLS FIRST, i.ordem, i.id
+LIMIT @teto;

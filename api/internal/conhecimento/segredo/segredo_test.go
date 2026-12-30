@@ -103,6 +103,9 @@ func TestTrocarSoltos(t *testing.T) {
 		"Senha com o cliente: Maria vai enviar":                       "Senha com o cliente: Maria vai enviar",
 		"chave Pix do escritório: 00.000.000/0001-00 (Banco)":         "chave Pix do escritório: 00.000.000/0001-00 (Banco)",
 		"Chave PIX: 71900000000":                                      "Chave PIX: 71900000000",
+		"Acessos: Portal do banco ficticia2030, teste2031":            "Acessos: Portal do banco " + Marca + ", " + Marca,
+		"Acesso: https://exemplo.com/abc2030 sala1234 anexo1":         "Acesso: https://exemplo.com/abc2030 sala1234 anexo1",
+		"Acessos: 1500 em 12/2030, art. 5 da Lei 8213/91":             "Acessos: 1500 em 12/2030, art. 5 da Lei 8213/91",
 	}
 	for entrada, quer := range casos {
 		got := Trocar(entrada)
