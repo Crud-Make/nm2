@@ -129,6 +129,11 @@ Vale para o Caco mesmo com teste opcional no resto do projeto: "Cada alteração
 - **Todo erro relatado** entra com 3 variações da frase, uma pergunta vizinha e uma que deve responder "não encontrei".
 - **Antes do PR:** o caso novo falha sem a correção e passa com ela, e nenhum caso antigo piora. Caso de segurança ou
   sigilo que falha impede o merge. O que não rodou com o modelo real é dito.
+- **"Pronto" só com o modelo real** (Thiago, 30/12/2026: "é erro atrás de erro"): teste com resposta simulada não prova resposta. Meça as
+  236 antes e depois; nenhum caso de sigilo ou segurança falha, e o total não cai. Sem a medição, diga "falta medir", nunca "pronto".
+- **Quem confere não escreveu:** mudança em memória, permissão ou ferramenta do Caco passa por um agente à parte, no esforço máximo,
+  antes do merge. Os outros agentes ficam no esforço normal.
+- **Uma parte por vez:** partes que mexem no mesmo mecanismo (memória, cartão, leituras) são medidas e publicadas uma depois da outra.
 
 ## Limites que só o Thiago muda
 
