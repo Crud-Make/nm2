@@ -160,6 +160,16 @@ ORDER BY m.cliente_id IS NOT NULL AND m.cliente_id IS DISTINCT FROM sqlc.narg(cl
     'áàâãäéèêëíìîïóòôõöúùûüç', 'aaaaaeeeeiiiiooooouuuuc')), k.q) DESC, m.atualizada_em DESC, m.id DESC
 LIMIT sqlc.arg(limite) OFFSET sqlc.arg(pular);
 
+-- name: TextosDasMemoriasDeClientes :many
+-- Com o mesmo corte das leituras de cima: cliente arquivado fica fora, e o travado é só da direção. Em páginas, para o Go tirar as que
+-- citam tarefa privada (spec 117).
+SELECT m.texto FROM caco_memorias m
+JOIN clientes c ON c.tenant_id = m.tenant_id AND c.id = m.cliente_id AND c.arquivado_em IS NULL
+     AND (c.processamento_autorizado OR sqlc.arg(direcao)::boolean)
+WHERE m.tenant_id = sqlc.arg(tenant_id) AND m.cliente_id = ANY(sqlc.arg(clientes)::uuid[]) AND m.esquecida_em IS NULL
+ORDER BY m.id
+LIMIT sqlc.arg(limite) OFFSET sqlc.arg(pular);
+
 -- name: ListarCacoMemoriasTela :many
 -- escopo: 'minhas' (da pessoa), 'escritorio' (sem dono) ou 'todas' (as duas e as dos clientes). Cliente arquivado, ou
 -- travado para quem não é da direção, não aparece em nenhuma leitura, nem a memória dele.

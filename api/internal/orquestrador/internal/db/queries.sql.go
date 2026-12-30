@@ -1527,6 +1527,51 @@ func (q *Queries) SubstituirCacoMemoria(ctx context.Context, arg SubstituirCacoM
 	return result.RowsAffected(), nil
 }
 
+const textosDasMemoriasDeClientes = `-- name: TextosDasMemoriasDeClientes :many
+SELECT m.texto FROM caco_memorias m
+JOIN clientes c ON c.tenant_id = m.tenant_id AND c.id = m.cliente_id AND c.arquivado_em IS NULL
+     AND (c.processamento_autorizado OR $1::boolean)
+WHERE m.tenant_id = $2 AND m.cliente_id = ANY($3::uuid[]) AND m.esquecida_em IS NULL
+ORDER BY m.id
+LIMIT $5 OFFSET $4
+`
+
+type TextosDasMemoriasDeClientesParams struct {
+	Direcao  bool
+	TenantID pgtype.UUID
+	Clientes []pgtype.UUID
+	Pular    int32
+	Limite   int32
+}
+
+// Com o mesmo corte das leituras de cima: cliente arquivado fica fora, e o travado é só da direção. Em páginas, para o Go tirar as que
+// citam tarefa privada (spec 117).
+func (q *Queries) TextosDasMemoriasDeClientes(ctx context.Context, arg TextosDasMemoriasDeClientesParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, textosDasMemoriasDeClientes,
+		arg.Direcao,
+		arg.TenantID,
+		arg.Clientes,
+		arg.Pular,
+		arg.Limite,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var texto string
+		if err := rows.Scan(&texto); err != nil {
+			return nil, err
+		}
+		items = append(items, texto)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const travarPesquisasWebCaco = `-- name: TravarPesquisasWebCaco :exec
 SELECT pg_advisory_xact_lock(hashtextextended('pesquisas_web_caco:' || $1::uuid::text, 0))
 `
