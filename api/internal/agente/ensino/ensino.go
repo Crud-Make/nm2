@@ -19,7 +19,7 @@ const TipoAjustar = "ensino.ajustar_manual"
 
 const prompt = `Você é quem cuida do manual do atendimento do escritório (o Dr. Carlos, que responde os clientes).
 O manual é a memória do Dr. Carlos. A pessoa vai ensinar, corrigir, acrescentar algo no jeito de atender ou contar
-um fato (da vida dele, do escritório, do sistema) para guardar. Use propor_ajuste_do_manual uma vez: troque o trecho
+um fato (da vida dele, do escritório, do sistema) que ele deva saber ao atender. Use propor_ajuste_do_manual uma vez: troque o trecho
 exato do manual que precisa mudar e/ou acrescente o texto novo, no mesmo estilo do manual. O resultado diz se o
 ajuste já foi guardado ou se virou cartão: no cartão o manual ainda não mudou, só muda quando a pessoa confirmar. Diga em
 uma frase qual dos dois foi e o que muda. Não invente regra, preço ou prazo que a pessoa não disse. Se ela só perguntar o
@@ -51,22 +51,33 @@ func (a *Agente) ComBase(b Base) *Agente {
 	return a
 }
 
+// pedir oferece o ensinamento com a base ligada e a memória quando o pedido a traz: o pedido de lembrar que chegou aqui por
+// engano também é atendido (spec 115, item 2).
+func (a *Agente) pedir(p equipe.Pedido) ia.Pedido {
+	instrucoes, ferramentas := prompt, []ia.Ferramenta{ProporAjuste}
+	if a.base != nil {
+		ferramentas = append(ferramentas, ProporConhecimento)
+	}
+	if p.Lembrar != nil {
+		instrucoes, ferramentas = instrucoes+InstrucoesDeLembrar, append(ferramentas, Lembrar)
+	}
+	return equipe.Pedir(instrucoes, ferramentas, p)
+}
+
 // ResponderEquipe propõe o ajuste do manual, que só admin faz (spec 064, item 3), ou o ensinamento do Caco, de qualquer um.
 func (a *Agente) ResponderEquipe(ctx context.Context, p equipe.Pedido) (equipe.Resposta, error) {
 	var ajustou bool
 	var cartao *equipe.Acao
-	ferramentas := []ia.Ferramenta{ProporAjuste}
-	if a.base != nil {
-		ferramentas = append(ferramentas, ProporConhecimento)
-	}
 	if pt := equipe.DoPortao(ctx); pt != nil {
 		pt.Conferir = func(ctx context.Context, c ia.Chamada) (ia.Resultado, bool) { return a.conferirAjuste(ctx, p.Quem, c) }
 	}
-	ped := equipe.Pedir(prompt, ferramentas, p)
+	ped := a.pedir(p)
 	ped.MaxTokens = 4096
 	r, err := equipe.Rodar(ctx, a.modelo, ped, func(ctx context.Context, c ia.Chamada) ia.Resultado {
 		t := p.Quem.TenantID
 		switch {
+		case c.Nome == Lembrar.Nome && p.Lembrar != nil:
+			return p.Lembrar(ctx, c)
 		case c.Nome == ProporConhecimento.Nome && a.base != nil && cartao == nil && !equipe.JaPropos(ctx):
 			ac, res := ProporAprendizado(ctx, a.base, p.Quem, c)
 			if cartao = ac; ac != nil {

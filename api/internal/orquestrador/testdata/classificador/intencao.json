@@ -42,6 +42,20 @@
   {"conversa": ["qual a nossa rotina para pedido de BPC?"], "dominios": ["acervo", "processos", "nenhum"], "contem": ["benefício de prestação continuada|loas|assistencial"],
    "perfeita": {"continua": false, "buscas": ["procedimento para benefício de prestação continuada", "requerimento de benefício assistencial LOAS"]}},
 
+  {"conversa": ["lembra pra mim que essa semana estou atendendo na sala dos fundos"], "dominios": ["nenhum"], "vazia": true, "perfeita": {"continua": false, "buscas": []}},
+  {"conversa": ["não esquece: até sexta quem responde por mim é a Pessoa Fictícia"], "dominios": ["nenhum"], "vazia": true, "perfeita": {"continua": false, "buscas": []}},
+  {"conversa": ["bom dia", "Bom dia! Em que ajudo?", "guarda aí que hoje só consigo falar depois das quatro"], "dominios": ["nenhum"], "vazia": true, "perfeita": {"continua": false, "buscas": []}},
+  {"conversa": ["quando o cliente perguntar de estacionamento, responde que tem vaga na rua de trás"], "dominios": ["ensino"], "vazia": true, "perfeita": {"continua": false, "buscas": []}},
+  {"conversa": ["anota para a equipe toda: a partir de agora todo contrato passa por duas conferências antes de ir ao cliente"], "dominios": ["ensino"], "vazia": true, "perfeita": {"continua": false, "buscas": []}},
+  {"conversa": ["me avisa amanhã às nove para eu ligar ao cartório"], "dominios": ["tarefas", "agenda"], "vazia": true, "perfeita": {"continua": false, "buscas": []}},
+
+  {"conversa": ["quais pendências da Controladoria estão abertas há mais tempo?"], "dominios": ["analise"], "contem": ["pendência|pendencia"],
+   "perfeita": {"continua": false, "buscas": ["pendências abertas nas pastas da controladoria"]}},
+  {"conversa": ["o que está parado nas pastas dos clientes desde faz tempo, e com quem?"], "dominios": ["analise"], "contem": ["pasta|pendência|pendencia"],
+   "perfeita": {"continua": false, "buscas": ["pendências antigas das pastas de clientes e responsáveis"]}},
+  {"conversa": ["me mostra as mais velhas que ninguém resolveu na controladoria"], "dominios": ["analise"], "contem": ["pendência|pendencia|controladoria"],
+   "perfeita": {"continua": false, "buscas": ["pendências não resolvidas da controladoria"]}},
+
   {"conversa": ["bom dia, Caco!"], "dominios": ["nenhum"], "vazia": true, "perfeita": {"continua": false, "buscas": []}},
   {"conversa": ["qual o horário do escritório?", "Das oito às dezoito.", "valeu, obrigado"], "dominios": ["nenhum"], "vazia": true, "perfeita": {"continua": false, "buscas": []}},
   {"conversa": ["crie uma tarefa para a Pessoa Fictícia ligar para o cartório amanhã"], "dominios": ["tarefas"], "vazia": true, "perfeita": {"continua": false, "buscas": []}},
