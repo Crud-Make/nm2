@@ -19,7 +19,7 @@ type Aberta struct {
 	Prazo         *time.Time
 	Fatal         bool // a regra do painel: prazo vencido ou em até 48 h
 	CriadaEm      time.Time
-	MovidaEm      time.Time // último comentário ou mudança; a importação e o sistema não contam (spec 115)
+	MovidaEm      time.Time // a última coisa feita nela ou nas subtarefas; a importação e o sistema não contam (specs 115 e 116)
 	Prioridade    string
 	Responsaveis  []pgtype.UUID
 }

@@ -12,7 +12,7 @@ import (
 
 const regraAtrasada = "tarefa não concluída nem arquivada com prazo antes de agora, contada uma vez mesmo com mais de um responsável"
 
-const diasDaTarefaParada = 15 // aberta sem comentário nem mudança há 15 dias ou mais (spec 115, item 14a)
+const diasDaTarefaParada = 15 // aberta sem movimento nela nem nas subtarefas há 15 dias ou mais (specs 115, item 14a, e 116, item 23)
 
 // pesoDaPrioridade tem só as prioritárias; o número entre as duas é da urgente sem prazo.
 var pesoDaPrioridade = map[string]int{"urgente": 0, "alta": 2}
@@ -48,8 +48,9 @@ func (l *leituraDaOperacao) verParadas(ctx context.Context) {
 		if err != nil {
 			return err
 		}
-		l.juntar("tarefas paradas", fmt.Sprintf("tarefa não concluída nem arquivada, sem comentário nem mudança há %d dias ou mais, a mais parada "+
-			"primeiro; o que a importação grava sozinha não conta como mudança", diasDaTarefaParada), paradas(ts, l.agora), maxItensOperacao)
+		l.juntar("tarefas paradas", fmt.Sprintf("tarefa não concluída nem arquivada, sem movimento há %d dias ou mais, a mais parada primeiro. "+
+			"Movimento é comentário, mudança, anexo, item de checklist marcado ou subtarefa nova, nela ou nas subtarefas de qualquer "+
+			"nível; o que a importação grava sozinha não conta", diasDaTarefaParada), paradas(ts, l.agora), maxItensOperacao)
 		return nil
 	})
 }
@@ -111,7 +112,7 @@ func paradas(ts []tarefa.Aberta, agora time.Time) []ItemOperacao {
 		if dias < diasDaTarefaParada {
 			continue
 		}
-		it := itemDaTarefa(t, agora, "sem comentário nem mudança")
+		it := itemDaTarefa(t, agora, "sem movimento nela nem nas subtarefas")
 		it.tipos, it.ordem = nil, t.MovidaEm
 		it.Quando, it.Tempo = "desde "+movida.Format(formatoDia), fmt.Sprintf("há %d dias", dias)
 		out = append(out, it)
