@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/jackc/pgx/v5/pgtype"
+
 	"github.com/Crud-Make/nm2/api/internal/plataforma/periodo"
 	"github.com/Crud-Make/nm2/api/internal/tarefa"
 )
@@ -99,6 +101,21 @@ func (p ParteDaOperacao) Cortar(n int) ParteDaOperacao {
 		p.ContinuaEm = ditos + 1
 	}
 	return p
+}
+
+// clienteDeTudo é o cliente de todos os itens; um de outro cliente, ou sem ele, já faz a leitura não ser de ninguém.
+func clienteDeTudo(ps []ParteDaOperacao) (cliente pgtype.UUID) {
+	lidos := 0
+	for _, p := range ps {
+		for _, it := range p.Itens {
+			if lidos++; lidos == 1 {
+				cliente = it.cliente
+			} else if it.cliente != cliente {
+				return pgtype.UUID{}
+			}
+		}
+	}
+	return cliente
 }
 
 func totais(m map[string]int) []TotalPorNome {

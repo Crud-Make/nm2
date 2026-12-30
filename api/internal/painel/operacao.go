@@ -59,6 +59,7 @@ const (
 	leituraAgenda       = "agenda"
 	leituraReunioes     = "reuniões"
 	leituraDocumentos   = "documentos das pastas"
+	leituraChecklists   = "checklists das tarefas"
 )
 
 const (
@@ -80,7 +81,12 @@ type Operacao struct {
 	Vazio          string            `json:"vazio,omitempty"`
 	NaoResponderam []string          `json:"naoResponderam,omitempty"`
 	Partes         []ParteDaOperacao `json:"partes"`
+
+	cliente pgtype.UUID // o de todos os itens que saíram; nulo se há mais de um ou item sem cliente conhecido
 }
+
+// AlvoDaConsulta diz ao registro das consultas de quem foi a leitura (spec 116, item 22).
+func (o Operacao) AlvoDaConsulta() (tipo, id string) { return "cliente", o.cliente.String() }
 
 // ParteDaOperacao é uma lista com o total inteiro; ForaDaLista é quantos ainda vêm depois dos que saíram, a partir da posição
 // ContinuaEm.
@@ -119,11 +125,12 @@ type ItemOperacao struct {
 	Responsavel string   `json:"responsavel"`
 	Link        string   `json:"link"`
 
-	donos []pgtype.UUID
-	tipos []string // o motivo sem a data, para o PorMotivo
-	achar string   // o que o termo também encontra e a linha não mostra: o número do processo, a parte contrária
-	peso  int      // menor vem primeiro; empate, o mais antigo
-	ordem time.Time
+	donos   []pgtype.UUID
+	cliente pgtype.UUID // nulo quando a leitura não sabe: no processo só vem o contato
+	tipos   []string    // o motivo sem a data, para o PorMotivo
+	achar   string      // o que o termo também encontra e a linha não mostra: o número do processo, a parte contrária
+	peso    int         // menor vem primeiro; empate, o mais antigo
+	ordem   time.Time
 }
 
 // Operador junta as leituras dos módulos donos. As que vêm por função são do agente e da agenda, que o main liga.
@@ -203,6 +210,7 @@ func (o *Operador) Ver(ctx context.Context, quem sessao.Identidade, agora time.T
 		err = conferirPagina(l)
 	}
 	dizerVazio(ctx, l, p.Termo)
+	l.out.cliente = clienteDeTudo(l.out.Partes)
 	return l.out, err
 }
 

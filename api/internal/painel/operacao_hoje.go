@@ -91,7 +91,7 @@ func (l *leituraDaOperacao) eventosDeHoje(ctx context.Context) (eventos, reunioe
 
 func itemDoEvento(t tarefa.Tarefa, cliente string) ItemOperacao {
 	it := ItemOperacao{Nome: t.Descricao, Cliente: cliente, Motivos: []string{"marcada para hoje"}, tipos: []string{"marcada para hoje"},
-		Link: "/tarefas?aberto=" + t.ID}
+		Link: "/tarefas?aberto=" + t.ID, cliente: idDe(t.ClienteID)}
 	if t.Inicio != nil {
 		it.ordem, it.Quando = *t.Inicio, t.Inicio.In(fusoSP).Format(formatoHora)
 	}

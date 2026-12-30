@@ -8689,49 +8689,62 @@ func (q *Queries) InserirHistorico(ctx context.Context, arg InserirHistoricoPara
 
 const itensAbertosDoCliente = `-- name: ItensAbertosDoCliente :many
 SELECT t.id AS tarefa_id, t.descricao AS tarefa, c.nome AS checklist, coalesce(p.texto, '')::text AS dentro_de, i.texto,
-       coalesce(u.nome, '')::text AS responsavel, (count(*) OVER ())::integer AS total
+       coalesce(u.nome, '')::text AS responsavel, (count(*) OVER ())::integer AS total,
+       t.criada_em, t.cliente_id, coalesce(cl.nome, '')::text AS cliente_nome,
+       ARRAY(SELECT x.u FROM (SELECT t.responsavel_id AS u
+                              UNION SELECT r.usuario_id FROM tarefas_responsaveis r
+                                    WHERE r.tenant_id = t.tenant_id AND r.tarefa_id = t.id) x
+             WHERE x.u IS NOT NULL)::uuid[] AS responsaveis
 FROM tarefas t
 JOIN checklists c ON c.tenant_id = t.tenant_id AND c.tarefa_id = t.id
 JOIN checklist_itens i ON i.tenant_id = c.tenant_id AND i.checklist_id = c.id AND i.feito_em IS NULL
 LEFT JOIN checklist_itens p ON p.tenant_id = i.tenant_id AND p.id = i.pai_id
 LEFT JOIN usuarios u ON u.tenant_id = i.tenant_id AND u.id = i.responsavel_id
-WHERE t.tenant_id = $1 AND t.cliente_id = $2 AND t.status <> 'concluida' AND t.arquivada_em IS NULL
-  AND (t.lista_id IS NULL OR $3::boolean
+LEFT JOIN clientes cl ON cl.tenant_id = t.tenant_id AND cl.id = t.cliente_id
+WHERE t.tenant_id = $1 AND ($2::uuid IS NULL OR t.cliente_id = $2::uuid)
+  AND t.status <> 'concluida' AND t.arquivada_em IS NULL AND (t.cliente_id = ANY($3::uuid[])) IS NOT TRUE
+  AND (t.lista_id IS NULL OR $4::boolean
        OR NOT EXISTS (SELECT 1 FROM listas l
                       JOIN espacos e ON e.tenant_id = l.tenant_id AND e.id = l.espaco_id
                       WHERE l.tenant_id = t.tenant_id AND l.id = t.lista_id AND e.privado
                         AND NOT EXISTS (SELECT 1 FROM espacos_membros m
                                         WHERE m.tenant_id = e.tenant_id AND m.espaco_id = e.id
-                                          AND m.usuario_id = $4::uuid)))
+                                          AND m.usuario_id = $5::uuid)))
 ORDER BY t.criada_em, t.id, c.ordem, c.id, coalesce(p.ordem, i.ordem), coalesce(p.id, i.id), p.id NULLS FIRST, i.ordem, i.id
-LIMIT $5
+LIMIT $6
 `
 
 type ItensAbertosDoClienteParams struct {
 	TenantID  pgtype.UUID
 	ClienteID pgtype.UUID
+	Travados  []pgtype.UUID
 	VePrivado bool
 	UsuarioID pgtype.UUID
 	Teto      int32
 }
 
 type ItensAbertosDoClienteRow struct {
-	TarefaID    pgtype.UUID
-	Tarefa      string
-	Checklist   string
-	DentroDe    string
-	Texto       string
-	Responsavel string
-	Total       int32
+	TarefaID     pgtype.UUID
+	Tarefa       string
+	Checklist    string
+	DentroDe     string
+	Texto        string
+	Responsavel  string
+	Total        int32
+	CriadaEm     pgtype.Timestamptz
+	ClienteID    pgtype.UUID
+	ClienteNome  string
+	Responsaveis []pgtype.UUID
 }
 
-// Os itens de checklist por fazer das tarefas abertas (a regra da TarefasAbertasComResponsaveis) de um cliente, a tarefa mais
-// antiga primeiro e o item de dentro logo abaixo do de cima. A tarefa de espaço privado que a pessoa não vê (055-A1) não entra
-// nem no total.
+// Os itens de checklist por fazer das tarefas abertas (a regra da TarefasAbertasComResponsaveis) de um cliente ou, com cliente_id
+// nulo, de todas, também as sem cliente (spec 116, item 21); a tarefa mais antiga primeiro e o item de dentro logo abaixo do de
+// cima. A tarefa de espaço privado que a pessoa não vê (055-A1) e a de cliente em travados não entram nem no total.
 func (q *Queries) ItensAbertosDoCliente(ctx context.Context, arg ItensAbertosDoClienteParams) ([]ItensAbertosDoClienteRow, error) {
 	rows, err := q.db.Query(ctx, itensAbertosDoCliente,
 		arg.TenantID,
 		arg.ClienteID,
+		arg.Travados,
 		arg.VePrivado,
 		arg.UsuarioID,
 		arg.Teto,
@@ -8751,6 +8764,10 @@ func (q *Queries) ItensAbertosDoCliente(ctx context.Context, arg ItensAbertosDoC
 			&i.Texto,
 			&i.Responsavel,
 			&i.Total,
+			&i.CriadaEm,
+			&i.ClienteID,
+			&i.ClienteNome,
+			&i.Responsaveis,
 		); err != nil {
 			return nil, err
 		}

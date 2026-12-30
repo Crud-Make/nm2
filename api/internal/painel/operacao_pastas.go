@@ -2,6 +2,7 @@ package painel
 
 import (
 	"context"
+	"fmt"
 	"math"
 	"strings"
 	"time"
@@ -10,6 +11,7 @@ import (
 
 	"github.com/Crud-Make/nm2/api/internal/controladoria"
 	"github.com/Crud-Make/nm2/api/internal/processo"
+	"github.com/Crud-Make/nm2/api/internal/tarefa/docliente"
 )
 
 // comoLerACarteira fecha a regra de cada parte: a lista vem cortada, então "quantos" se responde com o total.
@@ -43,15 +45,70 @@ func (l *leituraDaOperacao) verDocumentos(ctx context.Context) {
 			itens[i] = operacaoDaPasta(itemDosDocumentos(d), l.agora, d.AdvogadoID, d.EstagiarioID)
 		}
 		l.juntar("pastas com documento faltando", "pasta não arquivada com item do barema pendente, contada uma vez, da falta mais antiga para a mais nova",
-			itens, maxItensOperacao)
+			itens, maxItensPorParte)
+		return nil
+	})
+	verChecklists(ctx, l)
+}
+
+// verChecklists lê o que falta nos checklists das tarefas: no ClickUp é lá que fica o documento que falta (spec 116, item 21). A de
+// colega aparece, como na tela /tarefas; a de cliente travado, só para a direção. É função pelo motivo de verCarteira.
+func verChecklists(ctx context.Context, l *leituraDaOperacao) {
+	l.tentar(ctx, leituraChecklists, func(ctx context.Context) (err error) {
+		var travados []pgtype.UUID
+		if !l.admin() {
+			if travados, err = controladoria.ClientesTravados(ctx, l.Banco, l.quem.TenantID); err != nil {
+				return err
+			}
+		}
+		ts, err := docliente.TarefasComItens(ctx, l.Banco, l.quem, travados)
+		if err != nil {
+			return err
+		}
+		itens := make([]ItemOperacao, len(ts))
+		for i, t := range ts {
+			itens[i] = ItemOperacao{Nome: t.Titulo, Cliente: t.Cliente, Quando: "desde " + t.CriadaEm.In(fusoSP).Format(formatoDia),
+				Tempo: haQuanto(l.agora, t.CriadaEm), Link: "/tarefas?aberto=" + t.ID.String(), donos: t.Responsaveis, ordem: t.CriadaEm, cliente: t.ClienteID}
+			itens[i].Motivos, itens[i].achar = porFazer(t.Itens)
+		}
+		l.juntar("tarefas com item de checklist por fazer", "tarefa não concluída nem arquivada com item de checklist por fazer, contada uma vez, da mais "+
+			"antiga para a mais nova; desde é a criação da tarefa; o motivo é o checklist e o que falta nele, que pode ser documento ou um passo do trabalho: só chame de "+
+			"documento o que for um", itens, maxItensPorParte)
 		return nil
 	})
 }
 
+// porFazer diz, por checklist, os primeiros itens da tarefa e quantos ficaram sem dizer; achar tem todos.
+func porFazer(is []docliente.ItemAberto) (motivos []string, achar string) {
+	for i, it := range is {
+		achar += it.Checklist + " " + it.DentroDe + " " + it.Texto + " "
+		if i >= maxRotulos {
+			continue
+		}
+		texto := cortarNome(it.Texto)
+		if it.DentroDe != "" { // "RG" sozinho não diz que é o do cônjuge
+			texto += " (" + cortarNome(it.DentroDe) + ")"
+		}
+		if i > 0 && it.Checklist == is[i-1].Checklist {
+			motivos[len(motivos)-1] += ", " + texto
+		} else {
+			motivos = append(motivos, it.Checklist+": "+texto)
+		}
+	}
+	if n := len(is) - maxRotulos; n > 0 {
+		motivos = append(motivos, fmt.Sprintf("e mais %d por fazer", n))
+	}
+	return motivos, achar
+}
+
 func operacaoDaPasta(p ItemPendente, agora time.Time, donos ...pgtype.UUID) ItemOperacao {
-	return ItemOperacao{Nome: p.Titulo, Cliente: p.ClienteNome, Motivos: []string{p.Detalhe}, tipos: []string{p.Detalhe},
+	it := ItemOperacao{Nome: p.Titulo, Cliente: p.ClienteNome, Motivos: []string{p.Detalhe}, tipos: []string{p.Detalhe},
 		Quando: "desde " + p.criado.In(fusoSP).Format(formatoDia), Tempo: haQuanto(agora, p.criado), Link: p.Destino, donos: donos, ordem: p.criado,
 		achar: strings.Join(p.Faltando, " ")} // o título só diz os primeiros documentos
+	if p.ClienteID != nil {
+		it.cliente = *p.ClienteID
+	}
+	return it
 }
 
 // verCarteira diz quantos e quais clientes, processos ativos e tarefas abertas há e com quem estão (spec 115, item 14d).
@@ -91,7 +148,7 @@ func verCarteira(ctx context.Context, l *leituraDaOperacao) {
 func clientesDaCarteira(ctx context.Context, l *leituraDaOperacao) (itens []ItemOperacao, err error) {
 	pg, err := controladoria.Listar(ctx, l.Banco, l.quem.TenantID, controladoria.Filtros{Pagina: 1, PorPagina: math.MaxInt32})
 	for _, c := range pg.Itens {
-		it := naCarteira(l, ItemOperacao{Nome: c.Nome, Link: "/controladoria/" + c.ID, donos: donosDaPasta(c)})
+		it := naCarteira(l, ItemOperacao{Nome: c.Nome, Link: "/controladoria/" + c.ID, donos: donosDaPasta(c), cliente: idDe(c.ID)})
 		papel := func(nome string, r *controladoria.Responsavel) {
 			if r != nil && l.nomes[idDe(r.ID)] != "" {
 				it.Motivos = append(it.Motivos, nome+" "+r.Nome)

@@ -17,8 +17,8 @@ var VerOperacao = ia.Ferramenta{
 	Descricao: "Lê a operação do escritório agora, com total exato, motivo, desde quando, responsável e link: aguardando (clientes esperando " +
 		"atendimento), atrasadas (tarefas), prioritarias (tarefas abertas de prioridade urgente ou alta), paradas (tarefas abertas sem comentário nem " +
 		"mudança há 15 dias ou mais), processos (que pedem atenção), responsavel (quem responde pelo termo, e a tarefa já concluída), hoje (o que " +
-		"resolver hoje), riscos, pendencias (as abertas nas pastas da Controladoria, a mais antiga primeiro), documentos (o que falta em cada pasta, " +
-		"a falta mais antiga primeiro), audiencias (todas as próximas, com tipo e local, sem limite de dias), carteira (quantos e quais clientes, " +
+		"resolver hoje), riscos, pendencias (as abertas nas pastas da Controladoria, a mais antiga primeiro), documentos (o que falta em cada " +
+		"pasta e nos checklists das tarefas abertas, o mais antigo primeiro), audiencias (todas as próximas, com tipo e local, sem limite de dias), carteira (quantos e quais clientes, " +
 		"processos ativos e tarefas abertas, com quem estão, os sem responsável primeiro) e prazos (o que vence entre de e ate: prazo de " +
 		"processo, tarefa e audiência). Com termo, qualquer assunto traz só o daquele cliente, processo ou título, e o total é só dele. Em " +
 		"processos, hoje e riscos, prazo de processo vai no máximo até amanhã e audiência até 7 dias, e janela diz até que dia leu e qual é o " +
@@ -27,7 +27,7 @@ var VerOperacao = ia.Ferramenta{
 	Esquema: json.RawMessage(`{"type":"object","additionalProperties":false,"required":["assunto"],"properties":{
 		"assunto":{"type":"string","enum":["aguardando","atrasadas","prioritarias","paradas","processos","responsavel","hoje","riscos","pendencias","documentos","audiencias","carteira","prazos"]},
 		"pessoa":{"type":"string","maxLength":120,"description":"eu, todos ou o nome de alguém da equipe; vazio usa o padrão do assunto; \"minha carteira\" é eu"},
-		"termo":{"type":"string","maxLength":200,"description":"o nome do cliente, o número do processo ou o título da tarefa, sem outra palavra; vale para todo assunto e é obrigatório em responsavel; vazio traz tudo"},
+		"termo":{"type":"string","maxLength":200,"description":"o nome do cliente, o número do processo, o título da tarefa ou, em documentos, o do documento, sem outra palavra; vale para todo assunto e é obrigatório em responsavel; vazio traz tudo"},
 		"de":{"type":"string","maxLength":10,"description":"AAAA-MM-DD, o primeiro dia do período, incluído; só em prazos e audiencias; vazio, prazos traz também o vencido"},
 		"ate":{"type":"string","maxLength":10,"description":"AAAA-MM-DD, o último dia do período, incluído; só em prazos e audiencias; vazio é sem limite"},
 		"parte":{"type":"string","maxLength":120,"description":"o nome de uma das partes da resposta, para vir só ela, até 30 itens"},
