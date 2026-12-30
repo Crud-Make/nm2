@@ -106,7 +106,7 @@ func (a *Avaliacao) aprender(ctx context.Context, tx pgx.Tx, quem sessao.Identid
 	if dono == (donoDaAvaliacao{}) { // a do escritório todos leem
 		disse = sugestao.RespostaDada
 	} else if dono.cliente.Valid && quem.Papel.Alcanca(sessao.Admin) { // a do cliente, o atendente dele também (spec 115, item 17)
-		if leu, err := leuSoDaDirecao(ctx, tx, quem, m.ConversaID, mensagem, soltas(ctx, tx, quem)); err != nil {
+		if leu, err := leuSoDaDirecao(ctx, tx, quem, m.ConversaID, mensagem, soltas(ctx, tx, quem), comAResposta); err != nil {
 			return false, nil, err
 		} else if leu {
 			disse = ""
@@ -155,7 +155,7 @@ func donoDaCorrecao(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, mens
 	if cliente.Valid {
 		privada, err := origemPrivada(ctx, tx, quem.TenantID, m.ConversaID, mensagem, soltas(ctx, tx, quem), m.Pergunta, m.Texto, motivo, certa)
 		if !privada && err == nil && !quem.Papel.Alcanca(sessao.Admin) { // a da direção é dele, sem o que o Caco respondeu (aprender)
-			privada, err = leuFonteRestrita(ctx, tx, quem, m.ConversaID, mensagem)
+			privada, err = leuFonteRestrita(ctx, tx, quem, m.ConversaID, mensagem, comAResposta)
 		}
 		if privada || err != nil {
 			return pessoa, err

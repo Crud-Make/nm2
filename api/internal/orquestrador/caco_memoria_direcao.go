@@ -101,25 +101,34 @@ func ficaComAPessoa(ctx context.Context, b db.DBTX, quem sessao.Identidade, conv
 		return privada, err
 	}
 	if quem.Papel.Alcanca(sessao.Admin) { // só a direção lê dado só dela
-		return leuSoDaDirecao(ctx, b, quem, conversa, ate, livres)
+		return leuSoDaDirecao(ctx, b, quem, conversa, ate, livres, antesDaFala)
 	}
-	return leuFonteRestrita(ctx, b, quem, conversa, ate)
+	return leuFonteRestrita(ctx, b, quem, conversa, ate, antesDaFala)
 }
+
+// ateOnde diz que leitura da base conta. A memória sai do que a pessoa disse: só conta o que veio antes da última fala dela, porque a
+// busca que respondeu essa fala não pode tê-la ditado (spec 117). A proposta e a correção saem da resposta: conta tudo.
+type ateOnde bool
+
+const (
+	antesDaFala  ateOnde = true
+	comAResposta ateOnde = false
+)
 
 // leuSoDaDirecao diz se a conversa até a mensagem dada pode ter trazido dado que nem toda a equipe vê: pela ferramenta do pedido ou pela
 // fonte restrita.
-func leuSoDaDirecao(ctx context.Context, b db.DBTX, quem sessao.Identidade, conversa, ate pgtype.UUID, soltas map[string]bool) (bool, error) {
+func leuSoDaDirecao(ctx context.Context, b db.DBTX, quem sessao.Identidade, conversa, ate pgtype.UUID, soltas map[string]bool, conta ateOnde) (bool, error) {
 	if leu, err := usouForaDe(ctx, db.New(b), quem.TenantID, conversa, ate, ferramentasParaTodos, soltas); leu || err != nil {
 		return leu, err
 	}
-	return leuFonteRestrita(ctx, b, quem, conversa, ate)
+	return leuFonteRestrita(ctx, b, quem, conversa, ate, conta)
 }
 
 // leuFonteRestrita diz se a base devolveu na conversa até a mensagem dada uma fonte só da direção ou de uma área (spec 116, item 29),
 // também na busca antecipada, que não fica no pedido.
-func leuFonteRestrita(ctx context.Context, b db.DBTX, quem sessao.Identidade, conversa, ate pgtype.UUID) (bool, error) {
+func leuFonteRestrita(ctx context.Context, b db.DBTX, quem sessao.Identidade, conversa, ate pgtype.UUID, conta ateOnde) (bool, error) {
 	fontes, err := db.New(b).FontesLidasNaTroca(ctx, db.FontesLidasNaTrocaParams{TenantID: quem.TenantID, UsuarioID: quem.UsuarioID,
-		ConversaID: conversa, Ate: ate, Limite: falasDaOrigem})
+		ConversaID: conversa, Ate: ate, Limite: falasDaOrigem, SoAntesDaFala: bool(conta)})
 	if err != nil {
 		return false, fmt.Errorf("fontes da troca: %w", err)
 	}

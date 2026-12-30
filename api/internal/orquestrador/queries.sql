@@ -303,7 +303,8 @@ WHERE NOT u.do_agente;
 
 -- name: FontesLidasNaTroca :many
 -- As fontes da base que a pessoa recebeu desde a primeira das últimas @limite mensagens da conversa até @ate. A consulta não
--- guarda o pedido: outra conversa dela no mesmo intervalo também conta, para o lado seguro.
+-- guarda o pedido: outra conversa dela no mesmo intervalo também conta, para o lado seguro. @so_antes_da_fala deixa de fora o que
+-- foi lido depois da última fala dela: a busca que respondeu a fala não pode ter ditado o que ela já tinha escrito (spec 117).
 SELECT DISTINCT unnest(c.fontes)::text AS fonte
 FROM consultas_agente_interno c
 WHERE c.tenant_id = @tenant_id AND c.usuario_id = @usuario_id AND c.criada_em >= (
@@ -313,7 +314,12 @@ WHERE c.tenant_id = @tenant_id AND c.usuario_id = @usuario_id AND c.criada_em >=
           AND (m.criada_em, m.id) <= (SELECT a.criada_em, a.id FROM chat_mensagens a
                                       WHERE a.tenant_id = @tenant_id AND a.conversa_id = @conversa_id AND a.id = @ate)
         ORDER BY m.criada_em DESC, m.id DESC
-        LIMIT @limite) u);
+        LIMIT @limite) u)
+  AND (NOT @so_antes_da_fala::boolean OR c.criada_em < COALESCE((
+    SELECT max(f.criada_em) FROM chat_mensagens f
+    WHERE f.tenant_id = @tenant_id AND f.conversa_id = @conversa_id AND NOT f.do_agente
+      AND (f.criada_em, f.id) <= (SELECT a.criada_em, a.id FROM chat_mensagens a
+                                  WHERE a.tenant_id = @tenant_id AND a.conversa_id = @conversa_id AND a.id = @ate)), 'infinity'));
 
 -- name: TravarPesquisasWebCaco :exec
 -- Spec 107, item 13. Primeiro comando da transação que reserva: um por vez no tenant, para a conta do dia ver o que o

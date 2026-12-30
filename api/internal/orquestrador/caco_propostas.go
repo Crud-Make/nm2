@@ -74,7 +74,7 @@ func sugestaoDe(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, mensagem
 func respostaParaTodos(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, mensagem pgtype.UUID, m db.MensagemDoCacoParaAvaliarRow) (string, error) {
 	fora, err := trocaLeuTarefa(ctx, db.New(tx), quem.TenantID, m.ConversaID, mensagem, nil)
 	if err == nil && !fora && quem.Papel.Alcanca(sessao.Admin) {
-		fora, err = leuSoDaDirecao(ctx, tx, quem, m.ConversaID, mensagem, nil)
+		fora, err = leuSoDaDirecao(ctx, tx, quem, m.ConversaID, mensagem, nil, comAResposta)
 	}
 	if err == nil && !fora {
 		fora, err = conhecimento.CitaCaso(ctx, tx, quem.TenantID, m.Texto)

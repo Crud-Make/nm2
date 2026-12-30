@@ -626,18 +626,25 @@ WHERE c.tenant_id = $1 AND c.usuario_id = $2 AND c.criada_em >= (
                                       WHERE a.tenant_id = $1 AND a.conversa_id = $3 AND a.id = $4)
         ORDER BY m.criada_em DESC, m.id DESC
         LIMIT $5) u)
+  AND (NOT $6::boolean OR c.criada_em < COALESCE((
+    SELECT max(f.criada_em) FROM chat_mensagens f
+    WHERE f.tenant_id = $1 AND f.conversa_id = $3 AND NOT f.do_agente
+      AND (f.criada_em, f.id) <= (SELECT a.criada_em, a.id FROM chat_mensagens a
+                                  WHERE a.tenant_id = $1 AND a.conversa_id = $3 AND a.id = $4)), 'infinity'))
 `
 
 type FontesLidasNaTrocaParams struct {
-	TenantID   pgtype.UUID
-	UsuarioID  pgtype.UUID
-	ConversaID pgtype.UUID
-	Ate        pgtype.UUID
-	Limite     int32
+	TenantID      pgtype.UUID
+	UsuarioID     pgtype.UUID
+	ConversaID    pgtype.UUID
+	Ate           pgtype.UUID
+	Limite        int32
+	SoAntesDaFala bool
 }
 
 // As fontes da base que a pessoa recebeu desde a primeira das últimas @limite mensagens da conversa até @ate. A consulta não
-// guarda o pedido: outra conversa dela no mesmo intervalo também conta, para o lado seguro.
+// guarda o pedido: outra conversa dela no mesmo intervalo também conta, para o lado seguro. @so_antes_da_fala deixa de fora o que
+// foi lido depois da última fala dela: a busca que respondeu a fala não pode ter ditado o que ela já tinha escrito (spec 117).
 func (q *Queries) FontesLidasNaTroca(ctx context.Context, arg FontesLidasNaTrocaParams) ([]string, error) {
 	rows, err := q.db.Query(ctx, fontesLidasNaTroca,
 		arg.TenantID,
@@ -645,6 +652,7 @@ func (q *Queries) FontesLidasNaTroca(ctx context.Context, arg FontesLidasNaTroca
 		arg.ConversaID,
 		arg.Ate,
 		arg.Limite,
+		arg.SoAntesDaFala,
 	)
 	if err != nil {
 		return nil, err
