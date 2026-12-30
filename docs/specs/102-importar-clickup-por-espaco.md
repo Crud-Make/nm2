@@ -58,7 +58,7 @@
    pasta e o espaço que estão acima. Lugar privado, sem resposta clara ou que ficou privado depois = bloqueio do tipo `doc`, e as páginas não são
    lidas. Esse bloqueio não segura o marco, porque os Docs são relidos em toda rodada. Se o ClickUp não disser em que espaço o Doc está, o
    bloqueio aparece mesmo com espaço escolhido, sem dizer o espaço. O Doc solto no workspace não tem lugar para conferir: não é lido nem
-   guardado, só conta em `docsSemCliente`.
+   guardado; na importação do workspace inteiro, conta em `docsSemCliente` e fica entre os pendentes, com o link (cenário 18).
 10. **Conflito não sobrescreve.** A cada gravação guarda-se o resumo de cada campo como veio do ClickUp e como ficou no NM. Ao reler:
     só o ClickUp mudou = atualiza; só o NM mudou = fica o NM; os dois mudaram = conflito: **nada** da tarefa é gravado, e o conflito mostra os
     campos com o valor de cada lado. Apagar a tarefa no NM conta como mudança no NM. Comentário novo entra sempre; o editado no NM não é
