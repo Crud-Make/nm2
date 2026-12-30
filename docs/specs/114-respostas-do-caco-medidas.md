@@ -19,7 +19,8 @@ A régua é por texto: aprova resposta com o dado certo e conclusão ruim. Por i
 
 São 116 casos desde 29/12/2026: os 70 da medição abaixo e 46 da auditoria da spec 115 (memória em conversa nova, pendências da Controladoria,
 pergunta pública depois de uma tarefa, clientes, tarefas, procedimentos e ordem escondida em pendência e em material). `caco_respostas_prova_test.go`
-confere sem chave que a resposta de cada caso novo está na fonte certa. **Falta medir os 46 com o modelo real.**
+confere sem chave que a fonte certa tem a resposta de cada caso novo (nos 5 jurídicos, só que o tema sai sem nome da conversa).
+**Falta medir os 46 com o modelo real.**
 
 ## Comportamento esperado
 

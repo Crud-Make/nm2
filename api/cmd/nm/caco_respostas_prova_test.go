@@ -46,7 +46,8 @@ type provador struct {
 	materiais []materialDaBateria
 }
 
-// Cada caso novo tem a resposta na fonte certa. O que passa aqui prova o caso, não o Caco: se ele acerta, só o modelo real diz.
+// Cada caso novo tem a resposta na fonte certa; no jurídico, só o tema que sai é provado. O que passa aqui prova o caso, não o Caco: se ele
+// acerta, só o modelo real diz.
 func TestCasosComGabaritoProvadoSemModelo(t *testing.T) {
 	pool, bateria := testebanco.Pool(t), lerBateria(t)
 	p := provador{cfg: configDeTeste(t), pool: pool, pessoas: escritorioFicticio(t, pool), materiais: bateria.Materiais}
