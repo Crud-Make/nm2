@@ -23,7 +23,7 @@ func (b base) reformulada(ctx context.Context, t *testing.T, tenant pgtype.UUID,
 		"institucional": func(ctx context.Context) (Resultado, error) { return b.s.BuscarInstitucional(ctx, tenant, pergunta, 8) },
 	} {
 		ctx, r := ComReformulacao(ctx, true)
-		r.Entregar("", textos)
+		r.Entregar("", "", textos)
 		res, err := buscar(ctx)
 		if err != nil {
 			t.Fatalf("%s: %v", nome, err)
@@ -183,7 +183,7 @@ func TestPerguntaCompleta(t *testing.T) {
 	}
 	for completa, quer := range map[string]string{"": "crua", "inteira": "inteira"} {
 		ctx, r := ComReformulacao(t.Context(), true)
-		go r.Entregar(completa, []string{"outra"})
+		go r.Entregar(completa, "", []string{"outra"})
 		if p := PerguntaCompleta(ctx, "crua"); p != quer {
 			t.Errorf("completa %q = %q", completa, p)
 		}

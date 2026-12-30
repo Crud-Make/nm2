@@ -45,7 +45,7 @@ type CacoMemoria struct {
 }
 
 func cacoMemoriaDe(quem sessao.Identidade, m db.CacoMemoria, nome, cliente string) CacoMemoria {
-	out := CacoMemoria{PodeEditar: podeMudar(quem, doEscritorio(m)), ID: m.ID.String(), UsuarioNome: nome, ClienteNome: cliente, Tipo: m.Tipo, Texto: m.Texto, CriadaEm: m.CriadaEm.Time,
+	out := CacoMemoria{PodeEditar: podeMudar(quem, doEscritorio(m)), ID: m.ID.String(), UsuarioNome: nome, ClienteNome: cliente, Tipo: m.Tipo, Texto: semSegredo(m.Texto), CriadaEm: m.CriadaEm.Time,
 		AtualizadaEm: m.AtualizadaEm.Time}
 	if m.UsuarioID.Valid {
 		out.UsuarioID = m.UsuarioID.String()
@@ -108,7 +108,7 @@ func (n *Memorias) ListarMemorias(ctx context.Context, quem sessao.Identidade, e
 	q := db.New(n.pool)
 	ms, err := soVisiveis(ctx, n.pool, quem, memoriasNaTela, func(pagina, pular int32) ([]db.ListarCacoMemoriasTelaRow, error) {
 		return q.ListarCacoMemoriasTela(ctx, db.ListarCacoMemoriasTelaParams{TenantID: quem.TenantID,
-			UsuarioID: quem.UsuarioID, Escopo: escopo, Limite: pagina, Pular: pular})
+			UsuarioID: quem.UsuarioID, Direcao: quem.Papel.Alcanca(sessao.Admin), Escopo: escopo, Limite: pagina, Pular: pular})
 	}, func(m db.ListarCacoMemoriasTelaRow) string { return m.CacoMemoria.Texto })
 	if err != nil {
 		return nil, fmt.Errorf("listar memórias do Caco: %w", err)
@@ -120,10 +120,11 @@ func (n *Memorias) ListarMemorias(ctx context.Context, quem sessao.Identidade, e
 	return out, nil
 }
 
-// verMemoria lê a própria, a do escritório ou a de cliente, mesmo esquecida; a que cita tarefa privada que a pessoa não vê é
-// ErrNaoEncontrada, igual à alheia.
+// verMemoria lê a própria, a do escritório ou a de cliente, mesmo esquecida; a que cita tarefa privada que a pessoa não vê e a do
+// cliente travado, para quem não é da direção, são ErrNaoEncontrada, igual à alheia.
 func (n *Memorias) verMemoria(ctx context.Context, quem sessao.Identidade, id pgtype.UUID) (db.CacoMemoria, error) {
-	m, err := db.New(n.pool).VerCacoMemoria(ctx, db.VerCacoMemoriaParams{TenantID: quem.TenantID, ID: id, UsuarioID: quem.UsuarioID})
+	m, err := db.New(n.pool).VerCacoMemoria(ctx, db.VerCacoMemoriaParams{TenantID: quem.TenantID, ID: id, UsuarioID: quem.UsuarioID,
+		Direcao: quem.Papel.Alcanca(sessao.Admin)})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return m, ErrNaoEncontrada
 	}
@@ -156,7 +157,7 @@ func (n *Memorias) EditarMemoria(ctx context.Context, quem sessao.Identidade, id
 	if err != nil {
 		return CacoMemoria{}, err
 	}
-	texto, tipo = cmp.Or(texto, atual.Texto), cmp.Or(tipo, atual.Tipo) // PATCH parcial: completa com o que era
+	texto, tipo = semSegredo(cmp.Or(texto, atual.Texto)), cmp.Or(tipo, atual.Tipo) // PATCH parcial: completa com o que era
 	if !atual.UsuarioID.Valid && texto != atual.Texto {
 		privada, err := citaPrivada(ctx, n.pool, quem.TenantID, texto)
 		if err != nil {

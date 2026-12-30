@@ -21,7 +21,7 @@ var (
 		`(?:office|windows|microsoft|trt|trf|tj[a-z]{2}|pje|covid|cid|nr|lc|ec)-?\d+\w?)$`)
 	// numerado é a palavra que diz de que é o número seguinte.
 	numerado = regexp.MustCompile(`(?i)^(?:processo|protocolo|requerimento|benef[íi]cio|nb|cpf|cnpj|rg|oab|pis|nit|ctps|cep|matr[íi]cula|inscri[çc][ãa]o|n[ºo°]|` +
-		`tel|telefone|fone|cel|celular|whats(?:app)?|zap|ramal|conta|ag|ag[êe]ncia|guich[êe]|sala|ids?|art|artigo|fls?|lote|lei|nbr|nota|nf|boleto|pedido|chamado|r\$)$`)
+		`s[ée]rie|tel|telefone|fone|cel|celular|whats(?:app)?|zap|ramal|conta|ag|ag[êe]ncia|guich[êe]|sala|ids?|art|artigo|fls?|lote|lei|nbr|nota|nf|boleto|pedido|chamado|r\$)$`)
 	soNumeros    = regexp.MustCompile(`^\d+$`)
 	letraENumero = regexp.MustCompile(`^[\pL\d.]+$`)
 	// palavraDeSenha só tem o que cabe numa senha: "Rg:00.000" e "[link](x)" não têm.

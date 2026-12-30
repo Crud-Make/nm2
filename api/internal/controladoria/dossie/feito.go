@@ -68,14 +68,19 @@ func (l *leitor) fatosDasTarefas(ctx context.Context) error {
 	}
 	fatos := make([]fato, len(fs))
 	for i, f := range fs {
-		tipo, oQue := "tarefa concluída", seguro("", f.Titulo)
-		if f.Comentario {
-			tipo, oQue = "comentário", seguro("Na tarefa “"+curto(f.Titulo)+"”: ", f.Texto)
+		tipo, oQue, titulo := "tarefa concluída", seguro("", f.Titulo), "“"+curto(f.Titulo)+"”"
+		switch f.Tipo {
+		case docliente.Comentario:
+			tipo, oQue = "comentário", seguro("Na tarefa "+titulo+": ", f.Texto)
+		case docliente.MudancaDeStatus:
+			tipo, oQue = "mudança de status", seguro("Tarefa "+titulo+": passou para ", legivel(f.Texto))
+		case docliente.ItemMarcado:
+			tipo, oQue = "item de checklist", seguro("Na tarefa "+titulo+", item marcado como feito: ", f.Texto)
 		}
 		if f.DaImportacao {
 			oQue += " (a data é a da importação, não a do fato)"
 		} else if f.NoClickUp {
-			oQue += " (concluída no ClickUp, que não diz por quem)"
+			oQue += " (no ClickUp, que não diz por quem)"
 		}
 		fatos[i] = fato{Fato{hora(f.Em), tipo, f.Quem, oQue, linkDaTarefa + f.TarefaID.String(), f.IDClickUp}, f.Em, f.Providencia}
 	}

@@ -119,8 +119,9 @@ var (
 		nomeDeSenha + `|pin)\b|\b(?:` + nomeDeSenha + `|pin)\b(?:[^\n]{0,60}\?|(?:\s+\S+)?$)|^\W*(?:` + nomeDeSenha + `)\b[^\n\d:;|]{0,60}$`)
 	comHora    = regexp.MustCompile(`^\s*(?:>\s*)?(?:\[|\d{1,2}/)`)
 	pedeCodigo = regexp.MustCompile(`(?i)\bc[óo]digo\b[^\n]{0,60}\?`)
-	// soUmaPalavra é a mensagem com uma palavra só, depois da hora e do nome de quem fala.
-	soUmaPalavra = regexp.MustCompile(`^(\s*(?:>\s*)?(\[[^\]\n]{5,40}\]\s*|\d{1,2}/\d{1,2}[^\n-]{0,20}-\s*)?(?:[^:\n]{1,40}:\s+)?)([^\s"{}<>()\[\]\\;|]{4,40})(\)?\s*)$`)
+	// soUmaPalavra é a mensagem com uma palavra só, depois da hora, do nome de quem fala e do "é" ("É X", "agora é X, tudo junto").
+	soUmaPalavra = regexp.MustCompile(`^(\s*(?:>\s*)?(\[[^\]\n]{5,40}\]\s*|\d{1,2}/\d{1,2}[^\n-]{0,20}-\s*)?(?:[^:\n]{1,40}:\s+)?` +
+		`(?i:(?:agora\s+)?(?:` + verbo + `)\s+)?)([^\s"{}<>()\[\]\\;|,]{4,40})(\)?(?:,[^\n]*)?\s*)$`)
 )
 
 // respostas é em quantas linhas, depois do pedido, a senha ainda pode vir.

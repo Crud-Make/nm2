@@ -29,3 +29,14 @@ func Propor(ctx context.Context, a *Acao) {
 		p.Proposta = a
 	}
 }
+
+// Lembrou marca que esta pergunta gravou o que a pessoa pediu para lembrar, que é a ação dela (spec 116, item 20): o cartão já montado
+// sai e nenhum outro abre. tirou diz se havia um.
+func Lembrou(ctx context.Context) (tirou bool) {
+	p := DoPortao(ctx)
+	if p == nil {
+		return false
+	}
+	tirou, p.Proposta, p.Lembrou = p.Proposta != nil, nil, true
+	return tirou
+}

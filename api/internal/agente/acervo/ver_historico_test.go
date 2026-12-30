@@ -117,7 +117,7 @@ func TestHistorico_ClienteTravadoVoltaSoOAviso(t *testing.T) {
 	if !strings.Contains(d, aviso) || strings.Index(d, `"pasta"`) > strings.Index(d, `"feito"`) {
 		t.Errorf("devolvido = %s", d)
 	}
-	for _, campo := range []string{"pasta.restrito", "pasta.processamentoTravado"} {
+	for _, campo := range []string{"pasta.restrito", "pasta.processamentoTravado", "tarefasSemPasta"} {
 		if !strings.Contains(VerHistoricoDoCliente.Descricao, campo) {
 			t.Errorf("a ferramenta não explica %s", campo)
 		}

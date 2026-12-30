@@ -739,11 +739,10 @@ WHERE x.ordem <= @teto::integer
 ORDER BY x.data_movimento DESC, x.recebido_em DESC, x.id DESC;
 
 -- name: PastasDosProcessos :many
--- Spec 115, seção C: o nome das pastas do contato de cada processo, também as arquivadas, porque a tela acha o processo
--- pelo nome do contato ou pelo da pasta (ListarProcessos). Processo sem pasta não volta.
-SELECT p.id AS processo_id, string_agg(cl.nome, ' ' ORDER BY cl.nome, cl.id)::text AS nomes
+-- Spec 115, seção C: a pasta do contato de cada processo, também a arquivada, porque a tela acha o processo pelo nome do
+-- contato ou pelo da pasta (ListarProcessos). É uma só: um contato fica em no máximo uma pasta (0069). Processo sem pasta não volta.
+SELECT p.id AS processo_id, cl.id AS cliente_id, cl.nome
 FROM processos p
 JOIN clientes_contatos cc ON cc.tenant_id = p.tenant_id AND cc.contato_id = p.contato_id
 JOIN clientes cl ON cl.tenant_id = cc.tenant_id AND cl.id = cc.cliente_id
-WHERE p.tenant_id = sqlc.arg(tenant_id)
-GROUP BY p.id;
+WHERE p.tenant_id = sqlc.arg(tenant_id);

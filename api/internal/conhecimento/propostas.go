@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/Crud-Make/nm2/api/internal/conhecimento/internal/db"
+	"github.com/Crud-Make/nm2/api/internal/conhecimento/segredo"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 )
 
@@ -75,7 +76,7 @@ func (s *Servico) Sugerir(ctx context.Context, quem sessao.Identidade, g Sugesta
 
 // proporNa devolve em contar o recado à direção, só da proposta que ainda não estava na fila; roda depois do commit.
 func proporNa(ctx context.Context, s *Servico, tx pgx.Tx, quem sessao.Identidade, g Sugestao) (foi bool, contar func(), err error) {
-	pergunta, resposta := limparPergunta(g.Pergunta), limparResposta(g.Resposta)
+	pergunta, resposta := limparPar(g.Pergunta, g.Resposta)
 	cita := false
 	if foi = pergunta != "" && resposta != ""; foi {
 		if cita, err = CitaCaso(ctx, tx, quem.TenantID, g.Pergunta, g.RespostaDada, g.Resposta); err != nil {
@@ -111,7 +112,7 @@ func retirarSugestao(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, men
 
 func sugerirNa(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, g Sugestao) (db.SugerirConhecimentoRow, error) {
 	p, err := db.New(tx).SugerirConhecimento(ctx, db.SugerirConhecimentoParams{TenantID: quem.TenantID, Pergunta: g.Pergunta,
-		PerguntaChave: chaveDoTexto(g.Pergunta), RespostaDada: g.RespostaDada, RespostaSugerida: g.Resposta,
+		PerguntaChave: chaveDoTexto(g.Pergunta), RespostaDada: segredo.TrocarResposta(g.Pergunta, g.RespostaDada), RespostaSugerida: g.Resposta,
 		RespostaChave: chaveDoTexto(g.Resposta), AutorID: quem.UsuarioID, MensagemID: g.Mensagem})
 	if err != nil {
 		return p, fmt.Errorf("gravar sugestão: %w", err)

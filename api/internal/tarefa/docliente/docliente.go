@@ -15,16 +15,23 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/tarefa/internal/db"
 )
 
-// Feito é uma tarefa concluída ou um comentário nela.
+// Os tipos de Feito, como a query os escreve.
+const (
+	Comentario      = "comentario"
+	MudancaDeStatus = "status" // Texto é o nome do status para onde a tarefa foi
+	ItemMarcado     = "item"   // Texto é o checklist, o item de cima e o item
+)
+
+// Feito é uma tarefa concluída (Tipo "conclusao") ou o que fizeram nela.
 type Feito struct {
 	TarefaID      pgtype.UUID
 	IDClickUp     string
-	Comentario    bool
+	Tipo          string
 	Titulo, Texto string
 	Quem          string
 	Em            time.Time
 	DaImportacao  bool // a data é a da importação, não a do fato
-	NoClickUp     bool // concluída lá, na data de lá; a API não diz por quem
+	NoClickUp     bool // concluída ou mudada de status lá, na data de lá; a API não diz por quem
 	Providencia   bool // feito por pessoa, agente ou automação, no NM ou no ClickUp
 }
 
@@ -40,8 +47,8 @@ func Feitos(ctx context.Context, b tarefa.Banco, quem sessao.Identidade, cliente
 	for i, l := range linhas {
 		total = int(l.Total)
 		autor, texto := autoria(l)
-		fs[i] = Feito{TarefaID: l.ID, IDClickUp: l.IDClickup, Comentario: l.Comentario, Titulo: l.Descricao, Texto: texto,
-			Quem: autor, Em: l.Em.Time, DaImportacao: l.DaImportacao, NoClickUp: l.Fonte == "clickup", Providencia: l.Providencia}
+		fs[i] = Feito{TarefaID: l.ID, IDClickUp: l.IDClickup, Tipo: l.Tipo, Titulo: l.Descricao, Texto: texto, Quem: autor,
+			Em: l.Em.Time, DaImportacao: l.DaImportacao, NoClickUp: l.Fonte == "clickup", Providencia: l.Providencia}
 	}
 	return fs, total, nil
 }

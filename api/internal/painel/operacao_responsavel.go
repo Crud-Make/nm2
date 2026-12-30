@@ -30,7 +30,10 @@ func filtrarPeloTermo(l *leituraDaOperacao, p PedidoDaOperacao) error {
 	if termo == "" || p.Assunto == OperacaoResponsavel {
 		return nil
 	}
-	if l.termo = palavrasDoTermo(processo.FormatarCNJ(termo)); len(l.termo) == 0 {
+	if strings.Trim(termo, "0123456789") == "" { // FormatarCNJ parte qualquer texto de 20 letras, e o nome não seria achado
+		termo = processo.FormatarCNJ(termo)
+	}
+	if l.termo = palavrasDoTermo(termo); len(l.termo) == 0 {
 		return semTermo
 	}
 	return nil
@@ -67,16 +70,14 @@ func doTermo(l *leituraDaOperacao, it ItemOperacao) bool {
 	return len(l.termo) == 0 || (it.Nome != tarefa.TituloOculto && casa(l.termo, it.Nome, it.Cliente, it.achar, l.pastas[it.Link]))
 }
 
-// lerPastas dá a doTermo o nome da pasta, por onde a tela também acha o processo; sem termo não há o que ler.
+// lerPastas dá a doTermo o nome da pasta, por onde a tela também acha o processo, e a clienteDoItem de quem ele é.
 func lerPastas(ctx context.Context, l *leituraDaOperacao) {
-	if len(l.termo) == 0 {
-		return
-	}
 	l.tentar(ctx, "pastas dos processos", func(ctx context.Context) error {
-		ps, err := processo.Pastas(ctx, l.Banco, l.quem.TenantID)
-		l.pastas = make(map[string]string, len(ps))
-		for id, nomes := range ps {
-			l.pastas[linkDoProcesso(id.String())] = nomes
+		ps, clientes, err := processo.Pastas(ctx, l.Banco, l.quem.TenantID)
+		l.pastas, l.clientes = make(map[string]string, len(ps)), make(map[string]pgtype.UUID, len(ps))
+		for id, pasta := range ps {
+			link := linkDoProcesso(id.String())
+			l.pastas[link], l.clientes[link] = pasta, clientes[id]
 		}
 		return err
 	})
@@ -93,6 +94,7 @@ func (l *leituraDaOperacao) verResponsavel(ctx context.Context, termo string) er
 		return semTermo
 	}
 	l.out.Vazio = nadaComOTermo
+	lerPastas(ctx, l)
 	if len(procurarEmTudo(ctx, l, ps)) > 0 || arquivadaOuSemResposta(ctx, l, termo) {
 		return nil
 	}
@@ -163,7 +165,7 @@ func (l *leituraDaOperacao) pastasCom(ctx context.Context, ps []string) (itens [
 	for _, c := range pg.Itens {
 		if casa(ps, c.Nome) {
 			itens = append(itens, ItemOperacao{Nome: "Pasta de " + c.Nome, Motivos: []string{"responde pela pasta"},
-				Link: "/controladoria/" + c.ID, donos: donosDaPasta(c)})
+				Link: "/controladoria/" + c.ID, donos: donosDaPasta(c), cliente: idDe(c.ID)})
 		}
 	}
 	return itens, err
@@ -177,7 +179,7 @@ func (l *leituraDaOperacao) processosCom(ctx context.Context, ps []string) (iten
 	donos, err := processo.Responsaveis(ctx, l.Banco, l.quem.TenantID)
 	for _, p := range todos {
 		it := itemDoProcesso(p, donos[p.ID], "", "responde pelo processo")
-		if it.tipos = nil; casa(ps, it.Nome, p.NumeroCNJ, it.Cliente, p.ParteContraria) {
+		if it.tipos = nil; casa(ps, it.Nome, p.NumeroCNJ, it.Cliente, p.ParteContraria, l.pastas[it.Link]) {
 			itens = append(itens, it)
 		}
 	}
@@ -213,7 +215,7 @@ func concluidasCom(ctx context.Context, l *leituraDaOperacao, ps []string) ([]It
 	for i, t := range ts {
 		itens[i] = ItemOperacao{Nome: t.Descricao, Cliente: t.ClienteNome, Motivos: []string{motivoDaConcluida(t, nomes)},
 			Quando: t.ConcluidaEm.In(fusoSP).Format(formatoHora), Tempo: haQuanto(l.agora, t.ConcluidaEm), Link: "/tarefas?aberto=" + t.ID.String(),
-			donos: t.Responsaveis, peso: -int(t.ConcluidaEm.Unix())} // a mais nova primeiro
+			donos: t.Responsaveis, cliente: t.ClienteID, peso: -int(t.ConcluidaEm.Unix())} // a mais nova primeiro
 	}
 	return itens, err
 }

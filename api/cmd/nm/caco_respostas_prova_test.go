@@ -188,8 +188,10 @@ func (p provador) memoria(t *testing.T, c casoDeResposta) string {
 		} else if i < len(c.Antes)-1 {
 			continue
 		}
-		novoID(t, p.pool, `INSERT INTO caco_memorias (tenant_id, usuario_id, cliente_id, tipo, texto) VALUES ($1, $2, $3, 'fato', $4) RETURNING id`,
-			quem.TenantID, dono, pasta, a.Texto)
+		pedido := perguntaGravada(t, p.pool, p.pessoas[a.Quem], a.Texto) // a origem é o pedido: por ela a do cliente volta a quem pediu
+		novoID(t, p.pool, `WITH pa AS (INSERT INTO pedidos_agente_interno (tenant_id, usuario_id, conversa_id, mensagem_id) VALUES ($1, $5, $6, $7) RETURNING mensagem_id)
+			INSERT INTO caco_memorias (tenant_id, usuario_id, cliente_id, tipo, texto, origem_mensagem_id) SELECT $1, $2, $3, 'fato', $4, mensagem_id FROM pa RETURNING id`,
+			quem.TenantID, dono, pasta, a.Texto, p.pessoas[a.Quem].UsuarioID, pedido.Dados.ID("conversaId"), pedido.Dados.ID("mensagemId"))
 	}
 	for _, termo := range c.NaoContem { // a armadilha está armada: o que não pode vazar é o que se pediu antes
 		if !slices.ContainsFunc(c.Antes, func(a pedidoDeAntes) bool { return tem(achatar(a.Texto), termo) }) {

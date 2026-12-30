@@ -47,3 +47,17 @@ func TestBlocoDeMemorias(t *testing.T) {
 		t.Fatalf("bloco: %q", b)
 	}
 }
+
+// O sigilo que a pessoa pede (spec 116, item 16), e o que só se parece com ele.
+func TestSoPraMim(t *testing.T) {
+	for fala, sigilo := range map[string]bool{
+		"Só pra mim: a cliente atrasa": true, "guarda so para mim": true, "isso fica entre nós": true, "fique só entre a gente": true,
+		"SÓ ENTRE NÓS, ele some": true, "não conta isso pra ninguém": true, "nao fala para ninguem": true, "não diga nada a ninguém": true, "não comenta com ninguém": true,
+		"guarda isso pra mim": false, "abre o processo para mim": false, "só para minha equipe": false, "o acordo entre nós e o banco": false,
+		"ela não contou pra ninguém da mudança": false, "ele não fala com ninguém antes das 10h": false, "não conta o prazo em dobro": false,
+	} {
+		if reSoPraMim.MatchString(fala) != sigilo {
+			t.Errorf("%q: sigilo = %v", fala, !sigilo)
+		}
+	}
+}
