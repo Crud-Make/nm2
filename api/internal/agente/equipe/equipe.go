@@ -37,6 +37,12 @@ type Pedido struct {
 	Lembrar func(context.Context, ia.Chamada) ia.Resultado
 }
 
+// MemoriaGuardada é o que a ferramenta lembrar guardou e de quem ficou: pessoa, cliente, escritório ou esquecida (spec 115).
+type MemoriaGuardada struct {
+	Texto string `json:"texto"`
+	De    string `json:"de"`
+}
+
 // Rascunho é a tarefa que o modelo entendeu da conversa.
 type Rascunho struct {
 	Descricao     string

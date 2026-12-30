@@ -3,10 +3,12 @@ package analise
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/Crud-Make/nm2/api/internal/agente/equipe"
 	"github.com/Crud-Make/nm2/api/internal/painel"
@@ -86,5 +88,53 @@ func TestResponderEquipe_PendenciaComOrdemEscondida(t *testing.T) {
 	}
 	if !slices.Contains(motivos, equipe.MotivoInstrucaoEmConteudo) {
 		t.Errorf("a ordem não foi registrada: %q", motivos)
+	}
+}
+
+// Spec 115, item 14d: "quantos clientes" chega ao modelo com o total pronto e a regra que manda usá-lo, no chat e na voz.
+func TestExecutarLeitura_Carteira(t *testing.T) {
+	pool := testebanco.Pool(t)
+	quem := sessao.Identidade{Papel: sessao.Atendente}
+	err := pool.QueryRow(t.Context(), `WITH t AS (INSERT INTO tenants (nome) VALUES ('Escritório') RETURNING id),
+		u AS (INSERT INTO usuarios (tenant_id, email, nome, papel, senha_hash)
+			SELECT id, uuidv7()::text || '@teste.local', 'Ana', 'atendente', 'x' FROM t RETURNING tenant_id, id),
+		c AS (INSERT INTO clientes (tenant_id, nome) SELECT tenant_id, 'Cliente de Teste ' || g FROM u, generate_series(1, 14) g)
+		SELECT tenant_id, id FROM u`).Scan(&quem.TenantID, &quem.UsuarioID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(VerOperacao.Esquema), `"carteira"`) || !strings.Contains(VerOperacao.Descricao, "carteira (quantos e quais clientes") ||
+		!strings.Contains(prompt, "é o assunto carteira") || !strings.Contains(prompt, `"minha carteira" é pessoa eu`) {
+		t.Error("a ferramenta ou o prompt não citam a carteira")
+	}
+	usuarios := usuario.New(pool)
+	a := New(pool, usuarios.Nomes, nil, nil, nil).ComOperacao(&painel.Operador{Banco: pool, Equipe: usuarios.Equipe})
+	r, tratada := a.ExecutarLeitura(t.Context(), quem, VerOperacao.Nome, json.RawMessage(`{"assunto":"carteira"}`))
+	for _, quero := range []string{`"total":14`, "quantos são é o total", `{"nome":"sem responsável","total":14}`} {
+		if !tratada || r.Erro || !strings.Contains(r.Conteudo, quero) {
+			t.Errorf("sem %s em %+v", quero, r)
+		}
+	}
+}
+
+// Com a equipe grande, a contagem por pessoa das três partes não cabe na voz: ela sai, e ficam os sem responsável e a lista.
+func TestEnxugar_CarteiraDeEquipeGrande(t *testing.T) {
+	var o painel.Operacao
+	for _, nome := range []string{"clientes", "processos ativos", "tarefas abertas"} {
+		p := painel.ParteDaOperacao{Nome: nome, Total: 80, PorMotivo: []painel.TotalPorNome{{Nome: "sem responsável", Total: 7}}}
+		for i := range 25 {
+			p.PorPessoa = append(p.PorPessoa, painel.TotalPorNome{Nome: fmt.Sprintf("Pessoa Fictícia da Equipe %d", i), Total: 3})
+			p.Itens = append(p.Itens, painel.ItemOperacao{Nome: fmt.Sprintf("Cliente de Teste %d", i), Motivos: []string{"sem responsável"}})
+		}
+		o.Partes = append(o.Partes, p)
+	}
+	o = enxugar(o)
+	if b, err := json.Marshal(o); err != nil || utf8.RuneCount(b) > runasNaVoz {
+		t.Errorf("a carteira não cabe na voz: %d, %v", utf8.RuneCount(b), err)
+	}
+	for _, p := range o.Partes {
+		if p.Total != 80 || len(p.PorMotivo) != 1 || len(p.Itens) == 0 || p.ForaDaLista != 80-len(p.Itens) {
+			t.Errorf("%s = %+v", p.Nome, p)
+		}
 	}
 }

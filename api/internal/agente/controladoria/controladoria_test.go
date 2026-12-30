@@ -19,6 +19,7 @@ import (
 type portaFalsa struct {
 	achadas    []Pasta
 	arquivadas []Pasta
+	parecidas  []Pasta
 	guardou    []pgtype.UUID
 	pendencias []string
 	vinculou   []pgtype.UUID
@@ -26,7 +27,7 @@ type portaFalsa struct {
 }
 
 func (f *portaFalsa) BuscarPasta(context.Context, pgtype.UUID, string) (Achado, error) {
-	return Achado{Pastas: f.achadas, Arquivadas: f.arquivadas}, nil
+	return Achado{Pastas: f.achadas, Arquivadas: f.arquivadas, Parecidas: f.parecidas}, nil
 }
 func (f *portaFalsa) CriarPasta(context.Context, sessao.Identidade, string, string) (pgtype.UUID, error) {
 	f.criadas++
@@ -133,6 +134,28 @@ func TestLancar_PastaArquivadaNaoSeUsa(t *testing.T) {
 	}
 	if len(p.guardou) != 0 {
 		t.Errorf("documento da pasta arquivada foi para %v", p.guardou)
+	}
+}
+
+// Spec 115, item 13b: a pasta de nome parecido vira pergunta. Ela chega ao modelo sem id, a ação com um id qualquer é recusada e
+// o documento não vai para a pasta aberta na tela, que é de outro cliente.
+func TestLancar_PastaParecidaNaoSeUsa(t *testing.T) {
+	p := &portaFalsa{parecidas: []Pasta{{Nome: "Maria Umbuzeiro"}}}
+	f := iateste.Novo(iateste.Chamadas(chamada("1", BuscarPasta.Nome, `{"termo":"Umbuseiro"}`)),
+		iateste.Chamadas(chamada("2", RegistrarPendencia.Nome, `{"pastaId":"`+uuid(5).String()+`","tipo":"divergencia","texto":"x"}`)), iateste.Texto("ok"))
+	ctx := equipe.ComPortao(t.Context(), &equipe.Portao{Teto: equipe.NivelExecutivo})
+	if _, err := New(p, f).Lancar(ctx, equipe.Pedido{Agora: time.Now(), ClienteID: uuid(3)}, Documento{Nome: "a.pdf", Dados: []byte("x")}); err != nil {
+		t.Fatal(err)
+	}
+	ms := f.Pedidos()[1].Mensagens
+	if r := ms[len(ms)-1].Resultados[0].Conteudo; !strings.Contains(r, `"parecidas":[{"nome":"Maria Umbuzeiro"}]`) {
+		t.Errorf("resultado = %s", r)
+	}
+	if len(p.guardou) != 0 || len(p.pendencias) != 0 {
+		t.Errorf("agiu na parecida: documento em %v, pendências %v", p.guardou, p.pendencias)
+	}
+	if !strings.Contains(BuscarPasta.Descricao, "pergunte à pessoa se é aquela antes de propor qualquer ação") {
+		t.Error("a ferramenta não manda perguntar:", BuscarPasta.Descricao)
 	}
 }
 

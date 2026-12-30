@@ -12,8 +12,10 @@
 | Limpeza | A tarja de `minutas` mais os nomes cadastrados no escritório; na dúvida, não pesquisa | Confiar no modelo para não citar nomes |
 | Fontes | Só as citações da API viram link | Link escrito pelo modelo |
 | Jurídico | Só sites oficiais (`ia.DominiosOficiais`) | Web aberta para lei e julgado |
+| Pesquisas da Produção Jurídica e do MinutoNM (spec 115, item 12b) | Registradas à parte, com os termos que a API diz ter buscado (`web_search_call`), já tarjados | Só as do chat: a direção não via o que os documentos mandavam para fora |
 | Registro (muda em 29/12/2026, spec 115) | O tema exatamente como saiu, visto só pela direção; na recusa, só o motivo | Nunca gravar o tema: ninguém auditava o que saiu nem sabia por que não saiu |
 | Palavra comum (spec 115) | Lista fechada (`comuns`, em `minutas/tema_palavras.go`) do que não é nome de gente: a conversa não a tira do tema | Tirar tudo que a conversa escreve com maiúscula: a mesma pergunta pública era barrada |
+| Assunto ao lado do nome citado (spec 115) | Na sequência citada com um primeiro nome, é assunto, e não nome, a palavra que a norma federal escreve em minúscula e que menos de 100 pessoas têm como nome ou sobrenome no Censo 2022; a que também é sobrenome só é assunto dentro de expressão da lei. A lista é gerada por `scripts/gera-palavras-da-lei.py` e não vale para nome cadastrado nem para o tema longo | Tirar a sequência inteira: a pesquisa saía sem o assunto |
 | Tema acima de 200 caracteres (spec 115) | Saem só as palavras da lista fechada, a sigla pública e a norma com o número | Cortar no teto: saía o começo do caso, com o nome em minúscula |
 
 ## Consequências

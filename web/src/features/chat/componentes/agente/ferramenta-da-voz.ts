@@ -1,8 +1,8 @@
 import { rodarFerramenta } from "../../api/voz-ao-vivo";
 import { chegouAVez, type Vez } from "./vez-de-responder";
 
-// o servidor confere o "sim" pela fala gravada na conversa: estas só saem depois dela (spec 113, item 5)
-const DEPENDEM_DA_FALA = new Set(["propor_acao", "confirmar_acao"]);
+// o servidor lê o "sim" (spec 113, item 5) e o que guardar (spec 115, item 6a) da fala gravada na conversa: estas só saem depois dela
+const DEPENDEM_DA_FALA = new Set(["propor_acao", "confirmar_acao", "lembrar"]);
 const ESPERA_MAXIMA_MS = 3000;
 
 // ferramenta que volta depois de desligar encontra o canal fechado, e send() lançaria

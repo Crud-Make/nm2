@@ -1899,6 +1899,37 @@ func (q *Queries) MidiaDoAnexo(ctx context.Context, arg MidiaDoAnexoParams) (pgt
 	return midia_id, err
 }
 
+const nomesDasPastas = `-- name: NomesDasPastas :many
+SELECT id, nome, (arquivado_em IS NOT NULL)::boolean AS arquivada FROM clientes WHERE tenant_id = $1 ORDER BY nome, id
+`
+
+type NomesDasPastasRow struct {
+	ID        pgtype.UUID
+	Nome      string
+	Arquivada bool
+}
+
+// Spec 115, item 13b: só id e nome, também das arquivadas, para achar o nome escrito errado (plataforma/nome).
+func (q *Queries) NomesDasPastas(ctx context.Context, tenantID pgtype.UUID) ([]NomesDasPastasRow, error) {
+	rows, err := q.db.Query(ctx, nomesDasPastas, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []NomesDasPastasRow
+	for rows.Next() {
+		var i NomesDasPastasRow
+		if err := rows.Scan(&i.ID, &i.Nome, &i.Arquivada); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const nomesDeClientes = `-- name: NomesDeClientes :many
 SELECT id, nome FROM clientes WHERE tenant_id = $1 AND id = ANY($2::uuid[])
 `
@@ -1983,8 +2014,8 @@ func (q *Queries) PastaAtiva(ctx context.Context, arg PastaAtivaParams) (bool, e
 
 const pastaDoDossie = `-- name: PastaDoDossie :one
 
-SELECT c.id, c.nome, c.status, c.criado_em, c.arquivado_em, coalesce(adv.nome, '')::text AS advogado_nome,
-       coalesce(est.nome, '')::text AS estagiario_nome
+SELECT c.id, c.nome, c.status, c.criado_em, c.arquivado_em, c.processamento_autorizado,
+       coalesce(adv.nome, '')::text AS advogado_nome, coalesce(est.nome, '')::text AS estagiario_nome
 FROM clientes c
 LEFT JOIN usuarios adv ON adv.tenant_id = c.tenant_id AND adv.id = c.advogado_id
 LEFT JOIN usuarios est ON est.tenant_id = c.tenant_id AND est.id = c.estagiario_id
@@ -1997,13 +2028,14 @@ type PastaDoDossieParams struct {
 }
 
 type PastaDoDossieRow struct {
-	ID             pgtype.UUID
-	Nome           string
-	Status         string
-	CriadoEm       pgtype.Timestamptz
-	ArquivadoEm    pgtype.Timestamptz
-	AdvogadoNome   string
-	EstagiarioNome string
+	ID                      pgtype.UUID
+	Nome                    string
+	Status                  string
+	CriadoEm                pgtype.Timestamptz
+	ArquivadoEm             pgtype.Timestamptz
+	ProcessamentoAutorizado bool
+	AdvogadoNome            string
+	EstagiarioNome          string
 }
 
 // Spec 115, item 14b: o histórico de um cliente (controladoria/dossie).
@@ -2017,6 +2049,7 @@ func (q *Queries) PastaDoDossie(ctx context.Context, arg PastaDoDossieParams) (P
 		&i.Status,
 		&i.CriadoEm,
 		&i.ArquivadoEm,
+		&i.ProcessamentoAutorizado,
 		&i.AdvogadoNome,
 		&i.EstagiarioNome,
 	)

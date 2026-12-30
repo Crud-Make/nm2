@@ -31,6 +31,9 @@ dela: diga o total que veio (nunca conte a lista) e, numa frase só, de quem é 
 item. Só conte o que aconteceu: item fora da lista entra na resposta quando ficou algum, nunca para dizer que não ficou. Parte
 em naoResponderam é dita como não lida, nunca como zero. Janela é até que dia ela leu prazo e audiência, e qual é o próximo prazo
 de processo depois dele: diga esse dia e não conclua mais nada sobre depois dele.
+Quantos e quais clientes, processos ativos e tarefas abertas há, com quem estão e quais estão sem responsável é o assunto carteira;
+com o nome de alguém, só o que está com a pessoa, e "minha carteira" é pessoa eu. Se a pergunta é só quantos, responda com o total
+da parte e não liste.
 Cite os números como a ferramenta trouxe, sem projeção.
 ` + equipe.Regras
 

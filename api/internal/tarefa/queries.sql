@@ -3783,13 +3783,16 @@ WHERE e.tenant_id = @tenant_id AND e.privado
 
 -- name: TarefasImportadasPorID :many
 -- A tarefa pelo ID do ClickUp, pelos dois caminhos que a gravam (spec 091): o mapa da importação do ClickNM (0138:44) e a
--- importação do Markdown na pasta do cliente, que grava chave_origem 'clickup:<id>' sem mapa.
+-- importação do Markdown na pasta do cliente, que grava chave_origem 'clickup:<id>' sem mapa; ou pelo ID dela no NM (spec
+-- 115, item 14c), que vale também para a que nasceu aqui.
 WITH alvo AS (
     SELECT m.id_interno AS id, 1 AS caminho FROM importacoes_mapa m
     WHERE m.tenant_id = @tenant_id AND m.fonte = 'clickup' AND m.tipo = 'tarefa' AND m.id_externo = @id_externo::text
     UNION ALL
     SELECT t.id, 2 FROM tarefas t
-    WHERE t.tenant_id = @tenant_id AND t.origem = 'importacao' AND t.chave_origem = 'clickup:' || @id_externo::text)
+    WHERE t.tenant_id = @tenant_id AND t.origem = 'importacao' AND t.chave_origem = 'clickup:' || @id_externo::text
+    UNION ALL
+    SELECT t.id, 3 FROM tarefas t WHERE t.tenant_id = @tenant_id AND t.id = sqlc.narg(id_no_nm)::uuid)
 SELECT t.id, a.caminho::integer AS caminho, t.descricao AS titulo, coalesce(s.nome, t.status)::text AS status, t.prioridade,
        t.prazo, coalesce(e.nome, '')::text AS espaco, coalesce(p.nome, '')::text AS pasta, coalesce(l.nome, '')::text AS lista,
        t.descricao_rica,
@@ -3935,3 +3938,12 @@ SELECT t.id,
              ORDER BY u.nome)::text[] AS responsaveis
 FROM tarefas t
 WHERE t.tenant_id = @tenant_id AND t.id = ANY(@ids::uuid[]);
+
+-- name: IDClickUpDaTarefa :one
+-- O ID do ClickUp da tarefa do NM, pelos dois caminhos da TarefasImportadasPorID; vazio na que nasceu no NM.
+SELECT coalesce(
+    (SELECT min(m.id_externo) FROM importacoes_mapa m
+     WHERE m.tenant_id = @tenant_id AND m.fonte = 'clickup' AND m.tipo = 'tarefa' AND m.id_interno = @id),
+    (SELECT substr(t.chave_origem, length('clickup:') + 1) FROM tarefas t
+     WHERE t.tenant_id = @tenant_id AND t.id = @id AND t.origem = 'importacao' AND t.chave_origem LIKE 'clickup:%'),
+    '')::text AS id_externo;

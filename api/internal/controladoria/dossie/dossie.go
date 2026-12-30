@@ -17,23 +17,25 @@ const (
 	prazoDaLeitura = 10 * time.Second
 	tetoDeFatos    = 30
 	tetoDaLista    = 20
+	tetoNaVoz      = 3
 )
 
 // Historico é o que se sabe de um cliente. Com mais de uma pasta para o termo, só Candidatos vem preenchido. A parte que
-// não foi lida não aparece e é dita em NaoLido; o "feito" incompleto diz ali o que faltou.
+// não foi lida não aparece e é dita em NaoLido; o "feito" incompleto diz ali o que faltou. A ordem é a do JSON: a voz
+// corta a resposta em 3.000 caracteres, então o Feito, o mais longo, fica por último.
 type Historico struct {
 	Candidatos         []Candidato       `json:"candidatos,omitempty"`
 	MaisCandidatos     bool              `json:"maisCandidatos,omitempty"`
 	Pasta              *Pasta            `json:"pasta,omitempty"`
+	NaoLido            []string          `json:"naoLido,omitempty"`
 	UltimaProvidencia  *Fato             `json:"ultimaProvidencia,omitempty"`
-	Feito              *Lista[Fato]      `json:"feito,omitempty"`
 	TarefasAbertas     *Lista[Tarefa]    `json:"tarefasAbertas,omitempty"`
 	Pendencias         *Lista[Pendencia] `json:"pendencias,omitempty"`
 	DocumentosFaltando *Lista[Documento] `json:"documentosFaltando,omitempty"`
 	Prazos             *Lista[Prazo]     `json:"prazos,omitempty"`
 	ProximasAudiencias *Lista[Audiencia] `json:"proximasAudiencias,omitempty"`
 	Processos          *Lista[Processo]  `json:"processos,omitempty"`
-	NaoLido            []string          `json:"naoLido,omitempty"`
+	Feito              *Lista[Fato]      `json:"feito,omitempty"`
 }
 
 // Lista é uma parte com teto: Total conta tudo e ForaDaLista, o que não coube.
@@ -47,8 +49,24 @@ func lista[T any](itens []T, total int) *Lista[T] {
 	return &Lista[T]{Total: total, ForaDaLista: total - len(itens), Itens: itens}
 }
 
+// ParaVoz deixa só os primeiros itens de cada parte, para todas caberem no corte da voz; o total continua o de tudo.
+func (h Historico) ParaVoz() Historico {
+	h.TarefasAbertas, h.Pendencias, h.DocumentosFaltando = primeiros(h.TarefasAbertas), primeiros(h.Pendencias), primeiros(h.DocumentosFaltando)
+	h.Prazos, h.ProximasAudiencias = primeiros(h.Prazos), primeiros(h.ProximasAudiencias)
+	h.Processos, h.Feito = primeiros(h.Processos), primeiros(h.Feito)
+	return h
+}
+
+func primeiros[T any](l *Lista[T]) *Lista[T] {
+	if l == nil || len(l.Itens) <= tetoNaVoz {
+		return l
+	}
+	return lista(l.Itens[:tetoNaVoz], l.Total)
+}
+
 // Ler junta o histórico do cliente achado por nome, CPF, CNJ ou pelo link de um candidato. A leitura que falha vai em
-// NaoLido e não derruba as outras; nenhuma pasta é acervo.ErrClienteNaoEncontrado.
+// NaoLido e não derruba as outras; nenhuma pasta é acervo.ErrClienteNaoEncontrado. Do cliente com processamento travado,
+// quem não é admin recebe só o nome e o aviso, sem mais nenhuma leitura.
 func Ler(ctx context.Context, pool *pgxpool.Pool, quem sessao.Identidade, termo string) (Historico, error) {
 	ctx, cancelar := context.WithTimeout(ctx, prazoDaLeitura)
 	defer cancelar()
@@ -62,6 +80,9 @@ func Ler(ctx context.Context, pool *pgxpool.Pool, quem sessao.Identidade, termo 
 	l := leitor{pool: pool, quem: quem, cliente: achadas[0].ID, agora: time.Now()}
 	if err := l.pasta(ctx); err != nil {
 		return Historico{}, err
+	}
+	if l.h.Pasta.Restrito != "" {
+		return l.h, nil
 	}
 	l.rodar(ctx, []parte{
 		{"tarefasAbertas", "", l.tarefasAbertas},
