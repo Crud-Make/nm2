@@ -18,9 +18,12 @@ import (
 var VerTarefaClickUp = ia.Ferramenta{
 	Nivel: 1,
 	Nome:  "ver_tarefa_clickup",
-	Descricao: "Lê UMA tarefa pelo ID, completa e exata: metadados, todos os comentários, anexos, histórico das alterações (quem " +
-		"mudou o quê, de → para, e quem entrou e saiu de responsável) e, na que veio do ClickUp, o texto do acervo. Aceita o ID " +
-		"do ClickUp e o da tarefa no NM. Use sempre que a pergunta trouxer o ID de uma tarefa ou pedir o histórico completo dela.",
+	Descricao: "Lê UMA tarefa pelo ID, completa e exata: metadados, datas, etiquetas, campos, a tarefa de cima, as dependências, os " +
+		"checklists, as subtarefas de todos os níveis, todos os comentários (o de subtarefa diz de qual é), anexos, histórico das " +
+		"alterações (quem mudou o quê, de → para, e quem entrou e saiu de responsável) e, na que veio do ClickUp, o texto do " +
+		"acervo. O que termina em DeFora é quantos não couberam; importadaEm é quando ela entrou no NM, sem a data de criação. " +
+		"Aceita o ID do ClickUp e o da tarefa no NM. Use sempre que a pergunta trouxer o ID de uma tarefa ou pedir o histórico " +
+		"completo dela.",
 	Esquema: json.RawMessage(`{"type":"object","additionalProperties":false,"required":["id"],"properties":{
 		"id":{"type":"string","minLength":1,"maxLength":40,"description":"ID da tarefa no ClickUp, ex. 86adx58y4, ou no NM, o que vem depois de aberto= no link"}}}`),
 }

@@ -91,7 +91,7 @@ func TestSeguro(t *testing.T) {
 func TestHistorico_FeitoPorUltimo(t *testing.T) {
 	bruto, err := json.Marshal(Historico{Candidatos: []Candidato{{}}, MaisCandidatos: true, Pasta: &Pasta{}, NaoLido: []string{"prazos"},
 		UltimaProvidencia: &Fato{}, TarefasAbertas: &Lista[Tarefa]{}, Pendencias: &Lista[Pendencia]{}, DocumentosFaltando: &Lista[Documento]{},
-		Prazos: &Lista[Prazo]{}, ProximasAudiencias: &Lista[Audiencia]{}, Processos: &Lista[Processo]{}, Feito: &Lista[Fato]{}})
+		ItensDeChecklist: &Lista[ItemAberto]{}, Prazos: &Lista[Prazo]{}, ProximasAudiencias: &Lista[Audiencia]{}, Processos: &Lista[Processo]{}, Feito: &Lista[Fato]{}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -109,7 +109,7 @@ func TestHistorico_FeitoPorUltimo(t *testing.T) {
 		campos = append(campos, campo.(string))
 	}
 	quer := []string{"candidatos", "maisCandidatos", "pasta", "naoLido", "ultimaProvidencia", "tarefasAbertas", "pendencias",
-		"documentosFaltando", "prazos", "proximasAudiencias", "processos", "feito"}
+		"documentosFaltando", "itensDeChecklistAbertos", "prazos", "proximasAudiencias", "processos", "feito"}
 	if !slices.Equal(campos, quer) {
 		t.Errorf("campos na ordem %v", campos)
 	}

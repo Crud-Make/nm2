@@ -23,6 +23,8 @@ var (
 	aoLadoDoSistema = regexp.MustCompile(`(?i)(\b(?:` + sistemas + `)(?:(?:\\*")?[ \t]*[:=–-][ \t]*(?:\\*")?|[ \t]+))([^\s()\[\\"<,;|]+)`)
 	// parDeAcesso acha o segundo de "rede / senha" e "usuário / senha" onde se fala de acesso.
 	parDeAcesso = regexp.MustCompile(`(?i)(\b(?:login|acesso|rede|usu[áa]rio|user|` + sistemas + `)\b[^\n/]{0,60}[ \t]/[ \t]+)([^\s()\[\\"<,;|]+)`)
+	// linhaDeAcesso é a que diz como se entra, com ou sem a palavra senha: "Acessos: Portal do banco abc2030".
+	linhaDeAcesso = regexp.MustCompile(`(?i)\bacessos?[ \t]*:[^\n]*`)
 	// sozinha é a linha de um comentário que só tem uma palavra, com letras e três números ou mais ("fulano123").
 	sozinha = regexp.MustCompile(`^([ \t>*_-]*)\pL*\p{Ll}\pL*\d{3,}(\.?\s*)$`)
 	// blocoDeTexto abre o corpo de cada comentário no export do ClickUp; a cerca sem nome fecha.
@@ -51,7 +53,16 @@ func trocarDoAcesso(texto string) string {
 	texto = trocarAoLado(aoLadoDoLogin, texto, caraDeSenha) // antes do sistema: "INSS: <cpf> <senha>"
 	texto = acessoSocial.ReplaceAllString(texto, "${1}"+Marca+"${3}")
 	texto = trocarAoLado(parDeAcesso, texto, func(p string) bool { return misturada(p) && !ordinal.MatchString(p) || gerada(p) })
-	return trocarAoLado(aoLadoDoSistema, texto, deAcesso)
+	texto = trocarAoLado(aoLadoDoSistema, texto, deAcesso)
+	return linhaDeAcesso.ReplaceAllStringFunc(texto, func(linha string) string {
+		limpa := linha
+		for _, p := range palavras(linha) {
+			if v := strings.Trim(linha[p[0]:p[1]], pontas); deAcesso(v) {
+				limpa = strings.Replace(limpa, v, Marca, 1)
+			}
+		}
+		return limpa
+	})
 }
 
 // trocarDoGov poupa o link ("gov.br: www.gov.br/meuinss"), que tem a mesma barra, e "ligar / confirmar".

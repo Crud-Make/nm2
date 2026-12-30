@@ -3,9 +3,11 @@ package dossie
 
 import (
 	"context"
+	"encoding/json"
 	"log/slog"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -18,6 +20,7 @@ const (
 	tetoDeFatos    = 30
 	tetoDaLista    = 20
 	tetoNaVoz      = 3
+	runasNaVoz     = 2800 // a voz corta em 3000 (caco.VozAoVivo.Executar), já com o delimitador <conteudo>
 )
 
 // Historico é o que se sabe de um cliente. Com mais de uma pasta para o termo, só Candidatos vem preenchido. Aviso diz que ninguém
@@ -25,20 +28,21 @@ const (
 // não foi lida não aparece e é dita em NaoLido; o "feito" incompleto diz ali o que faltou. A ordem é a do JSON: a voz
 // corta a resposta em 3.000 caracteres, então o Feito, o mais longo, fica por último.
 type Historico struct {
-	Aviso              string            `json:"aviso,omitempty"`
-	Candidatos         []Candidato       `json:"candidatos,omitempty"`
-	MaisCandidatos     bool              `json:"maisCandidatos,omitempty"`
-	Pasta              *Pasta            `json:"pasta,omitempty"`
-	NaoLido            []string          `json:"naoLido,omitempty"`
-	UltimaProvidencia  *Fato             `json:"ultimaProvidencia,omitempty"`
-	TarefasAbertas     *Lista[Tarefa]    `json:"tarefasAbertas,omitempty"`
-	Pendencias         *Lista[Pendencia] `json:"pendencias,omitempty"`
-	DocumentosFaltando *Lista[Documento] `json:"documentosFaltando,omitempty"`
-	Prazos             *Lista[Prazo]     `json:"prazos,omitempty"`
-	ProximasAudiencias *Lista[Audiencia] `json:"proximasAudiencias,omitempty"`
-	Processos          *Lista[Processo]  `json:"processos,omitempty"`
-	Feito              *Lista[Fato]      `json:"feito,omitempty"`
-	cliente            pgtype.UUID       // de quem é, para o registro da consulta; não vai ao modelo
+	Aviso              string             `json:"aviso,omitempty"`
+	Candidatos         []Candidato        `json:"candidatos,omitempty"`
+	MaisCandidatos     bool               `json:"maisCandidatos,omitempty"`
+	Pasta              *Pasta             `json:"pasta,omitempty"`
+	NaoLido            []string           `json:"naoLido,omitempty"`
+	UltimaProvidencia  *Fato              `json:"ultimaProvidencia,omitempty"`
+	TarefasAbertas     *Lista[Tarefa]     `json:"tarefasAbertas,omitempty"`
+	Pendencias         *Lista[Pendencia]  `json:"pendencias,omitempty"`
+	DocumentosFaltando *Lista[Documento]  `json:"documentosFaltando,omitempty"`
+	ItensDeChecklist   *Lista[ItemAberto] `json:"itensDeChecklistAbertos,omitempty"`
+	Prazos             *Lista[Prazo]      `json:"prazos,omitempty"`
+	ProximasAudiencias *Lista[Audiencia]  `json:"proximasAudiencias,omitempty"`
+	Processos          *Lista[Processo]   `json:"processos,omitempty"`
+	Feito              *Lista[Fato]       `json:"feito,omitempty"`
+	cliente            pgtype.UUID        // de quem é, para o registro da consulta; não vai ao modelo
 }
 
 // Lista é uma parte com teto: Total conta tudo e ForaDaLista, o que não coube.
@@ -52,11 +56,16 @@ func lista[T any](itens []T, total int) *Lista[T] {
 	return &Lista[T]{Total: total, ForaDaLista: total - len(itens), Itens: itens}
 }
 
-// ParaVoz deixa só os primeiros itens de cada parte, para todas caberem no corte da voz; o total continua o de tudo.
+// ParaVoz deixa só os primeiros itens de cada parte, para todas caberem no corte da voz; o total continua o de tudo. Os itens
+// de checklist só vão se couberem sem empurrar outra parte para fora do corte; senão, só o total deles.
 func (h Historico) ParaVoz() Historico {
 	h.TarefasAbertas, h.Pendencias, h.DocumentosFaltando = primeiros(h.TarefasAbertas), primeiros(h.Pendencias), primeiros(h.DocumentosFaltando)
 	h.Prazos, h.ProximasAudiencias = primeiros(h.Prazos), primeiros(h.ProximasAudiencias)
 	h.Processos, h.Feito = primeiros(h.Processos), primeiros(h.Feito)
+	h.ItensDeChecklist = primeiros(h.ItensDeChecklist)
+	if b, err := json.Marshal(h); h.ItensDeChecklist != nil && (err != nil || utf8.RuneCount(b) > runasNaVoz) {
+		h.ItensDeChecklist = lista[ItemAberto](nil, h.ItensDeChecklist.Total)
+	}
 	return h
 }
 
@@ -93,6 +102,7 @@ func Ler(ctx context.Context, pool *pgxpool.Pool, quem sessao.Identidade, termo 
 		{"tarefasAbertas", "", l.tarefasAbertas},
 		{"pendencias", "", l.pendencias},
 		{"documentosFaltando", "", l.documentosFaltando},
+		{"itensDeChecklistAbertos", "", l.itensDeChecklist},
 		{"prazos", "", l.prazos},
 		{"processos", "", l.processos},
 		{"proximasAudiencias", "audiências", l.audiencias},
