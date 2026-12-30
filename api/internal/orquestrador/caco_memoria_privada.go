@@ -218,7 +218,7 @@ func soVisiveis[M any](ctx context.Context, b db.DBTX, leitor sessao.Identidade,
 func memoriasDaFala(ctx context.Context, b db.DBTX, leitor sessao.Identidade, cliente pgtype.UUID, pergunta string, limite int) ([]db.ListarCacoMemoriasContextoRow, error) {
 	achadas, err := soVisiveis(ctx, b, leitor, limite, func(pagina, pular int32) ([]db.ListarCacoMemoriasContextoRow, error) {
 		ms, err := db.New(b).BuscarCacoMemorias(ctx, db.BuscarCacoMemoriasParams{TenantID: leitor.TenantID, UsuarioID: leitor.UsuarioID,
-			ClienteID: cliente, Pergunta: cortar(pergunta, maxRunasFala), Limite: pagina, Pular: pular})
+			ClienteID: cliente, Direcao: leitor.Papel.Alcanca(sessao.Admin), Pergunta: cortar(pergunta, maxRunasFala), Limite: pagina, Pular: pular})
 		out := make([]db.ListarCacoMemoriasContextoRow, len(ms))
 		for i, m := range ms {
 			out[i] = db.ListarCacoMemoriasContextoRow(m)
@@ -241,7 +241,7 @@ func memoriasDoContexto(ctx context.Context, b db.DBTX, leitor sessao.Identidade
 	}
 	recentes, err := soVisiveis(ctx, b, leitor, limite, func(pagina, pular int32) ([]db.ListarCacoMemoriasContextoRow, error) {
 		return db.New(b).ListarCacoMemoriasContexto(ctx, db.ListarCacoMemoriasContextoParams{TenantID: leitor.TenantID,
-			UsuarioID: leitor.UsuarioID, ClienteID: cliente, Limite: pagina, Pular: pular})
+			UsuarioID: leitor.UsuarioID, ClienteID: cliente, Direcao: leitor.Papel.Alcanca(sessao.Admin), Limite: pagina, Pular: pular})
 	}, textoDaMemoria)
 	if err != nil {
 		return nil, fmt.Errorf("memórias recentes: %w", err)

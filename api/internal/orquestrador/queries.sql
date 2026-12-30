@@ -120,10 +120,12 @@ WHERE tenant_id = sqlc.arg(tenant_id) AND id = sqlc.arg(id) AND esquecida_em IS 
 
 -- name: ListarCacoMemoriasContexto :many
 -- As da pessoa, as do escritório e as do cliente da conversa (nulo = nenhuma de cliente), as do cliente primeiro, depois
--- por recência. Em páginas: o Go tira as que citam tarefa privada que quem lê não vê e segue até encher o limite.
+-- por recência. A do cliente com processamento travado, só a direção (spec 116, item 19), aqui e nas três leituras de baixo.
+-- Em páginas: o Go tira as que citam tarefa privada que quem lê não vê e segue até encher o limite.
 SELECT sqlc.embed(m), COALESCE(c.nome, '')::text AS cliente_nome
 FROM caco_memorias m
 LEFT JOIN clientes c ON c.tenant_id = m.tenant_id AND c.id = m.cliente_id AND c.arquivado_em IS NULL
+     AND (c.processamento_autorizado OR sqlc.arg(direcao)::boolean)
 WHERE m.tenant_id = sqlc.arg(tenant_id) AND m.esquecida_em IS NULL
   AND (m.usuario_id = sqlc.arg(usuario_id)
        OR m.usuario_id IS NULL AND (m.cliente_id IS NULL OR c.id = sqlc.narg(cliente_id)))
@@ -141,6 +143,7 @@ SELECT sqlc.embed(m), COALESCE(c.nome, '')::text AS cliente_nome
 FROM caco_memorias m
 CROSS JOIN consulta k
 LEFT JOIN clientes c ON c.tenant_id = m.tenant_id AND c.id = m.cliente_id AND c.arquivado_em IS NULL
+     AND (c.processamento_autorizado OR sqlc.arg(direcao)::boolean)
 WHERE m.tenant_id = sqlc.arg(tenant_id) AND m.esquecida_em IS NULL
   AND (m.usuario_id = sqlc.arg(usuario_id)
        OR m.usuario_id IS NULL AND (m.cliente_id IS NULL OR c.id = sqlc.narg(cliente_id)))
@@ -150,12 +153,13 @@ ORDER BY ts_rank(to_tsvector('portuguese', translate(lower(m.texto),
 LIMIT sqlc.arg(limite) OFFSET sqlc.arg(pular);
 
 -- name: ListarCacoMemoriasTela :many
--- escopo: 'minhas' (da pessoa), 'escritorio' (sem dono) ou 'todas' (as duas e as dos clientes). Cliente arquivado não
--- aparece em nenhuma leitura, nem a memória dele.
+-- escopo: 'minhas' (da pessoa), 'escritorio' (sem dono) ou 'todas' (as duas e as dos clientes). Cliente arquivado, ou
+-- travado para quem não é da direção, não aparece em nenhuma leitura, nem a memória dele.
 SELECT sqlc.embed(m), COALESCE(u.nome, '')::text AS usuario_nome, COALESCE(c.nome, '')::text AS cliente_nome
 FROM caco_memorias m
 LEFT JOIN usuarios u ON u.tenant_id = m.tenant_id AND u.id = m.usuario_id
 LEFT JOIN clientes c ON c.tenant_id = m.tenant_id AND c.id = m.cliente_id AND c.arquivado_em IS NULL
+     AND (c.processamento_autorizado OR sqlc.arg(direcao)::boolean)
 WHERE m.tenant_id = sqlc.arg(tenant_id) AND m.esquecida_em IS NULL
   AND CASE sqlc.arg(escopo)::text
         WHEN 'minhas' THEN m.usuario_id = sqlc.arg(usuario_id)
@@ -165,12 +169,13 @@ ORDER BY m.atualizada_em DESC, m.id DESC
 LIMIT sqlc.arg(limite) OFFSET sqlc.arg(pular);
 
 -- name: VerCacoMemoria :one
--- A própria, a do escritório ou a de cliente ativo (a equipe toda vê os clientes); a esquecida também vem: repetir o
--- esquecer é 204, só a alheia ou inexistente é 404.
+-- A própria, a do escritório ou a de cliente ativo (a equipe toda vê os clientes, menos o travado, só da direção); a
+-- esquecida também vem: repetir o esquecer é 204, só a alheia ou inexistente é 404.
 SELECT m.* FROM caco_memorias m
 WHERE m.tenant_id = sqlc.arg(tenant_id) AND m.id = sqlc.arg(id)
   AND (m.usuario_id = sqlc.arg(usuario_id) OR m.usuario_id IS NULL AND (m.cliente_id IS NULL OR EXISTS (
-      SELECT 1 FROM clientes c WHERE c.tenant_id = m.tenant_id AND c.id = m.cliente_id AND c.arquivado_em IS NULL)));
+      SELECT 1 FROM clientes c WHERE c.tenant_id = m.tenant_id AND c.id = m.cliente_id AND c.arquivado_em IS NULL
+        AND (c.processamento_autorizado OR sqlc.arg(direcao)::boolean))));
 
 -- name: AnotarClienteDoPedido :one
 -- De que cliente a pergunta fala; de outro escritório ou arquivado fica nulo (a pasta vem da tela).

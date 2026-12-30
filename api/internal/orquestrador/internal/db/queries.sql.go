@@ -174,23 +174,25 @@ func (q *Queries) BuscarCacoFerramentaFeita(ctx context.Context, arg BuscarCacoF
 
 const buscarCacoMemorias = `-- name: BuscarCacoMemorias :many
 WITH consulta AS (
-    SELECT NULLIF(replace(plainto_tsquery('portuguese', translate(lower($6::text),
+    SELECT NULLIF(replace(plainto_tsquery('portuguese', translate(lower($7::text),
         'áàâãäéèêëíìîïóòôõöúùûüç', 'aaaaaeeeeiiiiooooouuuuc'))::text, '&', '|'), '')::tsquery AS q
 )
 SELECT m.tenant_id, m.id, m.usuario_id, m.tipo, m.texto, m.cliente_id, m.origem_mensagem_id, m.criada_em, m.atualizada_em, m.esquecida_em, m.substituida_por, COALESCE(c.nome, '')::text AS cliente_nome
 FROM caco_memorias m
 CROSS JOIN consulta k
 LEFT JOIN clientes c ON c.tenant_id = m.tenant_id AND c.id = m.cliente_id AND c.arquivado_em IS NULL
-WHERE m.tenant_id = $1 AND m.esquecida_em IS NULL
-  AND (m.usuario_id = $2
-       OR m.usuario_id IS NULL AND (m.cliente_id IS NULL OR c.id = $3))
+     AND (c.processamento_autorizado OR $1::boolean)
+WHERE m.tenant_id = $2 AND m.esquecida_em IS NULL
+  AND (m.usuario_id = $3
+       OR m.usuario_id IS NULL AND (m.cliente_id IS NULL OR c.id = $4))
   AND to_tsvector('portuguese', translate(lower(m.texto), 'áàâãäéèêëíìîïóòôõöúùûüç', 'aaaaaeeeeiiiiooooouuuuc')) @@ k.q
 ORDER BY ts_rank(to_tsvector('portuguese', translate(lower(m.texto),
     'áàâãäéèêëíìîïóòôõöúùûüç', 'aaaaaeeeeiiiiooooouuuuc')), k.q) DESC, m.atualizada_em DESC, m.id DESC
-LIMIT $5 OFFSET $4
+LIMIT $6 OFFSET $5
 `
 
 type BuscarCacoMemoriasParams struct {
+	Direcao   bool
 	TenantID  pgtype.UUID
 	UsuarioID pgtype.UUID
 	ClienteID pgtype.UUID
@@ -208,6 +210,7 @@ type BuscarCacoMemoriasRow struct {
 // caixa (índice 0253), a que casa mais primeiro. q nulo (pergunta só de stopword) não acha nenhuma.
 func (q *Queries) BuscarCacoMemorias(ctx context.Context, arg BuscarCacoMemoriasParams) ([]BuscarCacoMemoriasRow, error) {
 	rows, err := q.db.Query(ctx, buscarCacoMemorias,
+		arg.Direcao,
 		arg.TenantID,
 		arg.UsuarioID,
 		arg.ClienteID,
@@ -866,14 +869,16 @@ const listarCacoMemoriasContexto = `-- name: ListarCacoMemoriasContexto :many
 SELECT m.tenant_id, m.id, m.usuario_id, m.tipo, m.texto, m.cliente_id, m.origem_mensagem_id, m.criada_em, m.atualizada_em, m.esquecida_em, m.substituida_por, COALESCE(c.nome, '')::text AS cliente_nome
 FROM caco_memorias m
 LEFT JOIN clientes c ON c.tenant_id = m.tenant_id AND c.id = m.cliente_id AND c.arquivado_em IS NULL
-WHERE m.tenant_id = $1 AND m.esquecida_em IS NULL
-  AND (m.usuario_id = $2
-       OR m.usuario_id IS NULL AND (m.cliente_id IS NULL OR c.id = $3))
+     AND (c.processamento_autorizado OR $1::boolean)
+WHERE m.tenant_id = $2 AND m.esquecida_em IS NULL
+  AND (m.usuario_id = $3
+       OR m.usuario_id IS NULL AND (m.cliente_id IS NULL OR c.id = $4))
 ORDER BY m.cliente_id IS NOT NULL DESC, m.atualizada_em DESC, m.id DESC
-LIMIT $5 OFFSET $4
+LIMIT $6 OFFSET $5
 `
 
 type ListarCacoMemoriasContextoParams struct {
+	Direcao   bool
 	TenantID  pgtype.UUID
 	UsuarioID pgtype.UUID
 	ClienteID pgtype.UUID
@@ -887,9 +892,11 @@ type ListarCacoMemoriasContextoRow struct {
 }
 
 // As da pessoa, as do escritório e as do cliente da conversa (nulo = nenhuma de cliente), as do cliente primeiro, depois
-// por recência. Em páginas: o Go tira as que citam tarefa privada que quem lê não vê e segue até encher o limite.
+// por recência. A do cliente com processamento travado, só a direção (spec 116, item 19), aqui e nas três leituras de baixo.
+// Em páginas: o Go tira as que citam tarefa privada que quem lê não vê e segue até encher o limite.
 func (q *Queries) ListarCacoMemoriasContexto(ctx context.Context, arg ListarCacoMemoriasContextoParams) ([]ListarCacoMemoriasContextoRow, error) {
 	rows, err := q.db.Query(ctx, listarCacoMemoriasContexto,
+		arg.Direcao,
 		arg.TenantID,
 		arg.UsuarioID,
 		arg.ClienteID,
@@ -932,16 +939,18 @@ SELECT m.tenant_id, m.id, m.usuario_id, m.tipo, m.texto, m.cliente_id, m.origem_
 FROM caco_memorias m
 LEFT JOIN usuarios u ON u.tenant_id = m.tenant_id AND u.id = m.usuario_id
 LEFT JOIN clientes c ON c.tenant_id = m.tenant_id AND c.id = m.cliente_id AND c.arquivado_em IS NULL
-WHERE m.tenant_id = $1 AND m.esquecida_em IS NULL
-  AND CASE $2::text
-        WHEN 'minhas' THEN m.usuario_id = $3
+     AND (c.processamento_autorizado OR $1::boolean)
+WHERE m.tenant_id = $2 AND m.esquecida_em IS NULL
+  AND CASE $3::text
+        WHEN 'minhas' THEN m.usuario_id = $4
         WHEN 'escritorio' THEN m.usuario_id IS NULL AND m.cliente_id IS NULL
-        ELSE m.usuario_id = $3 OR m.usuario_id IS NULL AND (m.cliente_id IS NULL OR c.id IS NOT NULL) END
+        ELSE m.usuario_id = $4 OR m.usuario_id IS NULL AND (m.cliente_id IS NULL OR c.id IS NOT NULL) END
 ORDER BY m.atualizada_em DESC, m.id DESC
-LIMIT $5 OFFSET $4
+LIMIT $6 OFFSET $5
 `
 
 type ListarCacoMemoriasTelaParams struct {
+	Direcao   bool
 	TenantID  pgtype.UUID
 	Escopo    string
 	UsuarioID pgtype.UUID
@@ -955,10 +964,11 @@ type ListarCacoMemoriasTelaRow struct {
 	ClienteNome string
 }
 
-// escopo: 'minhas' (da pessoa), 'escritorio' (sem dono) ou 'todas' (as duas e as dos clientes). Cliente arquivado não
-// aparece em nenhuma leitura, nem a memória dele.
+// escopo: 'minhas' (da pessoa), 'escritorio' (sem dono) ou 'todas' (as duas e as dos clientes). Cliente arquivado, ou
+// travado para quem não é da direção, não aparece em nenhuma leitura, nem a memória dele.
 func (q *Queries) ListarCacoMemoriasTela(ctx context.Context, arg ListarCacoMemoriasTelaParams) ([]ListarCacoMemoriasTelaRow, error) {
 	rows, err := q.db.Query(ctx, listarCacoMemoriasTela,
+		arg.Direcao,
 		arg.TenantID,
 		arg.Escopo,
 		arg.UsuarioID,
@@ -1515,19 +1525,26 @@ const verCacoMemoria = `-- name: VerCacoMemoria :one
 SELECT m.tenant_id, m.id, m.usuario_id, m.tipo, m.texto, m.cliente_id, m.origem_mensagem_id, m.criada_em, m.atualizada_em, m.esquecida_em, m.substituida_por FROM caco_memorias m
 WHERE m.tenant_id = $1 AND m.id = $2
   AND (m.usuario_id = $3 OR m.usuario_id IS NULL AND (m.cliente_id IS NULL OR EXISTS (
-      SELECT 1 FROM clientes c WHERE c.tenant_id = m.tenant_id AND c.id = m.cliente_id AND c.arquivado_em IS NULL)))
+      SELECT 1 FROM clientes c WHERE c.tenant_id = m.tenant_id AND c.id = m.cliente_id AND c.arquivado_em IS NULL
+        AND (c.processamento_autorizado OR $4::boolean))))
 `
 
 type VerCacoMemoriaParams struct {
 	TenantID  pgtype.UUID
 	ID        pgtype.UUID
 	UsuarioID pgtype.UUID
+	Direcao   bool
 }
 
-// A própria, a do escritório ou a de cliente ativo (a equipe toda vê os clientes); a esquecida também vem: repetir o
-// esquecer é 204, só a alheia ou inexistente é 404.
+// A própria, a do escritório ou a de cliente ativo (a equipe toda vê os clientes, menos o travado, só da direção); a
+// esquecida também vem: repetir o esquecer é 204, só a alheia ou inexistente é 404.
 func (q *Queries) VerCacoMemoria(ctx context.Context, arg VerCacoMemoriaParams) (CacoMemoria, error) {
-	row := q.db.QueryRow(ctx, verCacoMemoria, arg.TenantID, arg.ID, arg.UsuarioID)
+	row := q.db.QueryRow(ctx, verCacoMemoria,
+		arg.TenantID,
+		arg.ID,
+		arg.UsuarioID,
+		arg.Direcao,
+	)
 	var i CacoMemoria
 	err := row.Scan(
 		&i.TenantID,
