@@ -35,5 +35,5 @@ func (a *Agente) chamarAuditoriaAcervo(ctx context.Context, c ia.Chamada, p equi
 		return ia.Resultado{Conteudo: "Sem acesso: a auditoria do acervo inteiro é só da direção.", Erro: true}, false
 	}
 	r, err := a.auditoria(ctx, t)
-	return equipe.Devolver(ctx, c.Nome, t, r, err, "Não consegui auditar o acervo agora; diga isso à pessoa."), err == nil
+	return equipe.DevolverConteudo(ctx, c.Nome, t, "auditoria do acervo", r, err, "Não consegui auditar o acervo agora; diga isso à pessoa."), err == nil
 }

@@ -42,7 +42,7 @@ func (a *Agente) chamarValidacao(ctx context.Context, c ia.Chamada, p equipe.Ped
 	ctx, cancelar := context.WithTimeout(ctx, limiteAuditoria)
 	defer cancelar()
 	r, err := a.validacao(ctx, t, strings.TrimSpace(e.Arquivo))
-	return equipe.Devolver(ctx, c.Nome, t, r, err, "Não consegui validar os fragmentos agora; diga isso à pessoa."), err == nil
+	return equipe.DevolverConteudo(ctx, c.Nome, t, "fragmentos do acervo", r, err, "Não consegui validar os fragmentos agora; diga isso à pessoa."), err == nil
 }
 
 // chamarConferencia roda auditar_acervo e validar_fragmentos quando ligadas; tratada diz se a chamada era delas.

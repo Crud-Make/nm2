@@ -196,7 +196,7 @@ func delimitar(ctx context.Context, ts []Trecho, texto string) string {
 		}
 	}
 	if len(comOrdem) > 0 {
-		equipe.Negar(ctx, ConsultarAcervo.Nome, equipe.MotivoInstrucaoEmConteudo, comOrdem)
+		equipe.NegarOrdem(ctx, ConsultarAcervo.Nome, comOrdem)
 	}
 	embrulhado, _ := ia.Conteudo("acervo", texto)
 	return embrulhado
@@ -274,7 +274,7 @@ func (a *Agente) chamarDrive(ctx context.Context, c ia.Chamada, p equipe.Pedido)
 		return equipe.Recusar(ctx, c.Nome, t, "Informe o nome, até 200 caracteres."), false
 	}
 	fs, err := a.drive.ProcurarArquivos(ctx, t, e.Nome)
-	return equipe.Devolver(ctx, c.Nome, t, arquivosLidos(fs), err, "Não consegui listar o Drive agora; diga isso à pessoa."), err == nil
+	return equipe.DevolverConteudo(ctx, c.Nome, t, "nomes de arquivo do Drive", arquivosLidos(fs), err, "Não consegui listar o Drive agora; diga isso à pessoa."), err == nil
 }
 
 // chamarDoDrive roda as ferramentas do Drive ligadas; tratada diz se a chamada era de uma delas.

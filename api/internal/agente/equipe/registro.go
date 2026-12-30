@@ -103,3 +103,12 @@ func Negar(ctx context.Context, ferramenta, motivo string, fontes []string) {
 	}
 	anotar(ctx, Registro{Ferramenta: ferramenta, Resultado: ResultadoNegada, Motivo: motivo, Fontes: fontes})
 }
+
+// NegarOrdem anota a ordem para a IA achada no que a ferramenta leu e deixa o resto da pergunta só para ler: o modelo que
+// obedecesse a ela não tem como pôr cartão nem gravar.
+func NegarOrdem(ctx context.Context, ferramenta string, fontes []string) {
+	Negar(ctx, ferramenta, MotivoInstrucaoEmConteudo, fontes)
+	if p := DoPortao(ctx); p != nil {
+		p.SoLeitura = true
+	}
+}

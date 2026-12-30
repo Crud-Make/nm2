@@ -111,7 +111,7 @@ func chamar(ctx context.Context, cx Caixa, tenant pgtype.UUID, c ia.Chamada) ia.
 			e.Maximo = 20
 		}
 		rs, temMais, err := cx.Buscar(ctx, e.Consulta, e.Maximo)
-		return equipe.Devolver(ctx, c.Nome, tenant, map[string]any{"emails": rs, "temMais": temMais}, err,
+		return equipe.DevolverConteudo(ctx, c.Nome, tenant, "lista de e-mails", map[string]any{"emails": rs, "temMais": temMais}, err,
 			"Não consegui ler o Gmail agora; diga isso à pessoa.")
 	case LerEmail.Nome:
 		var e struct{ ID string }

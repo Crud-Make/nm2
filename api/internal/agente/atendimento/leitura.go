@@ -31,7 +31,7 @@ func (v *vez) buscarContato(ctx context.Context, ch ia.Chamada) ia.Resultado {
 	for i, c := range as {
 		itens[i] = map[string]any{"nome": c.Nome, "canal": c.Canal, "link": "/contatos"}
 	}
-	return equipe.Devolver(ctx, ch.Nome, t, map[string]any{"contatos": itens, "temMais": len(as) == contato.MaxAchados}, err,
+	return equipe.DevolverConteudo(ctx, ch.Nome, t, "contatos", map[string]any{"contatos": itens, "temMais": len(as) == contato.MaxAchados}, err,
 		"Não consegui buscar os contatos agora.")
 }
 
@@ -46,7 +46,7 @@ func (v *vez) listarConversas(ctx context.Context, ch ia.Chamada) ia.Resultado {
 	}
 	pg, err := conversa.ListarConversas(ctx, v.a.pool, t, conversa.Filtro{Aba: e.Aba, Busca: e.Busca,
 		SoNaoLidas: e.SoNaoLidas, UsuarioID: v.p.Quem.UsuarioID, Limite: 20})
-	return equipe.Devolver(ctx, ch.Nome, t, map[string]any{"conversas": resumos(pg.Conversas), "temMais": pg.Proximo != "",
+	return equipe.DevolverConteudo(ctx, ch.Nome, t, "conversas", map[string]any{"conversas": resumos(pg.Conversas), "temMais": pg.Proximo != "",
 		"onde": "só conversas não arquivadas"}, err, "Não consegui ler as conversas agora.")
 }
 
