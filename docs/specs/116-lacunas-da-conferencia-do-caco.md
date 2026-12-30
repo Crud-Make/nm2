@@ -119,7 +119,8 @@ Nenhuma tabela nova. `consultas_agente_interno.parametros` ganha `alvo` (`tipo` 
 
 **Embedded AI Agent** (o Caco). Nenhuma ferramenta nova: `ver_operacao` ganha o assunto `prazos` e os campos `de`, `ate`, `parte` e `aPartirDe`;
 `ler_prazos_em_aberto` ganha `responsavel`, `de`, `ate` e `aPartirDe`; `ver_tarefa_clickup` e `ver_historico_do_cliente` devolvem mais. Só leitura.
-O Caco não pode ver tarefa de colega sem ser da direção, nem atribuir memória a cliente que o código não identificou.
+O Caco não pode listar as tarefas de um colega (atrasadas, paradas, prioritárias, prazos) sem ser da direção, nem atribuir memória a cliente que o
+código não identificou. O item de checklist por fazer sai para quem vê a tarefa na tela.
 Prova: um teste por item acima e a bateria, sem modelo.
 
 ## Riscos
