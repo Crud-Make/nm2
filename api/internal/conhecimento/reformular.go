@@ -132,7 +132,7 @@ func (s *Servico) buscarReformulacoes(ctx context.Context, b *busca, res Resulta
 	buscas, achados, erros := make([]busca, len(textos)), make([]Resultado, len(textos)), make([]error, len(textos))
 	var wg sync.WaitGroup
 	for i, texto := range textos {
-		buscas[i] = busca{tenant: b.tenant, agente: b.agente, cliente: b.cliente, direcao: b.direcao, areas: b.areas, soCanal: b.soCanal,
+		buscas[i] = busca{tenant: b.tenant, agente: b.agente, cliente: b.cliente, direcao: b.direcao, areas: b.areas, travados: b.travados, soCanal: b.soCanal,
 			fontes: b.fontes, limite: b.limite, pergunta: texto, vetor: vetorTexto(r.Vetores[i]), fonteDe: map[string]pgtype.UUID{}}
 		if b.fontes == nil { // o ID não vale na busca institucional
 			buscas[i].ids = IDsDoClickUp(texto)

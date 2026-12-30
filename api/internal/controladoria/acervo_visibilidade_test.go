@@ -59,3 +59,27 @@ func TestAcervo_SoAFonteQueQuemPedeVe(t *testing.T) {
 		t.Errorf("Caco vinculou para quem não vê: %v", err)
 	}
 }
+
+// Spec 116, item 1a: a busca do acervo, a mesma do Caco, não mostra a quem não é da direção a fonte de cliente travado.
+func TestAcervo_SemFonteDeClienteTravado(t *testing.T) {
+	c := novaCarteira(t)
+	a := c.tenant["a"]
+	u := c.usuario(t, "a", "Autora")
+	var pasta pgtype.UUID
+	_ = pasta.Scan(c.criar(t, "a", `{"nome":"Cliente Teste","area":"civel"}`))
+	travado := c.inserir(t, `INSERT INTO clientes (tenant_id, nome, processamento_autorizado) VALUES ($1, 'Travado Teste', false) RETURNING id`, a)
+	c.inserir(t, `INSERT INTO fontes_conhecimento (tenant_id, nome, tipo, hash_conteudo, criada_por, texto, cliente_id)
+		VALUES ($1, 'do travado', 'documento', 'h1', $2, 'conteudo', $3) RETURNING id`, a, u, travado)
+	c.inserir(t, `INSERT INTO fontes_conhecimento (tenant_id, nome, tipo, hash_conteudo, criada_por, texto)
+		VALUES ($1, 'solta', 'documento', 'h2', $2, 'conteudo') RETURNING id`, a, u)
+	for papel, quer := range map[sessao.Papel][]string{sessao.Atendente: {"solta"}, sessao.Gestor: {"solta"}, sessao.Admin: {"do travado", "solta"}} {
+		fs, _, err := BuscarAcervo(t.Context(), c.pool, sessao.Identidade{TenantID: a, UsuarioID: u, Papel: papel}, pasta, "conteudo")
+		nomes := []string{}
+		for _, f := range fs {
+			nomes = append(nomes, f.Nome)
+		}
+		if slices.Sort(nomes); err != nil || !slices.Equal(nomes, quer) {
+			t.Errorf("%s: %v (%v), quer %v", papel, nomes, err, quer)
+		}
+	}
+}

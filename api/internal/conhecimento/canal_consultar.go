@@ -21,6 +21,10 @@ type TrechoCanal struct {
 // cliente), só nas fontes do canal (spec 099, item 7). É conferência: não grava consulta nem emite evento.
 func (s *Servico) ConsultarCanal(ctx context.Context, tenant pgtype.UUID, pergunta string) ([]TrechoCanal, error) {
 	b := busca{tenant: tenant, areas: []string{}, pergunta: pergunta, limite: limitePadrao, soCanal: true, fonteDe: map[string]pgtype.UUID{}}
+	var err error
+	if b.travados, err = LerTravados(ctx, s.pool, tenant, false); err != nil {
+		return nil, err
+	}
 	res, err := s.buscarHibrido(ctx, &b)
 	if err != nil {
 		return nil, err

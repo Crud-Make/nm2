@@ -47,11 +47,21 @@ var (
 
 // trocarDoAcesso troca a senha escrita sem rótulo ao lado do sistema.
 func trocarDoAcesso(texto string) string {
-	texto = senhaGov.ReplaceAllString(texto, "${1}"+Marca)
+	texto = senhaGov.ReplaceAllStringFunc(texto, trocarDoGov)
 	texto = trocarAoLado(aoLadoDoLogin, texto, caraDeSenha) // antes do sistema: "INSS: <cpf> <senha>"
 	texto = acessoSocial.ReplaceAllString(texto, "${1}"+Marca+"${3}")
 	texto = trocarAoLado(parDeAcesso, texto, func(p string) bool { return misturada(p) && !ordinal.MatchString(p) || gerada(p) })
 	return trocarAoLado(aoLadoDoSistema, texto, deAcesso)
+}
+
+// trocarDoGov poupa o link ("gov.br: www.gov.br/meuinss"), que tem a mesma barra, e "ligar / confirmar".
+func trocarDoGov(achado string) string {
+	m := senhaGov.FindStringSubmatch(achado)
+	link := strings.HasSuffix(m[2], ":") || !strings.Contains(m[2], "@") && (strings.HasPrefix(strings.ToLower(m[2]), "www.") || endereco.MatchString(m[2]))
+	if link || DizQueFalta(m[4]) {
+		return achado
+	}
+	return m[1] + m[2] + m[3] + Marca
 }
 
 // trocarDoLogin troca a que vem depois do CPF, do CNPJ ou do e-mail, ou de "é".

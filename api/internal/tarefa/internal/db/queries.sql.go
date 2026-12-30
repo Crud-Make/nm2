@@ -7533,6 +7533,42 @@ func (q *Queries) IDClickUpDaTarefa(ctx context.Context, arg IDClickUpDaTarefaPa
 	return id_externo, err
 }
 
+const iDsClickUpDosClientes = `-- name: IDsClickUpDosClientes :many
+SELECT m.id_externo FROM importacoes_mapa m
+JOIN tarefas t ON t.tenant_id = m.tenant_id AND t.id = m.id_interno
+WHERE m.tenant_id = $1 AND m.fonte = 'clickup' AND m.tipo = 'tarefa' AND t.cliente_id = ANY($2::uuid[])
+UNION
+SELECT regexp_replace(t.chave_origem, '^clickup:', '') FROM tarefas t
+WHERE t.tenant_id = $1 AND t.cliente_id = ANY($2::uuid[]) AND t.origem = 'importacao' AND t.chave_origem LIKE 'clickup:%'
+`
+
+type IDsClickUpDosClientesParams struct {
+	TenantID pgtype.UUID
+	Clientes []pgtype.UUID
+}
+
+// Os IDs do ClickUp das tarefas desses clientes, pelos dois caminhos que as gravam (TarefasImportadasPorID): o mapa da
+// importação do ClickNM e a chave_origem da importação na pasta do cliente.
+func (q *Queries) IDsClickUpDosClientes(ctx context.Context, arg IDsClickUpDosClientesParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, iDsClickUpDosClientes, arg.TenantID, arg.Clientes)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var id_externo string
+		if err := rows.Scan(&id_externo); err != nil {
+			return nil, err
+		}
+		items = append(items, id_externo)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const importacaoAtiva = `-- name: ImportacaoAtiva :one
 SELECT id FROM importacoes WHERE tenant_id = $1 AND estado IN ('na_fila', 'rodando')
 `
@@ -14175,14 +14211,16 @@ LEFT JOIN LATERAL (SELECT a.arquivo_id, a.caminho FROM drive_arquivos a
 WHERE t.tenant_id = $1 AND t.tarefa_id = $2::text AND f.estado <> 'arquivada'
   AND ($3::boolean OR NOT f.restrita_direcao)
   AND ($3::boolean OR cardinality(f.areas) = 0 OR f.areas && $4::text[])
+  AND NOT coalesce(f.cliente_id = ANY($5::uuid[]), false)
 ORDER BY f.nome, f.id, t.posicao
 `
 
 type TrechosDaTarefaParams struct {
-	TenantID  pgtype.UUID
-	IDExterno string
-	Direcao   bool
-	Areas     []string
+	TenantID         pgtype.UUID
+	IDExterno        string
+	Direcao          bool
+	Areas            []string
+	ClientesTravados []pgtype.UUID
 }
 
 type TrechosDaTarefaRow struct {
@@ -14202,6 +14240,7 @@ func (q *Queries) TrechosDaTarefa(ctx context.Context, arg TrechosDaTarefaParams
 		arg.IDExterno,
 		arg.Direcao,
 		arg.Areas,
+		arg.ClientesTravados,
 	)
 	if err != nil {
 		return nil, err
