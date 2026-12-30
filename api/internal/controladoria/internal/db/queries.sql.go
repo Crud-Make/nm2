@@ -1983,8 +1983,8 @@ func (q *Queries) PastaAtiva(ctx context.Context, arg PastaAtivaParams) (bool, e
 
 const pastaDoDossie = `-- name: PastaDoDossie :one
 
-SELECT c.id, c.nome, c.status, c.criado_em, c.arquivado_em, coalesce(adv.nome, '')::text AS advogado_nome,
-       coalesce(est.nome, '')::text AS estagiario_nome
+SELECT c.id, c.nome, c.status, c.criado_em, c.arquivado_em, c.processamento_autorizado,
+       coalesce(adv.nome, '')::text AS advogado_nome, coalesce(est.nome, '')::text AS estagiario_nome
 FROM clientes c
 LEFT JOIN usuarios adv ON adv.tenant_id = c.tenant_id AND adv.id = c.advogado_id
 LEFT JOIN usuarios est ON est.tenant_id = c.tenant_id AND est.id = c.estagiario_id
@@ -1997,13 +1997,14 @@ type PastaDoDossieParams struct {
 }
 
 type PastaDoDossieRow struct {
-	ID             pgtype.UUID
-	Nome           string
-	Status         string
-	CriadoEm       pgtype.Timestamptz
-	ArquivadoEm    pgtype.Timestamptz
-	AdvogadoNome   string
-	EstagiarioNome string
+	ID                      pgtype.UUID
+	Nome                    string
+	Status                  string
+	CriadoEm                pgtype.Timestamptz
+	ArquivadoEm             pgtype.Timestamptz
+	ProcessamentoAutorizado bool
+	AdvogadoNome            string
+	EstagiarioNome          string
 }
 
 // Spec 115, item 14b: o histórico de um cliente (controladoria/dossie).
@@ -2017,6 +2018,7 @@ func (q *Queries) PastaDoDossie(ctx context.Context, arg PastaDoDossieParams) (P
 		&i.Status,
 		&i.CriadoEm,
 		&i.ArquivadoEm,
+		&i.ProcessamentoAutorizado,
 		&i.AdvogadoNome,
 		&i.EstagiarioNome,
 	)

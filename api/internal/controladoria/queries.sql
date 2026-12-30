@@ -557,8 +557,8 @@ SELECT tenant_id, id FROM clientes WHERE arquivado_em IS NULL ORDER BY tenant_id
 
 -- name: PastaDoDossie :one
 -- A pasta pelo id, também a arquivada (VerPasta só lê a ativa), com o nome de quem cuida.
-SELECT c.id, c.nome, c.status, c.criado_em, c.arquivado_em, coalesce(adv.nome, '')::text AS advogado_nome,
-       coalesce(est.nome, '')::text AS estagiario_nome
+SELECT c.id, c.nome, c.status, c.criado_em, c.arquivado_em, c.processamento_autorizado,
+       coalesce(adv.nome, '')::text AS advogado_nome, coalesce(est.nome, '')::text AS estagiario_nome
 FROM clientes c
 LEFT JOIN usuarios adv ON adv.tenant_id = c.tenant_id AND adv.id = c.advogado_id
 LEFT JOIN usuarios est ON est.tenant_id = c.tenant_id AND est.id = c.estagiario_id

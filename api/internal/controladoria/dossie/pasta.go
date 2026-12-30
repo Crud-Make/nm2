@@ -13,9 +13,13 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/agente/acervo"
 	"github.com/Crud-Make/nm2/api/internal/controladoria"
 	"github.com/Crud-Make/nm2/api/internal/controladoria/internal/db"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 )
 
-const linkDaPasta = "/controladoria/"
+const (
+	linkDaPasta   = "/controladoria/"
+	avisoRestrito = "cliente com processamento travado: o histórico dele é só da direção"
+)
 
 // Candidato é uma das pastas que o termo achou; o link volta como termo para abrir a escolhida.
 type Candidato struct {
@@ -23,15 +27,17 @@ type Candidato struct {
 	Link string `json:"link"`
 }
 
-// Pasta é a ficha curta do cliente.
+// Pasta é a ficha curta do cliente. Com Restrito, só o Nome vem junto; ProcessamentoTravado só o admin recebe.
 type Pasta struct {
-	Nome         string `json:"nome"`
-	Situacao     string `json:"situacao"`
-	Arquivada    bool   `json:"arquivada,omitempty"`
-	Advogado     string `json:"advogado,omitempty"`
-	Estagiario   string `json:"estagiario,omitempty"`
-	ClienteDesde string `json:"clienteDesde"`
-	Link         string `json:"link"`
+	Nome                 string `json:"nome"`
+	Restrito             string `json:"restrito,omitempty"`
+	ProcessamentoTravado bool   `json:"processamentoTravado,omitempty"`
+	Situacao             string `json:"situacao,omitempty"`
+	Arquivada            bool   `json:"arquivada,omitempty"`
+	Advogado             string `json:"advogado,omitempty"`
+	Estagiario           string `json:"estagiario,omitempty"`
+	ClienteDesde         string `json:"clienteDesde,omitempty"`
+	Link                 string `json:"link,omitempty"`
 }
 
 // achar procura entre as ativas e, sem nenhuma, entre as arquivadas. O link de um candidato já é a escolha.
@@ -66,7 +72,13 @@ func (l *leitor) pasta(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("pasta do cliente: %w", err)
 	}
-	l.h.Pasta = &Pasta{Nome: p.Nome, Situacao: legivel(p.Status), Arquivada: p.ArquivadoEm.Valid, Advogado: p.AdvogadoNome,
-		Estagiario: p.EstagiarioNome, ClienteDesde: dia(p.CriadoEm.Time), Link: linkDaPasta + l.cliente.String()}
+	// decisão do Thiago (spec 094, 20/12/2026, item 1): o histórico do cliente travado é só do admin, nem do gestor
+	if !p.ProcessamentoAutorizado && l.quem.Papel != sessao.Admin {
+		l.h.Pasta = &Pasta{Nome: p.Nome, Restrito: avisoRestrito}
+		return nil
+	}
+	l.h.Pasta = &Pasta{Nome: p.Nome, ProcessamentoTravado: !p.ProcessamentoAutorizado, Situacao: legivel(p.Status),
+		Arquivada: p.ArquivadoEm.Valid, Advogado: p.AdvogadoNome, Estagiario: p.EstagiarioNome,
+		ClienteDesde: dia(p.CriadoEm.Time), Link: linkDaPasta + l.cliente.String()}
 	return nil
 }
