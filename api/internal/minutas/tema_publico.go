@@ -30,7 +30,7 @@ var (
 	idDoSistema   = regexp.MustCompile(`(?i)^\d[0-9a-z]{6,}$`)
 	palavraDoTema = regexp.MustCompile(`[\p{L}\p{N}]+|` + tirado)
 	// papelPrivado acha na conversa o nome de quem é parte do caso, mesmo sem cadastro.
-	papelPrivado = regexp.MustCompile(`(?i:\b(?:client[ea]|autora?|r[ée]u|requerente|requerid[oa]|testemunha|paciente|segurad[oa]|lead|sr|sra|dona|seu)\b\.?)\s+(\p{Lu}\p{L}+(?:\s+(?:d[aeo]s?\s+)?\p{Lu}\p{L}+)*)`)
+	papelPrivado = regexp.MustCompile(`(?i:\b(?:client[ea]|autora?|r[ée]u|parte contr[áa]ria|requerente|requerid[oa]|testemunha|paciente|segurad[oa]|lead|sr|sra|dona|seu)\b\.?)(?:\s+é|:)?\s+(\p{Lu}\p{L}+(?:\s+(?:d[aeo]s?\s+)?\p{Lu}\p{L}+)*)`)
 )
 
 var (
@@ -93,17 +93,30 @@ func PalavrasDoTema(tema string) []string {
 	return out
 }
 
-// TemaPublico tira do tema o que identifica alguém do escritório ou um caso, para ele poder sair na pesquisa da internet
-// (spec 107, item 2). nomes são os cadastrados que dividem palavra com o tema; a conversa diz de quem se fala. ok falso é
-// não pesquisar: passou do tamanho, sobrou dado pessoal ou o que restou não diz o assunto.
+// Por que o tema não sai (spec 115, item 10).
+const (
+	TemaComDado    = "dado_do_escritorio"
+	TemaSemAssunto = "sem_assunto"
+)
+
+// TemaPublico é o LimparTema do texto que ninguém escreveu como tema (a pergunta inteira, a ida do coordenador): acima do
+// teto ele conta o caso, e encurtá-lo mandaria o começo do caso para fora. ok falso é não sair.
 func TemaPublico(tema, conversa string, nomes []string) (limpo string, ok bool) {
-	tema = strings.Join(strings.Fields(norm.NFC.String(tema)), " ")
-	if tema == "" || utf8.RuneCountInString(tema) > maxRunasTema {
+	if utf8.RuneCountInString(emUmaLinha(tema)) > maxRunasTema {
 		return "", false
 	}
+	limpo, recusa := LimparTema(tema, conversa, nomes)
+	return limpo, recusa == ""
+}
+
+// LimparTema tira do tema o que identifica alguém do escritório ou um caso, para ele poder sair na pesquisa da internet
+// (spec 107, item 2), e só depois de limpo o encurta. nomes são os cadastrados que dividem palavra com o tema; a conversa
+// diz de quem se fala. recusa vazia é poder sair.
+func LimparTema(tema, conversa string, nomes []string) (limpo, recusa string) {
+	tema = emUmaLinha(tema)
 	marcado, err := novoAnonimizador().tarjarGuardado(tema, "o tema")
 	if err != nil {
-		return "", false
+		return "", TemaComDado
 	}
 	marcado = reMarcador.ReplaceAllString(marcado, tirado)
 	for _, re := range foraDoTema {
@@ -112,20 +125,31 @@ func TemaPublico(tema, conversa string, nomes []string) (limpo string, ok bool) 
 	conversa = norm.NFC.String(conversa)
 	marcado = semNumeroPrivado(semCodigoInterno(marcado, conversa))
 	for _, m := range papelPrivado.FindAllStringSubmatch(conversa, -1) {
-		nomes = append(nomes, m[1])
+		if identifica(nomeDe(m[1])) {
+			nomes = append(nomes, m[1])
+		}
 	}
 	ps, ditas := palavrasDe(marcado), palavrasDe(conversa)
 	for _, n := range nomes {
 		tirarNome(ps, ditas, nomeDe(n))
 	}
 	tirarSemCadastro(ps, ditas)
-	minimo := 1
-	if slices.ContainsFunc(ps, func(p palavra) bool { return p.sai }) {
-		minimo = 2 // do que saiu sobrou uma palavra só: não dá para saber se ainda é o assunto
+	inteiro := juntar(marcado, ps)
+	if sobrou(inteiro) {
+		return "", TemaComDado
 	}
-	limpo = juntar(marcado, ps)
-	return limpo, assunto(limpo) >= minimo && !sobrou(limpo)
+	limpo = encurtar(inteiro)
+	tirou := slices.ContainsFunc(ps, func(p palavra) bool { return p.sai })
+	switch n := assunto(limpo); {
+	case n > 1, n == 1 && !tirou && limpo == inteiro: // do que saiu sobrou uma palavra só: não dá para saber se ainda é o assunto
+		return limpo, ""
+	case tirou:
+		return "", TemaComDado
+	}
+	return "", TemaSemAssunto
 }
+
+func emUmaLinha(tema string) string { return strings.Join(strings.Fields(norm.NFC.String(tema)), " ") }
 
 // semNumeroPrivado marca o número comprido (CNJ, documento, telefone, também o separado por espaços) e o ID do sistema.
 func semNumeroPrivado(tema string) string {
@@ -174,7 +198,7 @@ func tirarNome(ps, ditas, nome []palavra) {
 		}
 	}
 	for i := range ps {
-		if ps[i].sai || !doNome(nome, ps[i].base) {
+		if ps[i].sai || comum(ps[i].base) || !doNome(nome, ps[i].base) {
 			continue
 		}
 		primeiro := ps[i].base == nome[0].base
@@ -187,7 +211,7 @@ func doNome(nome []palavra, base string) bool {
 }
 
 // trechosDoNome acha as sequências de duas ou mais palavras do nome. Em parte, só com o primeiro nome no meio, ou com a
-// pessoa já citada: sobrenome e apelido de contato ("Ana Auxílio Maternidade") também são assunto.
+// pessoa já citada, e nunca só com palavra comum: sobrenome e apelido de contato ("Ana Auxílio Maternidade") também são assunto.
 func trechosDoNome(ps, nome []palavra, citada bool) [][2]int {
 	var out [][2]int
 	for i := 0; i < len(ps); i++ {
@@ -202,7 +226,7 @@ func trechosDoNome(ps, nome []palavra, citada bool) [][2]int {
 		}
 		inteiro := !slices.ContainsFunc(nome, func(n palavra) bool { return !vistas[n.base] })
 		lugar := i > 0 && antesDeLugar[ps[i-1].base] || antesDeLugar[nome[0].base]
-		if len(vistas) > 1 && (inteiro || citada || vistas[nome[0].base] && !lugar) {
+		if len(vistas) > 1 && (inteiro || identifica(ps[i:ultimo+1]) && (citada || vistas[nome[0].base] && !lugar)) {
 			out = append(out, [2]int{i, ultimo})
 		}
 		i = ultimo
@@ -274,13 +298,13 @@ func juntar(tema string, ps []palavra) string {
 	return strings.Trim(strings.Join(strings.Fields(b.String()), " "), " ,;:-/(")
 }
 
-// assunto conta as palavras que dizem do que o tema trata.
+// assunto conta as palavras diferentes que dizem do que o tema trata.
 func assunto(tema string) int {
-	n := 0
+	vistas := map[string]bool{}
 	for _, p := range palavrasDe(tema) {
 		if utf8.RuneCountInString(p.base) > 2 && !ligacoes[p.base] && !titulos[p.base] && p.base != "processo" && p.base != "caso" {
-			n++
+			vistas[p.base] = true
 		}
 	}
-	return n
+	return len(vistas)
 }
