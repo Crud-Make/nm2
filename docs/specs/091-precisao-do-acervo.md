@@ -129,8 +129,8 @@ fim do fragmento da anterior. É o defeito relatado.
    - link original `https://app.clickup.com/t/<id>` e link da tarefa no NM;
    - todo texto sai mascarado; ID que não existe: "não encontrada", nunca inventado.
    A busca semântica (`consultar_acervo`) continua para pesquisa ampla; pergunta por ID usa o filtro exato.
-4. **Histórico de status do ClickUp:** o importador grava só o status atual (`clicknm_importar_tarefas.go:131` grava
-   o histórico da própria importação; nenhuma chamada a `time_in_status`). A ferramenta diz isso em vez de inventar.
+4. **Histórico de status do ClickUp:** desde a spec 102, cenário 14, o importador grava por quais status a tarefa passou, com a data do
+   ClickUp e sem autor. Sem nenhuma passagem (recurso desligado lá), a ferramenta diz isso em vez de inventar.
 5. **Credenciais:** já são trocadas antes de fragmentar e embedar (`indexar.go:89`), e o `ler_documento` só lê trechos
    (`drive/ler_documento.go:192`). O dado operacional da tarefa no NM e o arquivo no Drive não são alterados; a
    ferramenta nova mascara na saída. Limite: a máscara é por padrão (`mascarar.go:15,26`, "senha/token/chave/pin: valor").

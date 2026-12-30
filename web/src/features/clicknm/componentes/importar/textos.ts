@@ -67,6 +67,7 @@ const ROTULO_DO_ITEM: Record<string, string> = {
   pagina_doc: "Páginas de Doc",
   meta: "Metas",
   tempo: "Tempo lançado",
+  historico: "Mudanças de status",
 };
 
 export function rotuloDoItem(tipo: string): string {
