@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"errors"
-	"fmt"
 	"strings"
 	"testing"
 
@@ -43,7 +42,7 @@ type recusaAPrimeira struct{ normas []any }
 
 func (r *recusaAPrimeira) Chamar(_ context.Context, _ string, args map[string]any) (string, error) {
 	if r.normas = append(r.normas, args["norma"]); len(r.normas) == 1 {
-		return "", fmt.Errorf("%w: Não entendi a referência", mcpleis.ErrFerramenta)
+		return "", mcpleis.Recusa{Motivo: "Não entendi a referência"}
 	}
 	return strings.Repeat("a", 1600), nil
 }

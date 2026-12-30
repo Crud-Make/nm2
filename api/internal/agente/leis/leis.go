@@ -89,8 +89,9 @@ func Executar(ctx context.Context, cli *mcp.Cliente, p equipe.Pedido, c ia.Chama
 		texto, err = cli.Chamar(ctx, nome, args)
 	}
 	frase := "Não consegui consultar a legislação agora; diga isso à pessoa."
-	if errors.Is(err, mcp.ErrFerramenta) {
-		frase = "A base de legislação respondeu, mas recusou o pedido: " + strings.TrimPrefix(err.Error(), mcp.ErrFerramenta.Error()+": ") +
+	var recusa mcp.Recusa
+	if errors.As(err, &recusa) {
+		frase = "A base de legislação respondeu, mas recusou o pedido: " + recusa.Motivo +
 			" Corrija a chamada por esse motivo; se não der, diga à pessoa o que não foi achado."
 	}
 	return equipe.Devolver(ctx, c.Nome, p.Quem.TenantID, texto, err, frase)
@@ -99,7 +100,8 @@ func Executar(ctx context.Context, cli *mcp.Cliente, p equipe.Pedido, c ia.Chama
 // CorrigirNorma troca, em args, a norma que o servidor não entendeu ("CPC (Lei nº 13.105/2015)") pela que está dentro
 // dela. O número com ano vem antes do nome, que pode ser só o começo de outro: "Código Civil de 1916 (Lei 3.071/1916)".
 func CorrigirNorma(args map[string]any, err error) bool {
-	if !errors.Is(err, mcp.ErrFerramenta) || !reNormaRecusada.MatchString(err.Error()) {
+	var recusa mcp.Recusa
+	if !errors.As(err, &recusa) || !reNormaRecusada.MatchString(recusa.Motivo) {
 		return false
 	}
 	for _, campo := range []string{"referencia", "norma"} {

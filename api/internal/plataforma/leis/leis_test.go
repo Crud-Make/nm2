@@ -2,9 +2,11 @@ package leis
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync"
 	"testing"
 )
@@ -106,5 +108,37 @@ func TestChamar_404SempreDesiste(t *testing.T) {
 	t.Cleanup(s.Close)
 	if _, err := Novo(s.URL, s.Client()).Chamar(t.Context(), "ler_artigo", nil); err == nil || chamadas != 2 {
 		t.Errorf("err = %v, chamadas = %d, quero erro depois de 2", err, chamadas)
+	}
+}
+
+// O servidor repete na recusa o que foi consultado, e o erro vai ao log: o texto fica só no Motivo, para o modelo.
+func TestChamar_ErroDoServidorNaoLevaOConsultado(t *testing.T) {
+	const consultado = "guarda da filha de Fulana Fictícia"
+	for nome, resposta := range map[string]string{
+		"recusa da ferramenta": `{"jsonrpc":"2.0","id":1,"result":{"isError":true,"content":[{"type":"text","text":"Nada achado para '` + consultado + `'."}]}}`,
+		"erro do protocolo":    `{"jsonrpc":"2.0","id":1,"error":{"code":-32602,"message":"consulta='` + consultado + `' inválida"}}`,
+	} {
+		t.Run(nome, func(t *testing.T) {
+			s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				var p struct{ Method string }
+				if _ = json.NewDecoder(r.Body).Decode(&p); p.Method == "tools/call" {
+					_, _ = w.Write([]byte(resposta))
+					return
+				}
+				_, _ = w.Write([]byte(`{"jsonrpc":"2.0","id":1,"result":{}}`))
+			}))
+			t.Cleanup(s.Close)
+			_, err := Novo(s.URL, s.Client()).Chamar(t.Context(), "buscar_texto", map[string]any{"consulta": consultado})
+			if err == nil || strings.Contains(fmt.Sprintf("%+v", err), "Fulana") {
+				t.Fatalf("erro = %v; quero o tipo ou o código, sem o que foi consultado", err)
+			}
+			var recusa Recusa
+			if errors.As(err, &recusa) != errors.Is(err, ErrFerramenta) || nome == "recusa da ferramenta" && !strings.Contains(recusa.Motivo, consultado) {
+				t.Errorf("motivo = %q; o modelo precisa dele para se corrigir", recusa.Motivo)
+			}
+			if nome == "erro do protocolo" && !strings.Contains(err.Error(), "-32602") {
+				t.Errorf("erro = %v, sem o código", err)
+			}
+		})
 	}
 }

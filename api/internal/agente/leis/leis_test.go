@@ -1,8 +1,10 @@
 package leis
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -142,5 +144,21 @@ func TestExecutar_MotivoDoServidorChegaAoModeloERedeNao(t *testing.T) {
 	fora.Close()
 	if r = Executar(t.Context(), mcp.Novo(fora.URL, nil), equipe.Pedido{}, artigo); !r.Erro || r.Conteudo != "Não consegui consultar a legislação agora; diga isso à pessoa." {
 		t.Errorf("servidor fora = %+v", r)
+	}
+}
+
+// A recusa do servidor repete o que foi consultado: o modelo recebe o motivo e o log fica só com o tipo do erro.
+func TestExecutar_ConsultadoNaoVaiAoLog(t *testing.T) {
+	var log bytes.Buffer
+	antes := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&log, nil)))
+	t.Cleanup(func() { slog.SetDefault(antes) })
+	r := Executar(t.Context(), queEntende(t, new([]string)), equipe.Pedido{},
+		ia.Chamada{Nome: "buscar_lei", Entrada: json.RawMessage(`{"referencia":"pensão de Fulana Fictícia"}`)})
+	if !r.Erro || !strings.Contains(r.Conteudo, "Não entendi a referência 'pensão de Fulana Fictícia'") {
+		t.Errorf("o motivo não chegou ao modelo: %+v", r)
+	}
+	if !strings.Contains(log.String(), mcp.ErrFerramenta.Error()) || strings.Contains(log.String(), "Fulana") {
+		t.Errorf("log = %s", log.String())
 	}
 }
