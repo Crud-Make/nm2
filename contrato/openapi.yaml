@@ -19524,7 +19524,7 @@ paths:
       x-papel: atendente
       x-limites: { rate-limit: "120/min por sessao", corpo-max: 0, itens-max: 500 }
       x-agente: nao
-      x-agente-motivo: "o Caco registra pendência pela ferramenta interna registrar_pendencia (domínio controladoria); listar é a tela"
+      x-agente-motivo: "o Caco registra pendência pela ferramenta interna registrar_pendencia (domínio controladoria) e lista as abertas pela ver_operacao"
       responses:
         "200":
           description: Pendências
