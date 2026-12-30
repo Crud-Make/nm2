@@ -5,12 +5,14 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"strings"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Crud-Make/nm2/api/internal/conhecimento"
+	"github.com/Crud-Make/nm2/api/internal/conhecimento/segredo"
 	"github.com/Crud-Make/nm2/api/internal/orquestrador/internal/db"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 )
@@ -169,8 +171,18 @@ func lembrarAvaliacao(ctx context.Context, q *db.Queries, tenant, mensagem pgtyp
 	return nil
 }
 
-// aprendizado monta a memória da avaliação; tipo vazio = nada a lembrar. Cabe nos 500 caracteres da memória.
+// semSenhaDita tira a senha do que se disse sobre a pergunta: quem responde "qual a senha?" costuma escrever só ela, e é a pergunta
+// na linha de cima que diz o que aquilo é.
+func semSenhaDita(pergunta, texto string) string {
+	_, limpo, _ := strings.Cut(segredo.Trocar(strings.Join(strings.Fields(pergunta), " ")+"\n"+texto), "\n")
+	return limpo
+}
+
+// aprendizado monta a memória da avaliação, sem senha (spec 116, item 18); tipo vazio = nada a lembrar. Cabe nos 500 caracteres da
+// memória. A senha sai antes dos cortes, que a deixariam pela metade.
 func aprendizado(nota int16, motivo, certa, pergunta, resposta string, usouFerramenta bool) (tipo, texto string) {
+	motivo, certa, resposta = semSenhaDita(pergunta, motivo), semSenhaDita(pergunta, certa), semSenhaDita(pergunta, resposta)
+	pergunta = segredo.Trocar(pergunta)
 	switch {
 	case nota < 0 && certa != "":
 		return "correcao", cortar(fmt.Sprintf("Errei ao responder %q%s. %sResposta certa: %s",

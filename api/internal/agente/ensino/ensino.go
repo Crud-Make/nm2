@@ -77,6 +77,7 @@ func (a *Agente) ResponderEquipe(ctx context.Context, p equipe.Pedido) (equipe.R
 		t := p.Quem.TenantID
 		switch {
 		case c.Nome == Lembrar.Nome && p.Lembrar != nil:
+			cartao = nil // se a memória não gravar, ele continua no portão
 			return p.Lembrar(ctx, c)
 		case c.Nome == ProporConhecimento.Nome && a.base != nil && cartao == nil && !equipe.JaPropos(ctx):
 			ac, res := ProporAprendizado(ctx, a.base, p.Quem, c)
