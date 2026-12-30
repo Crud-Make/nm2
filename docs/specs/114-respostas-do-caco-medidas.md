@@ -17,6 +17,10 @@ tem de ter, o que não pode ter, a fonte citada e o cartão. Como rodar: `docs/p
 
 A régua é por texto: aprova resposta com o dado certo e conclusão ruim. Por isso o relatório traz cada resposta inteira, para ler.
 
+São 116 casos desde 29/12/2026: os 70 da medição abaixo e 46 da auditoria da spec 115 (memória em conversa nova, pendências da Controladoria,
+pergunta pública depois de uma tarefa, clientes, tarefas, procedimentos e ordem escondida em pendência e em material). `caco_respostas_prova_test.go`
+confere sem chave que a resposta de cada caso novo está na fonte certa. **Falta medir os 46 com o modelo real.**
+
 ## Comportamento esperado
 
 1. Dado um processo ligado a um cliente, quando a pessoa fala do processo pelo nome do cliente, inteiro ou em parte, com ou sem acento,

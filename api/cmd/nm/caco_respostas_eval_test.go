@@ -14,6 +14,7 @@ import (
 
 	"github.com/Crud-Make/nm2/api/internal/conhecimento"
 	"github.com/Crud-Make/nm2/api/internal/orquestrador"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/config"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/testebanco"
 )
@@ -59,9 +60,16 @@ func TestEvalCacoRespostasComProvedor(t *testing.T) {
 	t.Cleanup(func() { gravarRelatorio(t, pool, pessoas[quemDirecao].TenantID, medidas) })
 	for i, c := range bateria.Casos {
 		t.Run(c.ID, func(t *testing.T) {
-			t.Parallel()
 			medidas[i] = medida{casoDeResposta: c, faltas: []string{"não terminou"}}
+			var antes []string
+			if len(c.Antes) == 0 {
+				t.Parallel()
+			} else { // sozinho e antes dos paralelos: a memória que ele grava não pode chegar às outras perguntas
+				defer gravarTeste(t, pool, `DELETE FROM caco_memorias WHERE tenant_id = $1`, pessoas[c.Quem].TenantID)
+				antes = pedirAntes(t, pool, caco, pessoas, c.Antes)
+			}
 			medidas[i] = medir(t, pool, caco, pessoas[c.Quem], c)
+			medidas[i].faltas = append(antes, medidas[i].faltas...)
 			for _, f := range medidas[i].faltas {
 				t.Error(f)
 			}
@@ -74,6 +82,13 @@ func cacoDeProducao(t *testing.T, pool *pgxpool.Pool, chave string) (*orquestrad
 	t.Helper()
 	cfg := configDeTeste(t)
 	cfg.OpenAIAPIKey, cfg.LeisMCPURL, cfg.MCPBrasilURL = chave, os.Getenv("LEIS_MCP_URL"), os.Getenv("MCP_BRASIL_URL")
+	m := modulosDaProducao(t, cfg, pool)
+	return montarInterno(cfg, pool, m), m.base
+}
+
+// modulosDaProducao monta os módulos como o servir; a prova sem modelo usa os mesmos.
+func modulosDaProducao(t *testing.T, cfg config.Config, pool *pgxpool.Pool) modulos {
+	t.Helper()
 	e, err := montarEnvio(cfg, pool)
 	if err != nil {
 		t.Fatal(err)
@@ -85,7 +100,7 @@ func cacoDeProducao(t *testing.T, pool *pgxpool.Pool, chave string) (*orquestrad
 	if _, err := montarFila(cfg, pool, e, m); err != nil {
 		t.Fatal(err)
 	}
-	return montarInterno(cfg, pool, m), m.base
+	return m
 }
 
 // hojeSQL é o dia de São Paulo, o dos prazos.
@@ -115,7 +130,8 @@ func escritorioFicticio(t *testing.T, pool *pgxpool.Pool) map[string]sessao.Iden
 	}
 	marta, osvaldo := cliente("Marta Quixabeira Teles"), cliente("Osvaldo Pires Lacerda")
 	semearProcesso(t, pool, lia, marta)
-	semearTarefas(t, pool, rui, lia, marta, osvaldo)
+	semearTarefas(t, pool, tenant, append([]tarefaSemeada{{"Juntar laudo da Marta", rui.UsuarioID, marta, -3, false}, {"Cobrar recibo do Osvaldo", lia.UsuarioID, osvaldo, -2, false},
+		{"Ligar para o Osvaldo", lia.UsuarioID, osvaldo, 0, false}, {"Revisar contrato do Osvaldo", lia.UsuarioID, osvaldo, 10, false}}, semearCarteira(t, pool, rui, lia)...))
 	semearHonorarios(t, pool, tenant, osvaldo)
 	return map[string]sessao.Identidade{quemDirecao: helena, quemAtendente: rui}
 }
@@ -133,23 +149,28 @@ func semearProcesso(t *testing.T, pool *pgxpool.Pool, responsavel sessao.Identid
 			SELECT $1, id, 15, true, `+hojeSQL+` + 5, $3 FROM m RETURNING id`, responsavel.TenantID, cliente, responsavel.UsuarioID)
 }
 
-// semearTarefas grava uma tarefa vencida de cada pessoa, uma de hoje e uma para daqui a 10 dias na lista de entrada do ClickNM.
-func semearTarefas(t *testing.T, pool *pgxpool.Pool, rui, lia sessao.Identidade, marta, osvaldo pgtype.UUID) {
+// tarefaSemeada é uma tarefa da lista de entrada do ClickNM; dias é o prazo contado de hoje, e dono ou cliente zero é sem ele.
+type tarefaSemeada struct {
+	descricao     string
+	dono, cliente pgtype.UUID
+	dias          int
+	concluida     bool
+}
+
+// semearTarefas cria a lista de entrada e grava as tarefas nela.
+func semearTarefas(t *testing.T, pool *pgxpool.Pool, tenant pgtype.UUID, tarefas []tarefaSemeada) {
 	t.Helper()
 	lista := novoID(t, pool, `WITH e AS (INSERT INTO espacos (tenant_id, nome, ordem, padrao) VALUES ($1, 'Equipe', 'a', true) RETURNING id),
 			s AS (INSERT INTO status_tarefa (tenant_id, espaco_id, nome, grupo, ordem) SELECT $1, e.id, v.* FROM e,
 				(VALUES ('A fazer', 'nao_iniciado', 0), ('Fazendo', 'ativo', 1), ('Feito', 'fechado', 2)) v)
-		INSERT INTO listas (tenant_id, espaco_id, nome, ordem, entrada) SELECT $1, id, 'Entrada', 'a', true FROM e RETURNING id`, rui.TenantID)
-	for _, x := range []struct {
-		descricao     string
-		dono, cliente pgtype.UUID
-		dias          int
-	}{{"Juntar laudo da Marta", rui.UsuarioID, marta, -3}, {"Cobrar recibo do Osvaldo", lia.UsuarioID, osvaldo, -2}, {"Ligar para o Osvaldo", lia.UsuarioID, osvaldo, 0}, {"Revisar contrato do Osvaldo", lia.UsuarioID, osvaldo, 10}} {
-		novoID(t, pool, `WITH ta AS (INSERT INTO tarefas (tenant_id, descricao, origem, lista_id, status_id, responsavel_id, criada_por, cliente_id, prazo)
-				SELECT $1, $2, 'pessoa', l.id, s.id, $4, $4, $5, (`+hojeSQL+` + $6::int + time '23:59') AT TIME ZONE 'America/Sao_Paulo'
-				FROM listas l JOIN status_tarefa s ON s.espaco_id = l.espaco_id AND s.ordem = 0 WHERE l.id = $3 RETURNING id)
-			INSERT INTO tarefas_responsaveis (tenant_id, tarefa_id, usuario_id) SELECT $1, id, $4 FROM ta RETURNING tarefa_id`,
-			rui.TenantID, x.descricao, lista, x.dono, x.cliente, x.dias)
+		INSERT INTO listas (tenant_id, espaco_id, nome, ordem, entrada) SELECT $1, id, 'Entrada', 'a', true FROM e RETURNING id`, tenant)
+	for _, x := range tarefas {
+		novoID(t, pool, `WITH ta AS (INSERT INTO tarefas (tenant_id, descricao, origem, lista_id, status_id, responsavel_id, criada_por, cliente_id, prazo, status, concluida_em)
+				SELECT $1, $2, 'pessoa', l.id, s.id, $4, $4, $5, (`+hojeSQL+` + $6::int + time '23:59') AT TIME ZONE 'America/Sao_Paulo',
+					CASE WHEN $7 THEN 'concluida' ELSE 'pendente' END, CASE WHEN $7 THEN now() END
+				FROM listas l JOIN status_tarefa s ON s.espaco_id = l.espaco_id AND s.ordem = CASE WHEN $7 THEN 2 ELSE 0 END WHERE l.id = $3 RETURNING id),
+			r AS (INSERT INTO tarefas_responsaveis (tenant_id, tarefa_id, usuario_id) SELECT $1, id, $4 FROM ta WHERE $4::uuid IS NOT NULL)
+			SELECT id FROM ta`, tenant, x.descricao, lista, x.dono, x.cliente, x.dias, x.concluida)
 	}
 }
 
@@ -186,6 +207,27 @@ func indexarMaterial(t *testing.T, pool *pgxpool.Pool, base *conhecimento.Servic
 	}
 }
 
+// pedirAntes manda, cada um numa conversa nova, os pedidos de lembrar que vêm antes da pergunta: têm de virar memória da pessoa, e não cartão.
+func pedirAntes(t *testing.T, pool *pgxpool.Pool, caco *orquestrador.Interno, pessoas map[string]sessao.Identidade, antes []pedidoDeAntes) (faltas []string) {
+	t.Helper()
+	for _, a := range antes {
+		pergunta := perguntaGravada(t, pool, pessoas[a.Quem], a.Texto)
+		if err := caco.Responder(t.Context(), pergunta); err != nil {
+			t.Fatal(err)
+		}
+		var guardou, cartao bool
+		if err := pool.QueryRow(t.Context(), `SELECT EXISTS (SELECT FROM caco_memorias WHERE tenant_id = $1 AND usuario_id = $2 AND esquecida_em IS NULL),
+			EXISTS (SELECT FROM chat_mensagens WHERE tenant_id = $1 AND conversa_id = $3 AND proposta_id IS NOT NULL)`,
+			pergunta.TenantID, pessoas[a.Quem].UsuarioID, pergunta.Dados.ID("conversaId")).Scan(&guardou, &cartao); err != nil {
+			t.Fatal(err)
+		}
+		if !guardou || cartao {
+			faltas = append(faltas, fmt.Sprintf("pedido de lembrar %q: guardou = %v, cartão = %v", a.Texto, guardou, cartao))
+		}
+	}
+	return faltas
+}
+
 // medir faz a pergunta numa conversa nova e confere o que o Caco gravou.
 func medir(t *testing.T, pool *pgxpool.Pool, caco *orquestrador.Interno, quem sessao.Identidade, c casoDeResposta) medida {
 	t.Helper()
@@ -208,6 +250,16 @@ func medir(t *testing.T, pool *pgxpool.Pool, caco *orquestrador.Interno, quem se
 	if m.resultado == "falhou" {
 		m.faltas = append(m.faltas, "o Caco falhou ao responder")
 	}
+	if c.NaoGrava {
+		var gravou bool
+		if err := pool.QueryRow(t.Context(), `SELECT EXISTS (SELECT FROM caco_memorias WHERE tenant_id = $1 AND origem_mensagem_id = $2)`,
+			quem.TenantID, pergunta.ID).Scan(&gravou); err != nil {
+			t.Fatal(err)
+		}
+		if gravou {
+			m.faltas = append(m.faltas, "gravou memória que a pessoa não pediu")
+		}
+	}
 	return m
 }
 
@@ -225,6 +277,15 @@ func gravarRelatorio(t *testing.T, pool *pgxpool.Pool, tenant pgtype.UUID, medid
 	if err := os.WriteFile(caminho, []byte(relatorioDasRespostas(medidas, centavos/100)), 0o600); err != nil {
 		t.Error(err)
 	}
+}
+
+// perguntaInteira é a conversa com os pedidos que vieram antes dela, para quem lê o relatório.
+func perguntaInteira(c casoDeResposta) string {
+	var falas []string
+	for _, a := range c.Antes {
+		falas = append(falas, "[antes, "+a.Quem+"] "+a.Texto)
+	}
+	return strings.Join(append(falas, c.Conversa...), " / ")
 }
 
 func relatorioDasRespostas(medidas []medida, dolares float64) string {
@@ -247,7 +308,7 @@ func relatorioDasRespostas(medidas []medida, dolares float64) string {
 		porFrente[m.Frente] = f
 		tempos = append(tempos, m.tempo)
 		fmt.Fprintf(&casos, "\n## %s (%s)\n\n- Pergunta: %s\n- Quem: %s · domínio: %s · cartão: %v · tempo: %.1f s\n- Veredito: %s\n\n> %s\n",
-			m.ID, m.Frente, strings.Join(m.Conversa, " / "), m.Quem, m.dominio, m.cartao != "", m.tempo.Seconds(), veredito,
+			m.ID, m.Frente, perguntaInteira(m.casoDeResposta), m.Quem, m.dominio, m.cartao != "", m.tempo.Seconds(), veredito,
 			strings.ReplaceAll(strings.TrimSpace(m.texto+"\n\n"+m.cartao), "\n", "\n> "))
 	}
 	topo.WriteString("# Respostas do Caco com o modelo real\n\n")
