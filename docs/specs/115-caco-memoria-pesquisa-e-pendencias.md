@@ -26,6 +26,8 @@ procedimento aprovado (spec 112). O manual do atendimento (spec 064) não é mem
 4. **Dada** a memória gravada, **quando** a pessoa pergunta em conversa nova, **então** o Caco a recebe; outra pessoa nunca a recebe.
 5. As regras de dono da spec 108 e da 113 valem no pedido explícito: fato de cliente é do cliente; o que não pode ir a todos fica com a pessoa.
 6. A leitura da troca, que roda depois, não duplica o que o pedido já gravou. Gravação que falha é dita.
+    - **6a.** Na conversa por voz ao vivo vale o item 1: o que a pessoa pede para lembrar é gravado na hora, só do que ela falou, e o Caco só diz que
+      guardou depois de gravar. Da ligação não se sabe se ela leu algo privado, então a memória fica com a pessoa. O resumo da ligação não repete o que já foi guardado.
 
 ### B. Pesquisa na internet
 
@@ -47,7 +49,10 @@ procedimento aprovado (spec 112). O manual do atendimento (spec 064) não é mem
 
 13. **Dado** um pedido de pendências, **então** `ver_operacao` lista as abertas das pastas, a mais antiga primeiro, com cliente, tipo, desde quando,
     responsável e link, e o total exato.
-14. O mesmo para documentos que faltam nas pastas e para as próximas audiências, sem o corte de 7 dias.
+    - **13a.** Com o nome do cliente, o processo ou o título, qualquer assunto é filtrado antes do corte, e o total é o do filtro.
+    - **13b.** Nome escrito de ouvido ou com uma letra errada acha o cliente só quando nada bate exatamente, e a resposta diz qual nome usou. Mais de um
+      parecido vira pergunta. Ação nunca usa o parecido sem a pessoa confirmar.
+14. O mesmo para documentos que faltam nas pastas e para as próximas audiências, com tipo e local, sem o corte de 7 dias.
     - **14a.** Demandas prioritárias: as tarefas abertas marcadas como urgente ou alta, a urgente primeiro e, entre iguais, a de prazo mais perto.
       Tarefas paradas: as abertas sem comentário nem mudança há 15 dias ou mais, a mais parada primeiro, com há quantos dias. O que a importação
       grava sozinha não conta como movimento.
@@ -56,6 +61,7 @@ procedimento aprovado (spec 112). O manual do atendimento (spec 064) não é mem
       (tarefa concluída, comentário, mudança na pasta, pendência resolvida, documento recebido, audiência, andamento), as tarefas abertas com há
       quantos dias estão paradas, as pendências, os documentos que faltam, os prazos e as audiências, cada um com data, quem fez e link.
       Homônimo: diz os nomes e pergunta qual. Senha anotada sai trocada pelo marcador, como na base.
+      Perguntar por uma tarefa já concluída mostra que foi concluída, por quem e quando, em vez de "nada encontrado".
     - **14c.** **Dada** uma tarefa, pelo ID do ClickUp ou pelo do NM, `ver_tarefa_clickup` devolve o histórico completo dela, também a que nasceu no NM.
 15. Cada número bate com a tela da Controladoria e com o acesso de quem pergunta. Sem nada aberto, diz que não há. Tarefa de espaço privado que a
     pessoa não vê não aparece no histórico do cliente nem entra na conta.
