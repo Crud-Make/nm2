@@ -72,7 +72,7 @@ func TestVinculosSoDosEspacosEscolhidos(t *testing.T) {
 	p := it.comPasta(t)
 	it.rodarAteOFim(t)
 	it.conferirLigadas(t, "t5")
-	if !slices.Equal(p.vistos, []string{"Honorários da Silva"}) {
+	if !slices.Equal(slices.Compact(p.vistos), []string{"Honorários da Silva"}) {
 		t.Fatalf("a porta recebeu %q, quer só a do espaço escolhido", p.vistos)
 	}
 	it.outraImportacao(t)

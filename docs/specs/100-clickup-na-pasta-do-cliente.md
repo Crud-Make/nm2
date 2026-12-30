@@ -171,8 +171,8 @@ espaço. Por isso (padrão proposto em 28/12/2026):
     não mudam.
 19. **Cliente arquivado ou sem `processamento_autorizado`:** nunca é ligado. O arquivado não entra como candidato. O sem
     `processamento_autorizado` (travado), arquivado ou não, entra: se é o achado, ou um dos candidatos em dúvida, a tarefa
-    fica sem cliente, com o motivo "cliente com o processamento travado", e o Doc do lugar dela não vai à memória do Caco
-    (spec 102, cenário 25).
+    fica sem cliente (a subtarefa nem herda o da tarefa pai), com o motivo "cliente com o processamento travado", e o Doc do
+    lugar dela não vai à memória do Caco (spec 102, cenário 25).
 20. **Repetição:** nenhuma linha duplica em `anexos_cliente` (índice por hash), nem em `fontes_conhecimento` (nome
     repetido gera versão), nem no mapa.
 

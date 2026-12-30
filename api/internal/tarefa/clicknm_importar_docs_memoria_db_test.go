@@ -241,3 +241,37 @@ func TestTravaDoClienteSobreviveARetomada(t *testing.T) {
 		t.Fatalf("sem cliente pela trava = %q e memória = %q; quer t3 e só a tarefa ligada", travadas(r), p.naMemoria())
 	}
 }
+
+// A subtarefa que aponta cliente travado não herda o da tarefa de cima (spec 100, item 19): sai no relatório, e nada dela nem o
+// Doc ao lado vai à memória do cliente de cima, na primeira rodada nem na seguinte.
+func TestSubtarefaDeClienteTravadoNaoHerdaODaDeCima(t *testing.T) {
+	for _, memoria := range []bool{true, false} {
+		it := novaImportacaoTeste(t)
+		it.s.Trocar(paginaT1, "Petição inicial — Silva", "Ana Maria Souza")
+		it.s.Trocar(paginaT1, "Calcular custas", "Carla Nunes")
+		it.s.Trocar(paginaT1, `"linked_tasks":[],"attachments":[]`, `"linked_tasks":[],"attachments":[{"id":"a3","date":1730300000000,"title":"rg.pdf",
+			"extension":"pdf","mimetype":"application/pdf","parent_id":"t1a","size":19,"deleted":false,"url":"{{BASE}}/anexos/procuracao.pdf"}]`)
+		p := it.comClientes(t, "Carla Nunes||travado", "Ana Maria Souza")
+		var quer []string
+		if memoria {
+			quer = []string{"ClickUp · Processos / Ana Maria Souza", "procuracao.pdf"}
+		}
+		it.executar(t, `UPDATE importacoes SET indexar_no_caco = $2 WHERE tenant_id = $1`, memoria)
+		for rodada := range 2 {
+			_, r := it.rodarAteOFim(t)
+			it.conferirLigadas(t, "t1")
+			var nomes []string
+			for _, m := range p.memorias {
+				nomes = append(nomes, m.Nome)
+			}
+			slices.Sort(nomes)
+			if nomes = slices.Compact(nomes); !slices.Equal(nomes, quer) || !slices.Equal(travadas(r), []string{"t1a"}) {
+				t.Errorf("memória ligada = %v, rodada %d: memória = %q, quer %q; sem cliente pela trava = %q, quer t1a", memoria, rodada, nomes, quer, travadas(r))
+			}
+			it.retomarImportacao(t, true)
+		}
+		if n := it.contar(t, `SELECT count(*) FROM tarefas_anexos WHERE tenant_id = $1 AND nome = 'rg.pdf'`); n != 1 {
+			t.Errorf("anexos da subtarefa no NM = %d, quer 1", n)
+		}
+	}
+}
