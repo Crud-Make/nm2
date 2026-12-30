@@ -28,6 +28,15 @@ func TarefasDoMapa(ctx context.Context, b Banco, tenant pgtype.UUID, ids []strin
 	return out, nil
 }
 
+// IDsClickUpDosClientes são os IDs do ClickUp das tarefas que no NM estão ligadas a esses clientes.
+func IDsClickUpDosClientes(ctx context.Context, b Banco, tenant pgtype.UUID, clientes []pgtype.UUID) ([]string, error) {
+	ids, err := db.New(b).IDsClickUpDosClientes(ctx, db.IDsClickUpDosClientesParams{TenantID: tenant, Clientes: clientes})
+	if err != nil {
+		return nil, fmt.Errorf("ids do clickup dos clientes: %w", err)
+	}
+	return ids, nil
+}
+
 // EspacosVisiveis são os espaços que a pessoa vê agora, lidos do banco a cada chamada: a mesma regra do ClickNM
 // (não privado, membro, ou admin e gestor).
 func EspacosVisiveis(ctx context.Context, b Banco, quem sessao.Identidade) ([]pgtype.UUID, error) {

@@ -73,8 +73,12 @@ func tarefaEscondida(ctx context.Context, pool *pgxpool.Pool, tenant pgtype.UUID
 // textosNoAcervo junta os trechos de cada fonte, funde as fontes com o mesmo texto e aplica a cota a cada texto;
 // comRegistro lê o registro do texto pelo LerClickUp antes da cota.
 func textosNoAcervo(ctx context.Context, pool *pgxpool.Pool, tenant pgtype.UUID, id string, comRegistro bool) ([]textoNoAcervo, error) {
+	travados, err := conhecimento.LerTravados(ctx, pool, tenant, conhecimento.DaDirecao(ctx))
+	if err != nil {
+		return nil, err
+	}
 	ts, err := db.New(pool).TrechosDaTarefa(ctx, db.TrechosDaTarefaParams{TenantID: tenant, IDExterno: id,
-		Direcao: conhecimento.DaDirecao(ctx), Areas: conhecimento.AreasDe(ctx)})
+		Direcao: conhecimento.DaDirecao(ctx), Areas: conhecimento.AreasDe(ctx), ClientesTravados: travados.Clientes})
 	if err != nil {
 		return nil, fmt.Errorf("trechos da tarefa: %w", err)
 	}

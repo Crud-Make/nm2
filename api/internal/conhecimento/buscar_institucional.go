@@ -43,6 +43,7 @@ func (s *Servico) BuscarInstitucional(ctx context.Context, tenant pgtype.UUID, p
 			historicas = append(historicas, f.ID)
 		}
 	}
+	// Sem LerTravados: a fonte institucional não é de cliente nem traz tarefa do ClickUp (situacoes_fontes.geral).
 	b := busca{tenant: tenant, direcao: DaDirecao(ctx), areas: AreasDe(ctx), pergunta: pergunta, fontes: vigentes,
 		limite: max(1, min(limite, limiteMaximo)), fonteDe: map[string]pgtype.UUID{}}
 	res, err := s.buscarHibrido(ctx, &b)
