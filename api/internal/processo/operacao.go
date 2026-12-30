@@ -65,17 +65,17 @@ func Responsaveis(ctx context.Context, b Banco, tenant pgtype.UUID) (map[pgtype.
 	return m, nil
 }
 
-// Pastas devolve o nome das pastas do cliente de cada processo; o contato ligado a ele pode ter outro nome.
-func Pastas(ctx context.Context, b Banco, tenant pgtype.UUID) (map[pgtype.UUID]string, error) {
+// Pastas devolve o nome e o ID da pasta do cliente de cada processo; o contato ligado a ele pode ter outro nome.
+func Pastas(ctx context.Context, b Banco, tenant pgtype.UUID) (nomes map[pgtype.UUID]string, clientes map[pgtype.UUID]pgtype.UUID, err error) {
 	linhas, err := db.New(b).PastasDosProcessos(ctx, tenant)
 	if err != nil {
-		return nil, fmt.Errorf("pastas dos processos: %w", err)
+		return nil, nil, fmt.Errorf("pastas dos processos: %w", err)
 	}
-	m := make(map[pgtype.UUID]string, len(linhas))
+	nomes, clientes = make(map[pgtype.UUID]string, len(linhas)), make(map[pgtype.UUID]pgtype.UUID, len(linhas))
 	for _, l := range linhas {
-		m[l.ProcessoID] = l.Nomes
+		nomes[l.ProcessoID], clientes[l.ProcessoID] = l.Nome, l.ClienteID
 	}
-	return m, nil
+	return nomes, clientes, nil
 }
 
 // ListarTodos devolve a lista de processos da tela sem paginar, pela mesma consulta e com os mesmos filtros.

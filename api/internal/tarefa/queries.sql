@@ -4069,7 +4069,7 @@ WHERE c.tenant_id = @tenant_id AND c.id = ANY(@ids::uuid[]) AND c.apagado_em IS 
 -- Spec 115, seção C: as concluídas do escritório, a mais nova primeiro, com a pasta do cliente, quem concluiu (nulo na
 -- importada) e todos os responsáveis. A arquivada vem, porque foi feita; a de espaço privado, só para membros ou quem vê
 -- todos (055-A1).
-SELECT t.id, t.descricao, t.concluida_em, t.concluida_por, c.nome AS cliente_nome,
+SELECT t.id, t.descricao, t.concluida_em, t.concluida_por, t.cliente_id, c.nome AS cliente_nome,
        ARRAY(SELECT x.u FROM (SELECT t.responsavel_id AS u
                               UNION SELECT r.usuario_id FROM tarefas_responsaveis r
                                     WHERE r.tenant_id = t.tenant_id AND r.tarefa_id = t.id) x

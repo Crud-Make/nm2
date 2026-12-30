@@ -13400,7 +13400,7 @@ func (q *Queries) TarefasAtuaisDoClickUp(ctx context.Context, arg TarefasAtuaisD
 }
 
 const tarefasConcluidasComResponsaveis = `-- name: TarefasConcluidasComResponsaveis :many
-SELECT t.id, t.descricao, t.concluida_em, t.concluida_por, c.nome AS cliente_nome,
+SELECT t.id, t.descricao, t.concluida_em, t.concluida_por, t.cliente_id, c.nome AS cliente_nome,
        ARRAY(SELECT x.u FROM (SELECT t.responsavel_id AS u
                               UNION SELECT r.usuario_id FROM tarefas_responsaveis r
                                     WHERE r.tenant_id = t.tenant_id AND r.tarefa_id = t.id) x
@@ -13429,6 +13429,7 @@ type TarefasConcluidasComResponsaveisRow struct {
 	Descricao    string
 	ConcluidaEm  pgtype.Timestamptz
 	ConcluidaPor pgtype.UUID
+	ClienteID    pgtype.UUID
 	ClienteNome  pgtype.Text
 	Responsaveis []pgtype.UUID
 }
@@ -13450,6 +13451,7 @@ func (q *Queries) TarefasConcluidasComResponsaveis(ctx context.Context, arg Tare
 			&i.Descricao,
 			&i.ConcluidaEm,
 			&i.ConcluidaPor,
+			&i.ClienteID,
 			&i.ClienteNome,
 			&i.Responsaveis,
 		); err != nil {

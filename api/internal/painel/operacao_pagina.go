@@ -8,6 +8,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/Crud-Make/nm2/api/internal/conhecimento/segredo"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/periodo"
 	"github.com/Crud-Make/nm2/api/internal/tarefa"
 )
@@ -69,7 +70,7 @@ func (l *leituraDaOperacao) juntar(nome, regra string, itens []ItemOperacao, lim
 			}
 			continue
 		}
-		it.Nome, it.Responsavel = cortarNome(it.Nome), l.nomesDe(it.donos)
+		it.Responsavel = l.nomesDe(it.donos)
 		for _, t := range it.tipos {
 			motivos[t]++
 		}
@@ -85,7 +86,19 @@ func (l *leituraDaOperacao) juntar(nome, regra string, itens []ItemOperacao, lim
 	}
 	p.antes = min(max(l.aPartirDe-1, 0), p.Total)
 	p.Itens = p.Itens[p.antes:]
-	l.out.Partes = append(l.out.Partes, p.Cortar(limite))
+	p = p.Cortar(limite)
+	semSenha(p.Itens)
+	l.out.Partes = append(l.out.Partes, p)
+}
+
+// semSenha mascara o que alguém escreveu à mão no título ou no motivo; o corte vem depois, para não partir a senha.
+func semSenha(itens []ItemOperacao) {
+	for i := range itens {
+		itens[i].Nome = cortarNome(segredo.Trocar(itens[i].Nome))
+		for j, m := range itens[i].Motivos {
+			itens[i].Motivos[j] = segredo.Trocar(m)
+		}
+	}
 }
 
 // naOrdem fecha no link, que é único: sem isso o empate trocaria de lugar entre uma página e outra.
@@ -104,18 +117,31 @@ func (p ParteDaOperacao) Cortar(n int) ParteDaOperacao {
 }
 
 // clienteDeTudo é o cliente de todos os itens; um de outro cliente, ou sem ele, já faz a leitura não ser de ninguém.
-func clienteDeTudo(ps []ParteDaOperacao) (cliente pgtype.UUID) {
+func clienteDeTudo(l *leituraDaOperacao) (cliente pgtype.UUID) {
 	lidos := 0
-	for _, p := range ps {
+	for _, p := range l.out.Partes {
 		for _, it := range p.Itens {
+			dele := clienteDoItem(l, it)
 			if lidos++; lidos == 1 {
-				cliente = it.cliente
-			} else if it.cliente != cliente {
+				cliente = dele
+			} else if dele != cliente {
 				return pgtype.UUID{}
 			}
 		}
 	}
 	return cliente
+}
+
+// clienteDoItem é, no processo, o da pasta dele; sem pasta, ou com audiência de outro cliente, o processo não é de ninguém.
+func clienteDoItem(l *leituraDaOperacao, it ItemOperacao) pgtype.UUID {
+	if !strings.HasPrefix(it.Link, linkDoProcesso("")) {
+		return it.cliente
+	}
+	dele := l.clientes[it.Link]
+	if it.cliente != (pgtype.UUID{}) && it.cliente != dele {
+		return pgtype.UUID{}
+	}
+	return dele
 }
 
 func totais(m map[string]int) []TotalPorNome {

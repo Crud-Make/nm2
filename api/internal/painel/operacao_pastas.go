@@ -115,6 +115,7 @@ func operacaoDaPasta(p ItemPendente, agora time.Time, donos ...pgtype.UUID) Item
 // É função, não método, porque leituraDaOperacao está no teto de métodos (skill arquitetura).
 func verCarteira(ctx context.Context, l *leituraDaOperacao) {
 	l.out.Vazio = "Nenhuma pasta nem processo ativo nesta visão."
+	lerPastas(ctx, l)
 	parte := func(nome, regra string, ler func(context.Context) ([]ItemOperacao, error), fontes ...string) {
 		l.tentar(ctx, nome, func(ctx context.Context) error {
 			itens, err := ler(ctx)
