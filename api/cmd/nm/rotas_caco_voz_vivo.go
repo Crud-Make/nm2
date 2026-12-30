@@ -30,16 +30,11 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 )
 
-// leisDaVoz é o leis-mcp (decisão 032) visto pela voz; *mcpleis.Cliente cumpre.
-type leisDaVoz interface {
-	Chamar(ctx context.Context, ferramenta string, args map[string]any) (string, error)
-}
-
 const leiNaoAchada = "Não achei isso na base de legislação. Diga que não achou e não cite artigo, número nem prazo de memória."
 
 // textoDaLei consulta o leis-mcp: ler_artigo com norma e artigo; buscar_texto com pergunta; buscar_norma só com norma.
 // O texto do servidor já traz norma, artigo, vigência e o link oficial; vai cortado para caber na fala.
-func textoDaLei(ctx context.Context, l leisDaVoz, pergunta, norma, artigo string) (string, error) {
+func textoDaLei(ctx context.Context, l leis.Servidor, tarjar leis.Tarjar, pergunta, norma, artigo string) (string, error) {
 	ctx, cancelar := context.WithTimeout(ctx, mcpleis.Prazo)
 	defer cancelar()
 	ferramenta, args := "buscar_norma", map[string]any{"referencia": norma, "limite": 3}
@@ -52,11 +47,11 @@ func textoDaLei(ctx context.Context, l leisDaVoz, pergunta, norma, artigo string
 			args["norma"] = norma
 		}
 	}
-	txt, err := l.Chamar(ctx, ferramenta, args)
-	if leis.CorrigirNorma(args, err) {
-		txt, err = l.Chamar(ctx, ferramenta, args)
+	quem, ok := sessao.Ler(ctx)
+	if !ok { // sem saber de que escritório é, o texto não fica no registro
+		tarjar = nil
 	}
-	equipe.Registrar(ctx, "buscar_lei", txt, err) // aqui, porque a falha vira frase e ninguém mais a vê
+	txt, err := leis.Consultar(ctx, l, tarjar, quem.TenantID, leis.Chamada{Nome: "buscar_lei", NoServidor: ferramenta, Args: args})
 	switch {
 	case errors.Is(err, mcpleis.ErrFerramenta):
 		return leiNaoAchada, nil
@@ -71,12 +66,12 @@ func textoDaLei(ctx context.Context, l leisDaVoz, pergunta, norma, artigo string
 }
 
 // leiDaVoz é a ferramenta buscar_lei da voz; sem o servidor de leis, diz que está desligada.
-func leiDaVoz(leis *mcpleis.Cliente) func(ctx context.Context, pergunta, norma, artigo string) (string, error) {
+func leiDaVoz(servidor *mcpleis.Cliente, tarjar leis.Tarjar) func(ctx context.Context, pergunta, norma, artigo string) (string, error) {
 	return func(ctx context.Context, pergunta, norma, artigo string) (string, error) {
-		if leis == nil {
+		if servidor == nil {
 			return equipe.Recusar(ctx, "buscar_lei", pgtype.UUID{}, "A consulta de legislação está desligada; diga que não consegue consultar a lei agora e não cite de memória.").Conteudo, nil
 		}
-		return textoDaLei(ctx, leis, pergunta, norma, artigo)
+		return textoDaLei(ctx, servidor, tarjar, pergunta, norma, artigo)
 	}
 }
 
@@ -106,7 +101,7 @@ func vozAoVivoDoCaco(d dependencias) cacoproativo.VozAoVivo {
 		},
 		Acervo:    acervoDaVoz(d, leis).BuscarPorVoz,
 		Registrar: orquestrador.GravarRegistro(d.pool),
-		Lei:       leiDaVoz(leis),
+		Lei:       leiDaVoz(leis, semDadoNoRegistro(d.pool)),
 		Leituras:  leiturasDaVoz(d),
 		Acoes:     acoesDaVoz(d),
 		Propostas: &cacoproativo.Propostas{},

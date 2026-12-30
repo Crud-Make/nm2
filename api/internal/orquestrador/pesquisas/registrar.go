@@ -17,6 +17,7 @@ import (
 
 // Resultados da pesquisa que saiu para a internet, os do CacoPesquisa do contrato.
 const (
+	Iniciada  = "iniciada" // saiu, e não se sabe como terminou
 	OK        = "ok"
 	SemFonte  = "sem_fonte"
 	Falhou    = "falhou"
@@ -96,14 +97,19 @@ func (g registrador) semDado(ctx context.Context, o ia.OrigemWeb, termos []strin
 		if err == nil {
 			limpo = minutas.TermoDoRegistro(t, nomes)
 		}
-		if r := []rune(limpo); len(r) > maxTermo {
-			limpo = string(r[:maxTermo])
-		}
+		limpo = noTamanho(limpo)
 		if len(saida) < maxTermos && !slices.Contains(saida, limpo) {
 			saida = append(saida, limpo)
 		}
 	}
 	return saida
+}
+
+func noTamanho(s string) string {
+	if r := []rune(s); len(r) > maxTermo {
+		return string(r[:maxTermo])
+	}
+	return s
 }
 
 // ResultadoDe diz como terminou a pesquisa que saiu; fontes são as citações que podem virar link.

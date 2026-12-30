@@ -10,6 +10,8 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/jackc/pgx/v5/pgtype"
+
 	"github.com/Crud-Make/nm2/api/internal/agente/equipe"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
 	mcp "github.com/Crud-Make/nm2/api/internal/plataforma/leis"
@@ -52,6 +54,7 @@ var Ferramentas = []ia.Ferramenta{buscarLei, lerArtigo, buscarNoTexto}
 type Agente struct {
 	cli    *mcp.Cliente
 	modelo ia.Modelo
+	tarjar Tarjar
 }
 
 // New devolve nil com o leis-mcp desligado: o domínio some e a pergunta cai na conversa livre.
@@ -65,7 +68,7 @@ func New(cli *mcp.Cliente, m ia.Modelo) *Agente {
 // ResponderEquipe roda o laço com as ferramentas de lei e garante o aviso de vigência.
 func (a *Agente) ResponderEquipe(ctx context.Context, p equipe.Pedido) (equipe.Resposta, error) {
 	r, err := equipe.Rodar(ctx, a.modelo, equipe.Pedir(prompt, Ferramentas, p), func(ctx context.Context, c ia.Chamada) ia.Resultado {
-		return Executar(ctx, a.cli, p, c)
+		return a.executar(ctx, p, c)
 	})
 	if err == nil && !strings.Contains(strings.ToLower(r.Texto), "vigência") {
 		r.Texto = strings.TrimSpace(r.Texto) + "\n\n" + AvisoVigencia
@@ -73,9 +76,9 @@ func (a *Agente) ResponderEquipe(ctx context.Context, p equipe.Pedido) (equipe.R
 	return r, err
 }
 
-// Executar repassa a chamada ao leis-mcp com os mesmos argumentos (os nomes são os do servidor); norma que ele não
+// executar repassa a chamada ao leis-mcp com os mesmos argumentos (os nomes são os do servidor); norma que ele não
 // entendeu é tentada mais uma vez, e o motivo da recusa chega ao modelo para ele se corrigir.
-func Executar(ctx context.Context, cli *mcp.Cliente, p equipe.Pedido, c ia.Chamada) ia.Resultado {
+func (a *Agente) executar(ctx context.Context, p equipe.Pedido, c ia.Chamada) ia.Resultado {
 	nome, ok := noServidor[c.Nome]
 	if !ok {
 		return equipe.Recusar(ctx, equipe.Desconhecida, p.Quem.TenantID, "Ferramenta desconhecida.")
@@ -84,10 +87,7 @@ func Executar(ctx context.Context, cli *mcp.Cliente, p equipe.Pedido, c ia.Chama
 	if json.Unmarshal(c.Entrada, &args) != nil {
 		return equipe.Recusar(ctx, c.Nome, p.Quem.TenantID, "Entrada inválida.")
 	}
-	texto, err := cli.Chamar(ctx, nome, args)
-	if CorrigirNorma(args, err) {
-		texto, err = cli.Chamar(ctx, nome, args)
-	}
+	texto, err := Consultar(ctx, a.cli, a.tarjar, p.Quem.TenantID, Chamada{c.Nome, nome, args})
 	frase := "Não consegui consultar a legislação agora; diga isso à pessoa."
 	var recusa mcp.Recusa
 	if errors.As(err, &recusa) {
@@ -95,12 +95,13 @@ func Executar(ctx context.Context, cli *mcp.Cliente, p equipe.Pedido, c ia.Chama
 		frase = "A base de legislação respondeu, mas recusou o pedido: " + motivo +
 			" Corrija a chamada por esse motivo; se não der, diga à pessoa o que não foi achado."
 	}
-	return equipe.DevolverConteudo(ctx, c.Nome, p.Quem.TenantID, "legislação oficial", texto, err, frase)
+	r := equipe.Devolver(equipe.ComRegistro(ctx, nil), c.Nome, p.Quem.TenantID, texto, err, frase) // Consultar já registrou
+	return equipe.Delimitar(ctx, c.Nome, p.Quem.TenantID, "legislação oficial", r)
 }
 
-// CorrigirNorma troca, em args, a norma que o servidor não entendeu ("CPC (Lei nº 13.105/2015)") pela que está dentro
+// corrigirNorma troca, em args, a norma que o servidor não entendeu ("CPC (Lei nº 13.105/2015)") pela que está dentro
 // dela. O número com ano vem antes do nome, que pode ser só o começo de outro: "Código Civil de 1916 (Lei 3.071/1916)".
-func CorrigirNorma(args map[string]any, err error) bool {
+func corrigirNorma(args map[string]any, err error) bool {
 	var recusa mcp.Recusa
 	if !errors.As(err, &recusa) || !reNormaRecusada.MatchString(recusa.Motivo) {
 		return false
@@ -115,12 +116,16 @@ func CorrigirNorma(args map[string]any, err error) bool {
 	return false
 }
 
-const normaNumerada = `(?:lei complementar|lei|lc|decreto(?:[- ]lei)?|dl)\s*(?:n[º°.]*\s*)?[\d.]+`
+const (
+	especieDaNorma = `(?:lei complementar|lei|lc|decreto(?:[- ]lei)?|dl)\s*(?:n[º°.]*\s*)?`
+	normaNumerada  = especieDaNorma + `[\d.]+`
+	normaPeloNome  = `(?:clt|cpc|cpp|cdc|ctn|eca|cc)\b|c[oó]digo (?:de processo )?(?:civil|penal(?: militar)?)|constitui[cç][aã]o`
+)
 
 var (
 	// CitaLei diz se a pergunta fala de lei, artigo, código ou súmula (gatilho do RAG híbrido).
 	CitaLei = regexp.MustCompile(`(?i)\b(art\.|artigo|lei\b|leis\b|clt|cpc|cpp|cdc|ctn|eca|c[oó]digo|s[uú]mula|constitui[cç][aã]o|decreto|cf/88|inciso|par[aá]grafo)`)
-	reNorma = regexp.MustCompile(`(?i)\b(?:(?:clt|cpc|cpp|cdc|ctn|eca|cc)\b|c[oó]digo (?:de processo )?(?:civil|penal(?: militar)?)|constitui[cç][aã]o|` + normaNumerada + `(?:/\d{2,4})?)`)
+	reNorma = regexp.MustCompile(`(?i)\b(?:` + normaPeloNome + `|` + normaNumerada + `(?:/\d{2,4})?)`)
 	reArt   = regexp.MustCompile(`(?i)\bart(?:igo|\.)?\s*(\d+(?:-[a-z])?)`)
 
 	reNormaComAno = regexp.MustCompile(`(?i)\b` + normaNumerada + `/\d{2,4}`)
@@ -142,12 +147,7 @@ func Trechos(ctx context.Context, cli *mcp.Cliente, pergunta string) ([]string, 
 	if m := reArt.FindStringSubmatch(pergunta); m != nil {
 		nome, args = lerArtigo.Nome, map[string]any{"norma": norma, "artigo": m[1]}
 	}
-	texto, err := cli.Chamar(ctx, noServidor[nome], args)
-	if errors.Is(context.Cause(ctx), context.Canceled) { // a resposta de outra área encerrou a busca: não é erro
-		equipe.Registrar(ctx, nome, []string{}, nil)
-	} else {
-		equipe.Registrar(ctx, nome, texto, err)
-	}
+	texto, err := Consultar(ctx, cli, nil, pgtype.UUID{}, Chamada{nome, noServidor[nome], args}) // só a norma e o artigo: nada a tarjar
 	if err != nil || strings.TrimSpace(texto) == "" {
 		return nil, err
 	}

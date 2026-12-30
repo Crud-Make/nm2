@@ -6,10 +6,14 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/Crud-Make/nm2/api/internal/agente/equipe"
+	"github.com/Crud-Make/nm2/api/internal/minutas"
 	"github.com/Crud-Make/nm2/api/internal/orquestrador/pesquisas"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/ia/iateste"
@@ -104,5 +108,62 @@ func TestPesquisas_SoADirecaoDoEscritorioVe(t *testing.T) {
 	}
 	if slices.ContainsFunc(itens, func(p pesquisas.Pesquisa) bool { return p.CriadaEm.IsZero() }) {
 		t.Error("pesquisa sem data")
+	}
+}
+
+// Spec 116, item 14: a consulta a tribunal e a lei entra na mesma lista, em ordem, com onde, o que saiu, o tempo e o resultado dela; a
+// negada e as outras ferramentas, por mais que sejam, ficam de fora.
+func TestPesquisas_AsDeTribunalNaMesmaLista(t *testing.T) {
+	a := novoInterno(t)
+	e, outro := a.equipe(t), a.equipe(t)
+	gravar := GravarRegistro(a.pool)
+	ctx := equipe.ComRegistro(t.Context(), func(ctx context.Context, r equipe.Registro) { gravar(ctx, quem(e.tenant, e.usuario), r) })
+	encerrada, encerrar := context.WithCancel(ctx)
+	encerrar()
+	julgados := func(tribunal string, vazia bool) equipe.Envio {
+		return equipe.Envio{Ferramenta: "jurisprudencia_buscar_jurisprudencia_" + tribunal, Argumentos: map[string]any{"query": "atraso voo"}, DurMs: new(int64(1200)), Vazia: vazia}
+	}
+	equipe.AnotarEnvio(ctx, "buscar_jurisprudencia", julgados("stj", false), nil)
+	a.doDocumento(t, e, "producao", e.usuario, "clock_timestamp()")
+	equipe.AnotarEnvio(ctx, "buscar_jurisprudencia", julgados("tst", true), nil)
+	equipe.AnotarEnvio(ctx, "buscar_repercussao_geral", equipe.Envio{Ferramenta: "jurisprudencia_buscar_repercussao_geral", Argumentos: map[string]any{"tema": 1234},
+		DurMs: new(int64(15000))}, context.DeadlineExceeded)
+	equipe.Anotar(ctx, equipe.Registro{Ferramenta: "buscar_informativos", Resultado: equipe.ResultadoRecusada, Motivo: minutas.TemaSemAssunto})
+	equipe.AnotarEnvio(encerrada, "buscar_jurisprudencia", julgados("stf", false), context.Canceled)
+	equipe.AnotarEnvio(ctx, "ler_artigo", equipe.Envio{Ferramenta: "ler_artigo", Argumentos: map[string]any{"norma": "CLT", "artigo": "482"}, DurMs: new(int64(90))}, nil)
+	equipe.Anotar(ctx, equipe.Registro{Ferramenta: "buscar_sumulas", Resultado: equipe.ResultadoOk, Itens: 1,
+		Parametros: json.RawMessage(`{"ferramenta":"jurisprudencia_buscar_sumulas","argumentos":{"query":"` + strings.Repeat("ã", 210) + `"}}`)}) // de antes do durMs
+	equipe.Negar(ctx, "buscar_jurisprudencia", equipe.MotivoNivelBloqueado, nil)
+	if _, err := a.pool.Exec(t.Context(), `INSERT INTO consultas_agente_interno (tenant_id, usuario_id, ferramenta, resultado, itens)
+		SELECT $1, $2, 'consultar_acervo', 'ok', 1 FROM generate_series(1, 150)`, e.tenant, e.usuario); err != nil {
+		t.Fatal(err)
+	}
+
+	itens, err := pesquisas.Listar(t.Context(), a.pool, a.n.pessoas.Donos.Nomes, e.tenant)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var veio []string
+	for _, p := range itens {
+		if p.Quem != "Bia" || p.Origem == "tribunal" && (p.CustoCentavos != 0 || p.Buscas != 0 || p.Fontes == nil || p.ID == "") {
+			t.Errorf("linha = %+v", p)
+		}
+		veio = append(veio, strings.Join([]string{p.Origem, p.Onde, p.Tema, p.Resultado, p.Motivo, strconv.FormatInt(p.DurMs, 10)}, "|"))
+	}
+	quer := []string{
+		"tribunal|súmulas|" + strings.Repeat("ã", 200) + "|ok||0",
+		"tribunal|leis|CLT, art. 482|ok||90",
+		"tribunal|acórdãos do STF|atraso voo|iniciada||1200",
+		"tribunal|informativos||recusada|sem_assunto|0",
+		"tribunal|repercussão geral do STF|tema 1234|falhou||15000",
+		"tribunal|acórdãos do TST|atraso voo|sem_fonte||1200",
+		"producao|||ok||0",
+		"tribunal|acórdãos do STJ|atraso voo|ok||1200",
+	}
+	if !slices.Equal(veio, quer) {
+		t.Errorf("lista:\n%s\nquer:\n%s", strings.Join(veio, "\n"), strings.Join(quer, "\n"))
+	}
+	if itens, err := pesquisas.Listar(t.Context(), a.pool, a.n.pessoas.Donos.Nomes, outro.tenant); err != nil || len(itens) != 0 {
+		t.Errorf("outro escritório vê %+v, %v", itens, err)
 	}
 }

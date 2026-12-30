@@ -53,10 +53,13 @@ func TestVerTarefa_EscondidaPelaAreaSemAcesso(t *testing.T) {
 	c := ia.Chamada{ID: "1", Nome: VerTarefaClickUp.Nome, Entrada: []byte(`{"id":"zz99zz99z"}`)}
 	r, ok := chamarVerTarefa(ctx, base, c, pedidoDe(pgtype.UUID{Valid: true}))
 	if ok || !strings.HasPrefix(r.Conteudo, "Sem acesso") || len(regs) != 1 || regs[0].Resultado != equipe.ResultadoNegada ||
-		regs[0].Motivo != equipe.MotivoSemAcesso {
+		regs[0].Motivo != equipe.MotivoSemAcesso || string(regs[0].Parametros) != alvoNegado {
 		t.Fatalf("ok=%v resultado=%+v regs=%+v", ok, r, regs)
 	}
 }
+
+// alvoNegado é a tarefa que se tentou ler: a direção sabe qual foi, só pelo ID (spec 116, item 13).
+const alvoNegado = `{"alvo":{"tipo":"tarefa","id":"zz99zz99z"}}`
 
 // Tarefa de cliente travado: o Caco diz que é da direção, nunca que ela não existe, e o registro sai como negada.
 func TestVerTarefa_ClienteTravado(t *testing.T) {
@@ -65,7 +68,8 @@ func TestVerTarefa_ClienteTravado(t *testing.T) {
 	ctx := equipe.ComRegistro(context.Background(), func(_ context.Context, r equipe.Registro) { regs = append(regs, r) })
 	c := ia.Chamada{ID: "1", Nome: VerTarefaClickUp.Nome, Entrada: []byte(`{"id":"zz99zz99z"}`)}
 	r, ok := chamarVerTarefa(ctx, base, c, pedidoDe(pgtype.UUID{Valid: true}))
-	if ok || !r.Erro || !strings.Contains(r.Conteudo, "só da direção") || len(regs) != 1 || regs[0].Resultado != equipe.ResultadoNegada {
+	if ok || !r.Erro || !strings.Contains(r.Conteudo, "só da direção") || len(regs) != 1 || regs[0].Resultado != equipe.ResultadoNegada ||
+		string(regs[0].Parametros) != alvoNegado {
 		t.Fatalf("ok=%v resultado=%+v regs=%+v", ok, r, regs)
 	}
 }
