@@ -145,7 +145,7 @@ func (a *pergunta) lembrar() func(context.Context, ia.Chamada) ia.Resultado {
 		dados := map[string]any{"guardado": true, "de": donos}
 		if err == nil {
 			equipe.Lembrou(ctx)
-			dados["cartao"] = "nenhum cartão sai nesta resposta, nem o já montado; se a pessoa pediu outra coisa além de lembrar, diga que essa parte não foi feita e que ela peça em outra mensagem"
+			dados["cartao"] = "nenhum cartão sai nesta resposta, nem o já montado; se a pessoa pediu outra coisa além de lembrar, diga que não foi feito só o que nenhuma ferramenta confirmou como feito nesta resposta, e que ela peça em outra mensagem"
 		}
 		return equipe.Devolver(ctx, c.Nome, a.pedido.TenantID, dados, err, "Não consegui guardar agora; diga que não guardou.")
 	}

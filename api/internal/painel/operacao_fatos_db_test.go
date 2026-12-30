@@ -119,6 +119,9 @@ func TestOperacao_ParadasApontamAsPendencias(t *testing.T) {
 	if v := m.ver(t, "beto", OperacaoParadas, "", ""); !strings.Contains(v.ForaDaqui, "1 pendências") || !strings.Contains(v.ForaDaqui, "assunto pendencias") {
 		t.Errorf("fora daqui = %q", v.ForaDaqui)
 	}
+	if v := m.ver(t, "beto", OperacaoParadas, "", "Anacleto Mandacaru"); v.ForaDaqui != "" || v.Respondeu() {
+		t.Errorf("termo que não existe: respondeu = %v, fora daqui = %q", v.Respondeu(), v.ForaDaqui)
+	}
 	v, err := m.op.Ver(t.Context(), m.sessoes["beto"], m.agora, PedidoDaOperacao{Assunto: OperacaoPendencias, Parte: "pendências"})
 	if err != nil || v.parte(t, "pendências das pastas").Total != 1 {
 		t.Errorf("parte encurtada = %+v (%v)", v, err)

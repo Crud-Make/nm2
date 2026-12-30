@@ -62,7 +62,10 @@ func (l *leituraDaOperacao) verParadas(ctx context.Context) {
 			"nível; o que a importação grava sozinha não conta", diasDaTarefaParada), paradas(ts, l.agora), maxItensOperacao)
 		return nil
 	})
-	dizerPendenciasFora(ctx, l)
+	// com termo que nada achou, o total é do escritório e faria o nome que não existe contar como respondido
+	if len(l.termo) == 0 || slices.ContainsFunc(l.out.Partes, func(p ParteDaOperacao) bool { return p.Total > 0 }) {
+		dizerPendenciasFora(ctx, l)
+	}
 }
 
 // tarefas lê as abertas pela leitura das pendências do painel (spec 096). Quem não é admin lê as próprias e as que não são de ninguém,

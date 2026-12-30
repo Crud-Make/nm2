@@ -155,6 +155,15 @@ func TestMemoriaSeparada_AvisaDoNomeDeMaisDeUm(t *testing.T) {
 	}
 }
 
+// Spec 117: quando o nome completo também serve a dois clientes, o aviso não pergunta em círculo.
+func TestMemoriaSeparada_AvisoPerguntaUmaVez(t *testing.T) {
+	for _, diz := range []string{"não pergunte de novo", "com a pasta do cliente aberta", "sem dizer de qual", "O que as ferramentas mostram"} {
+		if !strings.Contains(nomeDeMaisDeUm, diz) {
+			t.Errorf("o aviso não diz %q", diz)
+		}
+	}
+}
+
 // memorizarCom roda o job depois de uma resposta sobre o cliente dado, com as operações que o modelo devolveu, e diz o que o
 // modelo leu.
 func (s *memoriaPrivada) memorizarCom(t *testing.T, cliente pgtype.UUID, ferramentas []string, operacoes string) string {
