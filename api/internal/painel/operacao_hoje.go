@@ -142,7 +142,7 @@ func (l *leituraDaOperacao) verRetornos(ctx context.Context, dias periodo.Dias, 
 				continue
 			}
 			it := itemDaEspera(e)
-			it.Quando, it.Motivos, it.tipos = e.Quando.In(fusoSP).Format(formatoHora), []string{"retorno prometido " + diaDe(l, e.Quando)}, []string{"a fazer"}
+			it.Quando, it.Motivos, it.tipos = e.Quando.In(fusoSP).Format(formatoHora), []string{"retorno a fazer " + diaDe(l, e.Quando)}, []string{"a fazer"}
 			if e.Quando.Before(l.agora) {
 				it.Motivos, it.tipos, it.Tempo = []string{"retorno prometido e ainda não feito"}, []string{"vencido"}, haQuanto(l.agora, e.Quando)
 			}

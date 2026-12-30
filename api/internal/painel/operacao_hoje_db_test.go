@@ -249,6 +249,9 @@ func TestOperacao_AgendaDoPeriodo(t *testing.T) {
 	if it := v.parte(t, "reuniões").Itens[1]; it.Quando != dia+" 10:00" || it.Motivos[0] != "reunião em "+dia {
 		t.Errorf("reunião de amanhã = %+v", it)
 	}
+	if it := v.parte(t, "retornos a clientes").Itens[0]; it.Motivos[0] != "retorno a fazer em "+dia {
+		t.Errorf("o dia do retorno parece o da promessa: %+v", it)
+	}
 	amanha.Pessoa = ""
 	conferir("escritório para a direção", m.verPedido(t, "admin", amanha), []string{"Vistoria do Beto", "Vistoria"}, []string{"Interna", "Reunião com Cliente Dois"}, []string{dia + " 11:00"})
 	v = m.verPedido(t, "beto", amanha)
