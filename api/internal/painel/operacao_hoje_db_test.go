@@ -201,3 +201,77 @@ func TestOperacao_DizAteQueDiaLeu(t *testing.T) {
 		}
 	}
 }
+
+// Spec 116, item 32: com período pedido vêm também a tarefa marcada na agenda, a reunião e o retorno daqueles dias, com a visão do "hoje".
+func TestOperacao_AgendaDoPeriodo(t *testing.T) {
+	m := novaMesaOperacao(t)
+	ana, beto := m.sessoes["ana"].UsuarioID, m.sessoes["beto"].UsuarioID
+	evento := func(desc, tipo string, dono pgtype.UUID, inicio time.Time, prazo any) {
+		inserir(t, m.pool, `INSERT INTO tarefas (tenant_id, descricao, origem, responsavel_id, tipo, inicio, prazo) VALUES ($1, $2, 'pessoa', $3, $4, $5, $6) RETURNING id`,
+			m.a, desc, dono, tipo, inicio, prazo)
+	}
+	evento("Interna de hoje", "reuniao", ana, m.agora.Add(time.Hour), nil)
+	evento("Vistoria de hoje", "compromisso", ana, m.agora.Add(time.Hour), nil)
+	evento("Interna", "reuniao", ana, m.meiaNoite(1), nil)
+	evento("Vistoria", "compromisso", ana, m.meiaNoite(2).Add(-time.Minute), nil)
+	evento("Com prazo e na agenda", "tarefa", ana, m.meiaNoite(1).Add(9*time.Hour), m.meiaNoite(1).Add(15*time.Hour))
+	evento("Vistoria do Beto", "compromisso", beto, m.meiaNoite(1).Add(time.Hour), nil)
+	evento("Vistoria do dia seguinte", "compromisso", ana, m.meiaNoite(2), nil)
+	m.op.Reunioes = func(_ context.Context, _ pgtype.UUID, de, ate time.Time) (out []agenda.ReuniaoMarcada, _ error) {
+		for i, em := range []time.Time{m.agora.Add(2 * time.Hour), m.meiaNoite(1).Add(10 * time.Hour), m.meiaNoite(2)} {
+			if !em.Before(de) && em.Before(ate) {
+				out = append(out, agenda.ReuniaoMarcada{ConversaID: idN(byte(i)), Inicio: em, Cliente: "Cliente Dois", Responsavel: ana})
+			}
+		}
+		return out, nil
+	}
+	m.op.Retornos = func(_ context.Context, _ pgtype.UUID, ate time.Time) (out []conversa.Espera, _ error) {
+		for i, em := range []time.Time{m.agora.Add(-time.Hour), m.meiaNoite(1).Add(11 * time.Hour), m.meiaNoite(2)} {
+			if em.Before(ate) {
+				out = append(out, conversa.Espera{ConversaID: idN(byte(i)), Contato: "Cliente Três", Quando: em, Responsavel: ana})
+			}
+		}
+		return out, nil
+	}
+	amanha := PedidoDaOperacao{Assunto: OperacaoPrazos, Pessoa: "eu", De: m.dia(1), Ate: m.dia(1)}
+	dia := m.meiaNoite(1).Format(formatoDia)
+	conferir := func(quem string, v Operacao, vistorias, reunioes, retornos []string) {
+		t.Helper()
+		conferirNomes(t, quem+", agenda", v.parte(t, "tarefas na agenda").Itens, vistorias...)
+		conferirNomes(t, quem+", reuniões", v.parte(t, "reuniões").Itens, reunioes...)
+		if got := quandos(v.parte(t, "retornos a clientes")); !slices.Equal(got, retornos) {
+			t.Errorf("%s, retornos = %v, quer %v", quem, got, retornos)
+		}
+	}
+	v := m.verPedido(t, "ana", amanha)
+	conferir("Ana", v, []string{"Vistoria"}, []string{"Interna", "Reunião com Cliente Dois"}, []string{dia + " 11:00"})
+	conferirNomes(t, "pelo prazo", v.parte(t, "tarefas com prazo").Itens, "Com prazo e na agenda")
+	if it := v.parte(t, "reuniões").Itens[1]; it.Quando != dia+" 10:00" || it.Motivos[0] != "reunião em "+dia {
+		t.Errorf("reunião de amanhã = %+v", it)
+	}
+	amanha.Pessoa = ""
+	conferir("escritório para a direção", m.verPedido(t, "admin", amanha), []string{"Vistoria do Beto", "Vistoria"}, []string{"Interna", "Reunião com Cliente Dois"}, []string{dia + " 11:00"})
+	v = m.verPedido(t, "beto", amanha)
+	conferir("escritório para o Beto", v, []string{"Vistoria do Beto"}, nil, []string{})
+	if !strings.HasPrefix(v.parte(t, "reuniões").Regra, "só as de quem perguntou") || !strings.Contains(v.Visao, "a agenda dos colegas") {
+		t.Errorf("o atendente não soube que a agenda é só a dele: %+v", v)
+	}
+	amanha.Pessoa = "ana"
+	if v = m.verPedido(t, "beto", amanha); len(v.Partes) != 2 {
+		t.Errorf("a agenda da colega saiu: %+v", v.Partes)
+	}
+	amanha.Pessoa, amanha.De = "eu", ""
+	hoje := m.agora.In(fusoSP).Add(-time.Hour).Format(formatoHora)
+	conferir("até amanhã", m.verPedido(t, "ana", amanha), []string{"Vistoria de hoje", "Vistoria"},
+		[]string{"Interna de hoje", "Reunião com Cliente Dois", "Interna", "Reunião com Cliente Dois"}, []string{hoje, dia + " 11:00"})
+	m.op.Reunioes = func(context.Context, pgtype.UUID, time.Time, time.Time) ([]agenda.ReuniaoMarcada, error) {
+		return make([]agenda.ReuniaoMarcada, agenda.MaxReunioesDoPeriodo), nil
+	}
+	amanha.De, amanha.Ate = m.dia(1), ""
+	if v = m.verPedido(t, "ana", amanha); !v.parte(t, "reuniões").Incompleta || !slices.Contains(v.NaoResponderam, reunioesCortadas) {
+		t.Errorf("o corte das reuniões não foi dito: %+v", v)
+	}
+	if v = m.ver(t, "ana", OperacaoPrazos, "", ""); len(v.Partes) != 3 {
+		t.Errorf("sem período mudou: %+v", v.Partes)
+	}
+}

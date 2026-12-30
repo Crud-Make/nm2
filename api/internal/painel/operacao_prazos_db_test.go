@@ -79,7 +79,7 @@ func TestOperacao_PrazosDaPessoaNoPeriodo(t *testing.T) {
 	m := montarPrazos(t)
 	dois := PedidoDaOperacao{Assunto: OperacaoPrazos, Pessoa: "Ana", De: m.dia(3), Ate: m.dia(5)}
 	v := m.verPedido(t, "admin", dois)
-	if len(v.Partes) != 3 || v.Partes[0].Nome != "prazos de processo" || v.Partes[1].Nome != "tarefas com prazo" || v.Partes[2].Nome != "audiências" {
+	if len(v.Partes) != 6 || v.Partes[0].Nome != "prazos de processo" || v.Partes[1].Nome != "tarefas com prazo" || v.Partes[2].Nome != "audiências" {
 		t.Fatalf("partes = %+v", v.Partes)
 	}
 	dia := func(n int) string { return m.meiaNoite(n).Format(formatoDia) }
@@ -121,7 +121,7 @@ func TestOperacao_PrazosComOVencido(t *testing.T) {
 		t.Errorf("sem período = %d, %d e %d", a, b, c)
 	}
 	passado := m.verPedido(t, "admin", PedidoDaOperacao{Assunto: OperacaoPrazos, Pessoa: "Beto", De: m.dia(-9), Ate: m.dia(-8)})
-	if passado.Vazio != "Nenhum prazo de processo, tarefa com prazo nem audiência neste período." {
+	if passado.Vazio != "Nenhum prazo de processo, tarefa, audiência, reunião nem retorno a cliente neste período." {
 		t.Errorf("sem nada = %+v", passado)
 	}
 }
@@ -132,7 +132,7 @@ func TestOperacao_PrazosParaOAtendente(t *testing.T) {
 	periodo := PedidoDaOperacao{Assunto: OperacaoPrazos, De: m.dia(3), Ate: m.dia(5)}
 	todos := m.verPedido(t, "beto", periodo)
 	conferirNomes(t, "tarefas do Beto", todos.parte(t, "tarefas com prazo").Itens, "Do Beto")
-	if todos.parte(t, "prazos de processo").Total != 3 || !strings.Contains(todos.Visao, "menos as tarefas dos colegas") {
+	if todos.parte(t, "prazos de processo").Total != 3 || !strings.Contains(todos.Visao, "menos as tarefas e a agenda dos colegas") {
 		t.Errorf("escritório para o atendente = %+v", todos)
 	}
 	periodo.Pessoa = "eu"
@@ -140,7 +140,7 @@ func TestOperacao_PrazosParaOAtendente(t *testing.T) {
 		t.Errorf("as próprias = %+v", v)
 	}
 	periodo.Pessoa = "ana"
-	if v := m.verPedido(t, "beto", periodo); len(v.Partes) != 2 || v.parte(t, "audiências").Total != 2 || !strings.Contains(v.Visao, "menos as tarefas dos colegas") {
+	if v := m.verPedido(t, "beto", periodo); len(v.Partes) != 2 || v.parte(t, "audiências").Total != 2 || !strings.Contains(v.Visao, "menos as tarefas e a agenda dos colegas") {
 		t.Errorf("as da colega = %+v", v)
 	}
 	periodo.Parte = "tarefas com prazo"

@@ -28,7 +28,7 @@ func lerRecorte(l *leituraDaOperacao, p PedidoDaOperacao) error {
 	case recusa != "":
 		return RecusaDaOperacao(recusa)
 	case !dias.Vazio() && p.Assunto != OperacaoPrazos && p.Assunto != OperacaoAudiencias:
-		return RecusaDaOperacao("de e ate só valem nos assuntos prazos e audiencias; o que vence num período é o assunto prazos.")
+		return RecusaDaOperacao("de e ate só valem nos assuntos prazos e audiencias; o que vence ou está na agenda num período é o assunto prazos.")
 	case p.APartirDe < 0:
 		return RecusaDaOperacao("aPartirDe é a posição do primeiro item, a partir de 1.")
 	}
@@ -162,7 +162,7 @@ func conferirPagina(l *leituraDaOperacao) error {
 	case l.parte != "" && len(l.out.Partes) == 0 && len(l.out.NaoResponderam) == 0:
 		recusa := "Este pedido não tem essa parte; parte é uma destas: " + nomes + "."
 		if deColega(l) {
-			recusa += " As tarefas dos colegas só a administração vê."
+			recusa += " As tarefas e a agenda dos colegas só a administração vê."
 		}
 		return RecusaDaOperacao(recusa)
 	}
