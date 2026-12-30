@@ -47,11 +47,23 @@ type item struct {
 	DiasParado     int    `json:"diasParado"`
 	ProximoPrazo   string `json:"prazoEmAbertoMaisAntigo,omitempty"` // pode já ter vencido
 	Link           string `json:"link"`
+	id             pgtype.UUID
+}
+
+// AlvoDaConsulta diz ao registro qual processo foi lido (spec 116, item 13).
+func (i item) AlvoDaConsulta() (tipo, id string) { return equipe.AlvoProcesso, i.id.String() }
+
+// AlvoDaConsulta é o do processo, quando só um foi achado.
+func (l lista) AlvoDaConsulta() (tipo, id string) {
+	if len(l.Processos) != 1 || l.TemMais {
+		return "", ""
+	}
+	return l.Processos[0].AlvoDaConsulta()
 }
 
 func novoItem(p processo.Processo) item {
 	i := item{Numero: processo.FormatarCNJ(p.NumeroCNJ), ParteContraria: p.ParteContraria, Area: p.Area,
-		Situacao: p.Situacao, DiasParado: p.DiasParado, ProximoPrazo: data(p.ProximoPrazo), Link: "/processos?aberto=" + p.ID.String()}
+		Situacao: p.Situacao, DiasParado: p.DiasParado, ProximoPrazo: data(p.ProximoPrazo), Link: "/processos?aberto=" + p.ID.String(), id: p.ID}
 	if p.Cliente != nil {
 		i.Cliente = p.Cliente.Nome
 	}

@@ -52,16 +52,29 @@ func TestLer_ProcessamentoTravado(t *testing.T) {
 	for _, quem := range []sessao.Identidade{atendente, gestor} {
 		for _, termo := range []string{"Maria Souza", cpfDaMaria, cnjDaMaria, linkDaPasta + c.maria.String()} {
 			consultas.n.Store(0)
-			if bruto, _ := json.Marshal(c.ler(t, quem, termo)); string(bruto) != quer || consultas.n.Load() > 2 {
+			h := c.ler(t, quem, termo)
+			if bruto, _ := json.Marshal(h); string(bruto) != quer || consultas.n.Load() > 2 {
 				t.Errorf("%s, %q, %d consultas: %s", quem.Papel, termo, consultas.n.Load(), bruto)
 			}
+			c.conferirAlvo(t, h, c.maria.String()) // a direção vê quem tentou ler o travado (spec 116, item 13)
 		}
 	}
 	h := c.ler(t, c.admin, "Maria Souza")
+	c.conferirAlvo(t, h, c.maria.String())
 	bruto, _ := json.Marshal(h)
 	if !strings.Contains(string(bruto), `"processamentoTravado":true`) || strings.Contains(string(bruto), "restrito") ||
 		h.Feito.Total != 6 || h.TarefasAbertas.Total != 1 || h.UltimaProvidencia == nil {
 		t.Errorf("admin: %s", bruto)
+	}
+}
+
+// conferirAlvo confere de quem o registro do Caco diz que foi a consulta, no chat e na voz; id vazio é de ninguém.
+func (c *cenario) conferirAlvo(t *testing.T, h Historico, id string) {
+	t.Helper()
+	for onde, h := range map[string]Historico{"chat": h, "voz": h.ParaVoz()} {
+		if tipo, veio := h.AlvoDaConsulta(); tipo != "cliente" || veio != id {
+			t.Errorf("%s: o alvo é %s %q, quer %q", onde, tipo, veio, id)
+		}
 	}
 }
 
@@ -71,7 +84,9 @@ func TestLer_TravadoEntreHomonimos(t *testing.T) {
 	liberada := c.id(t, `INSERT INTO clientes (tenant_id, nome) VALUES ($1, 'Maria Souza') RETURNING id`)
 	c.gravar(t, `UPDATE clientes SET processamento_autorizado = false WHERE tenant_id = $1 AND id = $2`, c.maria)
 	atendente := importadateste.Atendente(t, c.pool, c.tenant)
-	bruto, _ := json.Marshal(c.ler(t, atendente, "Maria Souza"))
+	homonimos := c.ler(t, atendente, "Maria Souza")
+	c.conferirAlvo(t, homonimos, "")
+	bruto, _ := json.Marshal(homonimos)
 	travada := `{"nome":"Maria Souza","link":"` + linkDaPasta + c.maria.String() + `"}`
 	if s := string(bruto); !strings.Contains(s, travada) || !strings.Contains(s, liberada.String()) || strings.Count(s, "clienteDesde") != 1 {
 		t.Errorf("candidatos: %s", s)

@@ -67,11 +67,11 @@ func chamarVerTarefa(ctx context.Context, base TarefaPorIDBase, c ia.Chamada, p 
 	defer cancelar()
 	r, err := base(daDirecao(ctx, p.Quem), p.Quem, id) // o texto do acervo só das fontes que quem pede vê (spec 092)
 	if errors.Is(err, ErrTarefaSemAcesso) {            // nada do conteúdo nem da fonte
-		equipe.Negar(ctx, c.Nome, equipe.MotivoSemAcesso, nil)
+		equipe.NegarAlvo(ctx, c.Nome, equipe.AlvoTarefa, id)
 		return ia.Resultado{Conteudo: "Sem acesso: a tarefa " + id + " está em material de uma área que você não tem ou de um cliente com processamento travado.", Erro: true}, false
 	}
 	if errors.Is(err, ErrTarefaTravada) {
-		equipe.Negar(ctx, c.Nome, equipe.MotivoSemAcesso, nil)
+		equipe.NegarAlvo(ctx, c.Nome, equipe.AlvoTarefa, id)
 		return ia.Resultado{Conteudo: "A tarefa " + id + " é de um cliente com processamento travado: o histórico dela é só da direção. Diga isso; não diga que ela não existe.", Erro: true}, false
 	}
 	if errors.Is(err, ErrTarefaNaoEncontrada) {

@@ -106,13 +106,15 @@ function comoAdmin(responder: () => Response) {
   );
 }
 
-describe("O que o Caco pesquisou na internet", () => {
+const TITULO = "O que o Caco pesquisou na internet, em tribunais e em leis";
+
+describe(TITULO, () => {
   it("quem não é administrador não vê nem consulta", async () => {
     const consultou = vi.fn(() => HttpResponse.json({ itens: [] }));
     servidor.use(http.get("*/v1/caco/pesquisas", consultou));
     montar();
     await screen.findByText("Fecha às 18h");
-    expect(screen.queryByText("O que o Caco pesquisou na internet")).toBeNull();
+    expect(screen.queryByText(TITULO)).toBeNull();
     expect(consultou).not.toHaveBeenCalled();
   });
 
@@ -121,6 +123,7 @@ describe("O que o Caco pesquisou na internet", () => {
     comoAdmin(() => HttpResponse.json({ itens: [pesquisa(1, { tema: "carência do salário-maternidade", fontes })] }));
     montar();
     const l = await linha("carência do salário-maternidade");
+    expect(screen.getByRole("heading", { name: TITULO })).toBeTruthy();
     expect(l.getByText(/Bia/).textContent?.replaceAll("\u00a0", " ")).toBe(
       "Bia · Chat · 12/03/2026 09:00 · Achou resposta · 8,4 s · US$ 0,025",
     );
@@ -170,10 +173,37 @@ describe("O que o Caco pesquisou na internet", () => {
   it("vazio e erro têm texto próprio", async () => {
     comoAdmin(() => HttpResponse.json({ itens: [] }));
     montar();
-    expect(await screen.findByText("O Caco ainda não pesquisou na internet.")).toBeTruthy();
+    expect(await screen.findByText("O Caco ainda não pesquisou na internet, em tribunais nem em leis.")).toBeTruthy();
     cleanup();
     comoAdmin(() => HttpResponse.json({ title: "erro", status: 500 }, { status: 500 }));
     montar();
     expect((await screen.findByRole("alert")).textContent).toContain("Não foi possível ler as pesquisas.");
+  });
+});
+
+describe("Consulta a tribunal e a leis, na mesma lista", () => {
+  it("diz onde procurou e no que deu, sem gasto, e o tempo só quando foi medido", async () => {
+    const consulta = (id: number, resto: object) => pesquisa(id, { origem: "tribunal", buscas: 0, custoCentavos: 0, ...resto });
+    comoAdmin(() =>
+      HttpResponse.json({
+        itens: [
+          consulta(1, { onde: "acórdãos do STJ", tema: "atraso voo", durMs: 1200 }),
+          consulta(2, { onde: "leis", tema: "CLT, art. 482", resultado: "sem_fonte", durMs: 12 }),
+          consulta(3, { onde: "súmulas", tema: "dano moral", durMs: 0 }),
+          consulta(4, { onde: "acórdãos do STF", tema: "teto", resultado: "iniciada", durMs: 900 }),
+          consulta(5, { onde: "informativos", resultado: "recusada", motivo: "sem_assunto", durMs: 0 }),
+        ],
+      }),
+    );
+    montar();
+    await linha("atraso voo");
+    const linhas = within(screen.getByRole("region", { name: TITULO })).getAllByRole("listitem");
+    expect(linhas.map((li) => [...li.children].map((p) => p.textContent))).toEqual([
+      ["atraso voo", "Bia · Busca em acórdãos do STJ · 12/03/2026 09:00 · Trouxe resultado · 1,2 s"],
+      ["CLT, art. 482", "Bia · Busca em leis · 12/03/2026 09:00 · Não achou nada · 0,012 s"],
+      ["dano moral", "Bia · Busca em súmulas · 12/03/2026 09:00 · Trouxe resultado"],
+      ["teto", "Bia · Busca em acórdãos do STF · 12/03/2026 09:00 · A resposta saiu antes de a consulta acabar · 0,9 s"],
+      ["Sem os dados pessoais, não sobrou assunto para pesquisar", "Bia · Busca em informativos · 12/03/2026 09:00 · Não foi enviada"],
+    ]);
   });
 });

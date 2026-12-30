@@ -198,7 +198,7 @@ function Emergencia() {
   );
 }
 
-// spec 078: o que o Caco lembra, o que fez sozinho e (admin) a rodada; spec 115: (admin) o que pesquisou na internet
+// spec 078: o que o Caco lembra, o que fez sozinho e (admin) a rodada; specs 115 e 116: (admin) o que pesquisou
 export function PainelDoCaco() {
   const admin = useSouAdmin();
   return (
@@ -226,7 +226,7 @@ export function PainelDoCaco() {
       {/* por último: são até 100 linhas, e a interrupção de emergência não pode ficar embaixo delas */}
       {admin.data === true && (
         <section aria-labelledby="caco-pesquisou">
-          <h3 id="caco-pesquisou" className="font-semibold">O que o Caco pesquisou na internet</h3>
+          <h3 id="caco-pesquisou" className="font-semibold">O que o Caco pesquisou na internet, em tribunais e em leis</h3>
           <OQuePesquisou />
         </section>
       )}

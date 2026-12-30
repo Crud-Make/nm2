@@ -5,6 +5,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgtype"
+
 	"github.com/Crud-Make/nm2/api/internal/calculo/motor"
 )
 
@@ -21,7 +23,14 @@ type resumoDoCalculo struct {
 	Links          links    `json:"links"`
 	PodeAnexar     bool     `json:"podeAnexar"`
 	RespostaPronta string   `json:"respostaPronta"`
+	deQuem
 }
+
+// deQuem é o cliente e o processo do cálculo, para o registro da consulta (spec 116, item 13); não vai ao modelo.
+type deQuem struct{ cliente, processo pgtype.UUID }
+
+// AlvoDaConsulta diz ao registro de quem é o cálculo; vazio no que não foi ligado a ninguém.
+func (d deQuem) AlvoDaConsulta() (tipo, id string) { return clienteOuProcesso(d.cliente, d.processo) }
 
 type links struct {
 	PDF   string `json:"pdf"`
@@ -38,7 +47,7 @@ func novoResumo(c motor.Calculo) resumoDoCalculo {
 	r := c.Resultado
 	id := c.ID.String()
 	out := resumoDoCalculo{ID: id, Titulo: r.Titulo, DataBase: formatar(r.DataBase, motor.ValorData), Situacao: r.Situacao,
-		Resumo: make([]string, 0, len(r.Resumo)), Avisos: r.Avisos, PodeAnexar: c.ProcessoID.Valid || c.ClienteID.Valid,
+		Resumo: make([]string, 0, len(r.Resumo)), Avisos: r.Avisos, PodeAnexar: c.ProcessoID.Valid || c.ClienteID.Valid, deQuem: deQuem{c.ClienteID, c.ProcessoID},
 		Links: links{linkDoArquivo(id, "pdf"), linkDoArquivo(id, "docx"), linkDoArquivo(id, "xlsx")}}
 	for _, it := range r.Resumo {
 		out.Resumo = append(out.Resumo, it.Rotulo+": "+formatar(it.Valor, it.Tipo))

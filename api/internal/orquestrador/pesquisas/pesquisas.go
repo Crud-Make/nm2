@@ -1,5 +1,5 @@
-// Package pesquisas mostra à direção o que foi pesquisado na internet, ou recusado (spec 115, itens 11 e 12b), e registra as
-// pesquisas feitas fora do chat.
+// Package pesquisas mostra à direção o que foi pesquisado na internet, ou recusado (spec 115, itens 11 e 12b), e o que foi consultado
+// em julgado e em lei (spec 116, item 14), e registra as pesquisas feitas fora do chat.
 package pesquisas
 
 import (
@@ -25,25 +25,26 @@ type Nomes = func(ctx context.Context, tenant pgtype.UUID, ids []pgtype.UUID) (m
 // semPessoa é o nome da pesquisa que ninguém da equipe pediu.
 const semPessoa = "Agente de IA"
 
-// Pesquisa é o CacoPesquisa do contrato; o id da do chat é o da pergunta, que tem uma pesquisa só.
+// Pesquisa é o CacoPesquisa do contrato; o id da do chat é o da pergunta, que tem uma pesquisa só. Onde é só da consulta a julgado e lei.
 type Pesquisa struct {
 	ID            string    `json:"id"`
 	Origem        string    `json:"origem"`
 	Quem          string    `json:"quem"`
+	Onde          string    `json:"onde,omitempty"`
 	Tema          string    `json:"tema,omitempty"`
 	Termos        []string  `json:"termos,omitempty"`
 	Resultado     string    `json:"resultado"`
 	Motivo        string    `json:"motivo,omitempty"`
 	Buscas        int32     `json:"buscas"`
 	Fontes        []string  `json:"fontes"`
-	DurMs         int32     `json:"durMs"`
+	DurMs         int64     `json:"durMs"`
 	CustoCentavos float64   `json:"custoCentavos"`
 	CriadaEm      time.Time `json:"criadaEm"`
 }
 
-// Listar devolve as 100 mais novas do tenant, as do chat e as dos documentos juntas, com o nome de quem pediu.
+// Listar devolve as 100 mais novas do tenant, de todas as origens juntas, com o nome de quem pediu.
 func Listar(ctx context.Context, pool *pgxpool.Pool, nomes Nomes, tenant pgtype.UUID) ([]Pesquisa, error) {
-	linhas, err := db.New(pool).ListarPesquisasWeb(ctx, tenant)
+	linhas, err := db.New(pool).ListarPesquisasWeb(ctx, db.ListarPesquisasWebParams{TenantID: tenant, Ferramentas: deTribunal()})
 	if err != nil {
 		return nil, fmt.Errorf("listar pesquisas na internet: %w", err)
 	}
@@ -58,8 +59,11 @@ func Listar(ctx context.Context, pool *pgxpool.Pool, nomes Nomes, tenant pgtype.
 	out := make([]Pesquisa, len(linhas))
 	for i, l := range linhas {
 		out[i] = Pesquisa{ID: l.ID.String(), Origem: l.Origem, Quem: quem[l.UsuarioID], Tema: l.Tema.String, Termos: l.Termos,
-			Resultado: l.Resultado, Motivo: l.Motivo.String, Buscas: l.Buscas, Fontes: l.Enderecos, DurMs: l.DurMs,
+			Resultado: l.Resultado, Motivo: l.Motivo.String, Buscas: l.Buscas, Fontes: l.Enderecos, DurMs: int64(l.DurMs),
 			CustoCentavos: l.CustoCentavos, CriadaEm: l.CriadaEm.Time}
+		if l.Ferramenta != "" {
+			out[i].completar(l)
+		}
 		if !l.UsuarioID.Valid {
 			out[i].Quem = semPessoa
 		}

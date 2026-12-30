@@ -54,6 +54,26 @@ func (e *Equipe) ComRelatorio(nomes producao.Nomes) *Equipe { e.nomes = nomes; r
 
 type entradaRelatorio struct{ Alvo, Busca, Narrativa string }
 
+// dadosLidos é o que ver_dados_do_relatorio devolve ao modelo.
+type dadosLidos struct {
+	Dados  []string `json:"dados"`
+	Titulo string   `json:"titulo"`
+	de     relatorio
+}
+
+// AlvoDaConsulta diz ao registro de quem são os dados (spec 116, item 13); os da operação não são de um só.
+func (d dadosLidos) AlvoDaConsulta() (tipo, id string) {
+	return clienteOuProcesso(d.de.cliente, d.de.processo)
+}
+
+// clienteOuProcesso é o alvo do que se liga aos dois: de quem é diz mais que o processo.
+func clienteOuProcesso(cliente, processo pgtype.UUID) (tipo, id string) {
+	if cliente.Valid {
+		return equipe.AlvoCliente, cliente.String()
+	}
+	return equipe.AlvoProcesso, processo.String()
+}
+
 type dadosRelatorio struct {
 	Chave      pgtype.UUID `json:"chave"`
 	Titulo     string      `json:"titulo"`
@@ -79,7 +99,7 @@ func (v *vez) chamarRelatorio(ctx context.Context, ch ia.Chamada) ia.Resultado {
 		return equipe.Recusar(ctx, ch.Nome, t, recusa)
 	}
 	if ch.Nome == VerDadosDoRelatorio.Nome {
-		return equipe.DevolverConteudo(ctx, ch.Nome, t, "dados do relatório", map[string]any{"titulo": r.titulo, "dados": r.dados}, nil, "")
+		return equipe.DevolverConteudo(ctx, ch.Nome, t, "dados do relatório", dadosLidos{Dados: r.dados, Titulo: r.titulo, de: r}, nil, "")
 	}
 	return v.proporRelatorio(ctx, ch, r, strings.TrimSpace(e.Narrativa))
 }

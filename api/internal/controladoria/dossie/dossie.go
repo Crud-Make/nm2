@@ -42,6 +42,7 @@ type Historico struct {
 	ProximasAudiencias *Lista[Audiencia]  `json:"proximasAudiencias,omitempty"`
 	Processos          *Lista[Processo]   `json:"processos,omitempty"`
 	Feito              *Lista[Fato]       `json:"feito,omitempty"`
+	cliente            pgtype.UUID        // de quem é, para o registro da consulta; não vai ao modelo
 }
 
 // Lista é uma parte com teto: Total conta tudo e ForaDaLista, o que não coube.
@@ -90,7 +91,7 @@ func Ler(ctx context.Context, pool *pgxpool.Pool, quem sessao.Identidade, termo 
 		h.Aviso = aviso
 		return h, err
 	}
-	l := leitor{pool: pool, quem: quem, cliente: achadas[0].ID, agora: time.Now(), h: Historico{Aviso: aviso}}
+	l := leitor{pool: pool, quem: quem, cliente: achadas[0].ID, agora: time.Now(), h: Historico{Aviso: aviso, cliente: achadas[0].ID}}
 	if err := l.pasta(ctx); err != nil {
 		return Historico{}, err
 	}

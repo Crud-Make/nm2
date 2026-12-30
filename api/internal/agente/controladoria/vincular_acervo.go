@@ -6,6 +6,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/Crud-Make/nm2/api/internal/agente/equipe"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 )
 
@@ -17,6 +18,18 @@ type FonteAcervo struct {
 	Cliente  *string `json:"clienteId"`
 	Processo *string `json:"processoId"`
 	Trecho   string  `json:"trecho"`
+}
+
+// acervoDaPasta é o que buscar_acervo_para_pasta devolve ao modelo.
+type acervoDaPasta struct {
+	Arquivos []FonteAcervo `json:"arquivos"`
+	TemMais  bool          `json:"temMais"`
+	pasta    pgtype.UUID
+}
+
+// AlvoDaConsulta diz ao registro para qual cliente se procurou (spec 116, item 13).
+func (a acervoDaPasta) AlvoDaConsulta() (tipo, id string) {
+	return equipe.AlvoCliente, a.pasta.String()
 }
 
 // ErrProcessamentoTravado é o cliente travado: os arquivos dele não se processam sem autorização expressa.
