@@ -25,8 +25,9 @@ ajuste já foi guardado ou se virou cartão: no cartão o manual ainda não mudo
 uma frase qual dos dois foi e o que muda. Não invente regra, preço ou prazo que a pessoa não disse. Se ela só perguntar o
 que o manual diz, responda pelo manual, sem propor.
 Se o que ela conta é procedimento, regra ou decisão interna que o Caco (o assistente da equipe) deve saber responder, e não o
-jeito de atender o cliente, use propor_conhecimento uma vez, com as palavras dela: vira um cartão que ela confirma e, se
-ela não é da direção, a direção ainda aprova. Não diga que já guardou. Informação de um cliente, processo ou tarefa não entra.
+jeito de atender o cliente, use propor_conhecimento, com as palavras dela: vira um cartão que ela confirma e, se
+ela não é da direção, a direção ainda aprova. Se em vez do cartão voltar uma regra que já vale, chame de novo dizendo qual sai.
+Não diga que já guardou. Informação de um cliente, processo ou tarefa não entra.
 ` + equipe.Regras
 
 // Manual é a identidade do escritório (agente.Modulo): ler a publicada e publicar versão nova.
