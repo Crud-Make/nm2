@@ -63,7 +63,7 @@ func consultar(t *testing.T, pool *pgxpool.Pool, quem sessao.Identidade, entrada
 	if res.Erro {
 		t.Fatalf("%s = %q", entrada, res.Conteudo)
 	}
-	return res.Conteudo
+	return iateste.Dentro(res.Conteudo)
 }
 
 // Spec 114, item 13: "o Osvaldo tá devendo?" lê os honorários dele, com as somas prontas e sem telefone, observação nem id.

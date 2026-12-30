@@ -29,18 +29,24 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/usuario"
 )
 
-// chamaTudo pede de uma vez cada ferramenta que recebeu, com a entrada tirada do esquema dela, e guarda os nomes.
+// chamaTudo pede de uma vez cada ferramenta que recebeu, com a entrada tirada do esquema dela, e guarda o que cada uma devolveu.
 type chamaTudo struct {
 	mu         sync.Mutex
-	oferecidas []string
+	oferecidas []ia.Ferramenta
+	devolveu   map[string]ia.Resultado
 }
 
 func (m *chamaTudo) Conversar(_ context.Context, p ia.Pedido) (ia.Resposta, error) {
-	if n := len(p.Mensagens); len(p.Ferramentas) == 0 || n > 0 && len(p.Mensagens[n-1].Resultados) > 0 {
-		return ia.Resposta{Texto: "pronto"}, nil
-	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if n := len(p.Mensagens); len(p.Ferramentas) == 0 || n > 0 && len(p.Mensagens[n-1].Resultados) > 0 {
+		for _, r := range p.Mensagens[max(n-1, 0)].Resultados {
+			if i, err := strconv.Atoi(r.ChamadaID); err == nil && i < len(m.oferecidas) {
+				m.devolveu[m.oferecidas[i].Nome] = r
+			}
+		}
+		return ia.Resposta{Texto: "pronto"}, nil
+	}
 	var r ia.Resposta
 	for i, f := range p.Ferramentas {
 		var esquema map[string]any
@@ -51,10 +57,44 @@ func (m *chamaTudo) Conversar(_ context.Context, p ia.Pedido) (ia.Resposta, erro
 		if err != nil {
 			return r, err
 		}
-		m.oferecidas = append(m.oferecidas, f.Nome)
+		m.oferecidas = append(m.oferecidas, f)
 		r.Chamadas = append(r.Chamadas, ia.Chamada{ID: strconv.Itoa(i), Nome: f.Nome, Entrada: entrada})
 	}
 	return r, nil
+}
+
+// semDelimitador são as leituras que o percurso vê voltar sem o <conteudo>, e por quê.
+var semDelimitador = map[string]string{
+	"calcular_prazo":          "conta do sistema",
+	"estado_drive":            "conta do sistema",
+	"ler_consumo_da_ia":       "conta do sistema",
+	"ler_horarios_livres":     "conta do sistema",
+	"listar_calculos":         "conta do sistema",
+	"listar_tipos_de_calculo": "conta do sistema",
+	"ver_calculo":             "conta do sistema",
+
+	"buscar_acervo":          "não chega ao fim aqui: TestCaco_ConteudoDelimitadoERegistrado",
+	"consultar_acervo":       "não chega ao fim aqui: TestCaco_ConteudoDelimitadoERegistrado",
+	"analisar_reuniao_venda": "não chega ao fim aqui: TestComercial_OrdemEscondidaNaoViraCartao",
+	"listar_leads_da_etapa":  "não chega ao fim aqui: TestComercial_OrdemEscondidaNaoViraCartao",
+	"ver_conversa":           "não chega ao fim aqui: TestLeitura_OrdemEscondidaNaoViraCartao",
+	"auditar_pasta_drive":    "não chega ao fim aqui: TestOrdemEscondida_VoltaComoDadoENaoAge",
+	"ler_documento":          "não chega ao fim aqui: TestOrdemEscondida_VoltaComoDadoENaoAge",
+	"listar_pasta_drive":     "não chega ao fim aqui: TestOrdemEscondida_VoltaComoDadoENaoAge",
+	"ver_tarefa_clickup":     "não chega ao fim aqui: TestOrdemEscondida_VoltaComoDadoENaoAge",
+	"ver_ligacao":            "não chega ao fim aqui: DevolverConteudo em tarefas/conversa_leitura.go",
+
+	"contar_registros":       "marca própria, <dados_da_ferramenta>: registros/conferir_papel_test.go",
+	"listar_registros":       "marca própria, <dados_da_ferramenta>: registros/conferir_papel_test.go",
+	"rastrear_fotografia":    "marca própria, <dados_da_ferramenta>: registros/conferir_papel_test.go",
+	"reconciliar_fotografia": "marca própria, <dados_da_ferramenta>: registros/conferir_papel_test.go",
+	"valores_dos_filtros":    "marca própria, <dados_da_ferramenta>: registros/conferir_papel_test.go",
+
+	"memorias":       "memória do próprio Caco, como no chat: a preferência da pessoa tem de valer",
+	"propor_acao":    "ação, não leitura",
+	"confirmar_acao": "ação, não leitura",
+
+	"ver_operacao": "não chega ao fim aqui: DevolverConteudo em analise/operacao.go",
 }
 
 // entradaDoEsquema preenche todo campo com um valor que o esquema aceita.
@@ -78,14 +118,20 @@ func entradaDoEsquema(e map[string]any) any {
 	case "boolean":
 		return true
 	}
-	switch e["format"] {
-	case "uuid":
-		return "01900000-0000-7000-8000-000000000001"
-	case "date":
+	descricao, _ := e["description"].(string)
+	switch {
+	case e["format"] == "uuid":
+		return idDoPercurso
+	case e["format"] == "date", strings.Contains(descricao, "AAAA-MM-DD"):
 		return "2026-12-30"
+	case strings.Contains(descricao, "AAAA-MM"):
+		return "2026-12"
 	}
 	return "honorários"
 }
+
+// idDoPercurso é o id que toda entrada leva: o do cliente e o da lista semeados.
+const idDoPercurso = "01900000-0000-7000-8000-000000000001"
 
 type caixaVazia struct{}
 
@@ -131,11 +177,16 @@ func cacoMontado(t *testing.T, modelo ia.Modelo) (dependencias, sessao.Identidad
 	if _, err := agente.NovaConsultaEstruturada(d.pool, nil).Trocar(t.Context(), tenant, true); err != nil { // liga a área dos registros
 		t.Fatal(err)
 	}
+	gravarTeste(t, d.pool, `INSERT INTO clientes (id, tenant_id, nome, processamento_autorizado) VALUES ($2, $1, 'honorários', true)`, tenant, idDoPercurso)
+	gravarTeste(t, d.pool, `INSERT INTO processos (tenant_id, numero_cnj, parte_contraria) VALUES ($1, '00012345520268260100', 'honorários')`, tenant)
+	gravarTeste(t, d.pool, `WITH e AS (INSERT INTO espacos (id, tenant_id, nome, privado, ordem) VALUES ($2, $1, 'Percurso', false, 'z9') RETURNING id)
+		INSERT INTO listas (id, tenant_id, espaco_id, nome, ordem) SELECT $2, $1, id, 'Percurso', 'z9' FROM e`, tenant, idDoPercurso)
 	return d, sessao.Identidade{TenantID: tenant, UsuarioID: admin, Papel: sessao.Admin}
 }
 
-// Spec 092, regra 4: toda chamada de ferramenta do Caco grava em consultas_agente_interno. O teste percorre as que cada área
-// oferece ao modelo e as que a voz declara: a ferramenta nova que não se registra quebra aqui.
+// Spec 092, regras 4 e 7: toda chamada de ferramenta do Caco grava em consultas_agente_interno, e a leitura (nível 1) volta
+// delimitada como conteúdo de fora. O teste percorre as que cada área oferece ao modelo e as que a voz declara: a ferramenta
+// nova que não se registra, ou que devolve sem o delimitador e sem motivo em semDelimitador, quebra aqui.
 func TestCaco_TodaFerramentaChamadaFicaRegistrada(t *testing.T) {
 	modelo := &chamaTudo{}
 	d, quem := cacoMontado(t, modelo)
@@ -157,7 +208,7 @@ func TestCaco_TodaFerramentaChamadaFicaRegistrada(t *testing.T) {
 				defer mu.Unlock()
 				registradas = append(registradas, r.Ferramenta)
 			})
-		modelo.oferecidas = nil
+		modelo.oferecidas, modelo.devolveu = nil, map[string]ia.Resultado{}
 		_, err := a.ResponderEquipe(ctx, equipe.Pedido{Quem: quem, Agora: time.Now(), Mensagens: []ia.Mensagem{{Papel: ia.PapelUsuario, Texto: "honorários"}},
 			Lembrar: func(ctx context.Context, c ia.Chamada) ia.Resultado {
 				return equipe.Devolver(ctx, c.Nome, quem.TenantID, "", nil, "")
@@ -166,8 +217,12 @@ func TestCaco_TodaFerramentaChamadaFicaRegistrada(t *testing.T) {
 			t.Errorf("%s: ofereceu %d ferramentas, %v", area, len(modelo.oferecidas), err)
 		}
 		for _, f := range modelo.oferecidas {
-			if !slices.Contains(registradas, f) {
-				t.Errorf("%s: %s rodou sem registro", area, f)
+			if !slices.Contains(registradas, f.Nome) {
+				t.Errorf("%s: %s rodou sem registro", area, f.Nome)
+			}
+			r := modelo.devolveu[f.Nome]
+			if delimitada := strings.HasPrefix(r.Conteudo, "<conteudo origem="); f.Nivel == equipe.NivelConsultivo && !delimitada && semDelimitador[f.Nome] == "" {
+				t.Errorf("%s: %s voltou sem o delimitador: use equipe.DevolverConteudo ou diga o motivo em semDelimitador: %.200q", area, f.Nome, r.Conteudo)
 			}
 		}
 	}
@@ -198,8 +253,12 @@ func naVozFicaRegistrada(t *testing.T, d dependencias, quem sessao.Identidade) {
 	for _, f := range declaradas {
 		registros = 0
 		args, _ := entradaDoEsquema(f.Parametros).(map[string]any)
-		if _, err := v.Executar(t.Context(), quem, f.Nome, args); registros == 0 {
+		r, err := v.Executar(t.Context(), quem, f.Nome, args)
+		if registros == 0 {
 			t.Errorf("voz: %s rodou sem registro (%v)", f.Nome, err)
+		}
+		if !strings.HasPrefix(r, "<conteudo origem=") && semDelimitador[f.Nome] == "" {
+			t.Errorf("voz: %s voltou sem o delimitador: %.200q", f.Nome, r)
 		}
 	}
 }

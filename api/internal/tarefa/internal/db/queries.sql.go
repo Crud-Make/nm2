@@ -10852,6 +10852,63 @@ func (q *Queries) NomesDeEspacos(ctx context.Context, arg NomesDeEspacosParams) 
 	return items, nil
 }
 
+const nomesDoHistorico = `-- name: NomesDoHistorico :many
+SELECT s.id, s.nome, ''::text AS tipo, '{}'::jsonb AS config
+FROM status_tarefa s WHERE s.tenant_id = $1 AND s.id = ANY($2::uuid[])
+UNION ALL
+SELECT l.id, l.nome, '', '{}' FROM listas l WHERE l.tenant_id = $1 AND l.id = ANY($2::uuid[]) AND l.apagado_em IS NULL
+UNION ALL
+SELECT p.id, p.nome, '', '{}' FROM tipos_tarefa p WHERE p.tenant_id = $1 AND p.id = ANY($2::uuid[])
+UNION ALL
+SELECT g.id, g.nome, '', '{}' FROM tags_tarefa g WHERE g.tenant_id = $1 AND g.id = ANY($2::uuid[])
+UNION ALL
+SELECT a.id, a.nome, '', '{}' FROM tarefas_anexos a WHERE a.tenant_id = $1 AND a.id = ANY($2::uuid[])
+UNION ALL
+SELECT t.id, t.descricao, '', '{}' FROM tarefas t WHERE t.tenant_id = $1 AND t.id = ANY($2::uuid[])
+UNION ALL
+SELECT c.id, c.nome, c.tipo, c.config FROM campos c
+WHERE c.tenant_id = $1 AND c.id = ANY($2::uuid[]) AND c.apagado_em IS NULL
+`
+
+type NomesDoHistoricoParams struct {
+	TenantID pgtype.UUID
+	Ids      []pgtype.UUID
+}
+
+type NomesDoHistoricoRow struct {
+	ID     pgtype.UUID
+	Nome   string
+	Tipo   string
+	Config []byte
+}
+
+// Spec 115, item 14c: o nome do que o histórico da tarefa guarda só pelo id (status, lista, tipo, tag, anexo, tarefa e
+// campo personalizado), numa ida só. O que não volta foi apagado ou é de outro tenant. tipo e config só vêm no campo.
+func (q *Queries) NomesDoHistorico(ctx context.Context, arg NomesDoHistoricoParams) ([]NomesDoHistoricoRow, error) {
+	rows, err := q.db.Query(ctx, nomesDoHistorico, arg.TenantID, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []NomesDoHistoricoRow
+	for rows.Next() {
+		var i NomesDoHistoricoRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Nome,
+			&i.Tipo,
+			&i.Config,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const nomesDosAvisosDeComentario = `-- name: NomesDosAvisosDeComentario :many
 SELECT x.tipo::text AS tipo, u.nome
 FROM (SELECT 'mencao' AS tipo, m.id AS usuario_id
@@ -12937,6 +12994,70 @@ func (q *Queries) TarefasAtuaisDoClickUp(ctx context.Context, arg TarefasAtuaisD
 			&i.EspacoID,
 			&i.Privado,
 			&i.ClienteID,
+			&i.Responsaveis,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const tarefasConcluidasComResponsaveis = `-- name: TarefasConcluidasComResponsaveis :many
+SELECT t.id, t.descricao, t.concluida_em, t.concluida_por, c.nome AS cliente_nome,
+       ARRAY(SELECT x.u FROM (SELECT t.responsavel_id AS u
+                              UNION SELECT r.usuario_id FROM tarefas_responsaveis r
+                                    WHERE r.tenant_id = t.tenant_id AND r.tarefa_id = t.id) x
+             WHERE x.u IS NOT NULL ORDER BY x.u)::uuid[] AS responsaveis
+FROM tarefas t
+LEFT JOIN clientes c ON c.tenant_id = t.tenant_id AND c.id = t.cliente_id
+WHERE t.tenant_id = $1 AND t.status = 'concluida'
+  AND (t.lista_id IS NULL OR $2::boolean
+       OR NOT EXISTS (SELECT 1 FROM listas l
+                      JOIN espacos e ON e.tenant_id = l.tenant_id AND e.id = l.espaco_id
+                      WHERE l.tenant_id = t.tenant_id AND l.id = t.lista_id AND e.privado
+                        AND NOT EXISTS (SELECT 1 FROM espacos_membros m
+                                        WHERE m.tenant_id = e.tenant_id AND m.espaco_id = e.id
+                                          AND m.usuario_id = $3::uuid)))
+ORDER BY t.concluida_em DESC, t.id
+`
+
+type TarefasConcluidasComResponsaveisParams struct {
+	TenantID  pgtype.UUID
+	VePrivado bool
+	UsuarioID pgtype.UUID
+}
+
+type TarefasConcluidasComResponsaveisRow struct {
+	ID           pgtype.UUID
+	Descricao    string
+	ConcluidaEm  pgtype.Timestamptz
+	ConcluidaPor pgtype.UUID
+	ClienteNome  pgtype.Text
+	Responsaveis []pgtype.UUID
+}
+
+// Spec 115, seção C: as concluídas do escritório, a mais nova primeiro, com a pasta do cliente, quem concluiu (nulo na
+// importada) e todos os responsáveis. A arquivada vem, porque foi feita; a de espaço privado, só para membros ou quem vê
+// todos (055-A1).
+func (q *Queries) TarefasConcluidasComResponsaveis(ctx context.Context, arg TarefasConcluidasComResponsaveisParams) ([]TarefasConcluidasComResponsaveisRow, error) {
+	rows, err := q.db.Query(ctx, tarefasConcluidasComResponsaveis, arg.TenantID, arg.VePrivado, arg.UsuarioID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []TarefasConcluidasComResponsaveisRow
+	for rows.Next() {
+		var i TarefasConcluidasComResponsaveisRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Descricao,
+			&i.ConcluidaEm,
+			&i.ConcluidaPor,
+			&i.ClienteNome,
 			&i.Responsaveis,
 		); err != nil {
 			return nil, err

@@ -43,7 +43,7 @@ func TestResponderEquipe_LeOsPaineis(t *testing.T) {
 	ms := ps[1].Mensagens
 	for _, res := range ms[len(ms)-1].Resultados {
 		var v map[string]any
-		if res.Erro || json.Unmarshal([]byte(res.Conteudo), &v) != nil || len(v) == 0 {
+		if res.Erro || json.Unmarshal([]byte(iateste.Dentro(res.Conteudo)), &v) != nil || len(v) == 0 {
 			t.Errorf("resultado %s = %+v", res.ChamadaID, res)
 		}
 	}

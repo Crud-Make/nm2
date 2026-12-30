@@ -54,3 +54,28 @@ func AbertasComResponsaveis(ctx context.Context, b Banco, quem sessao.Identidade
 	}
 	return out, nil
 }
+
+// TarefaConcluida é uma tarefa já feita (spec 115, seção C); ConcluidaPor é nulo na importada e na que o sistema concluiu.
+type TarefaConcluida struct {
+	ID, ConcluidaPor pgtype.UUID
+	Descricao        string
+	ClienteNome      string
+	ConcluidaEm      time.Time
+	Responsaveis     []pgtype.UUID
+}
+
+// ConcluidasComResponsaveis lista todas as concluídas do tenant, a mais nova primeiro, com a arquivada. A de espaço
+// privado que quem lê não vê fica fora: não há prazo a cumprir que peça a linha oculta das abertas.
+func ConcluidasComResponsaveis(ctx context.Context, b Banco, quem sessao.Identidade) ([]TarefaConcluida, error) {
+	linhas, err := db.New(b).TarefasConcluidasComResponsaveis(ctx, db.TarefasConcluidasComResponsaveisParams{TenantID: quem.TenantID,
+		VePrivado: PodeVerPrivado(quem.Papel), UsuarioID: quem.UsuarioID})
+	if err != nil {
+		return nil, fmt.Errorf("tarefas concluídas com responsáveis: %w", err)
+	}
+	out := make([]TarefaConcluida, len(linhas))
+	for i, l := range linhas {
+		out[i] = TarefaConcluida{ID: l.ID, ConcluidaPor: l.ConcluidaPor, Descricao: l.Descricao, ClienteNome: l.ClienteNome.String,
+			ConcluidaEm: l.ConcluidaEm.Time, Responsaveis: l.Responsaveis}
+	}
+	return out, nil
+}

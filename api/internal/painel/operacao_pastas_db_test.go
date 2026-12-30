@@ -2,6 +2,7 @@ package painel
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"slices"
@@ -111,6 +112,10 @@ func TestOperacao_Documentos(t *testing.T) {
 	}
 	if p = m.ver(t, "beto", OperacaoDocumentos, "ana", "").parte(t, "pastas com documento faltando"); p.Total != 1 || p.SemResponsavel != 1 {
 		t.Errorf("de Ana = %+v", p)
+	}
+	pasta(m.a, "Longa", nil, false, 1, "pendente", "RG", "CPF", "CTPS", "Extrato", "Laudo", "Procuração")
+	if p = m.ver(t, "beto", OperacaoDocumentos, "", "procuracao").parte(t, "pastas com documento faltando"); p.Total != 1 || p.Itens[0].Cliente != "Longa" {
+		t.Errorf("pelo sexto documento, que o título não mostra = %+v", p)
 	}
 }
 
@@ -251,5 +256,155 @@ func TestOperacao_CarteiraDeUmaPessoa(t *testing.T) {
 	_, err := m.op.Ver(t.Context(), m.sessoes["admin"], m.agora, PedidoDaOperacao{Assunto: OperacaoCarteira, Pessoa: "Zeca"})
 	if err == nil || !strings.Contains(err.Error(), "Não achei essa pessoa na equipe") {
 		t.Errorf("pessoa que não existe: %v", err)
+	}
+}
+
+// Spec 115, seção C: o termo filtra antes do corte; sem ele, a pendência mais nova das 35 fica fora da lista.
+func TestOperacao_TermoAntesDoCorte(t *testing.T) {
+	m := novaMesaOperacao(t)
+	outra := m.pasta(t, m.a, "Maria Fictícia", m.sessoes["ana"].UsuarioID, nil, false)
+	for i := range 34 {
+		m.pendenciaDe(t, m.a, outra, "divergencia", fmt.Sprintf("Pendência %02d", i), i+2, false)
+	}
+	m.pendenciaDe(t, m.a, m.pasta(t, m.a, "Quitéria Umbuzeiro", nil, nil, false), "sem_processo", "Falta o comprovante", 1, false)
+	p := m.ver(t, "beto", OperacaoPendencias, "", "").parte(t, "pendências das pastas")
+	if p.Total != 35 || slices.ContainsFunc(p.Itens, func(it ItemOperacao) bool { return it.Cliente == "Quitéria Umbuzeiro" }) {
+		t.Fatalf("sem termo ela tinha de ficar fora do corte: %+v", p)
+	}
+	v := m.ver(t, "beto", OperacaoPendencias, "", "quiteria umbuzeiro")
+	p = v.parte(t, "pendências das pastas")
+	conferirNomes(t, "da cliente", p.Itens, "Falta o comprovante")
+	if p.Total != 1 || p.ForaDaLista != 0 || !slices.Equal(p.PorMotivo, []TotalPorNome{{"Sem processo", 1}}) || v.Vazio != "" ||
+		!strings.Contains(v.Visao, `só o que tem "quiteria umbuzeiro"`) {
+		t.Errorf("com o termo = %+v", v)
+	}
+	if p = m.ver(t, "beto", OperacaoPendencias, "", "comprovante").parte(t, "pendências das pastas"); p.Total != 1 {
+		t.Errorf("pelo título = %+v", p)
+	}
+	if p = m.ver(t, "beto", OperacaoPendencias, "ana", "umbuzeiro").parte(t, "pendências das pastas"); p.Total != 0 || p.SemResponsavel != 1 {
+		t.Errorf("de Ana, com o termo = %+v", p)
+	}
+	var recusa RecusaDaOperacao
+	if _, err := m.op.Ver(t.Context(), m.sessoes["beto"], m.agora, PedidoDaOperacao{OperacaoPendencias, "", " de "}); !errors.As(err, &recusa) {
+		t.Errorf("termo sem palavra: err = %v", err)
+	}
+}
+
+// Sem nada com o termo, nenhum assunto pode dizer que o escritório está sem pendência.
+func TestOperacao_TermoSemNada(t *testing.T) {
+	m := montarHoje(t)
+	m.conversa(t, m.a, "Na fila", "entrada", m.agora.AddDate(0, 0, -20), true)
+	m.tarefaCom(t, m.a, "Urgente e parada", m.sessoes["ana"].UsuarioID, "urgente", nil, m.agora.AddDate(0, 0, -30))
+	m.pendenciaDe(t, m.a, m.pasta(t, m.a, "Maria Fictícia", nil, nil, false), "outro", "Pendência", 3, false)
+	for assunto := range leituras {
+		if v := m.ver(t, "admin", assunto, "todos", ""); v.Vazio != "" {
+			t.Errorf("%s sem termo tinha de ter o que mostrar: %+v", assunto, v)
+		}
+		v := m.ver(t, "admin", assunto, "todos", "Quitéria Umbuzeiro")
+		if v.Vazio != nadaDoTermoNoAssunto || slices.ContainsFunc(v.Partes, func(p ParteDaOperacao) bool { return p.Total+p.SemResponsavel+len(p.PorPessoa) > 0 }) {
+			t.Errorf("%s = %+v", assunto, v)
+		}
+	}
+}
+
+// Nome escrito de ouvido, em qualquer assunto, diz qual é o cliente parecido; o que existe como foi escrito, ativo ou arquivado, e só
+// não tem nada no assunto, não vira outro.
+func TestOperacao_NomeParecidoNoAssunto(t *testing.T) {
+	m := montarHoje(t)
+	m.pendenciaDe(t, m.a, m.pasta(t, m.a, "Quitéria Umbuzeiro", nil, nil, false), "outro", "Assinar", 3, false)
+	m.pasta(t, m.a, "Bras Fictício", nil, nil, false)
+	m.pendenciaDe(t, m.a, m.pasta(t, m.a, "Braz Fictício", nil, nil, false), "outro", "Assinar", 3, false)
+	m.pasta(t, m.a, "Luiz Arquivado", nil, nil, true)
+	m.pendenciaDe(t, m.a, m.pasta(t, m.a, "Luis Arquivado", nil, nil, false), "outro", "Assinar", 3, false)
+	m.pasta(t, novoTenant(t, m.pool), "Teodora Catingueira", nil, nil, false)
+	for termo, parecido := range map[string]string{
+		"Quiteria Umbuseiro": "Quitéria Umbuzeiro", "Bras Fictício": "", "Luiz Arquivado": "",
+		"Teodora Catinguera": "", // o parecido é de outro escritório
+	} {
+		v := m.ver(t, "admin", OperacaoPendencias, "todos", termo)
+		aviso, tem := strings.CutPrefix(v.Vazio, nadaDoTermoNoAssunto)
+		if !tem || (aviso != "") != (parecido != "") || !strings.Contains(aviso, parecido) || len(v.NaoResponderam) > 0 {
+			t.Errorf("%q: vazio = %q, não responderam %v", termo, v.Vazio, v.NaoResponderam)
+		}
+	}
+}
+
+// O sobrenome curto também separa as pessoas: sem ele, a pendência de qualquer Maria sairia como se fosse da Maria Sá.
+func TestOperacao_SobrenomeCurto(t *testing.T) {
+	m := montarHoje(t)
+	for _, nome := range []string{"Maria Sá", "Maria Fictícia"} {
+		m.pendenciaDe(t, m.a, m.pasta(t, m.a, nome, nil, nil, false), "outro", "Pendência de "+nome, 3, false)
+	}
+	for termo, quer := range map[string]int{"Maria Sá": 1, "a dra. Maria": 2, "Maria de Sá": 1} {
+		if v := m.ver(t, "admin", OperacaoPendencias, "todos", termo); len(v.Partes) != 1 || v.Partes[0].Total != quer {
+			t.Errorf("%q = %+v", termo, v.Partes)
+		}
+	}
+}
+
+// O processo é achado como na tela: pelo contato, pelo nome da pasta, pela parte contrária e pelo número, com ou sem pontos.
+func TestOperacao_TermoNosProcessos(t *testing.T) {
+	m := montarHoje(t) // a pasta tem prazo hoje no 1111111 e amanhã no 2222222, e audiência hoje e amanhã
+	inserir(t, m.pool, `UPDATE contatos SET nome = 'Telefone da Filha' WHERE tenant_id = $1 AND nome = 'Cliente Um' RETURNING id`, m.a)
+	pasta := inserir(t, m.pool, `UPDATE clientes SET nome = 'Quitéria Umbuzeiro' WHERE tenant_id = $1 AND nome = 'Cliente Um' RETURNING id`, m.a)
+	inserir(t, m.pool, `UPDATE tarefas SET cliente_id = $2 WHERE tenant_id = $1 AND descricao = 'Reunião interna' RETURNING id`, m.a, pasta)
+	solto := m.processo(t, m.a, "77777777720268260100", nil, 60, 3) // sem contato: o cliente só aparece na audiência
+	inserir(t, m.pool, `UPDATE processos SET parte_contraria = 'Banco Fictício' WHERE id = $1 RETURNING id`, solto)
+	m.audiencia(t, pasta, solto, m.agora.AddDate(0, 0, 2), nil)
+	m.processo(t, m.a, "88888888820268260100", nil, 60, 0)
+	for termo, quero := range map[string]struct {
+		atencao int
+		hoje    []int
+	}{
+		"quiteria umbuzeiro":        {3, []int{1, 1, 0, 1, 0}},
+		"telefone filha":            {2, []int{1, 0, 0, 0, 0}},
+		"banco ficticio":            {1, []int{0, 0, 0, 0, 0}},
+		"1111111-11.2026.8.26.0100": {1, []int{1, 1, 0, 0, 0}},
+		"11111111120268260100":      {1, []int{1, 1, 0, 0, 0}},
+	} {
+		if p := m.ver(t, "beto", OperacaoProcessos, "", termo).parte(t, "processos que precisam de atenção"); p.Total != quero.atencao {
+			t.Errorf("%s: processos = %+v", termo, p)
+		}
+		var hoje []int
+		for _, p := range m.ver(t, "admin", OperacaoHoje, "", termo).Partes { // sem dizer a pessoa: o dia do cliente, não o de quem pergunta
+			hoje = append(hoje, p.Total)
+		}
+		if !slices.Equal(hoje, quero.hoje) {
+			t.Errorf("%s: hoje = %v, quero %v", termo, hoje, quero.hoje)
+		}
+	}
+	it := m.ver(t, "admin", OperacaoHoje, "", "quiteria umbuzeiro").parte(t, "prazos de processo").Itens[0]
+	if it.Cliente != "Telefone da Filha" {
+		t.Errorf("o prazo não diz o cliente: %+v", it)
+	}
+	if j := m.ver(t, "admin", OperacaoProcessos, "", "quiteria umbuzeiro").Janela; strings.Contains(j, "próximo prazo") {
+		t.Errorf("o próximo prazo é de outro cliente: %q", j)
+	}
+	if j := m.ver(t, "admin", OperacaoProcessos, "", "banco ficticio").Janela; !strings.Contains(j, "(em 3 dias), no processo 7777777") {
+		t.Errorf("o próximo prazo é dele: %q", j)
+	}
+}
+
+// Spec 115, seção C: a audiência diz o tipo e, só quando existem, o local e o link da sala.
+func TestOperacao_AudienciaTipoLocalESala(t *testing.T) {
+	m := montarHoje(t)
+	inserir(t, m.pool, `UPDATE audiencias SET tipo = 'instrucao_julgamento', local = 'Fórum Fictício, sala 2', link = 'https://sala.example/1', titulo = 'Caso Casa Azul'
+		WHERE tenant_id = $1 AND data_hora = $2 RETURNING id`, m.a, m.agora.Add(3*time.Hour))
+	for assunto, parte := range map[string]string{OperacaoHoje: "audiências de hoje", OperacaoAudiencias: "próximas audiências"} {
+		it := m.ver(t, "admin", assunto, "todos", "").parte(t, parte).Itens[0]
+		if it.Tipo != "Instrução e Julgamento" || it.Local != "Fórum Fictício, sala 2" || it.Sala != "https://sala.example/1" || !strings.HasPrefix(it.Link, "/audiencias/") {
+			t.Errorf("%s = %+v", assunto, it)
+		}
+	}
+	if p := m.ver(t, "admin", OperacaoAudiencias, "", "casa azul").parte(t, "próximas audiências"); p.Total != 1 {
+		t.Errorf("pelo título = %+v", p)
+	}
+	sem := m.ver(t, "admin", OperacaoAudiencias, "", "").parte(t, "próximas audiências").Itens[1]
+	b, err := json.Marshal(sem)
+	if err != nil || sem.Tipo != "Una" || strings.Contains(string(b), `"local"`) || strings.Contains(string(b), "linkDaSala") {
+		t.Errorf("sem local = %s (%v)", b, err)
+	}
+	if r := audiencia.RotuloDoTipo("pericia_medica"); r != "pericia medica" {
+		t.Errorf("tipo criado pelo escritório = %q", r)
 	}
 }

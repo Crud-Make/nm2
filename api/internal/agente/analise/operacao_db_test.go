@@ -56,6 +56,38 @@ func TestResponderEquipe_VerOperacao(t *testing.T) {
 	}
 }
 
+// Spec 115, item 14a: a voz lê pelo mesmo esquema do chat, e os dois assuntos novos respondem por ela.
+func TestExecutarLeitura_PrioritariasEParadas(t *testing.T) {
+	pool := testebanco.Pool(t)
+	quem := sessao.Identidade{Papel: sessao.Atendente}
+	err := pool.QueryRow(t.Context(), `WITH t AS (INSERT INTO tenants (nome) VALUES ('Escritório') RETURNING id),
+		u AS (INSERT INTO usuarios (tenant_id, email, nome, papel, senha_hash)
+			SELECT id, uuidv7()::text || '@teste.local', 'Ana', 'atendente', 'x' FROM t RETURNING tenant_id, id)
+		INSERT INTO tarefas (tenant_id, descricao, origem, responsavel_id, prioridade, criada_em)
+		SELECT tenant_id, 'Tarefa de teste', 'pessoa', id, 'alta', now() - interval '30 days' FROM u RETURNING tenant_id, responsavel_id`).
+		Scan(&quem.TenantID, &quem.UsuarioID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	usuarios := usuario.New(pool)
+	a := New(pool, usuarios.Nomes, nil, nil, nil).ComOperacao(&painel.Operador{Banco: pool, Equipe: usuarios.Equipe})
+	for assunto, prova := range map[string]string{"prioritarias": "prioridade alta", "paradas": `"tempo":"há 30 dias"`} {
+		if !strings.Contains(string(FerramentasDeLeitura[0].Esquema), `"`+assunto+`"`) {
+			t.Errorf("a voz não declara %s", assunto)
+		}
+		r, tratada := a.ExecutarLeitura(t.Context(), quem, VerOperacao.Nome, json.RawMessage(`{"assunto":"`+assunto+`"}`))
+		if !tratada || r.Erro || !strings.Contains(r.Conteudo, `"total":1`) || !strings.Contains(r.Conteudo, prova) {
+			t.Errorf("%s = %+v", assunto, r)
+		}
+		for termo, prova := range map[string]string{"tarefa teste": `"total":1`, "outro cliente": "não quer dizer que o escritório esteja sem pendência"} {
+			r, _ = a.ExecutarLeitura(t.Context(), quem, VerOperacao.Nome, json.RawMessage(`{"assunto":"`+assunto+`","termo":"`+termo+`"}`))
+			if r.Erro || !strings.Contains(r.Conteudo, prova) {
+				t.Errorf("%s com o termo %q = %+v", assunto, termo, r)
+			}
+		}
+	}
+}
+
 // Spec 115, item 13: a ordem escondida na descrição da pendência chega dentro de <conteudo>, sem conseguir fechá-lo, e fica registrada.
 func TestResponderEquipe_PendenciaComOrdemEscondida(t *testing.T) {
 	pool := testebanco.Pool(t)

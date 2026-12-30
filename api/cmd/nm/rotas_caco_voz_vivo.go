@@ -66,7 +66,8 @@ func textoDaLei(ctx context.Context, l leisDaVoz, pergunta, norma, artigo string
 	case strings.TrimSpace(txt) == "":
 		return leiNaoAchada, nil
 	}
-	return cacoproativo.Cortar(txt, 1500) + "\nCite a norma, o artigo e a fonte acima; nada além disso.", nil
+	lido := equipe.Delimitar(ctx, "buscar_lei", pgtype.UUID{}, "legislação oficial", ia.Resultado{Conteudo: txt})
+	return cacoproativo.Cortar(lido.Conteudo, 1500) + "\nCite a norma, o artigo e a fonte acima; nada além disso.", nil
 }
 
 // leiDaVoz é a ferramenta buscar_lei da voz; sem o servidor de leis, diz que está desligada.

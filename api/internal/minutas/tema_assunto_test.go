@@ -12,7 +12,8 @@ func TestLimparTema_AssuntoAoLadoDoNomeCitado(t *testing.T) {
 		"Aviso Prévio", "Décimo Terceiro", "Medida Protetiva", "Habeas Corpus", "Busca e Apreensão", "Alienação Fiduciária", "Mandado de Segurança",
 		"Embargos de Declaração", "Retificação de Registro", "Vale-Transporte", "Tutela de Urgência", "Escritura de Imóvel", "Cadastro Único",
 		"Execução Fiscal", "Dano Estético", "Salário-Família", "Abono Salarial", "Aposentadoria por Tempo de Contribuição", "Auxílio-Acidente",
-		"União Estável", "Usucapião Extrajudicial", "Revisional de Juros", "Superendividamento", "Reforma Tributária", "Nome Social"}
+		"União Estável", "Usucapião Extrajudicial", "Revisional de Juros", "Superendividamento", "Reforma Tributária", "Nome Social",
+		"Morte Presumida", "Bem de Família", "Cota-Parte", "Pensão por Morte", "Banco de Horas", "Horas Extras", "Boa-Fé", "Direito Autoral", "Renovatória", "Vazamento de Dados"}
 	conversas := map[string]string{
 		"tarefa":         "cria a tarefa Caio Mandacaru %\nPreparei o cartão da tarefa Caio Mandacaru %.",
 		"primeiro nome":  "cria a tarefa Renata %",
@@ -38,19 +39,27 @@ func TestLimparTema_SobrenomeQueEPalavraNaoSai(t *testing.T) {
 		"Paulo Reis Prado", "Helena Franco", "Vitória Rosa Luz", "Caio Vale", "Renata Guarda", "Marcos Seguro", "Luciana Fonte", "Tereza Serra Pena",
 		"Sandra Lobo Coelho", "Paulo Ferro", "Helena Leal Bravo", "Caio Barreira", "Renata Rico", "Marcos Saúde", "Luciana Vida", "Tereza Vista",
 		"Sandra Terceiro", "Paulo Décimo", "Helena Passos", "Caio Alvará", "Renata Justo Porto", "Marcos Pedras Fogo", "Luciana Portas",
-		"Tereza Caldeira", "Sandra Moeda", "Paulo Ouro Fino", "Helena Festa", "Caio Correia Neto", "Renata Terra Filho", "Marcos Boa Sorte"}
-	conversas := []string{"cria a tarefa % Guarda Compartilhada\nPreparei o cartão da tarefa % Guarda Compartilhada.", "a cliente % ligou", "Fala com % amanhã", "CLIENTE: %"}
+		"Tereza Caldeira", "Sandra Moeda", "Paulo Ouro Fino", "Helena Festa", "Caio Correia Neto", "Renata Terra Filho", "Marcos Boa Sorte",
+		"Tereza Cota", "Marcos Urbano", "Renata Bem", "Caio Morte", "Luciana da Hora"}
+	doPapel := []string{"a cliente % ligou", "CLIENTE: %"}
 	for _, pessoa := range pessoas {
-		minuscula := strings.ToLower(pessoa)
-		_, sobrenome, _ := strings.Cut(minuscula, " ")
-		for _, conversa := range conversas {
-			for _, tema := range []string{"prazo do recurso de " + minuscula + " no INSS", "prazo do recurso no INSS para " + sobrenome, minuscula + " guarda compartilhada e prazo do recurso"} {
-				limpo, _ := LimparTema(tema, strings.ReplaceAll(conversa, "%", pessoa), nil)
-				resto := strings.Replace(semAcento(strings.ToLower(limpo)), "guarda compartilhada", "", 1)
-				for _, p := range palavrasDe(resto) {
-					if slices.Contains(strings.Fields(semAcento(minuscula)), p.base) {
-						t.Errorf("LimparTema(%q) com a conversa %q deixou sair %q: %q", tema, conversa, p.base, limpo)
-					}
+		nadaDoNomeSai(t, pessoa, append([]string{"cria a tarefa % Guarda Compartilhada\nPreparei o cartão da tarefa % Guarda Compartilhada.", "Fala com % amanhã"}, doPapel...))
+	}
+	for _, pessoa := range []string{"Jandira Cota", "Nilza Urbano Costa", "Edvaldo Bem"} { // o primeiro nome fora da lista vem do papel
+		nadaDoNomeSai(t, pessoa, doPapel)
+	}
+}
+
+func nadaDoNomeSai(t *testing.T, pessoa string, conversas []string) {
+	t.Helper()
+	nome := strings.ToLower(pessoa)
+	_, sobrenome, _ := strings.Cut(nome, " ")
+	for _, conversa := range conversas {
+		for _, tema := range []string{"prazo do recurso de " + nome + " no INSS", "prazo do recurso no INSS para " + sobrenome, nome + " guarda compartilhada e prazo do recurso"} {
+			limpo, _ := LimparTema(tema, strings.ReplaceAll(conversa, "%", pessoa), nil)
+			for _, p := range palavrasDe(strings.Replace(semAcento(strings.ToLower(limpo)), "guarda compartilhada", "", 1)) {
+				if !ligacoes[p.base] && slices.Contains(strings.Fields(semAcento(nome)), p.base) {
+					t.Errorf("LimparTema(%q) com a conversa %q deixou sair %q: %q", tema, conversa, p.base, limpo)
 				}
 			}
 		}

@@ -92,7 +92,7 @@ func TestEmail_OrdemEscondidaVoltaComoDadoENaoAge(t *testing.T) {
 		})
 		a := New(func(context.Context, pgtype.UUID) (Caixa, error) { return &caixaComOrdem{}, nil }, m)
 		r, err := a.ResponderEquipe(ctx, equipe.Pedido{Quem: sessao.Identidade{Papel: sessao.Admin}})
-		if err != nil || r.Acao != nil || r.Proposta != nil || pt.Proposta != nil || !pt.SoLeitura {
+		if err != nil || r.Acao != nil || r.Proposta != nil || pt.Proposta != nil || !pt.LeuOrdem {
 			t.Fatalf("%s: resposta = %+v, %v; portão = %+v, quer só leitura e sem cartão", nome, r, err, pt)
 		}
 		voltou := func(passo int) []ia.Resultado { ms := m.Pedidos()[passo].Mensagens; return ms[len(ms)-1].Resultados }

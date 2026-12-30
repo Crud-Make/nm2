@@ -1,29 +1,39 @@
 #!/usr/bin/env python3
-"""Gera api/internal/minutas/palavras_da_lei.txt: o que a norma federal escreve em minúscula e não é nome de gente.
+"""Gera as listas de api/internal/minutas que separam o assunto do nome de gente (spec 115, item 7).
 
-Uso: python3 -I scripts/gera-palavras-da-lei.py   (baixa uns 20 MB, leva cerca de 1 minuto)
-Linha de uma palavra ("reclusao"): está na norma em minúscula e quase ninguém se chama assim.
-Linha de duas ("plano saude"): expressão da norma com palavra que também é nome, no singular e sem a ligação do meio.
-Textos: acervo ctresb/leis, o mesmo do serviço de leis (decisão 032). Nomes e sobrenomes: IBGE, Nomes no Brasil,
-Censo 2022 (https://censo2022.ibge.gov.br/nomes/).
+Uso: python3 -I scripts/gera-palavras-da-lei.py   (baixa uns 25 MB em cerca de 1 minuto; precisa do pdftotext, do poppler)
+palavras_da_lei.txt, linha de uma palavra ("reclusao"): os textos a escrevem em minúscula e quase ninguém se chama assim.
+Linha de duas ("plano saude"): expressão dos textos com palavra que também é nome, no singular e sem a ligação do meio.
+nomes_da_lei.txt: as palavras dos textos que são nome ou sobrenome de mais gente ("cota", "urbano"); só vale para a lista fechada.
+Textos: acervo ctresb/leis, o mesmo do serviço de leis (decisão 032); temas repetitivos do STJ, dos dados abertos do tribunal
+(CC-BY); livro de súmulas e orientações do TST. Nomes e sobrenomes: IBGE, Nomes no Brasil, Censo 2022
+(https://censo2022.ibge.gov.br/nomes/). Fora, porque recusam consulta automática em 29/12/2026: STF, SCON do STJ e TNU.
 """
 import collections
 import concurrent.futures
+import csv
+import io
 import json
 import math
 import pathlib
 import re
+import subprocess
 import time
 import unicodedata
 import urllib.request
 
-DESTINO = pathlib.Path(__file__).resolve().parent.parent / "api/internal/minutas/palavras_da_lei.txt"
+DESTINO = pathlib.Path(__file__).resolve().parent.parent / "api/internal/minutas"
 ACERVO = "https://raw.githubusercontent.com/ctresb/leis/fffa1c0ef82f709c83c0bf8e10c1854fb73f73a9/"
+TEMAS_STJ = ("https://dadosabertos.web.stj.jus.br/dataset/4238da2f-c07b-4c1a-b345-4402accacdcf"
+             "/resource/df29da13-7d6b-41ba-ad96-cd1a5bbd191c/download/temas.csv")
+LIVRO_TST = "https://www.tst.jus.br/documents/10157/63003/LivroInternet.pdf"
 CENSO = "https://servicodados.ibge.gov.br/api/v3/nomes/2022/localidade/0/ranking/{}?page={}"
 
 GENTE = 100  # pessoas no país com o nome ou sobrenome: daí para cima, a palavra sozinha é tratada como nome
-RARO = 5000  # expressão de dois nomes só entra se os dois são raros: "décimo terceiro" sim, "luz baixa" não
-VEZES = 3  # menos que isso, a palavra pode ser erro do texto
+RARO = 60000  # expressão de dois nomes só entra abaixo disso: "bem de família" e "banco de horas" sim, "luz baixa" não
+FECHADA = 104  # a palavra da lista fechada (comuns) vira sobrenome daqui para cima: "prazo" tem 101 pessoas e "auxílio" 103
+VEZES = 2  # menos que isso, no singular e no plural juntos, a palavra pode ser erro do texto
+VEZES_PAR = 3  # e o par, vizinhança por acaso
 ASSOCIACAO = 3  # bits acima do acaso (8 vezes) para o par ser expressão: "guarda compartilhada" tem 10, "nome social" 3,7
 AGNOMES = "filho filha neto neta junior sobrinho sobrinha segundo".split()  # vêm no nome e o Censo não os conta
 # As ligacoes de tema_palavras.go: o Go as pula ao juntar as vizinhas.
@@ -50,12 +60,12 @@ lei-13146-2015-07-06 lei-13709-2018-08-14 lei-14133-2021-04-01""".split()
 PASTAS = {"dec": "decretos", "del": "decretos-lei", "lcp": "leis-complementares", "lei": "leis-ordinarias"}
 
 
-def baixar(url: str) -> str:
+def baixar(url: str) -> bytes:
     pedido = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
     for tentativa in range(4):
         try:
             with urllib.request.urlopen(pedido, timeout=60) as r:
-                return r.read().decode("utf-8")
+                return r.read()
         except OSError:
             if tentativa == 3:
                 raise
@@ -74,7 +84,19 @@ def normas() -> list[str]:
     """Texto das normas, sem o cabeçalho, os links e as marcas do Markdown."""
     with concurrent.futures.ThreadPoolExecutor(8) as fila:
         textos = list(fila.map(baixar, map(endereco, NORMAS)))
-    return [re.sub(r"\]\([^)]*\)|https?://\S+|[*_`\\]", " ", t.split("\n---\n", 1)[-1]) for t in textos]
+    return [re.sub(r"\]\([^)]*\)|https?://\S+|[*_`\\]", " ", t.decode().split("\n---\n", 1)[-1]) for t in textos]
+
+
+def precedentes() -> list[str]:
+    """Os temas do STJ (a questão, a tese, o tema do STF ligado e o assunto da tabela do CNJ) e o livro do TST, em parágrafos."""
+    csv.field_size_limit(10**7)
+    temas = []
+    for tema in csv.DictReader(io.StringIO(baixar(TEMAS_STJ).decode("utf-8-sig"))):
+        temas += [tema[c] for c in ("questaoSubmetidaAJulgamento", "teseFirmada", "delimitacaoJulgado", "descricaoRepercussaoGeral")]
+        temas.append(tema["Assuntos"].lower())  # nome de assunto: a tabela o escreve com maiúscula
+    livro = subprocess.run(["pdftotext", "-", "-"], input=baixar(LIVRO_TST), capture_output=True, check=True).stdout.decode()
+    livro = re.sub(r"-\n\s*", "", livro)  # a palavra cortada no fim da linha
+    return ["\n".join(temas), re.sub(r"(?<!\n)\n(?!\s*\n)", " ", livro)]
 
 
 def censo(minimo: int) -> collections.Counter[str]:
@@ -110,6 +132,8 @@ def vizinhas(texto: str) -> list[list[str]]:
         grupos.append([])
         for palavra in re.findall(r"[^\W\d_]+", trecho):
             if palavra != palavra.lower():
+                if palavra.isupper() and grupos[-1]:  # "multa do FGTS": a sigla fecha a expressão
+                    grupos[-1].append(base(palavra))
                 grupos.append([])
             elif base(palavra) not in LIGACOES:
                 grupos[-1].append(base(palavra))
@@ -122,7 +146,7 @@ def main() -> None:
     vezes: collections.Counter[str] = collections.Counter()
     pares: collections.Counter[tuple[str, str]] = collections.Counter()
     com_nome = {}
-    for grupo in (g for texto in normas() for g in vizinhas(texto)):
+    for grupo in (g for texto in normas() + precedentes() for g in vizinhas(texto)):
         vezes.update(grupo)
         for a, b in zip(grupo, grupo[1:]):
             par = singular(a), singular(b)
@@ -130,18 +154,20 @@ def main() -> None:
             gentes = max(gente[a], gente[par[0]]), max(gente[b], gente[par[1]])
             if any(gentes):
                 com_nome[par] = tuple(map(max, gentes, com_nome.get(par, (0, 0))))
-    palavras = {p for p, n in vezes.items() if n >= VEZES and len(p) > 2}
-    palavras |= {singular(p) for p in palavras if len(p) > 4}
     singulares: collections.Counter[str] = collections.Counter()
     for p, n in vezes.items():
         singulares[singular(p)] += n
+    palavras = {p for p in vezes if singulares[singular(p)] >= VEZES and len(p) > 2}
+    palavras |= {singular(p) for p in palavras if len(p) > 4}
     total = singulares.total()
-    expressoes = {f"{a} {b}" for (a, b), gentes in com_nome.items() if pares[a, b] >= VEZES and min(len(a), len(b)) > 2
+    expressoes = {f"{a} {b}" for (a, b), gentes in com_nome.items() if pares[a, b] >= VEZES_PAR and min(len(a), len(b)) > 1
                   and (min(gentes) == 0 or max(gentes) < RARO)
                   and math.log2(pares[a, b] * total / (singulares[a] * singulares[b])) >= ASSOCIACAO}
     palavras -= gente.keys()
-    DESTINO.write_text("\n".join(sorted(palavras | expressoes)) + "\n")
-    print(f"{len(palavras)} palavras e {len(expressoes)} expressões de {len(NORMAS)} normas; {len(gente)} nomes do Censo de fora")
+    nomes = {p for p in vezes if gente[p] >= FECHADA and len(p) > 2}
+    for arquivo, linhas in (("palavras_da_lei.txt", palavras | expressoes), ("nomes_da_lei.txt", nomes)):
+        (DESTINO / arquivo).write_text("\n".join(sorted(linhas)) + "\n")
+    print(f"{len(palavras)} palavras, {len(expressoes)} expressões e {len(nomes)} nomes de {len(NORMAS)} normas e 2 livros de precedentes")
 
 
 if __name__ == "__main__":

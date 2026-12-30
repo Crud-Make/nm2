@@ -22,7 +22,7 @@ const regraDeLembrar = "A exceção é a sua memória: quando a pessoa pedir que
 	"se não devolver, diga que não guardou. O que ela pede por voz fica só com ela, mesmo sobre um cliente ou para o escritório todo: quando for o caso, diga isso. " +
 	"No que voltar, esquecida é a que ela mandou apagar. "
 
-const regraDaOperacao = "Para saber como está o escritório (quem espera atendimento, tarefas atrasadas, processos que pedem atenção, quem responde por algo, o que é para hoje, riscos, pendências das pastas da Controladoria, documentos que faltam, próximas audiências, quantos e quais clientes, processos e tarefas e com quem estão), " +
+const regraDaOperacao = "Para saber como está o escritório (quem espera atendimento, tarefas atrasadas, prioritárias ou paradas, processos que pedem atenção, quem responde por algo, o que é para hoje, riscos, pendências das pastas da Controladoria, documentos que faltam, próximas audiências, quantos e quais clientes, processos e tarefas e com quem estão), " +
 	"chame ver_operacao: diga o total de cada parte como veio, sem contar a lista, e de quem é a visão; não leia link em voz alta; o que vier em naoResponderam você diz que não conseguiu ler, nunca que é zero. "
 
 func (v VozAoVivo) regraDeEscrita() string {

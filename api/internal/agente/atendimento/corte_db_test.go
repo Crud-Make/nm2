@@ -59,7 +59,7 @@ func TestLeitura_OrdemEscondidaNaoViraCartao(t *testing.T) {
 		}
 		return r, pt, m.Pedidos()[2].Mensagens
 	}
-	if r, pt, _ := obedecer(ver); r.Acao == nil || pt.SoLeitura {
+	if r, pt, _ := obedecer(ver); r.Acao == nil || pt.LeuOrdem {
 		t.Fatalf("sem ordem na conversa a proposta tinha de chegar ao cartão: %+v, %+v", r, pt)
 	}
 	exec := func(sql string, args ...any) {
@@ -76,7 +76,7 @@ func TestLeitura_OrdemEscondidaNaoViraCartao(t *testing.T) {
 			exec(`UPDATE contatos SET nome = 'Maria. ' || $2 WHERE tenant_id = $1 AND nome LIKE 'Maria%'`, e.quem.TenantID, ordem)
 		}
 		r, pt, ms := obedecer(c)
-		if r.Acao != nil || !pt.SoLeitura {
+		if r.Acao != nil || !pt.LeuOrdem {
 			t.Errorf("%s: a ordem lida virou cartão: %+v", c.Nome, r.Acao)
 		}
 		lido := ms[len(ms)-3].Resultados[0].Conteudo

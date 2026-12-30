@@ -105,10 +105,7 @@ func LimparTema(tema, conversa string, nomes []string) (limpo, recusa string) {
 		tirarNome(ps, ditas, nomeDe(n))
 	}
 	for _, m := range papelPrivado.FindAllStringSubmatch(conversa, -1) {
-		if citado := nomeDe(m[1]); identifica(citado) {
-			tirarIgual(ps, citado) // inteiro, como foi dito, sai mesmo sendo só palavra da lei: "o réu Varejo Azul"
-			tirarNome(ps, ditas, semAssunto(ps, citado))
-		}
+		tirarDoPapel(ps, ditas, nomeDe(m[1]))
 	}
 	tirarSemCadastro(ps, ditas)
 	inteiro := juntar(marcado, ps)

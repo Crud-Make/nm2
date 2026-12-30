@@ -29,6 +29,10 @@ func (v *vez) consultar(ctx context.Context, c ia.Chamada) ia.Resultado {
 	if prazo < minimo {
 		return equipe.Recusar(ctx, c.Nome, tenant, "Não há mais tempo para consultar: responda com o que já tem.")
 	}
+	if agir && v.travou() {
+		equipe.Negar(ctx, c.Nome, equipe.MotivoInstrucaoEmConteudo, nil)
+		return ia.Resultado{Conteudo: equipe.TravaDaOrdem, Erro: true}
+	}
 	if recusa := v.reservar(area, agir); recusa != "" {
 		return equipe.Recusar(ctx, c.Nome, tenant, recusa)
 	}
@@ -41,11 +45,25 @@ func (v *vez) consultar(ctx context.Context, c ia.Chamada) ia.Resultado {
 			Mensagens: []ia.Mensagem{{Papel: ia.PapelUsuario, Texto: texto}}})
 	slog.InfoContext(ctx, "agente_interno.consulta_de_area", "tenant_id", tenant.String(), "area", area.Nome, "acao", agir,
 		"dur_ms", time.Since(inicio).Milliseconds(), "erro", err)
+	v.anotarOrdem(pt.LeuOrdem || ia.OrdemQueTrava.MatchString(r.Texto))
 	res := v.devolver(ctx, c.Nome, area, r, err)
 	if agir {
 		return v.guardarCartao(cmp.Or(r.Acao, pt.Proposta), r.Proposta, res)
 	}
 	return res
+}
+
+// anotarOrdem leva para a pergunta a trava que a consulta pôs só no portão da área.
+func (v *vez) anotarOrdem(leu bool) {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	v.leuOrdem = v.leuOrdem || leu
+}
+
+func (v *vez) travou() bool {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	return v.leuOrdem
 }
 
 // ler acha a área e o texto da chamada; ação só na área que propõe.

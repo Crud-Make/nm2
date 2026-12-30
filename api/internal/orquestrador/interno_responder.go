@@ -257,8 +257,11 @@ func (a *pergunta) chamarArea(ctx context.Context, pe equipe.Pedido, principal s
 	if a.cliente.Valid {
 		pt.Cliente = a.cliente.String()
 	}
-	// página da internet não aciona gravação (spec 107, item 5); ação pedida junto de outras áreas sai em cartão (spec 111)
-	pt.SoPropoe = a.internet.saiu || a.escolha.acao
+	// página da internet não aciona gravação (spec 107, item 5); ação pedida junto de outras áreas sai em cartão (spec 111).
+	// Ordem para a IA na página deixa a pergunta só para ler; no material do escritório, que volta em toda pergunta parecida, nada grava
+	// sem o cartão (spec 092, regra 7).
+	pt.SoPropoe = a.internet.saiu || a.escolha.acao || ia.OrdemQueTrava.MatchString(a.material)
+	pt.LeuOrdem = ia.OrdemQueTrava.MatchString(a.internet.bloco)
 	resp, err := responder(equipe.ComPortao(a.comParcial(ctx, a.pedido, a.internet.parcial), pt), pe)
 	if resp.Acao == nil && pt.Proposta != nil {
 		resp.Acao = pt.Proposta

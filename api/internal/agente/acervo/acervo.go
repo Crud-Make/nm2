@@ -196,7 +196,7 @@ func delimitar(ctx context.Context, ts []Trecho, texto string) string {
 		}
 	}
 	if len(comOrdem) > 0 {
-		equipe.NegarOrdem(ctx, ConsultarAcervo.Nome, comOrdem)
+		equipe.NegarOrdem(ctx, ConsultarAcervo.Nome, comOrdem, texto)
 	}
 	embrulhado, _ := ia.Conteudo("acervo", texto)
 	return embrulhado

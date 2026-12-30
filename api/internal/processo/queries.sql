@@ -680,8 +680,8 @@ SELECT EXISTS (SELECT 1 FROM processos WHERE tenant_id = @tenant_id) AS tem;
 
 -- name: PrazosEmAbertoAte :many
 -- Spec 110: todos os prazos não cumpridos com data limite até o dia dado, vencidos incluídos (a regra do
--- SomarPrazosDoPainel), sem o corte de 12 da ListarPrazosEmAberto.
-SELECT pz.id, m.processo_id, p.numero_cnj, COALESCE(p.parte_contraria, '')::text AS parte_contraria, pz.data_limite, pz.dias, pz.corrido,
+-- SomarPrazosDoPainel), sem o corte de 12 da ListarPrazosEmAberto. O nome do cliente é do módulo contato.
+SELECT pz.id, m.processo_id, p.numero_cnj, p.contato_id, COALESCE(p.parte_contraria, '')::text AS parte_contraria, pz.data_limite, pz.dias, pz.corrido,
        COALESCE(l.tipo, '')::text AS tipo, COALESCE(l.resumo_equipe, '')::text AS resumo_equipe
 FROM prazos pz
 JOIN movimentacoes m ON m.tenant_id = pz.tenant_id AND m.id = pz.movimentacao_id
@@ -737,3 +737,13 @@ FROM (SELECT m.id, m.processo_id, p.numero_cnj, m.origem, m.data_movimento, m.re
                     WHERE cc.tenant_id = p.tenant_id AND cc.cliente_id = @cliente_id AND cc.contato_id = p.contato_id)) x
 WHERE x.ordem <= @teto::integer
 ORDER BY x.data_movimento DESC, x.recebido_em DESC, x.id DESC;
+
+-- name: PastasDosProcessos :many
+-- Spec 115, seção C: o nome das pastas do contato de cada processo, também as arquivadas, porque a tela acha o processo
+-- pelo nome do contato ou pelo da pasta (ListarProcessos). Processo sem pasta não volta.
+SELECT p.id AS processo_id, string_agg(cl.nome, ' ' ORDER BY cl.nome, cl.id)::text AS nomes
+FROM processos p
+JOIN clientes_contatos cc ON cc.tenant_id = p.tenant_id AND cc.contato_id = p.contato_id
+JOIN clientes cl ON cl.tenant_id = cc.tenant_id AND cl.id = cc.cliente_id
+WHERE p.tenant_id = sqlc.arg(tenant_id)
+GROUP BY p.id;

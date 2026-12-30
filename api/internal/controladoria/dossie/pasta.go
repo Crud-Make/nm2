@@ -13,6 +13,7 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/agente/acervo"
 	"github.com/Crud-Make/nm2/api/internal/controladoria"
 	"github.com/Crud-Make/nm2/api/internal/controladoria/internal/db"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/nome"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 )
 
@@ -40,20 +41,32 @@ type Pasta struct {
 	Link                 string `json:"link,omitempty"`
 }
 
-// achar procura entre as ativas e, sem nenhuma, entre as arquivadas. O link de um candidato já é a escolha.
-func achar(ctx context.Context, pool *pgxpool.Pool, tenant pgtype.UUID, termo string) ([]controladoria.PastaAchada, error) {
+// achar procura entre as ativas e, sem nenhuma, entre as arquivadas. Só quando nada bate vem a de nome parecido, com o aviso
+// do nome usado (spec 115, item 13b). O link de um candidato já é a escolha.
+func achar(ctx context.Context, pool *pgxpool.Pool, tenant pgtype.UUID, termo string) (ps []controladoria.PastaAchada, aviso string, err error) {
 	var id pgtype.UUID
 	if id.Scan(strings.TrimPrefix(strings.TrimSpace(termo), linkDaPasta)) == nil {
-		return []controladoria.PastaAchada{{ID: id}}, nil
+		return []controladoria.PastaAchada{{ID: id}}, "", nil
 	}
-	ps, err := controladoria.BuscarPasta(ctx, pool, tenant, termo)
+	ps, err = controladoria.BuscarPasta(ctx, pool, tenant, termo)
 	if err == nil && len(ps) == 0 {
 		ps, err = controladoria.BuscarPastaArquivada(ctx, pool, tenant, termo)
 	}
-	if err == nil && len(ps) == 0 {
-		err = acervo.ErrClienteNaoEncontrado
+	if err != nil || len(ps) > 0 {
+		return ps, "", err
 	}
-	return ps, err
+	parecidas, err := controladoria.PastasParecidas(ctx, pool, tenant, termo)
+	if err != nil {
+		return nil, "", err
+	}
+	if len(parecidas) == 0 {
+		return nil, "", acervo.ErrClienteNaoEncontrado
+	}
+	var nomes []string
+	for _, p := range parecidas {
+		ps, nomes = append(ps, controladoria.PastaAchada{ID: p.ID, Nome: p.Nome}), append(nomes, p.Nome)
+	}
+	return ps, nome.Aviso(termo, nomes), nil
 }
 
 func soCandidatos(ps []controladoria.PastaAchada) Historico {

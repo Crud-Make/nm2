@@ -58,7 +58,7 @@ func TestEquipe_AchaPeloNomeDoCliente(t *testing.T) {
 	for _, busca := range []string{"arta", "Marta Souza", "da", "%"} {
 		entrada, _ := json.Marshal(map[string]string{"busca": busca})
 		_, res := perguntarEquipe(t, pool, quem, BuscarProcessos.Nome, string(entrada))
-		if res.Erro || !strings.Contains(res.Conteudo, `"processos":[]`) || !strings.Contains(res.Conteudo, "não afirme que não há processo") {
+		if res.Erro || !strings.Contains(res.Conteudo, `"processos":[]`) || !strings.Contains(res.Conteudo, "não afirme que não há processo") || strings.Contains(res.Conteudo, "<conteudo") {
 			t.Errorf("buscar %q = %+v, quero nenhum, com o aviso", busca, res)
 		}
 	}
@@ -113,7 +113,7 @@ func TestEquipe_VerProcessoDizDoQueEOPrazoEQuemResponde(t *testing.T) {
 		Andamentos        []struct{ Data string }
 		PrazosEmAberto    []struct{ Resumo string }
 	}
-	if err := json.Unmarshal([]byte(ms[len(ms)-1].Resultados[0].Conteudo), &visto); err != nil {
+	if err := json.Unmarshal([]byte(iateste.Dentro(ms[len(ms)-1].Resultados[0].Conteudo)), &visto); err != nil {
 		t.Fatal(err)
 	}
 	if len(visto.PrazosEmAberto) != 1 || visto.PrazosEmAberto[0].Resumo != "Réplica à contestação" || len(visto.Responsaveis) != 1 || visto.Responsaveis[0] != "Dra. Ana" {

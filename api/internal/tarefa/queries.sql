@@ -3947,3 +3947,43 @@ SELECT coalesce(
     (SELECT substr(t.chave_origem, length('clickup:') + 1) FROM tarefas t
      WHERE t.tenant_id = @tenant_id AND t.id = @id AND t.origem = 'importacao' AND t.chave_origem LIKE 'clickup:%'),
     '')::text AS id_externo;
+
+-- name: NomesDoHistorico :many
+-- Spec 115, item 14c: o nome do que o histórico da tarefa guarda só pelo id (status, lista, tipo, tag, anexo, tarefa e
+-- campo personalizado), numa ida só. O que não volta foi apagado ou é de outro tenant. tipo e config só vêm no campo.
+SELECT s.id, s.nome, ''::text AS tipo, '{}'::jsonb AS config
+FROM status_tarefa s WHERE s.tenant_id = @tenant_id AND s.id = ANY(@ids::uuid[])
+UNION ALL
+SELECT l.id, l.nome, '', '{}' FROM listas l WHERE l.tenant_id = @tenant_id AND l.id = ANY(@ids::uuid[]) AND l.apagado_em IS NULL
+UNION ALL
+SELECT p.id, p.nome, '', '{}' FROM tipos_tarefa p WHERE p.tenant_id = @tenant_id AND p.id = ANY(@ids::uuid[])
+UNION ALL
+SELECT g.id, g.nome, '', '{}' FROM tags_tarefa g WHERE g.tenant_id = @tenant_id AND g.id = ANY(@ids::uuid[])
+UNION ALL
+SELECT a.id, a.nome, '', '{}' FROM tarefas_anexos a WHERE a.tenant_id = @tenant_id AND a.id = ANY(@ids::uuid[])
+UNION ALL
+SELECT t.id, t.descricao, '', '{}' FROM tarefas t WHERE t.tenant_id = @tenant_id AND t.id = ANY(@ids::uuid[])
+UNION ALL
+SELECT c.id, c.nome, c.tipo, c.config FROM campos c
+WHERE c.tenant_id = @tenant_id AND c.id = ANY(@ids::uuid[]) AND c.apagado_em IS NULL;
+
+-- name: TarefasConcluidasComResponsaveis :many
+-- Spec 115, seção C: as concluídas do escritório, a mais nova primeiro, com a pasta do cliente, quem concluiu (nulo na
+-- importada) e todos os responsáveis. A arquivada vem, porque foi feita; a de espaço privado, só para membros ou quem vê
+-- todos (055-A1).
+SELECT t.id, t.descricao, t.concluida_em, t.concluida_por, c.nome AS cliente_nome,
+       ARRAY(SELECT x.u FROM (SELECT t.responsavel_id AS u
+                              UNION SELECT r.usuario_id FROM tarefas_responsaveis r
+                                    WHERE r.tenant_id = t.tenant_id AND r.tarefa_id = t.id) x
+             WHERE x.u IS NOT NULL ORDER BY x.u)::uuid[] AS responsaveis
+FROM tarefas t
+LEFT JOIN clientes c ON c.tenant_id = t.tenant_id AND c.id = t.cliente_id
+WHERE t.tenant_id = @tenant_id AND t.status = 'concluida'
+  AND (t.lista_id IS NULL OR @ve_privado::boolean
+       OR NOT EXISTS (SELECT 1 FROM listas l
+                      JOIN espacos e ON e.tenant_id = l.tenant_id AND e.id = l.espaco_id
+                      WHERE l.tenant_id = t.tenant_id AND l.id = t.lista_id AND e.privado
+                        AND NOT EXISTS (SELECT 1 FROM espacos_membros m
+                                        WHERE m.tenant_id = e.tenant_id AND m.espaco_id = e.id
+                                          AND m.usuario_id = @usuario_id::uuid)))
+ORDER BY t.concluida_em DESC, t.id;

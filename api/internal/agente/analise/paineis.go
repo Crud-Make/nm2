@@ -40,5 +40,5 @@ func (a *Agente) rotular(ctx context.Context, nome string, p equipe.Pedido, v an
 		ps, err = processos.LerPrazos(ctx, a.pool, p.Quem.TenantID, p.Agora, processo.HojeSP(p.Agora).AddDate(0, 0, diasDosPrazos))
 		out.PrazosDeProcesso = &ps
 	}
-	return equipe.Devolver(ctx, nome, p.Quem.TenantID, out, err, frase)
+	return equipe.DevolverConteudo(ctx, nome, p.Quem.TenantID, "painéis do escritório", out, err, frase)
 }

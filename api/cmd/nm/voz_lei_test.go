@@ -60,7 +60,8 @@ func TestTextoDaLei_NormaRecusadaECorte(t *testing.T) {
 	if err != nil || len(l.normas) != 2 || l.normas[1] != "Lei nº 13.105/2015" {
 		t.Fatalf("normas pedidas = %q, %v", l.normas, err)
 	}
-	if texto, aviso, _ := strings.Cut(got, "…"); texto != strings.Repeat("a", 1500) || !strings.Contains(aviso, "cortado") || !strings.Contains(aviso, "Cite a norma") {
-		t.Errorf("corte sem aviso: %d letras e %q", len(texto), aviso)
+	texto, aviso, _ := strings.Cut(got, "…\n</conteudo>")
+	if !strings.HasPrefix(texto, `<conteudo origem="legislação oficial">`) || strings.Count(texto, "a") < 1400 || !strings.Contains(aviso, "cortado") || !strings.Contains(aviso, "Cite a norma") {
+		t.Errorf("lei sem delimitador ou corte sem aviso: %d letras e %q", len(texto), aviso)
 	}
 }

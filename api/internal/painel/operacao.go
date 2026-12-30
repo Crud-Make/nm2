@@ -17,29 +17,33 @@ import (
 
 // Assuntos da operação (specs 110 e 115), um por pergunta.
 const (
-	OperacaoAguardando  = "aguardando"
-	OperacaoAtrasadas   = "atrasadas"
-	OperacaoProcessos   = "processos"
-	OperacaoResponsavel = "responsavel"
-	OperacaoHoje        = "hoje"
-	OperacaoRiscos      = "riscos"
-	OperacaoPendencias  = "pendencias"
-	OperacaoDocumentos  = "documentos"
-	OperacaoAudiencias  = "audiencias"
-	OperacaoCarteira    = "carteira"
+	OperacaoAguardando   = "aguardando"
+	OperacaoAtrasadas    = "atrasadas"
+	OperacaoPrioritarias = "prioritarias"
+	OperacaoParadas      = "paradas"
+	OperacaoProcessos    = "processos"
+	OperacaoResponsavel  = "responsavel"
+	OperacaoHoje         = "hoje"
+	OperacaoRiscos       = "riscos"
+	OperacaoPendencias   = "pendencias"
+	OperacaoDocumentos   = "documentos"
+	OperacaoAudiencias   = "audiencias"
+	OperacaoCarteira     = "carteira"
 )
 
 // leituras são os assuntos sem termo; o responsavel fica fora porque pode recusar o que recebeu.
 var leituras = map[string]func(*leituraDaOperacao, context.Context){
-	OperacaoAguardando: (*leituraDaOperacao).verAguardando,
-	OperacaoAtrasadas:  (*leituraDaOperacao).verAtrasadas,
-	OperacaoProcessos:  (*leituraDaOperacao).verProcessos,
-	OperacaoHoje:       (*leituraDaOperacao).verHoje,
-	OperacaoRiscos:     (*leituraDaOperacao).verRiscos,
-	OperacaoPendencias: (*leituraDaOperacao).verPendencias,
-	OperacaoDocumentos: (*leituraDaOperacao).verDocumentos,
-	OperacaoAudiencias: (*leituraDaOperacao).verAudiencias,
-	OperacaoCarteira:   func(l *leituraDaOperacao, ctx context.Context) { verCarteira(ctx, l) },
+	OperacaoAguardando:   (*leituraDaOperacao).verAguardando,
+	OperacaoAtrasadas:    (*leituraDaOperacao).verAtrasadas,
+	OperacaoPrioritarias: (*leituraDaOperacao).verPrioritarias,
+	OperacaoParadas:      (*leituraDaOperacao).verParadas,
+	OperacaoProcessos:    (*leituraDaOperacao).verProcessos,
+	OperacaoHoje:         (*leituraDaOperacao).verHoje,
+	OperacaoRiscos:       (*leituraDaOperacao).verRiscos,
+	OperacaoPendencias:   (*leituraDaOperacao).verPendencias,
+	OperacaoDocumentos:   (*leituraDaOperacao).verDocumentos,
+	OperacaoAudiencias:   (*leituraDaOperacao).verAudiencias,
+	OperacaoCarteira:     func(l *leituraDaOperacao, ctx context.Context) { verCarteira(ctx, l) },
 }
 
 // Leituras que alimentam mais de uma parte; a que falha sai em NaoResponderam com este nome.
@@ -105,11 +109,15 @@ type ItemOperacao struct {
 	Motivos     []string `json:"motivos"`
 	Quando      string   `json:"quando,omitempty"`
 	Tempo       string   `json:"tempo,omitempty"`
+	Tipo        string   `json:"tipo,omitempty"` // estes três são da audiência
+	Local       string   `json:"local,omitempty"`
+	Sala        string   `json:"linkDaSala,omitempty"`
 	Responsavel string   `json:"responsavel"`
 	Link        string   `json:"link"`
 
 	donos []pgtype.UUID
 	tipos []string // o motivo sem a data, para o PorMotivo
+	achar string   // o que o termo também encontra e a linha não mostra: o número do processo, a parte contrária
 	peso  int      // menor vem primeiro; empate, o mais antigo
 	ordem time.Time
 }
@@ -123,7 +131,8 @@ type Operador struct {
 	Retornos  func(ctx context.Context, tenant pgtype.UUID, ate time.Time) ([]conversa.Espera, error)
 }
 
-// PedidoDaOperacao é o assunto, a pessoa ("", eu, todos ou um nome) e, no responsavel, o termo procurado.
+// PedidoDaOperacao é o assunto, a pessoa ("", eu, todos ou um nome) e o termo: o cliente, o processo ou o título; só o
+// responsavel exige um.
 type PedidoDaOperacao struct{ Assunto, Pessoa, Termo string }
 
 // RecusaDaOperacao é o pedido que não dá para atender; o texto vai a quem perguntou.
@@ -139,6 +148,8 @@ type leituraDaOperacao struct {
 	equipe      []usuario.Pessoa
 	nomes       map[pgtype.UUID]string // só gente ativa
 	pessoa      pgtype.UUID            // zero = todos
+	termo       []string               // vazio = tudo; no responsavel cada leitura já procura
+	pastas      map[string]string      // com termo: do link do processo ao nome das pastas do cliente dele
 	semDonos    bool                   // a leitura dos responsáveis falhou: não dá para dizer que falta um
 	out         Operacao
 }
@@ -158,8 +169,14 @@ func (o *Operador) Ver(ctx context.Context, quem sessao.Identidade, agora time.T
 	for _, u := range equipe {
 		l.nomes[u.ID] = u.Nome
 	}
+	if err := filtrarPeloTermo(l, p); err != nil {
+		return Operacao{}, err
+	}
 	if err := l.escolherPessoa(p.Assunto, p.Pessoa); err != nil {
 		return Operacao{}, err
+	}
+	if len(l.termo) > 0 {
+		l.out.Visao += `, só o que tem "` + cortarNome(p.Termo) + `" no cliente, no processo ou no título`
 	}
 	ler, ok := leituras[p.Assunto]
 	switch {
@@ -168,10 +185,12 @@ func (o *Operador) Ver(ctx context.Context, quem sessao.Identidade, agora time.T
 	case p.Assunto == OperacaoResponsavel:
 		err = l.verResponsavel(ctx, p.Termo)
 	default:
-		err = RecusaDaOperacao("Assunto inválido: aguardando, atrasadas, processos, responsavel, hoje, riscos, pendencias, documentos, audiencias ou carteira.")
+		err = RecusaDaOperacao("Assunto inválido: aguardando, atrasadas, prioritarias, paradas, processos, responsavel, hoje, riscos, pendencias, documentos, audiencias ou carteira.")
 	}
 	if len(l.out.NaoResponderam) > 0 || slices.ContainsFunc(l.out.Partes, func(p ParteDaOperacao) bool { return p.Total+p.SemResponsavel > 0 }) {
 		l.out.Vazio = ""
+	} else if len(l.termo) > 0 {
+		l.out.Vazio = nadaDoTermoNoAssunto + nomeParecido(ctx, l, p.Termo)
 	}
 	return l.out, err
 }
@@ -190,12 +209,15 @@ func (l *leituraDaOperacao) tentar(ctx context.Context, parte string, ler func(c
 	return true
 }
 
-// juntar filtra pela pessoa, ordena, conta tudo e só depois corta; fontes são as leituras de que a parte depende.
+// juntar filtra pelo termo e pela pessoa, ordena, conta tudo e só depois corta; fontes são as leituras de que a parte depende.
 func (l *leituraDaOperacao) juntar(nome, regra string, itens []ItemOperacao, limite int, fontes ...string) {
 	p := ParteDaOperacao{Nome: nome, Regra: regra, Itens: []ItemOperacao{},
 		Incompleta: slices.ContainsFunc(fontes, func(f string) bool { return slices.Contains(l.out.NaoResponderam, f) })}
 	motivos, pessoas := map[string]int{}, map[string]int{}
 	for _, it := range itens {
+		if !doTermo(l, it) {
+			continue
+		}
 		it.donos = l.ativos(it.donos)
 		if l.pessoa.Valid && !slices.Contains(it.donos, l.pessoa) {
 			if len(it.donos) == 0 && !l.semDonos {
