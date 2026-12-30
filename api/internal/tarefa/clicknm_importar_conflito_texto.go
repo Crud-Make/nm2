@@ -88,12 +88,14 @@ func (e *execucao) textosNoNM(ctx context.Context, tx pgx.Tx, id pgtype.UUID) (m
 			return nil, fmt.Errorf("descrição no conflito: %w", err)
 		}
 	}
+	titulo := e.limpo(r.Descricao)
+	descricao, _ := e.cliente.MascararCorpo(titulo, textoDaDescricao(&d))
 	return map[string]string{
-		campoTitulo: e.limpo(r.Descricao), campoDescricao: e.limpo(textoDaDescricao(&d)), campoStatus: r.Status,
+		campoTitulo: titulo, campoDescricao: descricao, campoStatus: r.Status,
 		campoPrioridade: nomeDaPrioridade[r.Prioridade], campoResponsaveis: strings.Join(r.Responsaveis, ", "),
 		campoObservadores: strings.Join(r.Observadores, ", "), campoPrazo: dataParaLer(r.Prazo, r.PrazoComHora),
 		campoInicio: dataParaLer(r.Inicio, false), campoEstimativa: comUnidade(r.EstimativaMin, " min"),
-		campoPontos: comUnidade(r.Pontos, ""), campoTipo: r.Tipo, campoLista: r.Lista, campoPai: e.limpo(r.Pai),
+		campoPontos: comUnidade(r.Pontos, ""), campoTipo: r.Tipo, campoLista: e.limpo(r.Lista), campoPai: e.limpo(r.Pai),
 		campoTags: strings.Join(r.Tags, ", "), campoConcluidaEm: dataParaLer(r.ConcluidaEm, false),
 	}, nil
 }
@@ -172,10 +174,14 @@ func (e *execucao) textosDosChecklists(ctx context.Context, tx pgx.Tx, id pgtype
 			return "", "", err
 		}
 		for _, c := range cks {
-			nome := e.limpo(c.Nome)
-			noNM = append(noNM, nome)
+			itens := make([]*string, len(c.Itens))
+			for j := range c.Itens {
+				itens[j] = &c.Itens[j].Texto
+			}
+			e.cliente.LimparChecklist(&c.Nome, itens...)
+			noNM = append(noNM, c.Nome)
 			for _, i := range c.Itens {
-				noNM = append(noNM, linha(nome, e.limpo(i.Texto), i.Feito))
+				noNM = append(noNM, linha(c.Nome, i.Texto, i.Feito))
 			}
 		}
 	}

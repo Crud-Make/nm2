@@ -119,7 +119,7 @@ func semCredencial(m *clickup.Mascarado, t db.Tarefa) db.Tarefa {
 	if json.Unmarshal(t.DescricaoRica, &d) != nil {
 		return t
 	}
-	if limpa, tinha := m.Mascarar(textoDaDescricao(&d)); tinha {
+	if limpa, tinha := m.MascararCorpo(t.Descricao, textoDaDescricao(&d)); tinha {
 		t.DescricaoRica, _ = json.Marshal(DescricaoRica{Blocos: []BlocoDescricao{{ID: "b1", Tipo: "paragrafo", Texto: limpa}}})
 	}
 	return t

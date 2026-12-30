@@ -105,6 +105,100 @@ func TestMascaradoSenhaPartidaEntreTrechos(t *testing.T) {
 	}
 }
 
+// O comentário que é só a senha, como quem responde "qual é a senha?", também sai; o que é uma palavra comum fica.
+func TestMascaradoComentarioSoComASenha(t *testing.T) {
+	for texto, quer := range map[string]string{"ficticia123": fora + "\n", "Ficticia@123": fora + "\n", "Recebido": "Recebido"} {
+		s := clickupteste.Novo(t)
+		s.Trocar("comments_t1.json", `{"text":"Cliente mandou a procuração "},{"text":"hoje","attributes":{"bold":true}}`, `{"text":"`+texto+`"}`)
+		cs, err := mascarado(t, s).Comentarios(t.Context(), "t1")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := cs[0].Trechos[0].Texto; got != quer || cs[0].TinhaCredencial != (texto != "Recebido") {
+			t.Errorf("comentário %q virou %q, tinha %v; quer %q", texto, got, cs[0].TinhaCredencial, quer)
+		}
+	}
+}
+
+// O título diz que a palavra sozinha da descrição, da página, da meta e do tempo é a senha; embaixo de outro título ela fica.
+func TestMascaradoCorpoComOTituloPorContexto(t *testing.T) {
+	const palavra = "ficticia2030"
+	for titulo, quer := range map[string]string{"Senha do INSS": fora, "Protocolo": palavra} {
+		s := clickupteste.Novo(t)
+		for _, x := range [][3]string{
+			{"tasks_9101_0.json", `"name":"Petição inicial — Silva"`, `"name":"` + titulo + `"`},
+			{"tasks_9101_0.json", `"description":"Redigir a petição\n"`, `"description":"` + palavra + `"`},
+			{"tasks_9101_0.json", `"markdown_description":"## Petição\n\nRedigir`, `"markdown_description":"` + palavra + `\n\nRedigir`},
+			{"doc_pages_d1-100.json", `"name": "Fatos"`, `"name": "` + titulo + `"`},
+			{"doc_pages_d1-100.json", `"content": "# Fatos\n\nO cliente relata o atraso.\n"`, `"content": "` + palavra + `"`},
+			{"goal_g1.json", `"name":"Faturamento 2026"`, `"name":"` + titulo + `"`},
+			{"goal_g1.json", `"description":"Metas do ano"`, `"description":"` + palavra + `"`},
+			{"time_entries_9001.json", `"name":"Petição inicial — Silva"`, `"name":"` + titulo + `"`},
+			{"time_entries_9001.json", `"description":"Preparar audiência"`, `"description":"` + palavra + `"`},
+		} {
+			s.Trocar(x[0], x[1], x[2])
+		}
+		m, ctx := mascarado(t, s), t.Context()
+		ts, _, erroTarefas := m.Tarefas(ctx, clickupteste.ListaID, 0, time.Time{})
+		ps, erroPaginas := m.PaginasDoDoc(ctx, clickupteste.WorkspaceID, "d1-100")
+		g, erroMeta := m.Meta(ctx, "g1")
+		de := time.UnixMilli(1729800000000)
+		ls, erroTempo := m.TimeEntries(ctx, clickupteste.WorkspaceID, []string{"101"}, de, de.Add(clickup.JanelaTempo))
+		if err := errors.Join(erroTarefas, erroPaginas, erroMeta, erroTempo); err != nil {
+			t.Fatal(err)
+		}
+		markdown, _, _ := strings.Cut(ts[0].DescricaoMarkdown, "\n")
+		for onde, l := range map[string]struct {
+			texto string
+			tinha bool
+		}{"descrição": {ts[0].Descricao, ts[0].TinhaCredencial}, "markdown": {markdown, ts[0].TinhaCredencial},
+			"página": {ps[0].Conteudo, ps[0].TinhaCredencial}, "meta": {g.Descricao, g.TinhaCredencial}, "tempo": {ls[0].Descricao, ls[0].TinhaCredencial},
+		} {
+			if l.texto != quer || l.tinha != (quer != palavra) {
+				t.Errorf("%s em %q = %q, tinha %v; quer %q", onde, titulo, l.texto, l.tinha, quer)
+			}
+		}
+	}
+}
+
+// O que se escreve embaixo de um título com "senha" ou "gov.br" e não é a senha fica inteiro.
+func TestMascararCorpoNaoLevaOResto(t *testing.T) {
+	m := mascarado(t, clickupteste.Novo(t))
+	for _, titulo := range []string{"Recuperar senha do gov.br:", "Acesso gov.br", "Senhas da cliente"} {
+		for _, corpo := range []string{"", "Ligar para o cliente", "Processo 0000000-00.2024.8.05.0001", "Protocolo 2024ABC123", "https://meu.inss.gov.br/abc123",
+			"NB 123.456.789-0, DER 10/02/2025", "Reunião dia 15/01/2027 às 14h", "# Passos\n1. Entrar no site\n2. Pedir o código", fora} {
+			if limpo, tinha := m.MascararCorpo(titulo, corpo); limpo != corpo || tinha {
+				t.Errorf("%s: %q virou %q, tinha %v", titulo, corpo, limpo, tinha)
+			}
+		}
+	}
+}
+
+// O nome da checklist e o item de cima dizem que o item é a senha; o que falta fazer numa "Recuperar senha" fica inteiro.
+func TestMascaradoChecklistComContexto(t *testing.T) {
+	for _, c := range []struct{ nome, um, dois, querUm, querDois string }{
+		{"Senha do INSS", "ficticia2030", "Ligar para o cliente", fora, "Ligar para o cliente"},
+		{"Acesso gov.br:", "000.000.000-00 / Ficticia-123", "Procuração", "000.000.000-00 / " + fora, "Procuração"},
+		{"Dados", "CPF 000.000.000-00", "ficticia2030", "CPF 000.000.000-00", fora},
+		{"Dados", "Senha do INSS:", "Ficticia-123", "Senha do INSS:", fora},
+		{"Recuperar senha:", "Ligar para o cliente", "INSS", "Ligar para o cliente", "INSS"},
+	} {
+		s := clickupteste.Novo(t)
+		s.Trocar("tasks_9101_0.json", `"name":"Documentos"`, `"name":"`+c.nome+`"`)
+		s.Trocar("tasks_9101_0.json", `"name":"Procuração"`, `"name":"`+c.um+`"`)
+		s.Trocar("tasks_9101_0.json", `"name":"Comprovante de residência"`, `"name":"`+c.dois+`"`)
+		ts, _, err := mascarado(t, s).Tarefas(t.Context(), clickupteste.ListaID, 0, time.Time{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		ck := ts[0].Checklists[0]
+		if um, dois := ck.Itens[0].Nome, ck.Itens[1].Nome; ck.Nome != c.nome || um != c.querUm || dois != c.querDois ||
+			ts[0].TinhaCredencial != (um != c.um || dois != c.dois) {
+			t.Errorf("%s: %q e %q viraram %q e %q, tinha %v", c.nome, c.um, c.dois, um, dois, ts[0].TinhaCredencial)
+		}
+	}
+}
+
 // Num campo chamado "Senha do PJe" o valor não traz rótulo: sai inteiro. O número do processo e a opção escolhida ficam.
 func TestMascaradoCampoComNomeDeSenha(t *testing.T) {
 	s := clickupteste.Novo(t)
@@ -127,6 +221,10 @@ func TestMascaradoCampoComNomeDeSenha(t *testing.T) {
 		{"Senha do PJe", "", ""},
 		{"Senha do PJe", fora, fora},
 		{"Observação", "token: Ficticia-123 ok", "token: " + fora + " ok"},
+		{"PIN do token", "0000", fora},
+		{"Acesso gov.br", "000.000.000-00 / Ficticia-123", "000.000.000-00 / " + fora},
+		{"Acesso gov.br:", "ficticia2030", fora},
+		{"Acesso gov.br", "pendente desde 2024", "pendente desde 2024"},
 	} {
 		if v, tinha := m.MascararValor(c.campo, c.valor); v != c.quer || tinha != (c.valor != c.quer) {
 			t.Errorf("MascararValor(%q, %q) = %q, %v; quer %q", c.campo, c.valor, v, tinha, c.quer)

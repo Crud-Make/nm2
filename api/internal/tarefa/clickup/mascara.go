@@ -7,6 +7,8 @@ import (
 	"path"
 	"strings"
 	"time"
+
+	"github.com/Crud-Make/nm2/api/internal/conhecimento/segredo"
 )
 
 // ErrSemMascara recusa a leitura sem uma função que tire as credenciais: nenhum texto entra no NM em claro.
@@ -54,10 +56,31 @@ func (m *Mascarado) Mascarar(texto string) (limpo string, tinha bool) {
 
 // MascararValor limpa o valor de um campo; quando o nome do campo já é o rótulo ("Senha do portal"), sai o valor inteiro.
 func (m *Mascarado) MascararValor(campo, valor string) (limpo string, tinha bool) {
-	if sonda := campo + ": x"; strings.TrimSpace(valor) != "" && m.mascara(sonda) != sonda {
+	if strings.TrimSpace(valor) != "" && segredo.NomeDeCredencial(campo) {
 		return m.marcador, valor != m.marcador
 	}
-	return m.Mascarar(valor)
+	return m.mascararCom(strings.TrimRight(campo, ": "), ": ", valor)
+}
+
+// MascararCorpo limpa o texto com o título dele por contexto: embaixo de "Senha do INSS" a palavra sozinha é a senha.
+func (m *Mascarado) MascararCorpo(titulo, corpo string) (limpo string, tinha bool) {
+	// com ":" no lugar do hífen, "Ligar para o cliente" embaixo de "Recuperar senha" perderia o "Ligar"
+	return m.mascararCom(strings.TrimRight(titulo, ": "), " - ", corpo)
+}
+
+// mascararCom limpa o texto com o que diz de que ele é na frente ("Acesso gov.br: login / senha") e devolve só o texto.
+func (m *Mascarado) mascararCom(contexto, separador, texto string) (limpo string, tinha bool) {
+	if strings.HasPrefix(texto, "http") { // "gov.br: https://..." a máscara lê como "login / senha" e corta o link
+		return m.Mascarar(texto)
+	}
+	junto := m.mascara(contexto + separador + texto)
+	// a máscara troca por ": " o que separa o rótulo da senha; se mudou o próprio contexto, o texto é limpo sozinho
+	for _, prefixo := range []string{contexto + separador, strings.TrimRight(contexto, ": ") + ": "} {
+		if limpo, ok := strings.CutPrefix(junto, prefixo); ok {
+			return limpo, limpo != texto
+		}
+	}
+	return m.Mascarar(texto)
 }
 
 // limpar mascara cada texto no lugar e diz se algum trazia credencial.
@@ -70,21 +93,42 @@ func (m *Mascarado) limpar(textos ...*string) bool {
 	return alguma
 }
 
-func (m *Mascarado) limparTarefa(t *Tarefa) {
-	textos := []*string{&t.Nome, &t.Descricao, &t.DescricaoMarkdown}
-	for i := range t.Checklists {
-		textos = append(textos, &t.Checklists[i].Nome)
-		for j := range t.Checklists[i].Itens {
-			textos = append(textos, &t.Checklists[i].Itens[j].Nome)
-		}
+// limparComTitulo limpa no lugar o título e os textos que ele encabeça.
+func (m *Mascarado) limparComTitulo(titulo *string, corpos ...*string) bool {
+	tinha := m.limpar(titulo)
+	for _, c := range corpos {
+		limpo, mudou := m.MascararCorpo(*titulo, *c)
+		*c, tinha = limpo, tinha || mudou
 	}
-	t.TinhaCredencial = m.limpar(textos...)
+	return tinha
+}
+
+func (m *Mascarado) limparTarefa(t *Tarefa) {
+	t.TinhaCredencial = m.limparComTitulo(&t.Nome, &t.Descricao, &t.DescricaoMarkdown)
+	for i := range t.Checklists {
+		ck := &t.Checklists[i]
+		itens := make([]*string, len(ck.Itens))
+		for j := range ck.Itens {
+			itens[j] = &ck.Itens[j].Nome
+		}
+		t.TinhaCredencial = m.LimparChecklist(&ck.Nome, itens...) || t.TinhaCredencial
+	}
 	for i := range t.Campos {
 		t.TinhaCredencial = m.limparCampo(&t.Campos[i]) || t.TinhaCredencial
 	}
 	for i := range t.Anexos {
 		t.TinhaCredencial = m.limparAnexo(&t.Anexos[i]) || t.TinhaCredencial
 	}
+}
+
+// LimparChecklist limpa no lugar o nome e os itens, cada um com o nome da checklist e o item de cima por contexto.
+func (m *Mascarado) LimparChecklist(nome *string, itens ...*string) bool {
+	tinha, acima := m.limparComTitulo(nome, itens...), ""
+	for _, item := range itens {
+		limpo, mudou := m.mascararCom(acima, "\n", *item)
+		*item, acima, tinha = limpo, limpo, tinha || mudou
+	}
+	return tinha
 }
 
 // camposDeTexto são os tipos de campo com texto livre; a fórmula que deu texto entra no NM como texto.
@@ -114,6 +158,13 @@ func (m *Mascarado) limparAnexo(a *Anexo) bool {
 	return tinha
 }
 
+// limparCorpo limpa o comentário dentro do bloco do export do ClickUp: só nele a máscara trata a palavra sozinha como senha.
+func (m *Mascarado) limparCorpo(texto *string) bool {
+	limpo, tinha := m.mascararCom("```text", "\n", *texto)
+	*texto = limpo
+	return tinha
+}
+
 // limparComentario confere também os trechos juntos: a senha pode estar partida entre dois deles.
 func (m *Mascarado) limparComentario(c *Comentario) {
 	var trechos strings.Builder
@@ -121,7 +172,7 @@ func (m *Mascarado) limparComentario(c *Comentario) {
 		trechos.WriteString(t.Texto)
 	}
 	inteiro := trechos.String()
-	noTexto, nosTrechos := m.limpar(&c.Texto), m.limpar(&inteiro)
+	noTexto, nosTrechos := m.limparCorpo(&c.Texto), m.limparCorpo(&inteiro)
 	if nosTrechos {
 		c.Trechos = []TrechoComentario{{Texto: inteiro}}
 	}
@@ -129,11 +180,10 @@ func (m *Mascarado) limparComentario(c *Comentario) {
 }
 
 func (m *Mascarado) limparMeta(g *Meta) {
-	textos := []*string{&g.Nome, &g.Descricao}
+	g.TinhaCredencial = m.limparComTitulo(&g.Nome, &g.Descricao)
 	for i := range g.Alvos {
-		textos = append(textos, &g.Alvos[i].Nome, &g.Alvos[i].Unidade)
+		g.TinhaCredencial = m.limpar(&g.Alvos[i].Nome, &g.Alvos[i].Unidade) || g.TinhaCredencial
 	}
-	g.TinhaCredencial = m.limpar(textos...)
 }
 
 // cada aplica limpar a todos os itens lidos.
@@ -178,7 +228,7 @@ func (m *Mascarado) Docs(ctx context.Context, workspaceID, cursor string, arquiv
 // PaginasDoDoc é Cliente.PaginasDoDoc sem credencial.
 func (m *Mascarado) PaginasDoDoc(ctx context.Context, workspaceID, docID string) ([]PaginaDoc, error) {
 	ps, err := m.cru.PaginasDoDoc(ctx, workspaceID, docID)
-	return cada(ps, func(p *PaginaDoc) { p.TinhaCredencial = m.limpar(&p.Nome, &p.Conteudo) }), err
+	return cada(ps, func(p *PaginaDoc) { p.TinhaCredencial = m.limparComTitulo(&p.Nome, &p.Conteudo) }), err
 }
 
 // Metas é Cliente.Metas sem credencial.
@@ -201,8 +251,8 @@ func (m *Mascarado) Meta(ctx context.Context, metaID string) (Meta, error) {
 func (m *Mascarado) TimeEntries(ctx context.Context, workspaceID string, assignees []string, de, ate time.Time) ([]LancamentoTempo, error) {
 	ls, err := m.cru.TimeEntries(ctx, workspaceID, assignees, de, ate)
 	return cada(ls, func(l *LancamentoTempo) {
-		l.TinhaCredencial = m.limpar(&l.Descricao)
 		m.limpar(&l.Tarefa.Nome)
+		l.Descricao, l.TinhaCredencial = m.MascararCorpo(l.Tarefa.Nome, l.Descricao)
 	}), err
 }
 

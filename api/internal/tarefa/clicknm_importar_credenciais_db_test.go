@@ -14,6 +14,7 @@ import (
 
 	"github.com/Crud-Make/nm2/api/internal/midia"
 	"github.com/Crud-Make/nm2/api/internal/tarefa/clickup"
+	"github.com/Crud-Make/nm2/api/internal/tarefa/internal/db"
 )
 
 // Spec 102, cenário 13: a senha escrita no ClickUp não entra no NM.
@@ -156,7 +157,7 @@ func conferirTextosSemSenha(t *testing.T, it *importacaoTeste) {
 		`SELECT string_agg(texto, '|' ORDER BY ordem) FROM checklist_itens WHERE tenant_id = $1`: "Procuração senha: " + fora + "|Comprovante de residência",
 		`SELECT texto FROM tarefas_comentarios WHERE tenant_id = $1 AND texto LIKE '%Cliente%'`: "(do ClickUp: Bruno Lima) Cliente mandou a procuração hoje\nsenha: " + fora +
 			" token: " + fora,
-		`SELECT nome FROM tarefas_anexos WHERE tenant_id = $1`: "senha : " + fora + ".pdf",
+		`SELECT nome FROM tarefas_anexos WHERE tenant_id = $1`: "senha: " + fora + ".pdf",
 	} {
 		if s := it.texto(t, sql); s != quer {
 			t.Errorf("%s\n= %q\nquer %q", sql, s, quer)
@@ -249,18 +250,33 @@ func TestTarefaAntigaComSenhaECorrigida(t *testing.T) {
 	}
 }
 
+// Na tarefa antiga só o título diz que a palavra sozinha da descrição é a senha: ela não vai ao "antes" do histórico.
+func TestSemCredencialComOTituloPorContexto(t *testing.T) {
+	rica := func(texto string) []byte {
+		return []byte(`{"blocos":[{"id":"b1","tipo":"paragrafo","texto":"` + texto + `"}]}`)
+	}
+	antiga := semCredencial(mascarado(nil), db.Tarefa{Descricao: "Senha do INSS", DescricaoRica: rica(senhaFicticia)})
+	outra := semCredencial(mascarado(nil), db.Tarefa{Descricao: "Protocolo", DescricaoRica: rica("Recibo 2024")})
+	if strings.Contains(string(antiga.DescricaoRica), senhaFicticia) || string(outra.DescricaoRica) != string(rica("Recibo 2024")) {
+		t.Fatalf("antes = %s e %s", antiga.DescricaoRica, outra.DescricaoRica)
+	}
+}
+
 // Editada pela equipe, a tarefa antiga vira conflito, e a senha não aparece em nenhum dos dois lados.
 func TestConflitoNaoMostraSenha(t *testing.T) {
 	it := importacaoAntiga(t)
-	it.executar(t, `UPDATE tarefas SET descricao = descricao || ' (equipe)', descricao_rica = jsonb_set(descricao_rica, '{blocos,0,texto}', '"Da equipe"')`+daT1)
-	it.executar(t, `UPDATE checklist_itens SET texto = texto || ' (equipe)' WHERE tenant_id = $1`)
+	it.executar(t, `UPDATE tarefas SET descricao = descricao || ', Senha do INSS (equipe)', descricao_rica = jsonb_set(descricao_rica, '{blocos,0,texto}', '"`+senhaFicticia+`"')`+daT1)
+	it.executar(t, `UPDATE checklists SET nome = 'Senha do INSS' WHERE tenant_id = $1`) // só o nome dela diz que o item é a senha
+	it.executar(t, `UPDATE checklist_itens SET texto = CASE WHEN texto LIKE 'Comprovante%' THEN '`+senhaFicticia+`' ELSE texto || ' (equipe)' END WHERE tenant_id = $1`)
+	it.executar(t, `WITH l AS (INSERT INTO listas (tenant_id, espaco_id, nome, cor, ordem) SELECT tenant_id, espaco_id, 'Do NM senha: `+senhaFicticia+`', '#123456', 'z'
+		FROM listas WHERE id = (SELECT lista_id FROM tarefas`+daT1+`) RETURNING id) UPDATE tarefas SET lista_id = (SELECT id FROM l)`+daT1)
 	it.executar(t, `UPDATE tarefas_campos_valores SET valor = to_jsonb((valor #>> '{}') || ' (equipe)') WHERE tenant_id = $1 AND valor::text LIKE '%`+senhaFicticia+`%'`)
 	it.rodarAteOFim(t)
 	c, ok := it.conflitos(t)["t1"]
 	if !ok {
 		t.Fatal("a tarefa editada dos dois lados não virou conflito")
 	}
-	for _, campo := range []string{campoTitulo, campoDescricao, campoChecklists, campoPersonaliz} {
+	for _, campo := range []string{campoTitulo, campoDescricao, campoLista, campoChecklists, campoPersonaliz} {
 		if c.campo(campo) == nil {
 			t.Errorf("o conflito não traz %s: %+v", campo, c.campos)
 		}

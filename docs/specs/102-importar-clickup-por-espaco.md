@@ -76,6 +76,8 @@
     descrição do tempo), quando ele é lido, então o valor é trocado pelo mesmo marcador da base do Caco **antes** de contar, comparar ou gravar: não vai para o
     banco, a mídia, a prévia, o conflito, o histórico nem o log. O resto do texto fica igual. O relatório diz em que item havia e o link dele no
     ClickUp, sem o valor. Rodar de novo não conta como mudança nem como conflito. O arquivo anexado não é aberto: quem o indexa já esconde a senha.
+    O comentário que é só a senha também sai. O nome do campo ou da checklist e o título da tarefa, da página e da meta dizem de que é o texto: em
+    "Acesso gov.br" com "login / senha" sai a senha, e embaixo de "Senha do INSS" a palavra sozinha também. O resto ("Ligar para o cliente") fica inteiro.
 
 14. **Histórico de status** (auditoria do escritório de 29/12/2026, item 4: "histórico das alterações"). Dada a tarefa lida na rodada, então o importador pede
     ao ClickUp por quais status ela passou e desde quando, e grava cada passagem no histórico da tarefa com a data original, sem o nome de quem mudou,
@@ -96,7 +98,8 @@ na resposta e diz de qual veio cada coisa.
 
 ## Limites conhecidos
 
-- A senha escrita sem "senha:", "chave:" e afins não é reconhecida. Às vezes sai algo que não é segredo ("chave: do portão"); o original segue no ClickUp.
+- A máscara de senha é a da base do Caco, com os limites da spec 115 (item 18c). Às vezes sai algo que não é segredo ("chave: do portão"); o original
+  segue no ClickUp.
 - Tarefa que ficou privada no ClickUp sem mudar de data só é notada quando a lista é lida inteira ("Reler tudo"). Pasta e lista são
   conferidas em toda rodada.
 - A prévia faz três pedidos por tarefa (privacidade, comentários e anexos, que o ClickUp só devolve em `GET /task/{id}`): com o limite de
