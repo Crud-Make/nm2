@@ -124,10 +124,12 @@ func somarJanelas(t Tarefa, n int, linha func(int) (antes, depois string, em tim
 	return out
 }
 
-// textoDoJSON lê o id gravado como string JSON no histórico; vazio ou outro formato = sem status.
+// textoDoJSON lê o id gravado como string JSON no histórico; vazio ou outro formato = sem status. O nome no lugar do id é
+// de status do ClickUp que a lista não tem mais (spec 102, cenário 14): o tempo nele não é de nenhum dos daqui.
 func textoDoJSON(b []byte) string {
 	var s string
-	if json.Unmarshal(b, &s) != nil {
+	var id pgtype.UUID
+	if json.Unmarshal(b, &s) != nil || id.Scan(s) != nil {
 		return ""
 	}
 	return s

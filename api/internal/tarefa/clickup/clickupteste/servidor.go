@@ -62,6 +62,7 @@ type Servidor struct {
 	mudadasDesde []string
 	// acessos são as respostas de /acls por "tipo/id" (Privar, SemCampoPrivado...); sem uma, o item não é privado
 	acessos map[string]acesso
+	historicoDeStatus
 }
 
 // Novo sobe o servidor falso com TLS (o cliente só baixa anexo por https) e o fecha no fim do teste.
@@ -72,6 +73,8 @@ func Novo(t testing.TB) *Servidor {
 	rotas.HandleFunc("GET /api/v2/", s.api)
 	rotas.HandleFunc("GET /api/v3/", s.docs)
 	rotas.HandleFunc("GET /api/v2/task/{id}", s.tarefa)
+	rotas.HandleFunc("GET /api/v2/task/{id}/time_in_status", tempoEmStatus(s))
+	rotas.HandleFunc("GET /api/v2/task/bulk_time_in_status/task_ids", tempoEmStatus(s))
 	rotas.HandleFunc("GET /api/v2/list/{id}", s.lugar)
 	rotas.HandleFunc("GET /api/v2/folder/{id}", s.lugar)
 	rotas.HandleFunc("GET /api/v3/workspaces/{ws}/{tipo}/{id}/acls", s.acls)

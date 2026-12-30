@@ -126,6 +126,8 @@ type execucao struct {
 	pasta PastaDoCliente
 	// indexar é importacoes.indexar_no_caco: só com ele algo vai para a memória do Caco.
 	indexar bool
+	// tentativa é a do job, a partir de 1 (tentativasDoHistorico).
+	tentativa int
 }
 
 // folgaDoMarco cobre a diferença de relógio e o que mudou no ClickUp enquanto a rodada anterior começava (spec 102).

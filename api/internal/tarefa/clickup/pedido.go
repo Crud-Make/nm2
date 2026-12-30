@@ -90,7 +90,7 @@ func (c *Cliente) classificar(resposta *http.Response, corpo []byte) error {
 	case resposta.StatusCode == http.StatusUnauthorized, ecodesToken[detalhe.Ecode]:
 		return ErrTokenInvalido
 	case resposta.StatusCode == http.StatusTooManyRequests:
-		return &ErrLimite{Reset: c.reset(resposta.Header)}
+		return &ErrLimite{Reset: resetDe(resposta.Header, c.agora())}
 	case resposta.StatusCode >= http.StatusInternalServerError:
 		return fmt.Errorf("status %d: %w", resposta.StatusCode, ErrForaDoAr)
 	case resposta.StatusCode >= http.StatusBadRequest:
@@ -99,11 +99,11 @@ func (c *Cliente) classificar(resposta *http.Response, corpo []byte) error {
 	return nil
 }
 
-// reset lê X-RateLimit-Reset (Unix em segundos); sem o cabeçalho, um minuto à frente.
-func (c *Cliente) reset(h http.Header) time.Time {
+// resetDe lê X-RateLimit-Reset (Unix em segundos); sem o cabeçalho, um minuto à frente.
+func resetDe(h http.Header, agora time.Time) time.Time {
 	segundos, err := strconv.ParseInt(strings.TrimSpace(h.Get("X-RateLimit-Reset")), 10, 64)
 	if err != nil || segundos <= 0 {
-		return c.agora().Add(time.Minute)
+		return agora.Add(time.Minute)
 	}
 	return time.Unix(segundos, 0)
 }
@@ -114,5 +114,5 @@ func (c *Cliente) lerCabecalhosDeLimite(h http.Header) {
 	if err != nil || restantes > minimoRestante {
 		return
 	}
-	c.limitador.pausarAte(c.reset(h))
+	c.limitador.pausarAte(resetDe(h, c.agora()))
 }

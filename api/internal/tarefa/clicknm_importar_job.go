@@ -94,6 +94,7 @@ func (i *ImportadorClickUp) Work(ctx context.Context, job *river.Job[ImportarCli
 	if err != nil {
 		return i.desfecho(ctx, job, e, err)
 	}
+	e.tentativa = job.Attempt
 	return i.desfecho(ctx, job, e, i.rodarFases(ctx, e, time.Now().Add(rodadaImportacao)))
 }
 

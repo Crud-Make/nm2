@@ -5,6 +5,9 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/Crud-Make/nm2/api/internal/agente/acervo"
 	"github.com/Crud-Make/nm2/api/internal/conhecimento"
@@ -200,5 +203,44 @@ func TestSemCabecalhos_ListaSoQuandoIgualEmTodas(t *testing.T) {
 	ts = []db.TrechosDaTarefaRow{{Conteudo: cab + "#### Título"}, {Conteudo: cab + "Lista: de compras do cliente"}}
 	if _, lista, corpos := semCabecalhos("x1y2z3w45", ts); lista != "" || corpos[1] != "Lista: de compras do cliente" {
 		t.Fatalf("lista=%q corpos=%q", lista, corpos)
+	}
+}
+
+// Spec 102, cenário 14: a passagem de status importada tira o aviso e sai com o nome dos status, a data original e sem
+// autor; a de outro escritório não conta.
+func TestVerTarefa_PassagemDeStatusDoClickUp(t *testing.T) {
+	pool := testebanco.Pool(t)
+	tenant, ana := importadateste.EscritorioDoClickUp(t, pool)
+	outro, bia := importadateste.EscritorioDoClickUp(t, pool)
+	passagem := func(tenant, tarefa pgtype.UUID) {
+		importadateste.Gravar(t, pool, `INSERT INTO tarefas_historico (tenant_id, tarefa_id, campo, antes, depois, fonte, em)
+			SELECT tenant_id, id, 'statusId', '"triagem antiga"', to_jsonb(status_id::text), 'pessoa', '2026-01-05T12:00:00Z'
+			FROM tarefas WHERE tenant_id = $1 AND id = $2`, tenant, tarefa)
+	}
+	ler := func() PorID {
+		r, err := Ler(t.Context(), pool, sessao.Identidade{TenantID: tenant, Papel: sessao.Admin}, "86adx58y4")
+		if err != nil || len(r.NoNM) != 1 {
+			t.Fatalf("err=%v registro=%+v", err, r)
+		}
+		return r
+	}
+	tarefa := importadateste.TarefaImportada(t, pool, tenant, ana, "86adx58y4")
+	passagem(outro, importadateste.TarefaImportada(t, pool, outro, bia, "86adx58y4"))
+	if r := ler(); !slices.Contains(r.Avisos, avisoHistoricoClickUp) {
+		t.Fatalf("avisos = %v, quer o de que não há passagem", r.Avisos)
+	}
+	passagem(tenant, tarefa)
+	r := ler()
+	if len(r.Avisos) != 0 || r.Avisos == nil {
+		t.Fatalf("avisos = %#v, quer a lista vazia", r.Avisos)
+	}
+	quero := mudancaNoNM{Campo: "statusId", Antes: `"triagem antiga"`, Depois: `"aguardando cliente"`, Fonte: "pessoa",
+		Em: time.Date(2026, 1, 5, 12, 0, 0, 0, time.UTC)}
+	h := r.NoNM[0].Historico
+	if len(h) != 2 || !h[0].Em.Equal(quero.Em) {
+		t.Fatalf("histórico = %+v", h)
+	}
+	if h[0].Em = quero.Em; h[0] != quero {
+		t.Fatalf("passagem = %+v, quer %+v", h[0], quero)
 	}
 }
