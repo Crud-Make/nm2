@@ -30,7 +30,7 @@ var areasConsultaveis = []areaConsultavel{
 	{dominioControl, "a controladoria", "pasta do cliente na controladoria (o que está pendente nas pastas é painéis)", "criar pasta, guardar documento, registrar pendência, atualizar cadastro ou processo"},
 	{dominioFinanceiro, "financeiro", "o que cada cliente deve de honorário (parcela, atraso, quanto falta), recebimentos do INSS, RPV e precatório, gasto com a IA e notas fiscais do mês", ""},
 	{dominioAgenda, "agenda", "reuniões e horários", "marcar ou desmarcar reunião"},
-	{dominioAnalise, "painéis", "como está a operação agora: quem espera atendimento, tarefas atrasadas, processos que pedem atenção, quem responde por um cliente, processo ou tarefa, o que é para hoje, riscos, pendências abertas e documentos que faltam nas pastas da controladoria, próximas audiências; painéis e indicadores", ""},
+	{dominioAnalise, "painéis", "como está a operação agora: quem espera atendimento, tarefas atrasadas, urgentes ou paradas, processos que pedem atenção, quem responde por um cliente, processo ou tarefa, o que é para hoje, riscos, pendências abertas e documentos que faltam nas pastas da controladoria, próximas audiências; painéis e indicadores", ""},
 	{dominioComercial, "comercial", "funil e leads", "mover lead de etapa"},
 	{dominioAtend, "atendimento", "conversas com clientes, contatos e etiquetas", "etiqueta ou nota no atendimento"},
 	{dominioEmail, "e-mail", "caixa de entrada do Gmail", ""},

@@ -1,8 +1,10 @@
 package audiencia
 
 import (
+	"cmp"
 	"context"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
@@ -14,6 +16,11 @@ import (
 var rotulos = map[string]string{
 	"conciliacao": "Conciliação", "mediacao": "Mediação", "instrucao_julgamento": "Instrução e Julgamento",
 	"una": "Una", "inicial": "Inicial", "justificacao": "Justificação", "custodia": "Custódia", "outras": "Outras",
+}
+
+// RotuloDoTipo é o tipo como a tela mostra; o que o escritório criou na lista sai pela chave, com espaço no lugar do "_".
+func RotuloDoTipo(tipo string) string {
+	return cmp.Or(rotulos[tipo], strings.ReplaceAll(tipo, "_", " "))
 }
 
 // DoPainel é uma audiência agendada como o painel Jurídico mostra (spec 049-B, item 9).

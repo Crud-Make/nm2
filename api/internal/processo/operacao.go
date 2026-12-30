@@ -9,6 +9,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/Crud-Make/nm2/api/internal/contato"
 	"github.com/Crud-Make/nm2/api/internal/processo/internal/db"
 )
 
@@ -16,6 +17,7 @@ import (
 type PrazoAte struct {
 	ID, ProcessoID         pgtype.UUID
 	Numero, ParteContraria string
+	Cliente                string    // o nome do contato ligado ao processo; vazio sem ligação
 	DataLimite             time.Time // o dia, em 00:00 UTC, como HojeSP
 	Dias                   int       // o tamanho do prazo, não o que falta
 	Corrido                bool
@@ -30,10 +32,18 @@ func PrazosEmAbertoAte(ctx context.Context, b Banco, tenant pgtype.UUID, ate tim
 	if err != nil {
 		return nil, nil, fmt.Errorf("prazos em aberto até a data: %w", err)
 	}
+	contatos := make([]pgtype.UUID, len(linhas))
+	for i, l := range linhas {
+		contatos[i] = l.ContatoID
+	}
+	nomes, err := contato.Nomes(ctx, b, tenant, contatos)
+	if err != nil {
+		return nil, nil, fmt.Errorf("clientes dos prazos: %w", err)
+	}
 	out := make([]PrazoAte, len(linhas))
 	for i, l := range linhas {
 		out[i] = PrazoAte{ID: l.ID, ProcessoID: l.ProcessoID, Numero: FormatarCNJ(l.NumeroCnj), ParteContraria: l.ParteContraria,
-			DataLimite: data(l.DataLimite.Time), Dias: int(l.Dias), Corrido: l.Corrido, Tipo: l.Tipo, Resumo: l.ResumoEquipe}
+			Cliente: nomes[l.ContatoID], DataLimite: data(l.DataLimite.Time), Dias: int(l.Dias), Corrido: l.Corrido, Tipo: l.Tipo, Resumo: l.ResumoEquipe}
 	}
 	if i := slices.IndexFunc(out, func(p PrazoAte) bool { return p.DataLimite.After(data(ate)) }); i >= 0 {
 		return out[:i], &out[i], nil
@@ -51,6 +61,19 @@ func Responsaveis(ctx context.Context, b Banco, tenant pgtype.UUID) (map[pgtype.
 	m := make(map[pgtype.UUID][]pgtype.UUID, len(linhas))
 	for _, l := range linhas {
 		m[l.ProcessoID] = l.Responsaveis
+	}
+	return m, nil
+}
+
+// Pastas devolve o nome das pastas do cliente de cada processo; o contato ligado a ele pode ter outro nome.
+func Pastas(ctx context.Context, b Banco, tenant pgtype.UUID) (map[pgtype.UUID]string, error) {
+	linhas, err := db.New(b).PastasDosProcessos(ctx, tenant)
+	if err != nil {
+		return nil, fmt.Errorf("pastas dos processos: %w", err)
+	}
+	m := make(map[pgtype.UUID]string, len(linhas))
+	for _, l := range linhas {
+		m[l.ProcessoID] = l.Nomes
 	}
 	return m, nil
 }
