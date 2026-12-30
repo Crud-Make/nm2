@@ -103,7 +103,11 @@ func identifica(ps []palavra) bool {
 // qualquer jeito que o tema os escreva.
 func tirarSemCadastro(ps, ditas []palavra) {
 	noTema := enderecos(ps) // antes dos nomes: "avenida Maria Souza" sai com a avenida
-	marcar(ps, slices.Concat(nomesProprios(ps), emMaiusculas(ps, false), empresas(ps), comPapel(ps)), func(p palavra) bool { return !conhecida(p) })
+	doTema := slices.Concat(nomesProprios(ps), emMaiusculas(ps, false), empresas(ps), comPapel(ps))
+	marcar(ps, doTema, func(p palavra) bool { return !conhecida(p) })
+	for _, t := range doTema {
+		tirarSobrenomeComum(ps, ps[t[0]:t[1]+1], false)
+	}
 	for i := 1; i < len(ps); i++ {
 		if n := sufixoDeEmpresa(ps, i); n > 0 && ps[i-1].sai && ps[i].junto {
 			ps[i].sai, ps[i+n-1].sai = true, true
@@ -124,6 +128,7 @@ func tirarSemCadastro(ps, ditas []palavra) {
 		if citado[0].comeca && !ehPrimeiroNome(citado[0]) { // "Pesquise Maria Souza": o verbo não é da pessoa
 			citado = citado[1:]
 		}
+		tirarSobrenomeComum(ps, citado, false)
 		citado = semAssunto(ps, citado)
 		tirarSoltas(ps, func(p palavra) bool { return doNome(citado, p.base) })
 	}
