@@ -98,9 +98,7 @@ func proporNa(ctx context.Context, s *Servico, tx pgx.Tx, quem sessao.Identidade
 	}
 	slog.InfoContext(ctx, "conhecimento.proposto", "tenant_id", quem.TenantID.String(), "nova", p.Nova)
 	if p.Nova {
-		contar = func() {
-			contarADirecao(ctx, s, quem, p.ID, fmt.Sprintf("Sugeriram uma resposta nova para %q. Aprove, ajuste ou recuse em Conhecimento.", cortarRunas(pergunta, 200)))
-		}
+		contar = func() { contarADirecao(ctx, s, quem, p.ID, pergunta) }
 	}
 	return true, contar, nil
 }

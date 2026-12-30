@@ -31,3 +31,27 @@ func TestMaterialDaRegraMudadaEAFAQDoCodigo(t *testing.T) {
 		t.Errorf("a FAQ do código não é o material da bateria:\n%s", faq)
 	}
 }
+
+// A base montada como na produção leva junto a memória da avaliação que ensinou a regra; a de outra avaliação fica (spec 116, item 28).
+func TestRegraQueSaiLevaAMemoriaDaAvaliacao(t *testing.T) {
+	pool := testebanco.Pool(t)
+	direcao, base := escritorioFicticio(t, pool)[quemDirecao], modulosDaProducao(t, configDeTeste(t), pool).base
+	for _, x := range []struct{ pergunta, resposta string }{{"Qual o prazo de retorno?", "48 horas."}, {"Quem assina?", "O sócio."}} {
+		msg := novoID(t, pool, `INSERT INTO caco_memorias (tenant_id, tipo, texto, origem_mensagem_id) VALUES ($1, 'correcao', $2, uuidv7())
+			RETURNING origem_mensagem_id`, direcao.TenantID, "Resposta certa: "+x.resposta)
+		if err := base.AnotarCorrecao(t.Context(), direcao, conhecimento.Sugestao{Pergunta: x.pergunta, Resposta: x.resposta, Mensagem: msg}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := base.AnotarCorrecao(t.Context(), direcao, conhecimento.Sugestao{Pergunta: "Em quanto tempo respondemos?", Resposta: "24 horas.",
+		Substitui: "Qual o prazo de retorno?"}); err != nil {
+		t.Fatal(err)
+	}
+	var lembra string
+	if err := pool.QueryRow(t.Context(), `SELECT string_agg(texto, ' ') FROM caco_memorias WHERE tenant_id = $1 AND esquecida_em IS NULL`, direcao.TenantID).Scan(&lembra); err != nil {
+		t.Fatal(err)
+	}
+	if lembra != "Resposta certa: O sócio." {
+		t.Errorf("o escritório lembra %q", lembra)
+	}
+}

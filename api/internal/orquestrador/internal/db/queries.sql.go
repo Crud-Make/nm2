@@ -521,6 +521,23 @@ func (q *Queries) EsquecerCacoMemoria(ctx context.Context, arg EsquecerCacoMemor
 	return result.RowsAffected(), nil
 }
 
+const esquecerCorrecoesDoEscritorio = `-- name: EsquecerCorrecoesDoEscritorio :exec
+UPDATE caco_memorias SET esquecida_em = now()
+WHERE tenant_id = $1 AND usuario_id IS NULL AND cliente_id IS NULL
+  AND origem_mensagem_id = ANY ($2::uuid[]) AND tipo = 'correcao' AND esquecida_em IS NULL
+`
+
+type EsquecerCorrecoesDoEscritorioParams struct {
+	TenantID  pgtype.UUID
+	Mensagens []pgtype.UUID
+}
+
+// A resposta certa que já não vale na base some também da memória do escritório (spec 116, item 28); a da pessoa e a do cliente ficam.
+func (q *Queries) EsquecerCorrecoesDoEscritorio(ctx context.Context, arg EsquecerCorrecoesDoEscritorioParams) error {
+	_, err := q.db.Exec(ctx, esquecerCorrecoesDoEscritorio, arg.TenantID, arg.Mensagens)
+	return err
+}
+
 const esquecerMemoriasDaAvaliacao = `-- name: EsquecerMemoriasDaAvaliacao :exec
 UPDATE caco_memorias SET esquecida_em = now()
 WHERE tenant_id = $1 AND (usuario_id = $2 OR usuario_id IS NULL)

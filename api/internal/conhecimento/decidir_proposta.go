@@ -45,7 +45,7 @@ func (s *Servico) AprovarProposta(ctx context.Context, quem sessao.Identidade, i
 	} else if cita {
 		return errCitaCaso
 	}
-	err = s.mudarCorrecoes(ctx, quem.TenantID, quem.UsuarioID, func(tx pgx.Tx) ([]string, error) { return aprovarNa(ctx, tx, quem, id, d) })
+	err = mudarCorrecoes(ctx, s, quem.TenantID, quem.UsuarioID, func(tx pgx.Tx) ([]string, error) { return aprovarNa(ctx, tx, quem, id, d) })
 	if err != nil {
 		return err
 	}
@@ -127,20 +127,21 @@ func contarAQuemSugeriu(ctx context.Context, s *Servico, quem sessao.Identidade,
 	mandarRecado(context.WithoutCancel(ctx), s, quem, p.ID, autoresDe(p), texto)
 }
 
-// contarADirecao manda o recado a cada pessoa da direção; da proposta que ela tem de decidir (spec 113, item 14), só a pergunta,
-// que já passou pelo CitaCaso.
-func contarADirecao(ctx context.Context, s *Servico, quem sessao.Identidade, proposta pgtype.UUID, texto string) {
+// contarADirecao diz a cada pessoa da direção que há proposta para decidir (spec 113, item 14): só a pergunta, que já passou
+// pelo CitaCaso.
+func contarADirecao(ctx context.Context, s *Servico, quem sessao.Identidade, proposta pgtype.UUID, pergunta string) {
 	ctx = context.WithoutCancel(ctx)
 	admins, err := db.New(s.pool).AdminsAtivos(ctx, quem.TenantID)
 	if err != nil {
 		slog.ErrorContext(ctx, "conhecimento.recado_da_proposta", "tenant_id", quem.TenantID.String(), "proposta_id", proposta.String(), "erro", err)
 		return
 	}
-	mandarRecado(ctx, s, quem, proposta, admins, texto)
+	mandarRecado(ctx, s, quem, proposta, admins, fmt.Sprintf("Sugeriram uma resposta nova para %q. Aprove, ajuste ou recuse em Conhecimento.",
+		cortarRunas(pergunta, 200)))
 }
 
-// contarParecidas avisa a direção, inclusive quem corrigiu, que a correção entrou e outra regra do assunto segue valendo: sem
-// certeza de qual delas a resposta usou, quem troca é ela (spec 116, item 28).
+// contarParecidas avisa quem corrigiu, que é da direção, que a correção entrou e outra regra do assunto segue valendo: sem certeza de
+// qual delas a resposta usou, quem troca é a pessoa (spec 116, item 28).
 func contarParecidas(ctx context.Context, s *Servico, quem sessao.Identidade, proposta pgtype.UUID, pergunta string) {
 	ctx = context.WithoutCancel(ctx)
 	_, parecidas, err := s.Ensinados(ctx, quem.TenantID, pergunta, "")
@@ -156,7 +157,7 @@ func contarParecidas(ctx context.Context, s *Servico, quem sessao.Identidade, pr
 		fmt.Fprintf(&b, "\n- %s %s", cortarRunas(p.Pergunta, 200), cortarRunas(p.Conteudo, 200))
 	}
 	fmt.Fprintf(&b, "\nSe a regra mudou, tire a antiga em Conhecimento, na fonte %q.", FonteCorrecoes)
-	contarADirecao(ctx, s, sessao.Identidade{TenantID: quem.TenantID}, proposta, b.String())
+	mandarRecado(ctx, s, sessao.Identidade{TenantID: quem.TenantID}, proposta, []pgtype.UUID{quem.UsuarioID}, b.String())
 }
 
 // saiuDe diz de que ensinamento a resposta corrigida saiu, só sem dúvida: ela cita a FAQ, traz inteira a resposta de um e nem metade
@@ -207,7 +208,7 @@ func (s *Servico) VencerEnsinamentos(ctx context.Context) error {
 	}
 	var falhas []error
 	for _, tenant := range tenants {
-		falhas = append(falhas, s.mudarCorrecoes(ctx, tenant, pgtype.UUID{}, func(tx pgx.Tx) ([]string, error) { return vencerNa(ctx, tx, tenant) }))
+		falhas = append(falhas, mudarCorrecoes(ctx, s, tenant, pgtype.UUID{}, func(tx pgx.Tx) ([]string, error) { return vencerNa(ctx, tx, tenant) }))
 	}
 	return errors.Join(falhas...)
 }

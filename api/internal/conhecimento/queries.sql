@@ -489,6 +489,26 @@ WHERE tenant_id = @tenant_id AND estado = 'aprovada' AND mensagem_id = @mensagem
   AND autor_id = @quem AND decidido_por = @quem AND outros_autores = '{}'
 RETURNING pergunta;
 
+-- name: DevolverSubstituido :exec
+-- Retirada a correção desta resposta, volta ao ar o que ela, ou a anterior da mesma resposta, tinha tirado: no prazo, sem outra que já
+-- responda à pergunta e uma só por pergunta (spec 116, item 28).
+UPDATE conhecimentos_propostos p SET estado = 'aprovada', substituido_por = NULL, atualizado_em = now()
+WHERE p.tenant_id = @tenant_id AND p.id IN (
+    SELECT DISTINCT ON (o.pergunta_chave) o.id FROM conhecimentos_propostos o
+    JOIN conhecimentos_propostos c ON c.tenant_id = o.tenant_id AND c.id = o.substituido_por
+    WHERE o.tenant_id = @tenant_id AND o.estado = 'substituida' AND o.mensagem_id IS DISTINCT FROM @mensagem_id
+      AND c.mensagem_id = @mensagem_id AND c.autor_id = @quem AND c.decidido_por = @quem
+      AND (o.vale_ate IS NULL OR o.vale_ate >= (now() AT TIME ZONE 'America/Sao_Paulo')::date)
+      AND NOT EXISTS (SELECT 1 FROM conhecimentos_propostos v
+          WHERE v.tenant_id = o.tenant_id AND v.estado = 'aprovada' AND v.pergunta_chave = o.pergunta_chave)
+    ORDER BY o.pergunta_chave, o.atualizado_em DESC, o.id DESC);
+
+-- name: MensagensSemEnsinamento :many
+-- As respostas do Caco cujas correções já não valem nenhuma; a reavaliada tem mais de uma.
+SELECT mensagem_id FROM conhecimentos_propostos
+WHERE tenant_id = @tenant_id AND mensagem_id IS NOT NULL
+GROUP BY mensagem_id HAVING bool_and(estado IN ('substituida', 'vencida'));
+
 -- name: ListarPropostas :many
 -- A fila é o que espera decisão (proposta e vencida); o histórico, o resto.
 SELECT * FROM conhecimentos_propostos

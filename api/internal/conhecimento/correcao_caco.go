@@ -58,15 +58,9 @@ func (s *Servico) EnsinarNa(ctx context.Context, tx pgx.Tx, quem sessao.Identida
 		if !ha {
 			return false, nil, retirarSugestao(ctx, tx, quem, g.Mensagem, "")
 		}
-		mudar = func(tx pgx.Tx) ([]string, error) {
-			tiradas, err := db.New(tx).RetirarEnsinamento(ctx, db.RetirarEnsinamentoParams{TenantID: quem.TenantID, MensagemID: g.Mensagem, Quem: quem.UsuarioID})
-			if err != nil {
-				return nil, fmt.Errorf("retirar ensinamento: %w", err)
-			}
-			return tiradas, nil
-		}
+		mudar = func(tx pgx.Tx) ([]string, error) { return retirarNa(ctx, tx, quem, g.Mensagem) }
 	}
-	if err = mudarCorrecoesNa(ctx, tx, s.enfileirar, quem.TenantID, quem.UsuarioID, mudar); err != nil {
+	if err = mudarCorrecoesNa(ctx, tx, s, quem.TenantID, quem.UsuarioID, mudar); err != nil {
 		return false, nil, err
 	}
 	return anotada.ID.Valid, func() {
@@ -75,6 +69,23 @@ func (s *Servico) EnsinarNa(ctx context.Context, tx pgx.Tx, quem sessao.Identida
 			contarParecidas(ctx, s, quem, anotada.ID, g.Pergunta)
 		}
 	}, retirarSugestao(ctx, tx, quem, g.Mensagem, "")
+}
+
+// retirarNa tira do ar o que a pessoa ensinou pela mensagem e, no lugar, devolve o que isso tinha tirado. São duas queries: numa só, a
+// ordem das mudanças não é garantida e a chave única estouraria. A que a direção já tirou pela tela não traz a antiga de volta.
+func retirarNa(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, mensagem pgtype.UUID) ([]string, error) {
+	q := db.New(tx)
+	tiradas, err := q.RetirarEnsinamento(ctx, db.RetirarEnsinamentoParams{TenantID: quem.TenantID, MensagemID: mensagem, Quem: quem.UsuarioID})
+	if err != nil {
+		return nil, fmt.Errorf("retirar ensinamento: %w", err)
+	}
+	if len(tiradas) == 0 {
+		return nil, nil
+	}
+	if err := q.DevolverSubstituido(ctx, db.DevolverSubstituidoParams{TenantID: quem.TenantID, MensagemID: mensagem, Quem: quem.UsuarioID}); err != nil {
+		return nil, fmt.Errorf("devolver o ensinamento de antes: %w", err)
+	}
+	return tiradas, nil
 }
 
 // anotarNa grava e já aprova a correção da direção; devolve a linha de antes da aprovação, que diz quem mais tinha sugerido
@@ -99,16 +110,17 @@ func anotarNa(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, g Sugestao
 	return anotada, tiradas, err
 }
 
-func (s *Servico) mudarCorrecoes(ctx context.Context, tenant, quem pgtype.UUID, mudar func(tx pgx.Tx) ([]string, error)) error {
-	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error { return mudarCorrecoesNa(ctx, tx, s.enfileirar, tenant, quem, mudar) })
+func mudarCorrecoes(ctx context.Context, s *Servico, tenant, quem pgtype.UUID, mudar func(tx pgx.Tx) ([]string, error)) error {
+	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error { return mudarCorrecoesNa(ctx, tx, s, tenant, quem, mudar) })
 }
 
 // enfileirador põe na transação o job de indexar a fonte.
 type enfileirador func(ctx context.Context, tx pgx.Tx, tenant, fonte pgtype.UUID) error
 
 // mudarCorrecoesNa roda a mudança com a trava do escritório e remonta a FAQ na mesma transação: duas mudanças ao mesmo tempo
-// não apagam uma à outra nem criam duas FAQs. mudar devolve as perguntas que deixam de responder já.
-func mudarCorrecoesNa(ctx context.Context, tx pgx.Tx, enfileirar enfileirador, tenant, quem pgtype.UUID, mudar func(tx pgx.Tx) ([]string, error)) error {
+// não apagam uma à outra nem criam duas FAQs. mudar devolve as perguntas que deixam de responder já. A memória da avaliação cuja
+// correção já não vale sai junto.
+func mudarCorrecoesNa(ctx context.Context, tx pgx.Tx, s *Servico, tenant, quem pgtype.UUID, mudar func(tx pgx.Tx) ([]string, error)) error {
 	q := db.New(tx)
 	if err := q.TravarCorrecoes(ctx, tenant); err != nil {
 		return fmt.Errorf("trava das correções: %w", err)
@@ -124,7 +136,14 @@ func mudarCorrecoesNa(ctx context.Context, tx pgx.Tx, enfileirar enfileirador, t
 	if err != nil {
 		return err
 	}
-	return remontarFAQ(ctx, tx, enfileirar, tenant, quem, faq, tiradas)
+	if err := remontarFAQ(ctx, tx, s.enfileirar, tenant, quem, faq, tiradas); err != nil || s.esquecer == nil {
+		return err
+	}
+	mensagens, err := q.MensagensSemEnsinamento(ctx, tenant)
+	if err != nil {
+		return fmt.Errorf("correções que já não valem: %w", err)
+	}
+	return s.esquecer(ctx, tx, tenant, mensagens)
 }
 
 // conferirFAQ traz para a tabela o que a direção mudou na FAQ pela tela e os pares de antes da spec 112: a FAQ é o que

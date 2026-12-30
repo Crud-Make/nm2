@@ -173,6 +173,15 @@ func lembrarAvaliacao(ctx context.Context, q *db.Queries, tenant, mensagem pgtyp
 	return nil
 }
 
+// EsquecerCorrecoesDoEscritorio tira da memória do escritório a resposta certa das avaliações destas mensagens, que já não vale na base
+// (spec 116, item 28).
+func EsquecerCorrecoesDoEscritorio(ctx context.Context, tx pgx.Tx, tenant pgtype.UUID, mensagens []pgtype.UUID) error {
+	if err := db.New(tx).EsquecerCorrecoesDoEscritorio(ctx, db.EsquecerCorrecoesDoEscritorioParams{TenantID: tenant, Mensagens: mensagens}); err != nil {
+		return fmt.Errorf("esquecer correções do escritório: %w", err)
+	}
+	return nil
+}
+
 // semSenhaDita tira a senha do que a pessoa escreveu no 👎, para tudo o que segue: a nota, a memória e a base (spec 116, item 18).
 func semSenhaDita(pergunta, motivo, certa string) (semMotivo, semCerta string) {
 	motivo = segredo.TrocarResposta(pergunta, motivo)

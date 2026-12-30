@@ -864,6 +864,32 @@ func (q *Queries) CriarTokenCanal(ctx context.Context, arg CriarTokenCanalParams
 	return i, err
 }
 
+const devolverSubstituido = `-- name: DevolverSubstituido :exec
+UPDATE conhecimentos_propostos p SET estado = 'aprovada', substituido_por = NULL, atualizado_em = now()
+WHERE p.tenant_id = $1 AND p.id IN (
+    SELECT DISTINCT ON (o.pergunta_chave) o.id FROM conhecimentos_propostos o
+    JOIN conhecimentos_propostos c ON c.tenant_id = o.tenant_id AND c.id = o.substituido_por
+    WHERE o.tenant_id = $1 AND o.estado = 'substituida' AND o.mensagem_id IS DISTINCT FROM $2
+      AND c.mensagem_id = $2 AND c.autor_id = $3 AND c.decidido_por = $3
+      AND (o.vale_ate IS NULL OR o.vale_ate >= (now() AT TIME ZONE 'America/Sao_Paulo')::date)
+      AND NOT EXISTS (SELECT 1 FROM conhecimentos_propostos v
+          WHERE v.tenant_id = o.tenant_id AND v.estado = 'aprovada' AND v.pergunta_chave = o.pergunta_chave)
+    ORDER BY o.pergunta_chave, o.atualizado_em DESC, o.id DESC)
+`
+
+type DevolverSubstituidoParams struct {
+	TenantID   pgtype.UUID
+	MensagemID pgtype.UUID
+	Quem       pgtype.UUID
+}
+
+// Retirada a correção desta resposta, volta ao ar o que ela, ou a anterior da mesma resposta, tinha tirado: no prazo, sem outra que já
+// responda à pergunta e uma só por pergunta (spec 116, item 28).
+func (q *Queries) DevolverSubstituido(ctx context.Context, arg DevolverSubstituidoParams) error {
+	_, err := q.db.Exec(ctx, devolverSubstituido, arg.TenantID, arg.MensagemID, arg.Quem)
+	return err
+}
+
 const editarFonte = `-- name: EditarFonte :one
 UPDATE fontes_conhecimento
 SET nome = coalesce($1, nome), texto = coalesce($2, texto),
@@ -1998,6 +2024,33 @@ func (q *Queries) MarcarSituacao(ctx context.Context, arg MarcarSituacaoParams) 
 	var i MarcarSituacaoRow
 	err := row.Scan(&i.Situacao, &i.ValeAte, &i.MudancaID)
 	return i, err
+}
+
+const mensagensSemEnsinamento = `-- name: MensagensSemEnsinamento :many
+SELECT mensagem_id FROM conhecimentos_propostos
+WHERE tenant_id = $1 AND mensagem_id IS NOT NULL
+GROUP BY mensagem_id HAVING bool_and(estado IN ('substituida', 'vencida'))
+`
+
+// As respostas do Caco cujas correções já não valem nenhuma; a reavaliada tem mais de uma.
+func (q *Queries) MensagensSemEnsinamento(ctx context.Context, tenantID pgtype.UUID) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, mensagensSemEnsinamento, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var mensagem_id pgtype.UUID
+		if err := rows.Scan(&mensagem_id); err != nil {
+			return nil, err
+		}
+		items = append(items, mensagem_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const origensNoDrive = `-- name: OrigensNoDrive :many

@@ -11,6 +11,7 @@ import (
 
 	"github.com/Crud-Make/nm2/api/internal/agente"
 	"github.com/Crud-Make/nm2/api/internal/conhecimento"
+	"github.com/Crud-Make/nm2/api/internal/orquestrador"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/chaves"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/config"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/embedding"
@@ -39,6 +40,7 @@ func montarConhecimento(cfg config.Config, pool *pgxpool.Pool, f *chaves.Fonte, 
 		agente.SomarGastoIA(ctx, pool, t, cfg.IATetoMensalDolares, "embedding", c)
 	})
 	s.LigarNomes(usuario.New(pool).Nomes)
+	s.LigarMemoria(orquestrador.EsquecerCorrecoesDoEscritorio)
 	return s, nil
 }
 

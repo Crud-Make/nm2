@@ -237,6 +237,12 @@ UPDATE caco_memorias SET esquecida_em = now()
 WHERE tenant_id = sqlc.arg(tenant_id) AND (usuario_id = sqlc.arg(usuario_id) OR usuario_id IS NULL)
   AND origem_mensagem_id = sqlc.arg(mensagem_id) AND tipo IN ('correcao', 'acerto') AND esquecida_em IS NULL;
 
+-- name: EsquecerCorrecoesDoEscritorio :exec
+-- A resposta certa que já não vale na base some também da memória do escritório (spec 116, item 28); a da pessoa e a do cliente ficam.
+UPDATE caco_memorias SET esquecida_em = now()
+WHERE tenant_id = sqlc.arg(tenant_id) AND usuario_id IS NULL AND cliente_id IS NULL
+  AND origem_mensagem_id = ANY (sqlc.arg(mensagens)::uuid[]) AND tipo = 'correcao' AND esquecida_em IS NULL;
+
 -- name: MemoriasMexidasDesde :many
 -- Spec 115, item 6a: o que a pessoa guardou, trocou ou apagou das memórias dela desde @desde (o começo da ligação); o
 -- resumo da ligação não guarda de novo.

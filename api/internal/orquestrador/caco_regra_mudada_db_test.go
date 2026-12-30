@@ -14,8 +14,10 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/agente/ensino"
 	"github.com/Crud-Make/nm2/api/internal/agente/equipe"
 	"github.com/Crud-Make/nm2/api/internal/conhecimento"
+	"github.com/Crud-Make/nm2/api/internal/orquestrador/internal/db"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/embedding"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/ia/iateste"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 )
 
@@ -26,6 +28,7 @@ const (
 	respostaAntiga = "Retornamos em 48 horas."
 	perguntaNova   = "Em quanto tempo devemos responder o cliente?"
 	respostaNova   = "Respondemos em 24 horas."
+	disseAAntiga   = "Oxe, retornamos em 48 horas.\n\n**Fontes consultadas**\n- Correções do Caco"
 )
 
 func novaRegraMudada(t *testing.T) *avaliacaoNaBase {
@@ -43,13 +46,15 @@ func (s *avaliacaoNaBase) ensinar(t *testing.T, pergunta, resposta string) {
 	}
 }
 
+// ensinaANova é a chamada do modelo que ensina a regra nova.
+func ensinaANova(substitui string) ia.Chamada {
+	entrada, _ := json.Marshal(map[string]string{"pergunta": perguntaNova, "resposta": respostaNova, "substitui": substitui}) // só textos: não falha
+	return chama(ensino.ProporConhecimento.Nome, string(entrada))
+}
+
 func (s *avaliacaoNaBase) propor(t *testing.T, quem sessao.Identidade, substitui string) (*equipe.Acao, ia.Resultado) {
 	t.Helper()
-	entrada, err := json.Marshal(map[string]string{"pergunta": perguntaNova, "resposta": respostaNova, "substitui": substitui})
-	if err != nil {
-		t.Fatal(err)
-	}
-	return ensino.ProporAprendizado(t.Context(), s.base, quem, ia.Chamada{Nome: ensino.ProporConhecimento.Nome, Entrada: entrada})
+	return ensino.ProporAprendizado(t.Context(), s.base, quem, ensinaANova(substitui))
 }
 
 func (s *avaliacaoNaBase) aceitar(t *testing.T, quem sessao.Identidade, a *equipe.Acao) {
@@ -102,24 +107,118 @@ func (s *avaliacaoNaBase) trocaDeMensagens(t *testing.T, resposta string) (id pg
 	return id
 }
 
-func (s *avaliacaoNaBase) avisosDaDirecao(t *testing.T) int {
+// avisos conta os recados de que a antiga continua valendo: todos e os da conversa de quem corrigiu.
+func (s *avaliacaoNaBase) avisos(t *testing.T) (n [2]int) {
 	t.Helper()
-	return s.contar(t, `SELECT count(*) FROM chat_mensagens WHERE tenant_id = $1 AND do_agente AND strpos(texto, $2) > 0 AND strpos(texto, 'Conhecimento') > 0`,
-		s.e.tenant, perguntaAntiga)
+	s.scan(t, `SELECT ARRAY[count(*), count(*) FILTER (WHERE EXISTS (SELECT 1 FROM chat_participantes p WHERE p.conversa_id = m.conversa_id AND p.usuario_id = $3))]::int[]
+		FROM chat_mensagens m WHERE tenant_id = $1 AND do_agente AND strpos(texto, $2) > 0 AND strpos(texto, 'Conhecimento') > 0`, &n, s.e.tenant, perguntaAntiga, s.e.usuario)
+	return n
 }
 
 func TestRegraMudada_PelaAvaliacaoTrocaAQueARespostaUsou(t *testing.T) {
 	s := novaRegraMudada(t)
-	msg := s.trocaDeMensagens(t, "Oxe, retornamos em 48 horas.\n\n**Fontes consultadas**\n- Correções do Caco")
+	msg := s.trocaDeMensagens(t, disseAAntiga)
 	s.avaliar(t, s.direcao, msg, -1, respostaNova)
 	s.valem(t, 0, 1)
-	if n := s.avisosDaDirecao(t); n != 0 {
-		t.Errorf("a troca certa ainda avisou %d pessoa(s)", n)
+	if n := s.avisos(t); n != [2]int{} {
+		t.Errorf("a troca certa ainda avisou %v", n)
 	}
 }
 
-// Sem saber de qual regra a resposta saiu, a nova entra e a direção ouve que a parecida continua valendo.
-func TestRegraMudada_PelaAvaliacaoSemCertezaAvisaADirecao(t *testing.T) {
+// O 👎 que vira 👍 diz que a resposta estava certa: a correção sai e a regra de antes volta, menos a vencida e a que a direção já trocou
+// pela tela; a correção do meio não volta.
+func TestRegraMudada_PositivaDevolveAAntiga(t *testing.T) {
+	const doMeio, daTela = "Respondemos em 36 horas.", "Em 12 horas."
+	corrige := func(certa string) func(*testing.T, *avaliacaoNaBase, pgtype.UUID) {
+		return func(t *testing.T, s *avaliacaoNaBase, msg pgtype.UUID) { s.avaliar(t, s.direcao, msg, -1, certa) }
+	}
+	for nome, c := range map[string]struct {
+		passos       []func(*testing.T, *avaliacaoNaBase, pgtype.UUID)
+		antiga, tela int
+	}{
+		"uma correção":   {[]func(*testing.T, *avaliacaoNaBase, pgtype.UUID){corrige(respostaNova)}, 1, 0},
+		"duas correções": {[]func(*testing.T, *avaliacaoNaBase, pgtype.UUID){corrige(doMeio), corrige(respostaNova)}, 1, 0},
+		"a antiga venceu no meio": {[]func(*testing.T, *avaliacaoNaBase, pgtype.UUID){corrige(respostaNova),
+			func(t *testing.T, s *avaliacaoNaBase, _ pgtype.UUID) {
+				s.scan(t, `UPDATE conhecimentos_propostos SET vale_ate = '2026-01-01' WHERE tenant_id = $1 AND resposta = $2 RETURNING id`, new(pgtype.UUID), s.e.tenant, respostaAntiga)
+			}}, 0, 0},
+		"a antiga ensinada de novo no meio": {[]func(*testing.T, *avaliacaoNaBase, pgtype.UUID){corrige(doMeio),
+			func(t *testing.T, s *avaliacaoNaBase, _ pgtype.UUID) { s.ensinar(t, perguntaAntiga, respostaAntiga) }, corrige(respostaNova)}, 1, 0},
+		"a direção trocou pela tela": {[]func(*testing.T, *avaliacaoNaBase, pgtype.UUID){corrige(respostaNova),
+			func(t *testing.T, s *avaliacaoNaBase, _ pgtype.UUID) { s.porNaFAQ(t, "Prazo para responder?", daTela) }}, 0, 1},
+	} {
+		t.Run(nome, func(t *testing.T) {
+			s := novaRegraMudada(t)
+			msg := s.trocaDeMensagens(t, disseAAntiga)
+			for _, passo := range c.passos {
+				passo(t, s, msg)
+			}
+			s.avaliar(t, s.direcao, msg, 1, "")
+			s.valem(t, c.antiga, 0)
+			if s.naFAQ(t, doMeio) != 0 || s.naFAQ(t, daTela) != c.tela {
+				t.Error("a FAQ ganhou a correção do meio ou perdeu o que a direção pôs pela tela")
+			}
+		})
+	}
+}
+
+// lembra diz se a resposta certa ainda chega, pela memória do escritório, a quem pergunta.
+func (s *avaliacaoNaBase) lembra(t *testing.T, resposta string) bool {
+	t.Helper()
+	bloco := blocoDoContexto(t.Context(), s.pool, db.PedidosAgenteInterno{TenantID: s.e.tenant, UsuarioID: s.e.outro, ConversaID: s.e.conversa}, quem(s.e.tenant, s.e.outro),
+		[]ia.Mensagem{{Papel: ia.PapelUsuario, Texto: perguntaNova}})
+	return strings.Contains(bloco, resposta)
+}
+
+// A resposta certa da avaliação também é memória do escritório: quando a regra sai da base, sai de lá, e a das outras avaliações fica.
+func TestRegraMudada_AMemoriaDaAvaliacaoSaiJunto(t *testing.T) {
+	const outra = "São 3 vezes no cartão."
+	s := novaAvaliacaoNaBase(t)
+	msg := s.trocaDeMensagens(t, "Não encontrei esse prazo.")
+	s.avaliar(t, s.direcao, msg, -1, "Respondemos em 36 horas.")
+	s.avaliar(t, s.direcao, msg, -1, respostaAntiga) // corrigida duas vezes: a memória é a da última
+	s.avaliar(t, s.direcao, s.respostaDoCaco(t, s.e, []string{}), -1, outra)
+	if !s.lembra(t, respostaAntiga) || !s.lembra(t, outra) {
+		t.Fatal("a avaliação não deixou a memória do escritório")
+	}
+	s.indexar(t)
+	if err := s.base.AnotarCorrecao(t.Context(), s.direcao, conhecimento.Sugestao{Pergunta: "Qual o prazo para responder?", Resposta: respostaNova,
+		Substitui: perguntaNova}); err != nil {
+		t.Fatal(err)
+	}
+	s.valem(t, 0, 1)
+	if s.lembra(t, respostaAntiga) || !s.lembra(t, outra) {
+		t.Error("a memória da regra que saiu ficou, ou a de outra avaliação foi junto")
+	}
+}
+
+// O modelo roteirizado prova o encanamento: a primeira chamada devolve o que já vale e a segunda, na mesma resposta, monta o cartão.
+func TestRegraMudada_SegundaChamadaMontaOCartao(t *testing.T) {
+	for _, dominio := range []string{dominioNenhum, dominioEnsino} {
+		t.Run(dominio, func(t *testing.T) {
+			s := novaRegraMudada(t)
+			if _, err := s.pool.Exec(t.Context(), `UPDATE usuarios SET papel = 'admin' WHERE tenant_id = $1 AND id = $2`, s.e.tenant, s.e.usuario); err != nil {
+				t.Fatal(err)
+			}
+			s.modelo = iateste.Novo(classificou(dominio, 0.9), iateste.Chamadas(ensinaANova("")), iateste.Chamadas(ensinaANova(perguntaAntiga)), iateste.Texto("Confirme no cartão."))
+			s.n.modelo, s.n.agentes.Ensino = s.modelo, ensino.New(nil, s.modelo).ComBase(s.base)
+			s.n.ComEnsino(s.base)
+			s.trocarPergunta(t, s.e, "anota: agora respondemos em 24 horas")
+			s.perguntar(t, s.e)
+			ms := s.modelo.Pedidos()[2].Mensagens
+			if rs := ms[len(ms)-1].Resultados; len(rs) != 1 || !strings.Contains(rs[0].Conteudo, respostaAntiga) {
+				t.Fatalf("a primeira chamada não devolveu a regra que já vale: %+v", rs)
+			}
+			if _, err := s.cartoes().AceitarProposta(t.Context(), s.direcao, s.propostaDaConversa(t, s.e), Complemento{}); err != nil {
+				t.Fatal(err)
+			}
+			s.valem(t, 0, 1)
+		})
+	}
+}
+
+// Sem saber de qual regra a resposta saiu, a nova entra e quem corrigiu, só ele, ouve que a parecida continua valendo.
+func TestRegraMudada_PelaAvaliacaoSemCertezaAvisaQuemCorrigiu(t *testing.T) {
 	for nome, resposta := range map[string]string{
 		"não cita a FAQ":      "Retornamos em 48 horas.",
 		"cita sem a regra":    "O prazo depende do caso.\n\n**Fontes consultadas**\n- Correções do Caco",
@@ -129,8 +228,8 @@ func TestRegraMudada_PelaAvaliacaoSemCertezaAvisaADirecao(t *testing.T) {
 			s := novaRegraMudada(t)
 			s.avaliar(t, s.direcao, s.trocaDeMensagens(t, resposta), -1, respostaNova)
 			s.valem(t, 1, 1)
-			if n := s.avisosDaDirecao(t); n == 0 {
-				t.Error("ninguém da direção soube que a antiga continua valendo")
+			if n := s.avisos(t); n != [2]int{1, 1} {
+				t.Errorf("recados de que a antiga continua valendo (todos, de quem corrigiu) = %v, quero só o de quem corrigiu", n)
 			}
 		})
 	}
@@ -151,6 +250,17 @@ func TestRegraMudada_SubstituiInventadoERecusado(t *testing.T) {
 	a, r := s.propor(t, s.direcao, "Qual o horário do escritório?")
 	if a != nil || !r.Erro || !strings.Contains(r.Conteudo, perguntaAntiga) || !strings.Contains(r.Conteudo, respostaAntiga) {
 		t.Fatalf("cartão = %+v, resposta = %+v", a, r)
+	}
+}
+
+// porNaFAQ é a direção trocando, pela tela, tudo o que a FAQ tem por um par só.
+func (s *avaliacaoNaBase) porNaFAQ(t *testing.T, pergunta, resposta string) {
+	t.Helper()
+	var id pgtype.UUID
+	s.scan(t, `SELECT id FROM fontes_conhecimento WHERE tenant_id = $1 AND nome = $2`, &id, s.e.tenant, conhecimento.FonteCorrecoes)
+	texto := "## Pergunta: " + pergunta + "\n## Resposta: " + resposta + "\n"
+	if _, err := s.base.Editar(t.Context(), s.e.tenant, id, nil, &texto); err != nil {
+		t.Fatal(err)
 	}
 }
 
@@ -184,12 +294,7 @@ func TestRegraMudada_BuscaForaDoArAindaEnsina(t *testing.T) {
 func TestRegraMudada_AntigaQueJaSaiuNaoImpedeANova(t *testing.T) {
 	s := novaRegraMudada(t)
 	a, _ := s.propor(t, s.direcao, perguntaAntiga)
-	var id pgtype.UUID
-	s.scan(t, `SELECT id FROM fontes_conhecimento WHERE tenant_id = $1 AND nome = $2`, &id, s.e.tenant, conhecimento.FonteCorrecoes)
-	texto := "## Pergunta: Quem assina?\n## Resposta: O sócio.\n"
-	if _, err := s.base.Editar(t.Context(), s.e.tenant, id, nil, &texto); err != nil {
-		t.Fatal(err)
-	}
+	s.porNaFAQ(t, "Quem assina?", "O sócio.")
 	s.aceitar(t, s.direcao, a)
 	s.valem(t, 0, 1)
 	if s.naFAQ(t, "O sócio.") != 1 {
