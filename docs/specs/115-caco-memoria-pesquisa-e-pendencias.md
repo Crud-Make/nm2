@@ -31,8 +31,11 @@ procedimento aprovado (spec 112). O manual do atendimento (spec 064) não é mem
 
 7. **Dada** a mesma pergunta pública, **quando** a conversa já falou de outros assuntos, **então** o tema que sai é o mesmo da conversa nova.
    Só a palavra que identifica alguém sai do tema; ela não derruba o resto.
-8. Tema acima do teto é encurtado depois de limpo, sem partir palavra, em vez de recusado.
-9. Continua valendo: na dúvida sobre dado pessoal, não sai. Nenhum caso de sigilo da bateria pode piorar.
+8. Tema acima do teto sai só com as palavras de assunto público (lista fechada, sigla pública, norma e recurso com o número), na ordem e
+   sem repetir, até o teto. Sobrou menos de duas palavras de assunto: é recusado, com o motivo.
+9. Continua valendo: na dúvida sobre dado pessoal, não sai. Nenhum caso de sigilo da bateria pode piorar. Nome cadastrado sai do tema mesmo
+   raro e em minúscula. Sem cadastro, também sai o nome todo em maiúscula, o de empresa com sufixo (Ltda, ME, EIRELI, EPP, S.A.), o que vem
+   depois do papel ("cliente fulano beltrano") e o partido por caractere invisível.
 10. **Fica registrado** (muda o item 11 da 107): o tema exatamente como saiu, já limpo. Na recusa, só o motivo, nunca o texto. A recusa não
     conta no limite do dia.
 11. A direção vê as 100 pesquisas mais novas: quando, quem, tema enviado ou motivo da recusa, resultado, fontes, tempo e custo.

@@ -1,6 +1,8 @@
 package minutas
 
 import (
+	"maps"
+	"slices"
 	"strings"
 	"testing"
 	"unicode/utf8"
@@ -58,29 +60,36 @@ func TestLimparTema_NomeDitoNaConversaNaoSai(t *testing.T) {
 	}
 }
 
-// Item 8: o tema longo é limpo inteiro e só depois encurtado, sem partir palavra; a pergunta inteira acima do teto não sai.
-func TestLimparTema_LongoEncurtaDepoisDeLimpo(t *testing.T) {
+// Item 8: do tema acima do teto saem só as palavras de assunto público, sem repetir; a pergunta inteira acima do teto não sai.
+func TestLimparTema_LongoSoComPalavraPublica(t *testing.T) {
 	publico := strings.Repeat("prazo para o empregado pedir horas extras depois da demissão, ", 5)
-	noCorte := strings.Repeat("lei ", 47) + "prazo Beltrano Quixaba recurso trabalhista" // o nome atravessa o caractere 200
-	for _, c := range []struct{ tema, conversa string }{{publico, ""}, {noCorte, "o réu Beltrano Quixaba"}, {publico + "da Maria Quixaba", ""}} {
-		got, recusa := LimparTema(c.tema, c.conversa, nil)
-		if recusa != "" || utf8.RuneCountInString(got) > maxRunasTema || got == "" {
-			t.Fatalf("LimparTema(%q) = %q, %q", c.tema, got, recusa)
-		}
-		for _, p := range strings.Fields(got) {
-			if !strings.Contains(" "+c.tema+" ", " "+p+" ") && !strings.Contains(c.tema, p+", ") {
-				t.Errorf("palavra partida %q em %q", p, got)
-			}
-		}
-		if s := strings.ToLower(got); strings.Contains(s, "belt") || strings.Contains(s, "quix") || strings.Contains(s, "maria") {
-			t.Errorf("saiu pedaço do nome: %q", got)
+	for _, c := range []struct{ nome, tema, conversa, quer string }{
+		{"só assunto", publico, "", "prazo empregado pedir horas extras demissão"},
+		{"nome no corte", strings.Repeat("lei ", 47) + "prazo Beltrano Quixaba recurso trabalhista", "o réu Beltrano Quixaba", "prazo recurso trabalhista"},
+		{"nome no fim", publico + "da Maria Quixaba", "", "prazo empregado pedir horas extras demissão"},
+		{"o caso contado em minúscula", "indenização por acidente de trabalho de josenildo quixaba, pedreiro da obra mandacaru em serra talhada, que caiu " +
+			"do andaime em 2024 e perdeu o movimento da mão direita, com base na Lei 8.213/91, na Súmula nº 331 do TST, no REsp 1.061.530/RS e na LC-123, matrícula 48291", "",
+			"indenização acidente trabalho pedreiro Lei 8.213/91 Súmula nº 331 TST REsp 1.061.530/RS LC-123"},
+		{"código do sistema não é norma", publico + "código 48291 e a ré 48291", "", "prazo empregado pedir horas extras demissão"},
+	} {
+		if got, recusa := LimparTema(c.tema, c.conversa, nil); got != c.quer || recusa != "" {
+			t.Errorf("%s: LimparTema = %q, %q; quer %q", c.nome, got, recusa, c.quer)
 		}
 		if _, ok := TemaPublico(c.tema, c.conversa, nil); ok {
 			t.Errorf("a pergunta inteira acima do teto saiu: %q", c.tema)
 		}
 	}
-	if got, recusa := LimparTema(publico+"CPF 529.982.247-25 e contato:fulano@exemplo.com.brX9", "", nil); strings.Contains(got, "529") || strings.Contains(got, "@") {
-		t.Errorf("saiu dado do fim do texto: %q, %q", got, recusa)
+	for tema, quer := range map[string]string{
+		strings.Repeat("josenildo quixaba caiu do andaime ", 8) + "trabalho": TemaSemAssunto,
+		strings.Repeat("a Maria Quixaba caiu do andaime ", 8) + "trabalho":   TemaComDado,
+		publico + "CPF 529.982.247-25 e contato:fulano@exemplo.com.brX9":     TemaComDado,
+	} {
+		if got, recusa := LimparTema(tema, "", nil); got != "" || recusa != quer {
+			t.Errorf("LimparTema(%q) = %q, %q; quer %q", tema, got, recusa, quer)
+		}
+	}
+	if got, _ := LimparTema(strings.Join(slices.Sorted(maps.Keys(comuns)), " "), "", nil); utf8.RuneCountInString(got) > maxRunasTema || got == "" {
+		t.Errorf("passou do teto: %q", got)
 	}
 }
 
