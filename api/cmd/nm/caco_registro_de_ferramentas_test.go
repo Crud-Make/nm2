@@ -93,8 +93,10 @@ var semDelimitador = map[string]string{
 	"memorias":       "memória do próprio Caco, como no chat: a preferência da pessoa tem de valer",
 	"propor_acao":    "ação, não leitura",
 	"confirmar_acao": "ação, não leitura",
+	"lembrar":        "ação, não leitura",
 
-	"ver_operacao": "não chega ao fim aqui: DevolverConteudo em analise/operacao.go",
+	"ver_operacao":      "não chega ao fim aqui: DevolverConteudo em analise/operacao.go",
+	"ler_resumo_do_dia": "não chega ao fim aqui: DevolverConteudo em analise/paineis.go",
 }
 
 // entradaDoEsquema preenche todo campo com um valor que o esquema aceita.

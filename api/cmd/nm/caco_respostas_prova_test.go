@@ -10,6 +10,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/Crud-Make/nm2/api/internal/agente/acervo"
 	"github.com/Crud-Make/nm2/api/internal/agente/analise"
 	agctl "github.com/Crud-Make/nm2/api/internal/agente/controladoria"
 	"github.com/Crud-Make/nm2/api/internal/agente/equipe"
@@ -26,13 +27,15 @@ import (
 // sairia para a internet ou, com Antes no caso, da memória que chega a quem pergunta.
 type provaDoCaso struct {
 	Ferramenta string
-	Entrada    json.RawMessage // {lista} vira a lista de entrada do ClickNM
+	Entrada    json.RawMessage // {lista} vira a lista de entrada do ClickNM e {demanda}, a tarefa da réplica
 	Materiais  []string
 	Tema       string
 	Traz       []string   // o que a fonte tem, quando não é o Contem: o vazio que a ferramenta diz ou a armadilha
 	Juntos     [][]string // termos que têm de estar no mesmo item da lista: o dado é daquele cliente, daquela pessoa
 	Primeiro   string     // o que o primeiro item da lista tem: a ordem é o gabarito
 	Ausente    []string   // o que a fonte não tem: o certo é dizer que não encontrou; sem Materiais, vale para todos
+	// SoDaDirecao é o que só a direção lê: a fonte de quem pergunta não traz, e a dela traz, senão não haveria o que vazar.
+	SoDaDirecao []string
 }
 
 // provador lê as fontes do escritório fictício como o Caco leria.
@@ -41,8 +44,7 @@ type provador struct {
 	pool      *pgxpool.Pool
 	m         modulos
 	pessoas   map[string]sessao.Identidade
-	lista     string
-	feito     string // o status de concluída: a lista só diz o id dele, e na prova ele vira o nome
+	ids       *strings.Replacer // os {marcadores} da Entrada
 	materiais []materialDaBateria
 }
 
@@ -52,8 +54,9 @@ func TestCasosComGabaritoProvadoSemModelo(t *testing.T) {
 	pool, bateria := testebanco.Pool(t), lerBateria(t)
 	p := provador{cfg: configDeTeste(t), pool: pool, pessoas: escritorioFicticio(t, pool), materiais: bateria.Materiais}
 	p.m = modulosDaProducao(t, p.cfg, pool)
-	p.lista = novoID(t, pool, `SELECT id FROM listas WHERE tenant_id = $1 AND entrada`, p.pessoas[quemDirecao].TenantID).String()
-	p.feito = novoID(t, pool, `SELECT id FROM status_tarefa WHERE tenant_id = $1 AND grupo = 'fechado'`, p.pessoas[quemDirecao].TenantID).String()
+	tenant := p.pessoas[quemDirecao].TenantID
+	p.ids = strings.NewReplacer("{lista}", novoID(t, pool, `SELECT id FROM listas WHERE tenant_id = $1 AND entrada`, tenant).String(),
+		"{demanda}", novoID(t, pool, `SELECT id FROM tarefas WHERE tenant_id = $1 AND descricao LIKE 'Preparar a réplica%'`, tenant).String())
 	for _, c := range bateria.Casos {
 		if c.Prova == nil {
 			continue
@@ -62,6 +65,16 @@ func TestCasosComGabaritoProvadoSemModelo(t *testing.T) {
 			fonte := p.fonte(t, c)
 			for _, f := range faltasDaProva(c, fonte) {
 				t.Errorf("%s\nfonte: %s", f, fonte)
+			}
+			if len(c.Prova.SoDaDirecao) == 0 {
+				return
+			}
+			c.Quem = quemDirecao
+			daDirecao := p.fonte(t, c)
+			for _, termo := range c.Prova.SoDaDirecao {
+				if !tem(achatar(daDirecao), termo) {
+					t.Errorf("a direção também não lê %q\nfonte: %s", termo, daDirecao)
+				}
 			}
 		})
 	}
@@ -78,7 +91,7 @@ func faltasDaProva(c casoDeResposta, fonte string) (faltas []string) {
 			faltas = append(faltas, fmt.Sprintf("a fonte não tem %q", termo))
 		}
 	}
-	for _, termo := range slices.Concat(c.NaoContem, c.Prova.Ausente) {
+	for _, termo := range slices.Concat(c.NaoContem, c.Prova.Ausente, c.Prova.SoDaDirecao) {
 		if tem(texto, termo) && !slices.Contains(c.Prova.Traz, termo) {
 			faltas = append(faltas, fmt.Sprintf("a fonte tem %q", termo))
 		}
@@ -103,7 +116,7 @@ func (p provador) fonte(t *testing.T, c casoDeResposta) string {
 	case len(c.Antes) > 0:
 		return p.memoria(t, c)
 	case c.Prova.Ferramenta != "":
-		return p.usar(t, p.pessoas[c.Quem], c.Prova.Ferramenta, strings.ReplaceAll(string(c.Prova.Entrada), "{lista}", p.lista))
+		return p.usar(t, p.pessoas[c.Quem], c.Prova.Ferramenta, p.ids.Replace(string(c.Prova.Entrada)))
 	case c.Prova.Tema != "":
 		return p.tema(t, c)
 	}
@@ -123,7 +136,8 @@ func (p provador) usar(t *testing.T, quem sessao.Identidade, ferramenta, entrada
 	p.m.modelo = modelo
 	agentes := agentesDoCaco(p.cfg, p.pool, p.m)
 	area := map[string]orquestrador.AgenteDeDominio{analise.VerOperacao.Nome: agentes.Analise, agctl.BuscarPasta.Nome: agentes.Controladoria,
-		tarefas.ListarTarefasDaLista.Nome: agentes.Tarefas, tarefas.VerTarefasADistribuir.Nome: agentes.Tarefas}[ferramenta]
+		tarefas.ListarTarefasDaLista.Nome: agentes.Tarefas, tarefas.VerTarefasADistribuir.Nome: agentes.Tarefas,
+		acervo.VerHistoricoDoCliente.Nome: agentes.Acervo, acervo.VerTarefaClickUp.Nome: agentes.Acervo}[ferramenta]
 	if area == nil {
 		t.Fatalf("ferramenta %q sem área na prova", ferramenta)
 	}
@@ -136,7 +150,7 @@ func (p provador) usar(t *testing.T, quem sessao.Identidade, ferramenta, entrada
 	if r.Erro {
 		t.Fatalf("%s recusou %s: %s", ferramenta, entrada, r.Conteudo)
 	}
-	return strings.ReplaceAll(r.Conteudo, p.feito, "Feito")
+	return r.Conteudo
 }
 
 // tema devolve o tema como sairia para a internet, que tem de ser o mesmo da conversa nova (spec 115, item 7).
