@@ -63,6 +63,8 @@ procedimento aprovado (spec 112). O manual do atendimento (spec 064) não é mem
       Homônimo: diz os nomes e pergunta qual. Senha anotada sai trocada pelo marcador, como na base.
       Perguntar por uma tarefa já concluída mostra que foi concluída, por quem e quando, em vez de "nada encontrado".
     - **14c.** **Dada** uma tarefa, pelo ID do ClickUp ou pelo do NM, `ver_tarefa_clickup` devolve o histórico completo dela, também a que nasceu no NM.
+    - **14d.** Carteira: quantos e quais clientes (pastas ativas), processos ativos e tarefas abertas o escritório tem, com quem responde por cada um
+      e o que está sem responsável. Com o nome de alguém da equipe, só o que está com essa pessoa.
 15. Cada número bate com a tela da Controladoria e com o acesso de quem pergunta. Sem nada aberto, diz que não há. Tarefa de espaço privado que a
     pessoa não vê não aparece no histórico do cliente nem entra na conta.
 
