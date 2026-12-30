@@ -77,6 +77,11 @@
     banco, a mídia, a prévia, o conflito, o histórico nem o log. O resto do texto fica igual. O relatório diz em que item havia e o link dele no
     ClickUp, sem o valor. Rodar de novo não conta como mudança nem como conflito. O arquivo anexado não é aberto: quem o indexa já esconde a senha.
 
+14. **Histórico de status** (auditoria do escritório de 29/12/2026, item 4: "histórico das alterações"). Dada a tarefa lida na rodada, então o importador pede
+    ao ClickUp por quais status ela passou e desde quando, e grava cada passagem no histórico da tarefa com a data original, sem o nome de quem mudou,
+    porque a API não diz. A passagem é movimento da tarefa na data dela, e não na da importação. Rodar de novo não duplica. Com o recurso "Total time in
+    Status" desligado no workspace, a importação segue e o relatório diz, uma vez só, que o histórico não veio e como ligar; ligado depois, "Reler tudo" o traz.
+
 ## Limites conhecidos
 
 - A senha escrita sem "senha:", "chave:" e afins não é reconhecida. Às vezes sai algo que não é segredo ("chave: do portão"); o original segue no ClickUp.
@@ -85,7 +90,8 @@
 - A prévia faz três pedidos por tarefa (privacidade, comentários e anexos, que o ClickUp só devolve em `GET /task/{id}`): com o limite de
   100 por minuto do ClickUp, 500 tarefas levam uns 17 min.
 - Nome de espaço, pasta e lista mudado no NM volta ao do ClickUp na rodada seguinte.
-- O histórico de mudança de status não vem na API sem o recurso "Total time in Status" ligado no workspace.
+- O histórico de status só vem com o recurso "Total time in Status" ligado no workspace, sem o autor, e com uma data por status: a tarefa que voltou a um
+  status fica com a última entrada nele. Mudança de responsável, prazo e descrição no ClickUp não vem: a API não a entrega.
 - Arquivados e apagados no ClickUp não entram, menos o Doc arquivado (spec 100); apagar no ClickUp não apaga no NM. Automações e painéis não entram.
 - **O Doc que é privado sozinho, dentro de um lugar aberto, entra.** A API pública não diz que ele é privado: a consulta de privacidade não
   aceita Doc e o Doc só traz `public`, que é estar publicado na web (`UserAclObjectType` e `PublicDocsDocCoreDto` em
