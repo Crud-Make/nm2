@@ -29,6 +29,71 @@ func (q *Queries) AdvogadoAtivoDoCliente(ctx context.Context, arg AdvogadoAtivoD
 	return id, err
 }
 
+const andamentosDoCliente = `-- name: AndamentosDoCliente :many
+SELECT x.processo_id, x.numero_cnj, x.origem, x.data_movimento, x.recebido_em, x.resumo, x.quem, x.total
+FROM (SELECT m.id, m.processo_id, p.numero_cnj, m.origem, m.data_movimento, m.recebido_em,
+             coalesce(nullif(l.resumo_equipe, ''), nullif(m.texto, ''), m.assunto, '')::text AS resumo,
+             coalesce(u.nome, '')::text AS quem, count(*) OVER ()::integer AS total,
+             row_number() OVER (PARTITION BY m.origem ORDER BY m.data_movimento DESC, m.recebido_em DESC, m.id DESC) AS ordem
+      FROM movimentacoes m
+      JOIN processos p ON p.tenant_id = m.tenant_id AND p.id = m.processo_id
+      LEFT JOIN leituras_movimentacao l ON l.tenant_id = m.tenant_id AND l.movimentacao_id = m.id
+      LEFT JOIN usuarios u ON u.tenant_id = m.tenant_id AND u.id = m.criado_por
+      WHERE m.tenant_id = $1
+        AND EXISTS (SELECT 1 FROM clientes_contatos cc
+                    WHERE cc.tenant_id = p.tenant_id AND cc.cliente_id = $2 AND cc.contato_id = p.contato_id)) x
+WHERE x.ordem <= $3::integer
+ORDER BY x.data_movimento DESC, x.recebido_em DESC, x.id DESC
+`
+
+type AndamentosDoClienteParams struct {
+	TenantID  pgtype.UUID
+	ClienteID pgtype.UUID
+	Teto      int32
+}
+
+type AndamentosDoClienteRow struct {
+	ProcessoID    pgtype.UUID
+	NumeroCnj     string
+	Origem        string
+	DataMovimento pgtype.Date
+	RecebidoEm    pgtype.Timestamptz
+	Resumo        string
+	Quem          string
+	Total         int32
+}
+
+// Spec 115, item 14b: os andamentos dos processos ligados à pasta (o elo de ListarProcessos). Só o manual tem autor; o do
+// e-mail chega sozinho. Até @teto de cada origem, para o último lançado por alguém não sumir; total conta todos.
+func (q *Queries) AndamentosDoCliente(ctx context.Context, arg AndamentosDoClienteParams) ([]AndamentosDoClienteRow, error) {
+	rows, err := q.db.Query(ctx, andamentosDoCliente, arg.TenantID, arg.ClienteID, arg.Teto)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []AndamentosDoClienteRow
+	for rows.Next() {
+		var i AndamentosDoClienteRow
+		if err := rows.Scan(
+			&i.ProcessoID,
+			&i.NumeroCnj,
+			&i.Origem,
+			&i.DataMovimento,
+			&i.RecebidoEm,
+			&i.Resumo,
+			&i.Quem,
+			&i.Total,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const apagarContaGmail = `-- name: ApagarContaGmail :exec
 DELETE FROM gmail_contas WHERE tenant_id = $1
 `

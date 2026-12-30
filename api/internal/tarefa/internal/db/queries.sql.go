@@ -3180,6 +3180,50 @@ func (q *Queries) ComentariosRecentes(ctx context.Context, arg ComentariosRecent
 	return items, nil
 }
 
+const complementoDasAbertas = `-- name: ComplementoDasAbertas :many
+SELECT t.id,
+       (CASE WHEN t.origem = 'importacao' THEN regexp_replace(t.chave_origem, '^clickup:', '') ELSE '' END)::text AS id_clickup,
+       ARRAY(SELECT u.nome FROM usuarios u
+             WHERE u.tenant_id = t.tenant_id
+               AND (u.id = t.responsavel_id OR u.id IN (SELECT r.usuario_id FROM tarefas_responsaveis r
+                                                        WHERE r.tenant_id = t.tenant_id AND r.tarefa_id = t.id))
+             ORDER BY u.nome)::text[] AS responsaveis
+FROM tarefas t
+WHERE t.tenant_id = $1 AND t.id = ANY($2::uuid[])
+`
+
+type ComplementoDasAbertasParams struct {
+	TenantID pgtype.UUID
+	Ids      []pgtype.UUID
+}
+
+type ComplementoDasAbertasRow struct {
+	ID           pgtype.UUID
+	IDClickup    string
+	Responsaveis []string
+}
+
+// O ID do ClickUp e o nome dos responsáveis (o principal e os outros) das tarefas pedidas.
+func (q *Queries) ComplementoDasAbertas(ctx context.Context, arg ComplementoDasAbertasParams) ([]ComplementoDasAbertasRow, error) {
+	rows, err := q.db.Query(ctx, complementoDasAbertas, arg.TenantID, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ComplementoDasAbertasRow
+	for rows.Next() {
+		var i ComplementoDasAbertasRow
+		if err := rows.Scan(&i.ID, &i.IDClickup, &i.Responsaveis); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const concluidasPorPessoa = `-- name: ConcluidasPorPessoa :many
 
 SELECT concluida_por::uuid AS usuario_id, count(*) AS total
@@ -6520,6 +6564,115 @@ func (q *Queries) FecharSprintAtual(ctx context.Context, arg FecharSprintAtualPa
 		&i.Fim,
 	)
 	return i, err
+}
+
+const feitosDoCliente = `-- name: FeitosDoCliente :many
+
+WITH visiveis AS (
+    SELECT t.id, t.descricao, t.status, t.criada_em, t.concluida_em, t.concluida_por,
+           CASE WHEN t.origem = 'importacao' THEN regexp_replace(t.chave_origem, '^clickup:', '') ELSE '' END AS id_clickup,
+           (t.origem = 'importacao' AND t.chave_origem LIKE 'clickup:%') AS do_markdown
+    FROM tarefas t
+    WHERE t.tenant_id = $1 AND t.cliente_id = $3
+      AND (t.lista_id IS NULL OR $4::boolean
+           OR NOT EXISTS (SELECT 1 FROM listas l
+                          JOIN espacos e ON e.tenant_id = l.tenant_id AND e.id = l.espaco_id
+                          WHERE l.tenant_id = t.tenant_id AND l.id = t.lista_id AND e.privado
+                            AND NOT EXISTS (SELECT 1 FROM espacos_membros m
+                                            WHERE m.tenant_id = e.tenant_id AND m.espaco_id = e.id
+                                              AND m.usuario_id = $5::uuid)))
+), fatos AS (
+    SELECT false AS comentario, v.id, v.id_clickup, v.descricao, ''::text AS texto, v.concluida_em AS em,
+           coalesce(v.concluida_por, h.autor_id) AS autor_id,
+           CASE WHEN v.concluida_por IS NOT NULL THEN 'pessoa' ELSE coalesce(h.fonte, 'sistema') END AS fonte,
+           (v.do_markdown AND v.concluida_em = v.criada_em) AS da_importacao
+    FROM visiveis v
+    LEFT JOIN LATERAL (SELECT x.autor_id, x.fonte FROM tarefas_historico x
+                       WHERE x.tenant_id = $1 AND x.tarefa_id = v.id AND x.campo IN ('status', 'statusId')
+                       ORDER BY x.em DESC, x.id DESC LIMIT 1) h ON true
+    WHERE v.status = 'concluida' AND v.concluida_em IS NOT NULL
+    UNION ALL
+    SELECT true, v.id, v.id_clickup, v.descricao, c.texto, c.criado_em, c.autor_id, 'pessoa',
+           (v.do_markdown AND c.criado_em = v.criada_em)
+    FROM visiveis v
+    JOIN tarefas_comentarios c ON c.tenant_id = $1 AND c.tarefa_id = v.id
+), marcados AS (
+    SELECT f.comentario, f.id, f.id_clickup, f.descricao, f.texto, f.em, f.autor_id, f.fonte, f.da_importacao, (f.fonte <> 'sistema' AND NOT f.da_importacao)::boolean AS providencia FROM fatos f
+)
+SELECT x.comentario::boolean AS comentario, x.id, x.id_clickup::text AS id_clickup, x.descricao, x.texto::text AS texto,
+       x.em::timestamptz AS em, x.fonte::text AS fonte, x.da_importacao::boolean AS da_importacao, x.providencia,
+       coalesce(u.nome, '')::text AS quem, x.total
+FROM (SELECT m.comentario, m.id, m.id_clickup, m.descricao, m.texto, m.em, m.autor_id, m.fonte, m.da_importacao, m.providencia, count(*) OVER ()::integer AS total,
+             row_number() OVER (PARTITION BY m.providencia ORDER BY m.em DESC) AS ordem
+      FROM marcados m) x
+LEFT JOIN usuarios u ON u.tenant_id = $1 AND u.id = x.autor_id
+WHERE x.ordem <= $2::integer
+ORDER BY x.em DESC
+`
+
+type FeitosDoClienteParams struct {
+	TenantID  pgtype.UUID
+	Teto      int32
+	ClienteID pgtype.UUID
+	VePrivado bool
+	UsuarioID pgtype.UUID
+}
+
+type FeitosDoClienteRow struct {
+	Comentario   bool
+	ID           pgtype.UUID
+	IDClickup    string
+	Descricao    string
+	Texto        string
+	Em           pgtype.Timestamptz
+	Fonte        string
+	DaImportacao bool
+	Providencia  bool
+	Quem         string
+	Total        int32
+}
+
+// Spec 115, item 14b: as tarefas no histórico de um cliente (tarefa/docliente).
+// A tarefa concluída e o comentário das tarefas de um cliente. A de espaço privado que a pessoa não vê (055-A1) não entra
+// na linha nem no total. da_importacao é o que a importação do Markdown gravou com a hora dela, sem a data de verdade.
+// providencia é o que pessoa, agente ou automação fez; até @teto de cada lado, para o último não sumir atrás da
+// importação. total conta todos.
+func (q *Queries) FeitosDoCliente(ctx context.Context, arg FeitosDoClienteParams) ([]FeitosDoClienteRow, error) {
+	rows, err := q.db.Query(ctx, feitosDoCliente,
+		arg.TenantID,
+		arg.Teto,
+		arg.ClienteID,
+		arg.VePrivado,
+		arg.UsuarioID,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []FeitosDoClienteRow
+	for rows.Next() {
+		var i FeitosDoClienteRow
+		if err := rows.Scan(
+			&i.Comentario,
+			&i.ID,
+			&i.IDClickup,
+			&i.Descricao,
+			&i.Texto,
+			&i.Em,
+			&i.Fonte,
+			&i.DaImportacao,
+			&i.Providencia,
+			&i.Quem,
+			&i.Total,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const folhaDaSemana = `-- name: FolhaDaSemana :many

@@ -16,6 +16,14 @@ var rotulos = map[string]string{
 	"una": "Una", "inicial": "Inicial", "justificacao": "Justificação", "custodia": "Custódia", "outras": "Outras",
 }
 
+// NomeDoTipo é o nome do tipo para mostrar; o que o escritório criou na lista dele volta como a chave.
+func NomeDoTipo(chave string) string {
+	if nome, ok := rotulos[chave]; ok {
+		return nome
+	}
+	return chave
+}
+
 // DoPainel é uma audiência agendada como o painel Jurídico mostra (spec 049-B, item 9).
 type DoPainel struct {
 	ID     pgtype.UUID
