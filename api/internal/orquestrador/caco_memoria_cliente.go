@@ -112,21 +112,61 @@ func contem(ps, todas []string) bool {
 
 // anotarCliente grava no pedido o cliente de que a pergunta fala, para a resposta, o job da memória e a avaliação usarem o
 // mesmo. A pergunta de continuação ("e o que decidimos com ela?") e o nome curto valem pela forma completa, que traz o nome
-// já dito. Falha não derruba a resposta: segue sem memória de cliente.
+// já dito. Falha não derruba a resposta: segue sem memória de cliente. Nome de mais de um cliente deixa o aviso em a.homonimos.
 func (a *pergunta) anotarCliente(ctx context.Context) pgtype.UUID {
 	fala := ultimaFala(a.conversa)
 	id, citou, err := clienteDe(ctx, a.pool, a.pedido.TenantID, a.cliente, fala, a.pessoas.Equipe)
 	if err == nil && !citou && a.escolha.completa != "" { // as duas juntas: uma pode mostrar que o nome curto da outra é de outra pessoa
-		id, _, err = clienteDe(ctx, a.pool, a.pedido.TenantID, a.cliente, fala+"\n.\n"+a.escolha.completa, a.pessoas.Equipe)
+		fala += "\n.\n" + a.escolha.completa
+		id, _, err = clienteDe(ctx, a.pool, a.pedido.TenantID, a.cliente, fala, a.pessoas.Equipe)
 	}
-	if err == nil && id.Valid {
+	switch {
+	case err == nil && id.Valid:
 		id, err = db.New(a.pool).AnotarClienteDoPedido(ctx, db.AnotarClienteDoPedidoParams{TenantID: a.pedido.TenantID, ID: a.pedido.ID, ClienteID: id})
+	case err == nil:
+		a.homonimos, err = avisoDeHomonimos(ctx, a.pool, a.quem, fala, a.pessoas.Equipe)
 	}
 	if err != nil {
 		logFalha(ctx, a.pedido, "cliente da pergunta", err)
 		return pgtype.UUID{}
 	}
 	return id
+}
+
+// nomeDeMaisDeUm não traz o que as anotações dizem nem de qual cliente são (spec 117).
+const nomeDeMaisDeUm = "\n\n## Falta saber de qual cliente se fala\n" +
+	"O sistema conferiu: o primeiro nome ou o nome dito na conversa é de mais de um cliente do escritório, e há anotação sobre cliente com esse " +
+	"nome que pode mudar o que vale para ele. Ela só vem quando a pessoa diz o nome completo. Pergunta sobre como, quando ou o que fazer com esse " +
+	"cliente ainda não tem resposta: a regra geral do material do escritório pode não valer para ele, então não a dê como resposta. Diga que há mais " +
+	"de um cliente com esse nome e pergunte o nome completo.\n"
+
+// avisoDeHomonimos é o que vai a quem responde quando o nome dito serve a mais de um cliente e algum deles tem memória que quem
+// pergunta pode ver. A que ele não pode ver não muda nada: nem a existência dela aparece.
+func avisoDeHomonimos(ctx context.Context, b db.DBTX, quem sessao.Identidade, texto string, equipe controladoria.NomesDaEquipe) (string, error) {
+	citados, err := controladoria.ClientesCitados(ctx, b, quem.TenantID, texto, equipe)
+	if err != nil {
+		return "", fmt.Errorf("homônimos: %w", err)
+	}
+	var ids []pgtype.UUID
+	for _, c := range citados {
+		if len(c.IDs) > 1 {
+			ids = append(ids, c.IDs...)
+		}
+	}
+	if len(ids) == 0 {
+		return "", nil
+	}
+	vistas, err := soVisiveis(ctx, b, quem, 1, func(pagina, pular int32) ([]string, error) {
+		return db.New(b).TextosDasMemoriasDeClientes(ctx, db.TextosDasMemoriasDeClientesParams{TenantID: quem.TenantID, Clientes: ids,
+			Direcao: quem.Papel.Alcanca(sessao.Admin), Limite: pagina, Pular: pular})
+	}, func(t string) string { return t })
+	if err != nil {
+		return "", fmt.Errorf("memórias dos homônimos: %w", err)
+	}
+	if len(vistas) == 0 {
+		return "", nil
+	}
+	return nomeDeMaisDeUm, nil
 }
 
 func ultimaFala(conversa []ia.Mensagem) string {
