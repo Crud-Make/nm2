@@ -234,7 +234,7 @@ VALUES (sqlc.arg(tenant_id), sqlc.narg(usuario_id), sqlc.arg(ferramenta), sqlc.a
 
 -- name: ListarConsultasAgenteInterno :many
 SELECT c.criada_em, COALESCE(u.nome, '')::text AS usuario, c.ferramenta, c.resultado, c.itens, c.fontes,
-       COALESCE(c.motivo, '')::text AS motivo
+       COALESCE(c.motivo, '')::text AS motivo, COALESCE(c.parametros #>> '{argumentos,query}', '')::text AS enviado
 FROM consultas_agente_interno c
 LEFT JOIN usuarios u ON u.tenant_id = c.tenant_id AND u.id = c.usuario_id
 WHERE c.tenant_id = sqlc.arg(tenant_id)

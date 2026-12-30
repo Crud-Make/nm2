@@ -964,7 +964,7 @@ func (q *Queries) ListarCacoMemoriasTela(ctx context.Context, arg ListarCacoMemo
 
 const listarConsultasAgenteInterno = `-- name: ListarConsultasAgenteInterno :many
 SELECT c.criada_em, COALESCE(u.nome, '')::text AS usuario, c.ferramenta, c.resultado, c.itens, c.fontes,
-       COALESCE(c.motivo, '')::text AS motivo
+       COALESCE(c.motivo, '')::text AS motivo, COALESCE(c.parametros #>> '{argumentos,query}', '')::text AS enviado
 FROM consultas_agente_interno c
 LEFT JOIN usuarios u ON u.tenant_id = c.tenant_id AND u.id = c.usuario_id
 WHERE c.tenant_id = $1
@@ -987,6 +987,7 @@ type ListarConsultasAgenteInternoRow struct {
 	Itens      int32
 	Fontes     []string
 	Motivo     string
+	Enviado    string
 }
 
 func (q *Queries) ListarConsultasAgenteInterno(ctx context.Context, arg ListarConsultasAgenteInternoParams) ([]ListarConsultasAgenteInternoRow, error) {
@@ -1006,6 +1007,7 @@ func (q *Queries) ListarConsultasAgenteInterno(ctx context.Context, arg ListarCo
 			&i.Itens,
 			&i.Fontes,
 			&i.Motivo,
+			&i.Enviado,
 		); err != nil {
 			return nil, err
 		}

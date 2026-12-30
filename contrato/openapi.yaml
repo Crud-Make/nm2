@@ -1658,7 +1658,7 @@ components:
         indexados: { type: integer, description: "fonte pronta na base" }
         pendentes: { type: integer, description: "fonte ainda indexando" }
         falhas: { type: integer, description: "fonte falhou, sem texto ou sem credencial, ou arquivo pulado com motivo" }
-        naoImportados: { type: integer, description: "no Drive e nunca visto pela sincronização" }
+        naoImportados: { type: integer, description: "no Drive e nunca visto pela sincronização, ou com versão nova ainda não importada" }
     AuditoriaDrive:
       allOf:
         - $ref: "#/components/schemas/ContagemAuditoriaDrive"
@@ -1712,6 +1712,7 @@ components:
         itens: { type: integer }
         fontes: { type: array, items: { type: string } }
         motivo: { type: string, enum: [sem_acesso, nivel_bloqueado, instrucao_em_conteudo, suspenso], description: "spec 092: por que a consulta foi negada; ausente quando não foi" }
+        enviado: { type: string, description: "spec 115, item 12a: o tema que saiu para o tribunal, como saiu; ausente quando nada saiu" }
     PropostaAgenteInterno:
       type: object
       description: tarefa ou ação que o agente da equipe montou da frase da pessoa; só quem pediu decide (spec 057, cenário 3; spec 063, itens 6 e 7)

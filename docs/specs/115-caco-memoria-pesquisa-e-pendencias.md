@@ -38,7 +38,7 @@ procedimento aprovado (spec 112). O manual do atendimento (spec 064) não é mem
 11. A direção vê as 100 pesquisas mais novas: quando, quem, tema enviado ou motivo da recusa, resultado, fontes, tempo e custo.
 12. Busca na base cancelada de propósito não fica registrada como erro.
 
-**12a.** Toda consulta de jurisprudência (spec 082) grava em `consultas_agente_interno.parametros` a ferramenta do servidor e os argumentos exatamente como saíram; na recusa grava `recusada`, sem texto.
+**12a.** Toda consulta de jurisprudência (spec 082) grava em `consultas_agente_interno.parametros` a ferramenta do servidor e os argumentos exatamente como saíram; na recusa grava `recusada`, sem texto. A direção vê o tema na lista de consultas do cartão do Drive ("Enviado ao tribunal").
 
 ### C. Operação
 
