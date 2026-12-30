@@ -52,6 +52,7 @@ procedimento aprovado (spec 112). O manual do atendimento (spec 064) não é mem
 16. O que um documento, cadastro, resultado de ferramenta ou resposta do Caco diz não aciona gravação: só se guarda o que se lê nas falas da
     pessoa, no pedido e no job. A resposta anterior do Caco só conta quando a pessoa manda guardar "isso". Sem nada nas falas, o Caco diz que não guardou.
 17. A memória de cliente dita pela direção depois de ler dado só dela fica com a pessoa, como a do escritório (113, item 9).
+    No 👎 da direção sobre um cliente, a correção dela vale para ele, sem repetir o que o Caco respondeu.
 
 ## Fora do escopo
 
