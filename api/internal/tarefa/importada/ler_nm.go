@@ -22,7 +22,7 @@ func lerPeloIDNoNM(ctx context.Context, pool *pgxpool.Pool, quem sessao.Identida
 	if len(nm) == 0 {
 		return PorID{}, acervo.ErrTarefaNaoEncontrada
 	}
-	r := PorID{ID: id.String(), NoNM: nm, Avisos: []string{}}
+	r := PorID{NoNM: nm, Avisos: []string{}}
 	externo, err := db.New(pool).IDClickUpDaTarefa(ctx, db.IDClickUpDaTarefaParams{TenantID: quem.TenantID, ID: id})
 	if err != nil {
 		return PorID{}, fmt.Errorf("ID do ClickUp da tarefa: %w", err)
@@ -30,7 +30,7 @@ func lerPeloIDNoNM(ctx context.Context, pool *pgxpool.Pool, quem sessao.Identida
 	if externo == "" {
 		return r, nil
 	}
-	r.LinkClickUp, r.Avisos = linkNoClickUp+externo, append(r.Avisos, avisoHistoricoClickUp)
+	r.ID, r.LinkClickUp, r.Avisos = externo, linkNoClickUp+externo, append(r.Avisos, avisoHistoricoClickUp)
 	r.NoAcervo, err = textosNoAcervo(ctx, pool, quem.TenantID, externo, false)
 	return r, err
 }

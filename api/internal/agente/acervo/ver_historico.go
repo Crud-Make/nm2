@@ -22,7 +22,9 @@ var VerHistoricoDoCliente = ia.Ferramenta{
 		"feito com data, quem fez e link, as tarefas abertas com os responsáveis e há quantos dias cada uma está parada, as " +
 		"pendências, os documentos que faltam, os prazos (faltamDias negativo é vencido), as próximas audiências e os processos. " +
 		"total 0 é que não há nada; foraDaLista é quantos itens não couberam; naoLido é o que não deu para ler agora, e " +
-		"\"feito (x)\" nele é o feito que veio sem x. Mais de uma pasta para o termo volta só candidatos; só leitura",
+		"\"feito (x)\" nele é o feito que veio sem x. pasta.restrito é cliente com processamento travado: repita o aviso, nunca " +
+		"diga que não há histórico; pasta.processamentoTravado é a direção vendo um cliente travado: diga que ele está. Mais de " +
+		"uma pasta para o termo volta só candidatos; só leitura",
 	Esquema: json.RawMessage(`{"type":"object","additionalProperties":false,"required":["cliente"],"properties":{
 		"cliente":{"type":"string","minLength":2,"maxLength":200,"description":"nome, CPF ou número do processo do cliente, ou o link de um dos candidatos"}}}`),
 }
@@ -42,7 +44,8 @@ e quem fez cada providência. O que vier em naoLido não foi lido: diga isso, nu
 diga o nome e o link de cada um e pergunte qual é; escolhido, chame de novo com o link dele. Histórico completo de uma
 demanda: ver_tarefa_clickup com o idClickUp dela ou, sem ele, com o ID que vem depois de "aberto=" no link.
 Pergunta com ID de tarefa, do ClickUp (ex.: 86adx58y4) ou do NM: chame ver_tarefa_clickup com o ID e responda pelo
-registro dela, que é a tarefa inteira e exata (sem ela, consultar_acervo com o ID literal).`
+registro dela, que é a tarefa inteira e exata (sem ela, consultar_acervo com o ID literal). O fonteId e o ID do NM não vão
+escritos na resposta: só dentro do link.`
 
 const (
 	// limiteVerHistorico cabe no laço do chat (equipe.Timeout): são só leituras no banco.

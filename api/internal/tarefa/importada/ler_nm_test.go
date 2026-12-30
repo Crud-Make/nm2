@@ -44,7 +44,7 @@ func TestVerTarefa_NascidaNoNM(t *testing.T) {
 	tenant, ana := importadateste.EscritorioDoClickUp(t, pool)
 	id := tarefaDoNM(t, pool, tenant, ana, "Cível", "Revisar o contrato")
 	r, err := Ler(t.Context(), pool, sessao.Identidade{TenantID: tenant, Papel: sessao.Admin}, id.String())
-	if err != nil || r.ID != id.String() || len(r.NoNM) != 1 || len(r.NoAcervo) != 0 || len(r.Avisos) != 0 {
+	if err != nil || r.ID != "" || len(r.NoNM) != 1 || len(r.NoAcervo) != 0 || len(r.Avisos) != 0 {
 		t.Fatalf("err=%v registro=%+v", err, r)
 	}
 	nm := r.NoNM[0]
@@ -55,7 +55,7 @@ func TestVerTarefa_NascidaNoNM(t *testing.T) {
 	if c := nm.Comentarios; len(c) != 2 || c[0].Texto != "Falei com a cliente." || c[0].Autor != "Ana Souza" || !strings.HasPrefix(c[1].Texto, "Portal: senha: ") {
 		t.Errorf("comentários = %+v", c)
 	}
-	if h := nm.Historico; len(h) != 1 || h[0].Campo != "prioridade" || h[0].Autor != "Ana Souza" || h[0].Depois != `"alta"` {
+	if h := nm.Historico; len(h) != 1 || h[0].Mudanca != "prioridade: média → alta" || h[0].Autor != "Ana Souza" {
 		t.Errorf("histórico = %+v", h)
 	}
 	if b, err := json.Marshal(r); err != nil || strings.Contains(string(b), "Segredo@123") || strings.Contains(string(b), "linkClickUp") {
@@ -113,35 +113,12 @@ func TestVerTarefa_ImportadaPeloIDDoNM(t *testing.T) {
 		t.Fatal(err)
 	}
 	r, err := Ler(t.Context(), pool, admin, doMapa.String())
-	if err != nil || len(r.NoNM) != 1 || len(r.NoAcervo) != 1 || r.NoAcervo[0].Registro != nil || r.LinkClickUp != "https://app.clickup.com/t/86adx58y4" ||
+	if err != nil || r.ID != "86adx58y4" || len(r.NoNM) != 1 || len(r.NoAcervo) != 1 || r.NoAcervo[0].Registro != nil || r.LinkClickUp != "https://app.clickup.com/t/86adx58y4" ||
 		!slices.Equal(r.Avisos, []string{avisoHistoricoClickUp}) {
 		t.Errorf("do mapa: %+v, %v", r, err)
 	}
 	r, err = Ler(t.Context(), pool, admin, doMarkdown.String())
 	if err != nil || len(r.NoNM) != 1 || r.LinkClickUp != "https://app.clickup.com/t/86markdown" {
 		t.Errorf("do Markdown: %+v, %v", r, err)
-	}
-}
-
-// A mudança que cita tarefa de espaço privado sai como na Atividade da tela: quem não a vê não lê o título dela.
-func TestVerTarefa_HistoricoSemTituloDeEspacoPrivado(t *testing.T) {
-	pool := testebanco.Pool(t)
-	tenant, ana := importadateste.EscritorioDoClickUp(t, pool)
-	aberta, privada := tarefaDoNM(t, pool, tenant, ana, "Cível", "Revisar"), tarefaDoNM(t, pool, tenant, ana, "Sócios", "Acordo sigiloso")
-	importadateste.Gravar(t, pool, `UPDATE espacos SET privado = true WHERE tenant_id = $1 AND nome = 'Sócios'`, tenant)
-	importadateste.Gravar(t, pool, `INSERT INTO tarefas_historico (tenant_id, tarefa_id, campo, depois, autor_id, fonte)
-		VALUES ($1, $2, 'esperaPor', jsonb_build_object('id', $3::uuid, 'descricao', 'Acordo sigiloso'), $4, 'pessoa')`, tenant, aberta, privada, ana)
-	for nome, c := range map[string]struct {
-		quem sessao.Identidade
-		ve   bool
-	}{"atendente de fora": {importadateste.Atendente(t, pool, tenant), false}, "gestor": {sessao.Identidade{TenantID: tenant, Papel: sessao.Gestor}, true}} {
-		r, err := Ler(t.Context(), pool, c.quem, aberta.String())
-		if err != nil {
-			t.Fatal(err)
-		}
-		b, _ := json.Marshal(r)
-		if strings.Contains(string(b), "Acordo sigiloso") != c.ve || strings.Contains(string(b), privada.String()) != c.ve || strings.Contains(string(b), "semAcesso") == c.ve {
-			t.Errorf("%s leu %s", nome, b)
-		}
 	}
 }

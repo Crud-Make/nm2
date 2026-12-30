@@ -32,14 +32,12 @@ type anexoNoNM struct {
 	GravadoEm time.Time `json:"gravadoEm"`
 }
 
-// mudancaNoNM é uma linha do histórico gravado no NM (tarefas_historico, 0135:228), antes e depois como o JSON gravado.
+// mudancaNoNM é uma linha do histórico gravado no NM (tarefas_historico, 0135:228), dita com os nomes no lugar dos ids.
 type mudancaNoNM struct {
-	Campo  string    `json:"campo"`
-	Antes  string    `json:"antes,omitempty"`
-	Depois string    `json:"depois,omitempty"`
-	Autor  string    `json:"autor,omitempty"`
-	Fonte  string    `json:"fonte"`
-	Em     time.Time `json:"em"`
+	Mudanca string    `json:"mudanca"`
+	Autor   string    `json:"autor,omitempty"`
+	Fonte   string    `json:"fonte"`
+	Em      time.Time `json:"em"`
 }
 
 // lerItens põe na tarefa os comentários, os anexos e o histórico, nessa prioridade na cota.
@@ -62,7 +60,11 @@ func lerItens(ctx context.Context, pool *pgxpool.Pool, quem sessao.Identidade, t
 	if err := mascararHistorico(ctx, pool, quem, hs); err != nil {
 		return fmt.Errorf("itens da tarefa: %w", err)
 	}
-	t.Historico, t.HistoricoAntigoDeFora = maisRecentes(hs, cota, lerMudanca)
+	nomes, err := nomesDasMudancas(ctx, pool, tenant, hs)
+	if err != nil {
+		return fmt.Errorf("itens da tarefa: %w", err)
+	}
+	t.Historico, t.HistoricoAntigoDeFora = maisRecentes(hs, cota, nomes.lerMudanca)
 	return nil
 }
 
@@ -109,9 +111,8 @@ func lerAnexo(l db.AnexosRecentesRow) (anexoNoNM, int32, string) {
 	return a, l.Total, a.Nome
 }
 
-// lerMudanca lê a mudança mascarada, o total e o antes e depois, que contam na cota.
-func lerMudanca(l db.HistoricoRecenteRow) (mudancaNoNM, int32, string) {
-	m := conhecimento.MascararCredenciais
-	h := mudancaNoNM{Campo: m(l.Campo), Antes: m(l.Antes), Depois: m(l.Depois), Autor: m(l.Autor), Fonte: l.Fonte, Em: l.Em.Time}
-	return h, l.Total, h.Antes + h.Depois
+// lerMudanca lê a mudança já com os nomes e mascarada, o total e a frase, que conta na cota.
+func (n nomesDoHistorico) lerMudanca(l db.HistoricoRecenteRow) (mudancaNoNM, int32, string) {
+	h := mudancaNoNM{Mudanca: n.frase(l), Autor: conhecimento.MascararCredenciais(l.Autor), Fonte: l.Fonte, Em: l.Em.Time}
+	return h, l.Total, h.Mudanca
 }

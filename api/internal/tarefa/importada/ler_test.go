@@ -43,7 +43,7 @@ func TestVerTarefa_ImportadaCompletaEmOrdemEMascarada(t *testing.T) {
 	if strings.Contains(c[2].Texto, "Segredo@123") || !strings.Contains(c[2].Texto, "senha: ") {
 		t.Fatalf("senha sem máscara: %q", c[2].Texto)
 	}
-	if len(nm.Anexos) != 1 || nm.Anexos[0].Nome != "CNIS Maria.pdf" || len(nm.Historico) != 1 || nm.Historico[0].Campo != "descricao" {
+	if len(nm.Anexos) != 1 || nm.Anexos[0].Nome != "CNIS Maria.pdf" || len(nm.Historico) != 1 || nm.Historico[0].Mudanca != "nome: vazio → Pedir CNIS da Maria" {
 		t.Fatalf("anexos=%+v histórico=%+v", nm.Anexos, nm.Historico)
 	}
 	if r.LinkClickUp != "https://app.clickup.com/t/86adx58y4" || !slices.Contains(r.Avisos, avisoHistoricoClickUp) {
