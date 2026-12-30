@@ -20,9 +20,9 @@ var VerOperacao = ia.Ferramenta{
 		"resolver hoje), riscos, pendencias (as abertas nas pastas da Controladoria, a mais antiga primeiro), documentos (o que falta em cada " +
 		"pasta e nos checklists das tarefas abertas, o mais antigo primeiro), audiencias (todas as próximas, com tipo e local, sem limite de dias), carteira (quantos e quais clientes, " +
 		"processos ativos e tarefas abertas, com quem estão, os sem responsável primeiro) e prazos (o que vence entre de e ate: prazo de " +
-		"processo, tarefa e audiência). Com termo, qualquer assunto traz só o daquele cliente, processo ou título, e o total é só dele. Em " +
+		"processo, tarefa e audiência; com período, também a agenda dele: tarefa marcada, reunião e retorno prometido a cliente). Com termo, qualquer assunto traz só o daquele cliente, processo ou título, e o total é só dele. Em " +
 		"processos, hoje e riscos, prazo de processo vai no máximo até amanhã e audiência até 7 dias, e janela diz até que dia leu e qual é o " +
-		"próximo prazo depois disso; pergunta com período é o assunto prazos, com de e ate. A parte com continuaEm tem mais itens: para vê-los, " +
+		"próximo prazo depois disso; pergunta com período, ou de outro dia que não hoje, é o assunto prazos, com de e ate. A parte com continuaEm tem mais itens: para vê-los, " +
 		"repita o pedido com parte, que é o nome dela, e aPartirDe, que é o continuaEm; só leitura (specs 110, 115 e 116)",
 	Esquema: json.RawMessage(`{"type":"object","additionalProperties":false,"required":["assunto"],"properties":{
 		"assunto":{"type":"string","enum":["aguardando","atrasadas","prioritarias","paradas","processos","responsavel","hoje","riscos","pendencias","documentos","audiencias","carteira","prazos"]},

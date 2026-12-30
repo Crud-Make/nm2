@@ -15,8 +15,11 @@ const (
 	maxNoAviso = 5
 )
 
-// particulas ficam fora do nome procurado: quem escreve de ouvido troca ou esquece.
-var particulas = []string{"de", "da", "do", "das", "dos", "e"}
+// tratamentos vão na frente do nome de quem se fala e não estão no cadastro.
+var tratamentos = []string{"sr", "sra", "dr", "dra", "seu", "dona", "senhor", "senhora", "doutor", "doutora"}
+
+// Particulas ficam fora do nome procurado: quem escreve de ouvido troca ou esquece.
+var Particulas = slices.Concat([]string{"de", "da", "do", "das", "dos", "e"}, tratamentos)
 
 // palavra é uma palavra do nome nas formas que se comparam.
 type palavra struct {
@@ -36,7 +39,19 @@ type Achado struct {
 
 // Ler separa o nome procurado em palavras, sem as partículas.
 func Ler(s string) Termo {
-	return slices.DeleteFunc(palavras(s), func(p palavra) bool { return slices.Contains(particulas, p.igual) })
+	return slices.DeleteFunc(palavras(s), func(p palavra) bool { return slices.Contains(Particulas, p.igual) })
+}
+
+// SemTratamento tira o "dona" ou o "dr." da frente do nome procurado.
+func SemTratamento(s string) string {
+	for {
+		s = strings.TrimSpace(s)
+		primeira, resto, _ := strings.Cut(s, " ")
+		if resto == "" || !slices.Contains(tratamentos, semAcento(strings.TrimRight(primeira, "."))) {
+			return s
+		}
+		s = resto
+	}
 }
 
 // Em diz se todas as palavras do nome estão no texto, em qualquer ordem, e como estão escritas lá.

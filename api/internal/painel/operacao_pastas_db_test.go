@@ -307,8 +307,8 @@ func TestOperacao_TermoSemNada(t *testing.T) {
 	}
 }
 
-// Nome escrito de ouvido, em qualquer assunto, diz qual é o cliente parecido; o que existe como foi escrito, ativo ou arquivado, e só
-// não tem nada no assunto, não vira outro.
+// Nome escrito de ouvido, em qualquer assunto, diz qual é o cliente parecido; o que existe como foi escrito, e só não tem nada no assunto,
+// não vira outro, e a pasta arquivada é dita.
 func TestOperacao_NomeParecidoNoAssunto(t *testing.T) {
 	m := montarHoje(t)
 	m.pendenciaDe(t, m.a, m.pasta(t, m.a, "Quitéria Umbuzeiro", nil, nil, false), "outro", "Assinar", 3, false)
@@ -318,7 +318,7 @@ func TestOperacao_NomeParecidoNoAssunto(t *testing.T) {
 	m.pendenciaDe(t, m.a, m.pasta(t, m.a, "Luis Arquivado", nil, nil, false), "outro", "Assinar", 3, false)
 	m.pasta(t, novoTenant(t, m.pool), "Teodora Catingueira", nil, nil, false)
 	for termo, parecido := range map[string]string{
-		"Quiteria Umbuseiro": "Quitéria Umbuzeiro", "Bras Fictício": "", "Luiz Arquivado": "",
+		"Quiteria Umbuseiro": "Quitéria Umbuzeiro", "Dona Quiteria Umbuseiro": "Quitéria Umbuzeiro", "Bras Fictício": "", "Luiz Arquivado": "arquivada a pasta de Luiz Arquivado",
 		"Teodora Catinguera": "", // o parecido é de outro escritório
 	} {
 		v := m.ver(t, "admin", OperacaoPendencias, "todos", termo)

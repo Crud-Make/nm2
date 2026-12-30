@@ -36,7 +36,8 @@ func TestOperacao_NomeParecido(t *testing.T) {
 		{"Bras", 1, 0, 0, ""},
 		{"umbuzeiro", 1, 0, 0, ""},
 		{"Maria Jurema", 0, 0, 0, ""},
-		{"Gerson Barauna", 0, 0, 0, ""},
+		{"Gerson Barauna", 0, 0, 0, "arquivada a pasta de Gerson Baraúna"},
+		{"dona Umbuzeiro", 1, 0, 0, ""},
 		{"Gonsalves", 0, 0, 0, ""},
 		{"5001235-17.2026.4.04.7100", 0, 0, 0, ""},
 	} {
@@ -48,7 +49,7 @@ func TestOperacao_NomeParecido(t *testing.T) {
 		if c.visao == "" && strings.Contains(v.Visao, "Não achei") || !strings.Contains(v.Visao, c.visao) {
 			t.Errorf("%q: visão = %q, quer %q", c.termo, v.Visao, c.visao)
 		}
-		if (tem == [3]int{}) != (v.Vazio == nadaComOTermo) {
+		if (tem == [3]int{}) != (v.Vazio != "") {
 			t.Errorf("%q: vazio = %q com %v", c.termo, v.Vazio, tem)
 		}
 	}
@@ -73,5 +74,32 @@ func TestOperacao_ParecidoSoComTudoLido(t *testing.T) {
 func TestNomesAchados_SemONome(t *testing.T) {
 	if ns := nomesAchados([]string{"Mandakaru"}, []ItemOperacao{{Nome: "5001234", Cliente: "Maria"}}); len(ns) != 0 {
 		t.Errorf("nomes = %v", ns)
+	}
+}
+
+// Spec 116, item 31: a pasta arquivada com o nome procurado é dita, com quem respondia por ela e o link, também quando há tarefa dele; a
+// ativa de mesmo nome não puxa o aviso, e a de outro escritório não aparece.
+func TestOperacao_PastaArquivada(t *testing.T) {
+	m := novaMesaOperacao(t)
+	ana, beto := m.sessoes["ana"].UsuarioID, m.sessoes["beto"].UsuarioID
+	ivo := m.pasta(t, m.a, "Ivo Prates", ana, beto, true)
+	m.pasta(t, m.a, "Jurema Sem Ninguém", nil, nil, true)
+	m.pasta(t, m.a, "Teodoro Ativo", ana, nil, false) // "ativo" tem "ivo" dentro e não é o Ivo
+	m.pasta(t, m.a, "Teodoro Arquivado", ana, nil, true)
+	m.pasta(t, m.sessoes["outro"].TenantID, "Zacarias Alheio", nil, nil, true)
+	doIvo := "Está arquivada a pasta de Ivo Prates (advogado Ana, estagiário Beto, /controladoria/" + ivo.String() + ")"
+	for termo, quer := range map[string]string{"Ivo": doIvo, "Seu Ivo": doIvo, "Dr. Ivo Prates": doIvo, "senhora Jurema": "Jurema Sem Ninguém (sem responsável, ",
+		"Teodoro": "", "Zacarias": ""} {
+		v := m.ver(t, "beto", OperacaoResponsavel, "", termo)
+		if tem := strings.Contains(v.Visao, "arquivada"); tem != (quer != "") || !strings.Contains(v.Visao, quer) || tem && v.Vazio == nadaComOTermo {
+			t.Errorf("%q: visão = %q, vazio = %q", termo, v.Visao, v.Vazio)
+		}
+	}
+	if v := m.ver(t, "beto", OperacaoDocumentos, "", "dona Ivo"); !strings.Contains(v.Vazio, doIvo) || !strings.Contains(v.Vazio, "histórico do cliente") {
+		t.Errorf("documentos do arquivado = %q", v.Vazio)
+	}
+	m.tarefaAberta(t, m.a, "Devolver os originais", beto, ivo, nil, "pendente")
+	if v := m.ver(t, "beto", OperacaoResponsavel, "", "Ivo"); v.parte(t, "tarefas abertas").Total != 1 || !strings.Contains(v.Visao, doIvo) || v.Vazio != "" {
+		t.Errorf("com tarefa dele = %+v", v)
 	}
 }

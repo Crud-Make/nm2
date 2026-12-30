@@ -22,6 +22,9 @@ const nadaComOTermo = "Nada encontrado: toda palavra do termo precisa estar no n
 const nadaDoTermoNoAssunto = "Nada encontrado com esse termo neste assunto, o que não quer dizer que o escritório esteja sem pendência. Toda palavra " +
 	"do termo precisa estar no cliente, no processo ou no título; se foi outra junto, procure de novo só com o nome ou o número."
 
+// soArquivada é o vazio de quem só tem a pasta arquivada, que a visão diz.
+const soArquivada = "Nada além da pasta arquivada."
+
 const semTermo = RecusaDaOperacao("Diga o nome do cliente, o número do processo ou o assunto da tarefa.")
 
 // filtrarPeloTermo vale para todo assunto menos o responsavel, em que cada leitura procura nos campos dela; sem termo, nada muda.
@@ -39,16 +42,17 @@ func filtrarPeloTermo(l *leituraDaOperacao, p PedidoDaOperacao) error {
 	return nil
 }
 
-// nomeParecido diz qual pasta tem o nome quase igual ao do termo quando nenhuma o tem como foi escrito. Não troca o nome sozinho:
-// o cliente certo pode só não ter nada neste assunto.
+// nomeParecido diz qual pasta tem o nome quase igual ao do termo quando nenhuma o tem como foi escrito, ou que a que tem está arquivada. Não
+// troca o nome sozinho: o cliente certo pode só não ter nada neste assunto.
 func nomeParecido(ctx context.Context, l *leituraDaOperacao, termo string) (aviso string) {
 	l.tentar(ctx, "nomes parecidos", func(ctx context.Context) error {
 		ativas, err := controladoria.BuscarPasta(ctx, l.Banco, l.quem.TenantID, termo)
-		if err != nil || len(ativas) > 0 {
+		if err != nil || len(comONome(ativas, termo)) > 0 {
 			return err
 		}
-		arquivadas, err := controladoria.BuscarPastaArquivada(ctx, l.Banco, l.quem.TenantID, termo)
-		if err != nil || len(arquivadas) > 0 {
+		arquivada, err := avisoDaArquivada(ctx, l, termo)
+		if err != nil || arquivada != "" {
+			aviso = " " + arquivada
 			return err
 		}
 		ps, err := controladoria.PastasParecidas(ctx, l.Banco, l.quem.TenantID, termo)
@@ -95,13 +99,17 @@ func (l *leituraDaOperacao) verResponsavel(ctx context.Context, termo string) er
 	}
 	l.out.Vazio = nadaComOTermo
 	lerPastas(ctx, l)
-	if len(procurarEmTudo(ctx, l, ps)) > 0 || arquivadaOuSemResposta(ctx, l, termo) {
-		return nil
+	achados := procurarEmTudo(ctx, l, ps)
+	if !slices.ContainsFunc(achados, func(it ItemOperacao) bool { return strings.HasPrefix(it.Link, linkDaPasta) }) {
+		dizerArquivada(ctx, l, termo)
+	}
+	if len(achados) > 0 || l.out.Vazio == soArquivada || len(l.out.NaoResponderam) > 0 {
+		return nil // o nome exato existe, ou não dá para dizer que não
 	}
 	// a palavra vai como foi escrita, com o ç, que diz o som; a que o exato ignora continua de fora
 	escritas := slices.DeleteFunc(strings.Fields(termo), func(p string) bool { return len(palavrasDoTermo(p)) == 0 })
 	l.out.Partes = []ParteDaOperacao{}
-	if achados := procurarEmTudo(ctx, l, []string{parecido + strings.Join(escritas, " ")}); len(achados) > 0 {
+	if achados = procurarEmTudo(ctx, l, []string{parecido + strings.Join(escritas, " ")}); len(achados) > 0 {
 		l.out.Visao += ". " + nome.Aviso(termo, nomesAchados(escritas, achados))
 	}
 	return nil
@@ -127,15 +135,15 @@ func procurarEmTudo(ctx context.Context, l *leituraDaOperacao, ps []string) (ach
 	return achados
 }
 
-// arquivadaOuSemResposta barra a segunda tentativa quando o nome exato pode existir: numa pasta arquivada, que as partes não
-// mostram, ou numa leitura que não respondeu.
-func arquivadaOuSemResposta(ctx context.Context, l *leituraDaOperacao, termo string) bool {
-	var ps []controladoria.PastaAchada
-	l.tentar(ctx, "pastas arquivadas", func(ctx context.Context) (err error) {
-		ps, err = controladoria.BuscarPastaArquivada(ctx, l.Banco, l.quem.TenantID, termo)
+// dizerArquivada põe na visão a pasta arquivada com o termo, que as partes não mostram (spec 116, item 31).
+func dizerArquivada(ctx context.Context, l *leituraDaOperacao, termo string) {
+	l.tentar(ctx, "pastas arquivadas", func(ctx context.Context) error {
+		aviso, err := avisoDaArquivada(ctx, l, termo)
+		if aviso != "" {
+			l.out.Visao, l.out.Vazio = l.out.Visao+". "+aviso, soArquivada
+		}
 		return err
 	})
-	return len(ps) > 0 || len(l.out.NaoResponderam) > 0
 }
 
 // nomesAchados são os nomes usados no lugar do termo: o do cliente inteiro, que separa dois parecidos; sem cliente, só as
@@ -165,7 +173,7 @@ func (l *leituraDaOperacao) pastasCom(ctx context.Context, ps []string) (itens [
 	for _, c := range pg.Itens {
 		if casa(ps, c.Nome) {
 			itens = append(itens, ItemOperacao{Nome: "Pasta de " + c.Nome, Motivos: []string{"responde pela pasta"},
-				Link: "/controladoria/" + c.ID, donos: donosDaPasta(c), cliente: idDe(c.ID)})
+				Link: linkDaPasta + c.ID, donos: donosDaPasta(c), cliente: idDe(c.ID)})
 		}
 	}
 	return itens, err
@@ -244,9 +252,8 @@ func donosDaPasta(c controladoria.ClienteDaCarteira) []pgtype.UUID {
 	return out
 }
 
-// particulas ligam ou tratam os nomes, e quem pergunta as troca ou esquece. A outra palavra curta é nome: sem o "Sá", "Maria Sá" traria
-// todas as Marias.
-var particulas = []string{"a", "o", "e", "x", "as", "os", "de", "da", "do", "das", "dos", "em", "na", "no", "ao", "vs", "sr", "dr", "sra", "dra"}
+// particulas são as do nome e as que ligam o título. A outra palavra curta é nome: sem o "Sá", "Maria Sá" traria todas as Marias.
+var particulas = slices.Concat(nome.Particulas, []string{"a", "o", "x", "as", "os", "em", "na", "no", "ao", "vs"})
 
 // palavrasDoTermo deixa fora as partículas.
 func palavrasDoTermo(termo string) []string {

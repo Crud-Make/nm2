@@ -32,6 +32,9 @@ func TestBuscarPasta_CNJNomeEArquivada(t *testing.T) {
 	}{
 		{"5001234-17.2026.4.04.7100", []string{"João Conceição a"}, nil},
 		{"JOAO conceicao", []string{"João Conceição a"}, nil},
+		{"Seu Dr. João", []string{"João Conceição a"}, nil},
+		{"dona rosalia", nil, []string{"Rosália Prado"}},
+		{"Dona", nil, nil},
 		{"%", []string{"100% Frete"}, nil},
 		{"_", nil, nil},
 		{`\`, nil, nil},
