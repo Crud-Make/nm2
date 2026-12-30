@@ -127,7 +127,7 @@ func (c *Cliente) iniciar(ctx context.Context) error {
 func (c *Cliente) rpc(ctx context.Context, metodo string, params any, saida any) error {
 	var r struct {
 		Result json.RawMessage `json:"result"`
-		Error  *struct { // sem o message, que na validação do MCP repete os argumentos
+		Error  *struct {       // sem o message, que na validação do MCP repete os argumentos
 			Code int `json:"code"`
 		} `json:"error"`
 	}

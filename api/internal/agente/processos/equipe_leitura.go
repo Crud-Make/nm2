@@ -23,8 +23,10 @@ const (
 		"outro nome; não afirme que não há processo."
 	maisDeUm       = "Mais de um processo casa com isso; mostre estes e pergunte qual: "
 	falhaDeLeitura = "Não consegui ler os processos agora."
-	andamentos     = 5
-	maxParados     = 30
+	// origemProcessos: nome de cliente, parte contrária e resumo de movimentação são texto de gente e de tribunal.
+	origemProcessos = "processos do escritório"
+	andamentos      = 5
+	maxParados      = 30
 )
 
 // lista são os processos achados; as contagens vêm antes porque a voz corta o fim.
@@ -70,10 +72,11 @@ func (v *vez) buscar(ctx context.Context, ch ia.Chamada) ia.Resultado {
 	}
 	pg, err := processo.ListarProcessos(ctx, v.e.pool, v.p.Quem.TenantID, processo.Filtro{Busca: strings.TrimSpace(e.Busca)})
 	out := lista{TemMais: pg.Proximo != "", Processos: itens(pg.Itens)}
-	if len(pg.Itens) == 0 {
+	if len(pg.Itens) == 0 { // só a orientação do sistema, que dentro do delimitador não valeria
 		out.Aviso = naoAchou
+		return equipe.Devolver(ctx, ch.Nome, v.p.Quem.TenantID, out, err, falhaDeLeitura)
 	}
-	return equipe.Devolver(ctx, ch.Nome, v.p.Quem.TenantID, out, err, falhaDeLeitura)
+	return equipe.DevolverConteudo(ctx, ch.Nome, v.p.Quem.TenantID, origemProcessos, out, err, falhaDeLeitura)
 }
 
 // parados lê todos antes de cortar: a página da tela vem na ordem do cadastro e deixaria de fora o mais parado.
@@ -81,7 +84,7 @@ func (v *vez) parados(ctx context.Context) ia.Resultado {
 	ps, err := processo.ListarTodos(ctx, v.e.pool, v.p.Quem.TenantID, processo.Filtro{Situacao: processo.Ativo, SoParados: true})
 	slices.SortStableFunc(ps, func(a, b processo.Processo) int { return cmp.Compare(b.DiasParado, a.DiasParado) })
 	out := lista{Total: len(ps), TemMais: len(ps) > maxParados, Processos: itens(ps[:min(len(ps), maxParados)])}
-	return equipe.Devolver(ctx, ListarParados.Nome, v.p.Quem.TenantID, out, err, falhaDeLeitura)
+	return equipe.DevolverConteudo(ctx, ListarParados.Nome, v.p.Quem.TenantID, origemProcessos, out, err, falhaDeLeitura)
 }
 
 // calcularPrazo conta o prazo com o calendário forense do sistema; o erro diz ao modelo o campo que falta.
@@ -129,7 +132,7 @@ func (v *vez) ver(ctx context.Context, ch ia.Chamada) ia.Resultado {
 			out.Prazos = append(out.Prazos, prazo{p.ID.String(), data(p.DataLimite), lido(m)})
 		}
 	}
-	return equipe.Devolver(ctx, ch.Nome, v.p.Quem.TenantID, out, err, falhaDeLeitura)
+	return equipe.DevolverConteudo(ctx, ch.Nome, v.p.Quem.TenantID, origemProcessos, out, err, falhaDeLeitura)
 }
 
 // oQueE é o que a leitura diz da movimentação; vazio enquanto não foi lida.
@@ -180,7 +183,8 @@ func AcharProcesso(ctx context.Context, pool *pgxpool.Pool, tenant pgtype.UUID, 
 		for i, p := range pg.Itens {
 			ns[i] = comQuemE(p)
 		}
-		return processo.Ficha{}, maisDeUm + strings.Join(ns, "; ") + ".", nil
+		achados, _ := ia.Conteudo(origemProcessos, strings.Join(ns, "; "))
+		return processo.Ficha{}, maisDeUm + achados, nil
 	}
 	f, err := processo.VerFicha(ctx, pool, tenant, pg.Itens[0].ID)
 	return f, "", err

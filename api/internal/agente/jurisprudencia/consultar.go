@@ -149,7 +149,8 @@ func (c *Consulta) executar(ctx context.Context, p equipe.Pedido, ch ia.Chamada)
 	case errors.Is(err, ErrVoltouVazia):
 		frase = naoProva
 	}
-	return equipe.Devolver(equipe.ComRegistro(ctx, nil), ch.Nome, p.Quem.TenantID, texto, err, frase) // chamar já registrou
+	r := equipe.Devolver(equipe.ComRegistro(ctx, nil), ch.Nome, p.Quem.TenantID, texto, err, frase) // chamar já registrou
+	return equipe.Delimitar(ctx, ch.Nome, p.Quem.TenantID, "jurisprudência dos tribunais", r)
 }
 
 func foraDoEsquema(campo string, v any) bool {

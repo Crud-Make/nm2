@@ -22,6 +22,7 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/orquestrador"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/chaves"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/fala"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
 	mcpleis "github.com/Crud-Make/nm2/api/internal/plataforma/leis"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/rota"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
@@ -63,7 +64,8 @@ func textoDaLei(ctx context.Context, l leisDaVoz, pergunta, norma, artigo string
 	case strings.TrimSpace(txt) == "":
 		return leiNaoAchada, nil
 	}
-	return cacoproativo.Cortar(txt, 1500) + "\nCite a norma, o artigo e a fonte acima; nada além disso.", nil
+	lido := equipe.Delimitar(ctx, "buscar_lei", pgtype.UUID{}, "legislação oficial", ia.Resultado{Conteudo: txt})
+	return cacoproativo.Cortar(lido.Conteudo, 1500) + "\nCite a norma, o artigo e a fonte acima; nada além disso.", nil
 }
 
 // Conversa por voz ao vivo com o Caco (spec 081): sessão efêmera da Realtime API, ferramentas de leitura e a transcrição.

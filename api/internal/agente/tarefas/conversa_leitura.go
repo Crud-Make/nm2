@@ -16,7 +16,7 @@ const naoAchou = "Não achei, ou a pessoa não tem acesso."
 
 func (v *vez) listarListas(ctx context.Context) ia.Resultado {
 	es, err := tarefa.Arvore(ctx, v.c.pool, v.p.Quem, false)
-	return equipe.Devolver(ctx, ListarListas.Nome, v.p.Quem.TenantID, map[string]any{"espacos": es}, err, "Não consegui ler o ClickNM agora.")
+	return equipe.DevolverConteudo(ctx, ListarListas.Nome, v.p.Quem.TenantID, "listas do ClickNM", map[string]any{"espacos": es}, err, "Não consegui ler o ClickNM agora.")
 }
 
 // tarefaLida é a tarefa da lista com o nome do cliente dela, que a tela não mostra ali.
@@ -64,7 +64,7 @@ func (v *vez) verStatus(ctx context.Context, ch ia.Chamada) ia.Resultado {
 		return equipe.Recusar(ctx, ch.Nome, v.p.Quem.TenantID, "Entrada inválida: donoTipo (espaco, pasta ou lista) e id.")
 	}
 	st, err := tarefa.VerStatus(ctx, v.c.pool, v.p.Quem, e.DonoTipo, id)
-	return equipe.Devolver(ctx, ch.Nome, v.p.Quem.TenantID, st, err, naoAchou)
+	return equipe.DevolverConteudo(ctx, ch.Nome, v.p.Quem.TenantID, "status do ClickNM", st, err, naoAchou)
 }
 
 // verLigacao devolve só o parecer: a transcrição e o áudio não vão ao modelo.

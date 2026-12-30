@@ -91,10 +91,11 @@ func Executar(ctx context.Context, cli *mcp.Cliente, p equipe.Pedido, c ia.Chama
 	frase := "Não consegui consultar a legislação agora; diga isso à pessoa."
 	var recusa mcp.Recusa
 	if errors.As(err, &recusa) {
-		frase = "A base de legislação respondeu, mas recusou o pedido: " + recusa.Motivo +
+		motivo, _ := ia.Conteudo("legislação oficial", recusa.Motivo)
+		frase = "A base de legislação respondeu, mas recusou o pedido: " + motivo +
 			" Corrija a chamada por esse motivo; se não der, diga à pessoa o que não foi achado."
 	}
-	return equipe.Devolver(ctx, c.Nome, p.Quem.TenantID, texto, err, frase)
+	return equipe.DevolverConteudo(ctx, c.Nome, p.Quem.TenantID, "legislação oficial", texto, err, frase)
 }
 
 // CorrigirNorma troca, em args, a norma que o servidor não entendeu ("CPC (Lei nº 13.105/2015)") pela que está dentro

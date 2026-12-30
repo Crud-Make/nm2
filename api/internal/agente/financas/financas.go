@@ -98,7 +98,7 @@ func (a *Agente) ResponderEquipe(ctx context.Context, p equipe.Pedido) (equipe.R
 			return equipe.Recusar(ctx, c.Nome, p.Quem.TenantID, "Filtro inválido: tipo administrativo ou judicial; status aguardando, pago ou cancelado.")
 		}
 		l, err := financeiro.ListarRecebimentos(ctx, a.pool, p.Quem.TenantID, e.Tipo, e.Status, p.Agora)
-		return equipe.Devolver(ctx, c.Nome, p.Quem.TenantID, l, err, "Não consegui ler os recebimentos agora.")
+		return equipe.DevolverConteudo(ctx, c.Nome, p.Quem.TenantID, "recebimentos do escritório", l, err, "Não consegui ler os recebimentos agora.")
 	})
 }
 
@@ -145,5 +145,5 @@ func (a *Agente) listarNotas(ctx context.Context, c ia.Chamada, p equipe.Pedido)
 		mes = m
 	}
 	l, err := financeiro.NotasDoMes(ctx, a.pool, t, mes)
-	return equipe.Devolver(ctx, c.Nome, t, l, err, "Não consegui ler quem precisa de nota agora.")
+	return equipe.DevolverConteudo(ctx, c.Nome, t, "notas do mês", l, err, "Não consegui ler quem precisa de nota agora.")
 }
