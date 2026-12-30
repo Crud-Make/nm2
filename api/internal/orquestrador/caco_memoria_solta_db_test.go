@@ -268,6 +268,68 @@ func TestMemoriaSolta_FonteDeAreaPrende(t *testing.T) {
 	}
 }
 
+// O 👎 com a resposta certa põe a correção no lugar da memória do cliente que a resposta repetiu; na dúvida não mexe, e o 👍 devolve a antiga.
+func TestMemoriaSolta_PolegarTrocaAAntiga(t *testing.T) {
+	const naQuinta = "Jandira Umbuzeiro só pode na quinta"
+	for nome, c := range map[string]struct {
+		disse, certa string
+		outra        string
+		troca        bool
+	}{
+		"repetiu a memória":             {"Como combinado em 12/12/2026, a Jandira só pode às 14 horas.", "às 15 horas", "", true},
+		"trouxe duas":                   {"A Jandira só pode às 14h, na quinta.", "às 15h", naQuinta, false},
+		"trouxe uma das duas":           {"A Jandira só pode às 14h.", "ela só pode às 15h", naQuinta, true},
+		"não a trouxe":                  {"Não encontrei o horário dela.", "às 15h", "", false},
+		"corrige outra parte":           {"A Jandira só pode às 14h e o recurso vence em 8 dias.", "o recurso vence em 10 dias", "", false},
+		"uma palavra sozinha não prova": {"A Jandira ficou viúva.", "é casada", "Jandira Umbuzeiro é viúva", false},
+	} {
+		t.Run(nome, func(t *testing.T) {
+			s := novaMemoriaPrivada(t)
+			s.semEspacoPrivado(t)
+			jandira := s.cliente(t, s.e.tenant, "Jandira Umbuzeiro")
+			antes := []string{antesDaJandira}
+			if c.outra != "" {
+				antes = append(antes, c.outra)
+			}
+			for _, texto := range antes {
+				s.guardarDoCliente(t, s.e.tenant, jandira, texto)
+			}
+			msg := s.respostaDoCaco(t, s.e, []string{})
+			s.mudar(t, `UPDATE chat_mensagens SET texto = $2 WHERE id = $1`, msg, c.disse)
+			s.mudar(t, `UPDATE pedidos_agente_interno SET cliente_id = $2 WHERE mensagem_id = $1`, s.e.mensagem, jandira)
+			avaliar := func(nota int16, certa string) (recebe []string, correcoes int) {
+				t.Helper()
+				if _, err := s.avaliacao(anotaNaBase(new(int))).AvaliarResposta(t.Context(), quem(s.e.tenant, s.e.usuario), msg, nota, "", certa); err != nil {
+					t.Fatal(err)
+				}
+				ms, err := memoriasDoContexto(t.Context(), s.pool, quem(s.e.tenant, s.e.outro), jandira, "", memoriasNoContexto)
+				if err != nil {
+					t.Fatal(err)
+				}
+				for _, m := range ms {
+					if m.Tipo == "correcao" {
+						correcoes++
+					} else {
+						recebe = append(recebe, m.Texto)
+					}
+				}
+				slices.Sort(recebe)
+				return recebe, correcoes
+			}
+			slices.Sort(antes)
+			quer := slices.DeleteFunc(slices.Clone(antes), func(m string) bool { return c.troca && m == antesDaJandira })
+			for range 2 { // corrigir de novo troca a correção, não a memória que voltou
+				if recebe, correcoes := avaliar(-1, c.certa); !slices.Equal(recebe, quer) || correcoes != 1 {
+					t.Errorf("depois do 👎 o colega recebe %q e %d correções; quer %q e 1", recebe, correcoes, quer)
+				}
+			}
+			if recebe, correcoes := avaliar(1, ""); !slices.Equal(recebe, antes) || correcoes != 0 {
+				t.Errorf("depois do 👍 o colega recebe %q e %d correções; quer %q", recebe, correcoes, antes)
+			}
+		})
+	}
+}
+
 // Nome escrito errado aqui prenderia à toa sem ninguém ver.
 func TestMemoriaSolta_SoFerramentaQueExiste(t *testing.T) {
 	existe := map[string]bool{acervo.VerHistoricoDoCliente.Nome: true, acervo.VerTarefaClickUp.Nome: true, analise.VerOperacao.Nome: true}

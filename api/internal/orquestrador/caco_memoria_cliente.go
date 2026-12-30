@@ -3,6 +3,7 @@ package orquestrador
 import (
 	"context"
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -13,6 +14,8 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/controladoria"
 	"github.com/Crud-Make/nm2/api/internal/orquestrador/internal/db"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
+	"github.com/Crud-Make/nm2/api/internal/tarefa"
 )
 
 // De que cliente é a conversa e a memória (spec 108): quem decide é o código, pelo nome citado ou pela pasta aberta;
@@ -56,6 +59,54 @@ func (n *Memorias) agoraDoCliente(ctx context.Context, tenant, cliente pgtype.UU
 		return pgtype.UUID{}, err
 	}
 	return cliente, nil
+}
+
+// antigaDoCliente acha a memória do cliente que a correção de uma resposta substitui (spec 116, item 29): a única que a resposta trouxe
+// inteira. Vazio = nenhuma, ou na dúvida: duas, uma palavra sozinha, ou a correção é de outra parte da resposta.
+func antigaDoCliente(ctx context.Context, b db.DBTX, quem sessao.Identidade, cliente pgtype.UUID, disse, certa string) (id pgtype.UUID, err error) {
+	ms, err := memoriasDoContexto(ctx, b, quem, cliente, "", memoriasNoContexto)
+	if err != nil {
+		return id, err
+	}
+	ms = slices.DeleteFunc(ms, func(m memoriaLida) bool {
+		dela := queContam(m.Texto, m.Cliente)
+		return m.ClienteID != cliente || !tiposDeMemoria[m.Tipo] || len(dela) == 0 || !contem(queContam(disse, m.Cliente), dela)
+	})
+	if len(ms) != 1 {
+		return id, nil
+	}
+	dela, correcao := queContam(ms[0].Texto, ms[0].Cliente), queContam(certa, ms[0].Cliente)
+	deOutraParte := temAlguma(correcao, queContam(disse, ms[0].Cliente)) && !temAlguma(correcao, dela)
+	if deOutraParte || len(dela) == 1 && !reNumeros.MatchString(dela[0]) {
+		return id, nil
+	}
+	return id, id.Scan(ms[0].ID)
+}
+
+var reNumeros = regexp.MustCompile(`\d+`)
+
+// queContam são os números do texto, sem a unidade ("14h" e "14 horas" dão 14), e as palavras de quatro letras ou mais, fora as do nome
+// do cliente.
+func queContam(texto, nome string) (ps []string) {
+	doNome, antes := tarefa.Palavras(nome), ""
+	for _, p := range tarefa.Palavras(texto) {
+		unidade := antes != "" && reNumeros.FindString(antes) == antes
+		if numeros := reNumeros.FindAllString(p, -1); numeros != nil {
+			ps = append(ps, numeros...)
+		} else if len(p) > 3 && !unidade && !slices.Contains(doNome, p) {
+			ps = append(ps, p)
+		}
+		antes = p
+	}
+	return ps
+}
+
+func temAlguma(ps, outras []string) bool {
+	return slices.ContainsFunc(ps, func(p string) bool { return slices.Contains(outras, p) })
+}
+
+func contem(ps, todas []string) bool {
+	return !slices.ContainsFunc(todas, func(p string) bool { return !slices.Contains(ps, p) })
 }
 
 // anotarCliente grava no pedido o cliente de que a pergunta fala, para a resposta, o job da memória e a avaliação usarem o

@@ -113,7 +113,13 @@ func (a *Avaliacao) aprender(ctx context.Context, tx pgx.Tx, quem sessao.Identid
 		}
 	}
 	tipo, texto := aprendizado(nota, motivo, certa, m.Pergunta, disse, m.UsouFerramenta)
-	if err := lembrarAvaliacao(ctx, db.New(tx), quem.TenantID, mensagem, dono, tipo, texto); err != nil || a.ensinar == nil {
+	var antiga pgtype.UUID
+	if nota < 0 && certa != "" && dono.cliente.Valid {
+		if antiga, err = antigaDoCliente(ctx, tx, quem, dono.cliente, m.Texto, certa); err != nil {
+			return false, nil, err
+		}
+	}
+	if err := lembrarAvaliacao(ctx, db.New(tx), quem, mensagem, dono, antiga, tipo, texto); err != nil || a.ensinar == nil {
 		return false, nil, err
 	}
 	if foi, contar, err = a.ensinar(ctx, tx, quem, sugestao); err != nil {
@@ -165,12 +171,22 @@ func donoDaCorrecao(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, mens
 	return donoDaAvaliacao{}, nil
 }
 
-// lembrarAvaliacao grava a memória da avaliação para o dono dela.
-func lembrarAvaliacao(ctx context.Context, q *db.Queries, tenant, mensagem pgtype.UUID, dono donoDaAvaliacao, tipo, texto string) error {
+// lembrarAvaliacao grava a memória da avaliação para o dono dela, no lugar da antiga do cliente quando há uma, como o "atualizar" do chat.
+func lembrarAvaliacao(ctx context.Context, q *db.Queries, quem sessao.Identidade, mensagem pgtype.UUID, dono donoDaAvaliacao, antiga pgtype.UUID, tipo, texto string) error {
 	if tipo == "" {
 		return nil
 	}
-	if _, err := q.InserirCacoMemoria(ctx, db.InserirCacoMemoriaParams{TenantID: tenant, UsuarioID: dono.usuario, ClienteID: dono.cliente,
+	if antiga.Valid {
+		trocou, err := q.SubstituirCacoMemoria(ctx, db.SubstituirCacoMemoriaParams{TenantID: quem.TenantID, ID: antiga, UsuarioID: quem.UsuarioID,
+			ClienteID: dono.cliente, Tipo: tipo, Texto: texto, OrigemMensagemID: mensagem})
+		if err != nil {
+			return fmt.Errorf("trocar a memória do cliente: %w", err)
+		}
+		if trocou > 0 { // apagada nesse meio-tempo, a correção entra como nova
+			return nil
+		}
+	}
+	if _, err := q.InserirCacoMemoria(ctx, db.InserirCacoMemoriaParams{TenantID: quem.TenantID, UsuarioID: dono.usuario, ClienteID: dono.cliente,
 		Tipo: tipo, Texto: texto, OrigemMensagemID: mensagem}); err != nil {
 		return fmt.Errorf("gravar aprendizado da avaliação: %w", err)
 	}
