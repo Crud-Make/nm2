@@ -50,9 +50,11 @@ components:
     CacoPesquisa:
       type: object
       description: "pesquisa na internet que o Caco fez ou recusou (spec 115)"
-      required: [id, quem, resultado, buscas, fontes, durMs, custoCentavos, criadaEm]
+      required: [id, origem, quem, resultado, buscas, fontes, durMs, custoCentavos, criadaEm]
       properties:
         id: { type: string, format: uuid }
+        origem: { type: string, enum: [chat, producao, minutonm], description: "onde a pesquisa foi feita" }
+        termos: { type: array, maxItems: 10, items: { type: string, maxLength: 200 }, description: "fora do chat: os termos que o provedor diz ter buscado, já tarjados" }
         quem: { type: string, description: "nome de quem perguntou" }
         tema: { type: string, maxLength: 200, description: "o texto exatamente como saiu, já limpo; ausente quando nada saiu ou a pesquisa é anterior à spec 115" }
         resultado: { type: string, enum: [iniciada, ok, sem_fonte, falhou, demorou, desligada, recusada] }

@@ -45,6 +45,10 @@ procedimento aprovado (spec 112). O manual do atendimento (spec 064) não é mem
 
 **12a.** Toda consulta de jurisprudência (spec 082) grava em `consultas_agente_interno.parametros` a ferramenta do servidor e os argumentos exatamente como saíram; na recusa grava `recusada`, sem texto. A direção vê o tema na lista de consultas do cartão do Drive ("Enviado ao tribunal").
 
+**12b.** A pesquisa na internet que a Produção Jurídica e o MinutoNM fazem (documento, fundamentação, ajuste, IA Jurídica, jurisprudência, NatJus, pesquisa
+profunda) também fica registrada: onde, quem, os termos que o provedor diz ter buscado, já tarjados, as fontes, o resultado, o tempo e o custo. A direção vê
+tudo na mesma lista do item 11, com a origem. Falha ao registrar não derruba a pesquisa e vai para o log sem o texto.
+
 ### C. Operação
 
 13. **Dado** um pedido de pendências, **então** `ver_operacao` lista as abertas das pastas, a mais antiga primeiro, com cliente, tipo, desde quando,
@@ -82,10 +86,12 @@ Prazo de validade da memória, voz pesquisar na internet, exportar o registro da
 ## Dados
 
 Migration `0256` (dono `orquestrador`): `pesquisas_web_caco` ganha `tema` (até 200) e `motivo`, e `resultado` aceita `recusada`.
+Migration `0257` (dono `orquestrador`): `pesquisas_web_documentos` guarda as do item 12b, uma linha por chamada: tenant, pessoa, origem (`producao` ou `minutonm`),
+onde, termos (até 10, de até 200), endereços (até 20), resultado, tempo, custo e data.
 
 ## Contrato
 
-`GET /v1/caco/pesquisas` (administrador): `CacoPesquisa`.
+`GET /v1/caco/pesquisas` (administrador): `CacoPesquisa`, com `origem` e, nas do item 12b, `termos`.
 
 ## Agente integrado
 
