@@ -90,11 +90,17 @@ tudo na mesma lista do item 11, com a origem. Falha ao registrar não derruba a 
     No 👎 da direção sobre um cliente, a correção dela vale para ele, sem repetir o que o Caco respondeu.
 18. A máscara de senha da base não apaga palavra comum ("polo passivo:", "Pinheiro -") e pega a senha em negrito. A fonte que perdeu palavra com a
     máscara antiga é refeita do arquivo original quando a versão sobe, sem ninguém pedir; a que não mudou não é relida.
-    - **18a.** Pega também a senha anotada sem "senha:" ("a senha do INSS é X", "SENHA; X", "senha do gov para o login: X", "Meu INSS: X", a que vem
-      logo depois do CPF e a sozinha num comentário do ClickUp) e a chave de serviço em qualquer lugar (OpenAI, Google, Meta, ClickUp, GitHub).
-      Data, processo, protocolo, telefone, chave Pix, link e ID de tarefa ficam.
+    - **18a.** Pega a senha do jeito que se anota, com ou sem "senha:": "a senha do INSS é X", "X é a senha do gov", "Meu INSS: X", "login / senha", a
+      que vem logo depois do CPF, a resposta a "qual é a senha?" no WhatsApp colado, a coluna "Senha" da tabela e da planilha, o campo do ClickUp e o
+      rótulo digitado errado ("snha"). Também PIN, código do SMS e de acesso, combinação do cofre e chave de serviço em qualquer lugar (OpenAI, Google,
+      Meta, ClickUp, GitHub). Vale igual dentro de JSON, HTML, tabela, citação e texto com espaço invisível.
+      Data, processo, protocolo, telefone, chave Pix, link, ID de tarefa e código da sala de audiência ficam.
     - **18b.** A mesma regra (`conhecimento/segredo`) serve a base, o histórico e a importação do ClickUp, e a auditoria do acervo conta por ela.
-    - **18c.** Limite conhecido: senha só de letras longe de "senha:" e número sem rótulo não se separam de uma palavra comum e ficam.
+    - **18c.** Limite conhecido: não se separam do texto comum, e ficam, a senha só de letras sem "senha:" nem "é" ("senha do anydesk bananaprata"), o
+      número sem nada ao lado que diga o que é, a senha contada por partes ("os 6 primeiros do CPF, no caso 000000") e a palavra de "foi com X que entrei".
+    - **18d.** A medida é com textos que quem escreveu não viu a regra. Na última bateria assim (125 senhas, 240 textos comuns), saíram 111 senhas, contra
+      100 na versão anterior, e 2 textos comuns mudaram. O que escapou virou regra ou está em 18c, e as cinco baterias rodam a cada mudança
+      (`conhecimento/testdata/mascara_as_cegas.json`). Por isso a máscara reduz o risco, mas não substitui trocar a senha que já foi anotada.
 
 ## Fora do escopo
 

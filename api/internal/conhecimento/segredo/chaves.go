@@ -31,6 +31,7 @@ var chaves = []struct {
 	{"xox", regexp.MustCompile(`\bxox[abprs]-[A-Za-z0-9-]{10,}`), Marca},
 	{"aiza", regexp.MustCompile(`\bAIza[0-9A-Za-z_-]{20,}`), Marca},
 	{"eaa", regexp.MustCompile(`\bEAA[0-9A-Za-z]{30,}`), Marca},
+	{"-", regexp.MustCompile(`\b\d{6}(?:-\d{6}){7}\b`), Marca}, // recuperação do BitLocker
 	{"://", regexp.MustCompile(`([A-Za-z][A-Za-z0-9+.-]*://)[^\s/:@\[]+:[^\s/@]+@`), "${1}" + Marca + "@"},
 }
 
