@@ -128,8 +128,8 @@
 
 **Acervo a vincular**
 
-37. **Dado** o arquivo da exportação do ClickUp, que mistura clientes, **quando** quem não é da direção procura nele pela pasta de outro cliente, **então** o
-    que cita tarefa de cliente com o processamento travado não aparece, nem para confirmar que existe.
+37. **Dado** o arquivo da exportação do ClickUp, que mistura clientes, **quando** quem não é da direção procura nele pela pasta de outro cliente, ou abre o
+    histórico importado dela, **então** o que cita tarefa de cliente com o processamento travado não aparece, nem para confirmar que existe.
 
 **Falhas:** leitura fora do ar é dita e não vira "não há"; a lista que mudou entre uma página e outra segue pela posição, e o total diz o de agora;
 falha ao gravar o rastro não derruba a resposta e vai para o log sem dado pessoal.
