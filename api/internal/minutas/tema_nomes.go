@@ -51,7 +51,7 @@ func soPublicas(tema string) string {
 			if sigla, _, ok := strings.Cut(p, " "); ok { // "REsp" saiu antes do número dele
 				limpo = strings.TrimSuffix(limpo, " "+sigla)
 			}
-			if utf8.RuneCountInString(limpo+p) > maxRunasTema {
+			if utf8.RuneCountInString(limpo+p) > MaxRunasTema {
 				return strings.TrimSpace(limpo)
 			}
 			limpo += " " + p

@@ -10,8 +10,8 @@ import (
 	"golang.org/x/text/unicode/norm"
 )
 
-// maxRunasTema é o teto do tema que sai para a pesquisa na internet (spec 107, item 2).
-const maxRunasTema = 200
+// MaxRunasTema é o teto do tema que sai para a pesquisa na internet (spec 107, item 2).
+const MaxRunasTema = 200
 
 // tirado fica no lugar do que saiu até o tema ser refeito (caractere de uso privado: não há no texto de ninguém).
 const tirado = "\uE000"
@@ -78,7 +78,7 @@ const (
 // TemaPublico é o LimparTema do texto que ninguém escreveu como tema (a pergunta inteira, a ida do coordenador): acima do
 // teto ele conta o caso, e as palavras públicas dele não dizem o que se quer saber. ok falso é não sair.
 func TemaPublico(tema, conversa string, nomes []string) (limpo string, ok bool) {
-	if utf8.RuneCountInString(emUmaLinha(tema)) > maxRunasTema {
+	if utf8.RuneCountInString(emUmaLinha(tema)) > MaxRunasTema {
 		return "", false
 	}
 	limpo, recusa := LimparTema(tema, conversa, nomes)
@@ -113,7 +113,7 @@ func LimparTema(tema, conversa string, nomes []string) (limpo, recusa string) {
 		return "", TemaComDado
 	}
 	limpo = inteiro
-	if utf8.RuneCountInString(tema) > maxRunasTema {
+	if utf8.RuneCountInString(tema) > MaxRunasTema {
 		limpo = soPublicas(inteiro)
 	}
 	tirou := slices.ContainsFunc(ps, func(p palavra) bool { return p.sai })

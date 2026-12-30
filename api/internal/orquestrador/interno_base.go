@@ -58,10 +58,10 @@ func (n *Interno) anteciparBase(ctx context.Context, quem sessao.Identidade, con
 	}()
 	return func(ctx context.Context, p db.PedidosAgenteInterno, dominio string, buscas []string) string {
 		if !usaBase(dominio) {
-			r.Entregar("", nil)
+			r.Entregar("", "", nil)
 			return ""
 		}
-		r.Entregar("", buscas)
+		r.Entregar("", "", buscas)
 		espera := esperaDaBase
 		if len(buscas) > 0 {
 			espera += folgaDaReformulacao
@@ -182,7 +182,7 @@ type antecipador interface {
 
 // anteciparAcervo roda a busca do acervo em paralelo com o classificador (a busca é barata, o modelo não);
 // nil quando o acervo não antecipa ou a conversa está vazia. A busca espera reformular, que se chama uma vez (spec 104).
-func (n *Interno) anteciparAcervo(ctx context.Context, quem sessao.Identidade, cliente pgtype.UUID, conversa []ia.Mensagem) (responder func(context.Context, equipe.Pedido) (equipe.Resposta, error), reformular func(completa string, buscas []string)) {
+func (n *Interno) anteciparAcervo(ctx context.Context, quem sessao.Identidade, cliente pgtype.UUID, conversa []ia.Mensagem) (responder func(context.Context, equipe.Pedido) (equipe.Resposta, error), reformular func(completa, tema string, buscas []string)) {
 	ctx, r := conhecimento.ComReformulacao(ctx, len(conversa) > 1)
 	a, ok := n.agentes.Acervo.(antecipador)
 	if !ok || len(conversa) == 0 {
