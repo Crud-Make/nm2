@@ -81,7 +81,13 @@ func (e *execucao) gravarCampoConfig(ctx context.Context, tx pgx.Tx, onde lugarD
 		if err := naListaDoCampo(ctx, q, e.tenant, r.ID, onde); err != nil {
 			return err
 		}
-		return e.mapearOpcoes(ctx, q, cfg.Opcoes, c.Config.Opcoes)
+		if err := e.mapearOpcoes(ctx, q, cfg.Opcoes, c.Config.Opcoes); err != nil {
+			return err
+		}
+		for _, o := range c.Config.Opcoes {
+			apontarCorte(e, falhaImportacao{Tipo: tipoMapaOpcao, IDExterno: o.ID, Nome: nomeDaOpcao(o)}, nomeDaOpcao(o), maxNomeOpcao)
+		}
+		return nil
 	})
 	return err
 }

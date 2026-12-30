@@ -7,7 +7,6 @@ import (
 	"log/slog"
 	"slices"
 	"strings"
-	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -73,17 +72,16 @@ func (e *execucao) mapearStatus(ctx context.Context, q *db.Queries, status []cli
 		internos = append(internos, id)
 		_, existia := ja[s.ID]
 		e.contar(tipoMapaStatus, !existia)
+		apontarCorte(e, falhaImportacao{Tipo: tipoMapaStatus, IDExterno: s.ID, Nome: s.Nome}, s.Nome, maxNomeStatus)
 	}
 	return e.mapear(ctx, q, tipoMapaStatus, externos, internos)
 }
 
-// nomeDoStatus corta o nome no máximo do NM (40).
+const maxNomeStatus = 40
+
 func nomeDoStatus(nome string) string {
-	nome = strings.TrimSpace(nome)
-	if utf8.RuneCountInString(nome) <= 40 {
-		return nome
-	}
-	return string([]rune(nome)[:40])
+	nome, _ = CortarRunas(strings.TrimSpace(nome), maxNomeStatus)
+	return nome
 }
 
 // gravarTags grava as tags do espaço; casa pelo nome (a que já existe no espaço é adotada).

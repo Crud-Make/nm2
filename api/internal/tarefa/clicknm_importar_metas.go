@@ -137,6 +137,7 @@ func (e *execucao) gravarPastasDeMetas(ctx context.Context) func(tx pgx.Tx) erro
 					return fmt.Errorf("importar pasta de metas: %w", err)
 				}
 				e.contar(tipoMapaMetaPasta, r.Criado)
+				apontarCorte(e, f, p.Nome, maxNomeMetaPasta)
 				return nil
 			}); err != nil {
 				return err
@@ -162,6 +163,8 @@ func (e *execucao) gravarMeta(ctx context.Context, tx pgx.Tx, m clickup.Meta, li
 		}
 		meta = r.ID
 		e.contar(tipoMapaMeta, r.Criado)
+		apontarCorte(e, f, m.Nome, maxNomeMeta)
+		apontarCorte(e, f, m.Descricao, maxDescricaoMeta)
 		return nil
 	})
 	if err != nil || !ok {

@@ -69,6 +69,20 @@ func textoImportado(c clickup.Campo, _ idsImportados) (any, bool) {
 	return strconv.FormatFloat(f, 'f', -1, 64), ok
 }
 
+// limiteDoValor é o máximo de caracteres do campo de texto (o mesmo de conferidores): o maior entra cortado, e não recusado.
+var limiteDoValor = map[string]int{TipoCampoTexto: 2000, TipoCampoTextoLongo: 100000}
+
+// valorCabido corta o JSON de texto no limite; sem limite, devolve o que recebeu.
+func valorCabido(valor []byte, limite int) []byte {
+	var s string
+	if limite == 0 || json.Unmarshal(valor, &s) != nil {
+		return valor
+	}
+	s, _ = CortarRunas(s, limite)
+	b, _ := json.Marshal(s) // texto sempre vira JSON
+	return b
+}
+
 // telefoneDoValor tira espaço, traço e parêntese do "+55 11 9...".
 func telefoneDoValor(c clickup.Campo, _ idsImportados) (any, bool) {
 	var s string

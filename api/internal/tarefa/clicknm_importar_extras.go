@@ -18,6 +18,41 @@ import (
 // Valores dos campos e checklists da tarefa importada (spec 055-K). O valor passa pela mesma conferência da 055-C;
 // o inválido vai para o relatório e a tarefa entra.
 
+// Limites do NM para o título da tarefa, o nome do checklist e o texto do item.
+const (
+	maxNomeTarefa    = 500
+	maxNomeChecklist = 200
+	maxTextoItem     = 500
+)
+
+// apontarPerdas põe no relatório o texto da tarefa que não coube no NM. Roda também para a que não mudou e não é gravada de
+// novo: a linha fica enquanto o texto estiver cortado (spec 102, cenários 17 e 23).
+func (l *loteTarefas) apontarPerdas(t clickup.Tarefa) {
+	linha := func(tipo, id, nome string) falhaImportacao {
+		return falhaImportacao{Tipo: tipo, IDExterno: id, Nome: nome, TarefaIDExterno: t.ID}
+	}
+	if _, cortada := descricaoDoMarkdown(t.DescricaoMarkdown); cortada {
+		f := linha("descricao", t.ID, t.Nome)
+		f.Motivo = "descrição cortada no limite da descrição em blocos"
+		apontarEntrou(l.e, f)
+	}
+	apontarCorte(l.e, linha("tarefa", t.ID, t.Nome), t.Nome, maxNomeTarefa)
+	for _, ck := range t.Checklists {
+		apontarCorte(l.e, linha("checklist", ck.ID, ck.Nome), ck.Nome, maxNomeChecklist)
+		for _, it := range ck.Itens {
+			apontarCorte(l.e, linha("item_checklist", it.ID, it.Nome), it.Nome, maxTextoItem)
+		}
+	}
+	for _, cf := range t.Campos {
+		c := l.campos[cf.ID]
+		if limite := limiteDoValor[c.Tipo]; limite > 0 && !ehNulo(cf.Valor) {
+			v, _ := textoImportado(cf, l.ids)
+			texto, _ := v.(string)
+			apontarCorte(l.e, linha("valor", t.ID+"/"+cf.ID, c.Nome), texto, limite)
+		}
+	}
+}
+
 // gravarValores grava os valores dos campos com par; relação e arquivos esperam as tarefas e os anexos existirem.
 func (l *loteTarefas) gravarValores(ctx context.Context, tx pgx.Tx, tarefa pgtype.UUID, t clickup.Tarefa) error {
 	for _, cf := range t.Campos {
@@ -47,7 +82,7 @@ func (e *execucao) gravarValorImportado(ctx context.Context, tx pgx.Tx, tarefa p
 	if entrada == nil {
 		return nil
 	}
-	novo, err := valorConferido(ctx, tx, e.donosDaEquipe(), e.quemImporta(), tarefa, c, entrada)
+	novo, err := valorConferido(ctx, tx, e.donosDaEquipe(), e.quemImporta(), tarefa, c, valorCabido(entrada, limiteDoValor[c.Tipo]))
 	if _, recusado := errors.AsType[*ErrRegraClickNM](err); recusado {
 		e.relatorio.falhou(falha)
 		return nil
@@ -81,7 +116,7 @@ func (l *loteTarefas) gravarChecklists(ctx context.Context, tx pgx.Tx, tarefa pg
 			return fmt.Errorf("chave do checklist: %w", err)
 		}
 		r, err := q.ImportarChecklist(ctx, db.ImportarChecklistParams{TenantID: l.e.tenant, Fonte: FonteClickUp, IDExterno: ck.ID,
-			Nome: textoCabido(ck.Nome, 200, "Checklist"), TarefaID: tarefa, Ordem: chave, ImportacaoID: l.e.id})
+			Nome: textoCabido(ck.Nome, maxNomeChecklist, "Checklist"), TarefaID: tarefa, Ordem: chave, ImportacaoID: l.e.id})
 		if err != nil {
 			return fmt.Errorf("importar checklist: %w", err)
 		}
@@ -112,7 +147,7 @@ func (l *loteTarefas) gravarItens(ctx context.Context, q *db.Queries, checklist 
 		if chave, err = ChaveEntre(chave, ""); err != nil {
 			return fmt.Errorf("chave do item: %w", err)
 		}
-		p := db.ImportarItemChecklistParams{TenantID: l.e.tenant, Fonte: FonteClickUp, IDExterno: it.ID, Texto: textoCabido(it.Nome, 500, "Item"),
+		p := db.ImportarItemChecklistParams{TenantID: l.e.tenant, Fonte: FonteClickUp, IDExterno: it.ID, Texto: textoCabido(it.Nome, maxTextoItem, "Item"),
 			Feito: it.Feito, ChecklistID: checklist, Ordem: chave, ImportacaoID: l.e.id}
 		if raiz := raizDoItem(pais, it.ID); raiz != it.ID {
 			p.PaiID = feitos[raiz]
@@ -153,9 +188,12 @@ func nivel(pais map[string]string, id string) int {
 	return 1
 }
 
+// textoLimpo tira o NUL, que o Postgres não guarda, e o espaço das pontas.
+func textoLimpo(s string) string { return strings.TrimSpace(strings.ReplaceAll(s, "\x00", "")) }
+
 // textoCabido limpa o texto e o corta no limite; vazio vira o padrão.
 func textoCabido(s string, maximo int, padrao string) string {
-	s = strings.TrimSpace(strings.ReplaceAll(s, "\x00", ""))
+	s = textoLimpo(s)
 	if s == "" {
 		return padrao
 	}

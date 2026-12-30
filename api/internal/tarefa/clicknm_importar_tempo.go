@@ -29,6 +29,8 @@ const (
 	maxNotasTempo      = 1000
 	maxTagsTempo       = 10
 	maxTagTempo        = 40
+
+	motivoTagsDemais = "entrou só com as 10 primeiras etiquetas: as outras estão no ClickUp"
 )
 
 // inicioDoClickUp é o piso quando o cursor não sabe a tarefa mais antiga (importação que já passara das tarefas).
@@ -185,6 +187,15 @@ func (e *execucao) gravarTempo(ctx context.Context, tx pgx.Tx, tarefas map[strin
 				return fmt.Errorf("importar tempo: %w", err)
 			}
 			e.contar(tipoMapaTempo, r.Criado)
+			f.TarefaIDExterno = l.Tarefa.ID
+			apontarCorte(e, f, l.Descricao, maxNotasTempo)
+			for _, g := range l.Tags {
+				apontarCorte(e, f, g.Nome, maxTagTempo)
+			}
+			if len(p.Tags) == maxTagsTempo && len(l.Tags) > maxTagsTempo {
+				f.Motivo = motivoTagsDemais
+				apontarEntrou(e, f)
+			}
 			return nil
 		})
 	}

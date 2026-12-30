@@ -87,19 +87,10 @@ func (e *execucao) importarDoc(ctx context.Context, d clickup.Doc, proximo curso
 	if !entra {
 		return e.gravar(ctx, proximo, nil)
 	}
-	paginas, err := e.cliente.PaginasDoDoc(ctx, e.workspaceID, string(d.ID))
-	if r, ok := errors.AsType[*clickup.ErrResposta](err); ok {
-		e.relatorio.falhou(falhaImportacao{Tipo: tipoMapaDoc, IDExterno: string(d.ID),
-			Motivo: fmt.Sprintf("o ClickUp não entregou as páginas do Doc (%d)", r.Status)})
-		return e.gravar(ctx, proximo, nil)
-	}
+	paginas, err := lerPaginasDoDoc(ctx, e, d)
 	if err != nil {
-		return fmt.Errorf("páginas do Doc: %w", err)
+		return err
 	}
-	// do Doc arquivado vêm as páginas arquivadas junto; do ativo, só as ativas; a página sem texto não vira arquivo
-	paginas = slices.DeleteFunc(paginas, func(p clickup.PaginaDoc) bool {
-		return p.Apagada || (p.Arquivada && !d.Arquivado) || strings.TrimSpace(p.Conteudo) == ""
-	})
 	if len(paginas) == 0 {
 		return e.gravar(ctx, proximo, nil)
 	}
@@ -117,9 +108,29 @@ func (e *execucao) importarDoc(ctx context.Context, d clickup.Doc, proximo curso
 	if travado { // só aqui: guardarPaginas grava com o cursor deste Doc, e a repetição do passo contaria de novo
 		somarNoAviso(e.relatorio, falhaImportacao{Tipo: tipoMapaDoc, IDExterno: docsForaDaMemoria, Nome: "Memória do Caco"}, motivoForaDaMemoria, 1)
 	}
+	for _, p := range paginas {
+		apontarCorte(e, falhaImportacao{Tipo: tipoMapaPaginaDoc, IDExterno: string(p.ID), Nome: p.Nome}, nomeInteiroDaPagina(d.Nome, p.Nome), maxNomePaginaDoc)
+	}
 	e.somarTotal(tipoMapaDoc, 1)
 	e.contagem(tipoMapaDoc).Feitos++
 	return e.gravar(ctx, proximo, nil)
+}
+
+// lerPaginasDoDoc devolve as páginas que viram arquivo; nenhuma quando o ClickUp recusa, com a falha no relatório.
+func lerPaginasDoDoc(ctx context.Context, e *execucao, d clickup.Doc) ([]clickup.PaginaDoc, error) {
+	paginas, err := e.cliente.PaginasDoDoc(ctx, e.workspaceID, string(d.ID))
+	if r, ok := errors.AsType[*clickup.ErrResposta](err); ok {
+		e.relatorio.falhou(falhaImportacao{Tipo: tipoMapaDoc, IDExterno: string(d.ID),
+			Motivo: fmt.Sprintf("o ClickUp não entregou as páginas do Doc (%d)", r.Status)})
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("páginas do Doc: %w", err)
+	}
+	// do Doc arquivado vêm as páginas arquivadas junto; do ativo, só as ativas; a página sem texto não vira arquivo
+	return slices.DeleteFunc(paginas, func(p clickup.PaginaDoc) bool {
+		return p.Apagada || (p.Arquivada && !d.Arquivado) || strings.TrimSpace(p.Conteudo) == ""
+	}), nil
 }
 
 // guardarPaginas guarda em midias e no mapa as páginas novas ou mudadas desde a última gravação. A memória vai antes: se o
@@ -253,8 +264,16 @@ func (e *execucao) memorizarPaginas(ctx context.Context, d clickup.Doc, mudadas 
 	return nil
 }
 
-// nomeDaPaginaDoc é o nome original "<Doc> · <página>.md", sem barra (que o nome de anexo cortaria).
+const maxNomePaginaDoc = nomeAnexoMax - len(".md")
+
+// nomeDaPaginaDoc é "<Doc> · <página>.md"; o corte vem antes do ".md", sem o qual a memória do Caco recusa o arquivo.
 func nomeDaPaginaDoc(doc, pagina string) string {
+	nome, _ := CortarRunas(nomeInteiroDaPagina(doc, pagina), maxNomePaginaDoc)
+	return NomeDoAnexo(nome + ".md")
+}
+
+// nomeInteiroDaPagina é o nome original, sem barra (que o nome de anexo cortaria).
+func nomeInteiroDaPagina(doc, pagina string) string {
 	nome := strings.ReplaceAll(strings.TrimSpace(doc)+" · "+strings.TrimSpace(pagina), "/", "-")
-	return NomeDoAnexo(strings.TrimSuffix(nome, ".md") + ".md")
+	return strings.TrimSuffix(nome, ".md")
 }
