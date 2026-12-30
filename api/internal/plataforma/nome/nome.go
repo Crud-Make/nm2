@@ -117,14 +117,7 @@ func umaLetra(a, b string, livre bool) bool {
 	if len(a) > len(b) {
 		a, b = b, a
 	}
-	comeco, fim := 0, 0
-	for comeco < len(a) && a[comeco] == b[comeco] {
-		comeco++
-	}
-	for fim < len(a)-comeco && a[len(a)-1-fim] == b[len(b)-1-fim] {
-		fim++
-	}
-	da, db := a[comeco:len(a)-fim], b[comeco:len(b)-fim]
+	comeco, da, db := diferenca(a, b)
 	switch {
 	case final(a) != final(b):
 		return false
@@ -136,6 +129,18 @@ func umaLetra(a, b string, livre bool) bool {
 		return comeco > 0 && (comeco < len(a) || !vogal(db[0]))
 	}
 	return livre && comeco > 0 || strings.Contains("eie ouo", da+db)
+}
+
+// diferenca é onde as palavras deixam de ser iguais e o que sobra de cada uma sem o começo e o fim comuns; a é a menor.
+func diferenca(a, b string) (comeco int, da, db string) {
+	for comeco < len(a) && a[comeco] == b[comeco] {
+		comeco++
+	}
+	fim := 0
+	for fim < len(a)-comeco && a[len(a)-1-fim] == b[len(b)-1-fim] {
+		fim++
+	}
+	return comeco, a[comeco : len(a)-fim], b[comeco : len(b)-fim]
 }
 
 // final é a vogal em que a palavra termina, fora o s, com e e i iguais e o e u iguais; vazio quando termina em consoante.
