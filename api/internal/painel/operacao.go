@@ -167,6 +167,7 @@ type leituraDaOperacao struct {
 	termo       []string               // vazio = tudo; no responsavel cada leitura já procura
 	pastas      map[string]string      // do link do processo ao nome da pasta do cliente dele
 	clientes    map[string]pgtype.UUID // do link do processo ao cliente dele
+	achados     []pgtype.UUID          // o cliente de cada item que passou pelo termo e pela pessoa
 	semDonos    bool                   // a leitura dos responsáveis falhou: não dá para dizer que falta um
 	out         Operacao
 }

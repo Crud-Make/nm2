@@ -3,12 +3,17 @@ package painel
 import (
 	"cmp"
 	"context"
+	"fmt"
+	"maps"
+	"math"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/Crud-Make/nm2/api/internal/conhecimento/segredo"
+	"github.com/Crud-Make/nm2/api/internal/controladoria"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/periodo"
 	"github.com/Crud-Make/nm2/api/internal/tarefa"
 )
@@ -77,7 +82,7 @@ func (l *leituraDaOperacao) juntar(nome, regra string, itens []ItemOperacao, lim
 		for _, n := range l.nomesOuNinguem(it.donos) {
 			pessoas[n]++
 		}
-		p.Itens = append(p.Itens, it)
+		p.Itens, l.achados = append(p.Itens, it), append(l.achados, clienteDoItem(l, it))
 	}
 	slices.SortStableFunc(p.Itens, naOrdem)
 	p.Total, p.PorMotivo = len(p.Itens), totais(motivos)
@@ -175,9 +180,82 @@ func dizerVazio(ctx context.Context, l *leituraDaOperacao, termo string) {
 	switch {
 	case achou || len(l.out.NaoResponderam) > 0:
 		l.out.Vazio = ""
+		dizerHomonimos(ctx, l, palavrasDoTermo(termo))
 	case len(l.termo) > 0:
 		l.out.Vazio = nadaDoTermoNoAssunto + nomeParecido(ctx, l, termo)
 	case l.parte != "":
 		l.out.Vazio = "Nada nesta parte; as outras não foram pedidas."
+	}
+}
+
+// dizerHomonimos avisa que o nome procurado serve a mais de um cliente do resultado, com o que separa um do outro: sem isso o total soma
+// todos calado (spec 116, item 33). Número de processo e título de tarefa não estão no nome do cliente e não disparam.
+func dizerHomonimos(ctx context.Context, l *leituraDaOperacao, procurado []string) {
+	if len(procurado) == 0 || !slices.ContainsFunc(l.achados, func(c pgtype.UUID) bool { return c != l.achados[0] }) {
+		return
+	}
+	l.tentar(ctx, "clientes com o mesmo nome", func(ctx context.Context) error {
+		nomes, err := controladoria.NomesDeClientes(ctx, l.Banco, l.quem.TenantID, l.achados)
+		maps.DeleteFunc(nomes, func(_ pgtype.UUID, n string) bool { return !casa(procurado, n) })
+		if err != nil || len(nomes) < 2 {
+			return err
+		}
+		ativas, err := controladoria.Listar(ctx, l.Banco, l.quem.TenantID, controladoria.Filtros{Pagina: 1, PorPagina: math.MaxInt32})
+		if err != nil {
+			return err
+		}
+		l.out.Visao = strings.TrimSuffix(l.out.Visao, ".") + fmt.Sprintf(". %d clientes têm esse nome e o total soma todos: %s. Separe um do outro e pergunte qual é", len(nomes), quaisClientes(l, nomes, ativas.Itens))
+		marcarIguais(l, nomes)
+		return nil
+	})
+}
+
+// quaisClientes diz os primeiros por nome, com o que os separa, e quantos faltam.
+func quaisClientes(l *leituraDaOperacao, nomes map[pgtype.UUID]string, ativas []controladoria.ClienteDaCarteira) string {
+	quais := make([]string, 0, len(nomes))
+	for id, n := range nomes {
+		link := linkDaPasta + id.String()
+		separa := "arquivada, " + link
+		if i := slices.IndexFunc(ativas, func(c controladoria.ClienteDaCarteira) bool { return linkDaPasta+c.ID == link }); i >= 0 {
+			separa = oQueSepara(l, ativas[i])
+		}
+		quais = append(quais, n+" ("+separa+")")
+	}
+	slices.Sort(quais)
+	mais := ""
+	if n := len(quais) - maxClientesNoAviso; n > 0 {
+		quais, mais = quais[:maxClientesNoAviso], " e mais "+strconv.Itoa(n)
+	}
+	return strings.Join(quais, "; ") + mais
+}
+
+// oQueSepara segue o histórico do cliente: do travado, quem não é da administração só recebe o link.
+func oQueSepara(l *leituraDaOperacao, c controladoria.ClienteDaCarteira) string {
+	var out []string
+	if final := c.FinalDoDocumento(); final != "" {
+		out = append(out, "CPF ou CNPJ de final "+final)
+	}
+	if c.Advogado != nil {
+		out = append(out, "advogado "+c.Advogado.Nome)
+	}
+	if !c.ProcessamentoAutorizado && !l.admin() {
+		out = nil
+	}
+	return strings.Join(append(out, linkDaPasta+c.ID), ", ")
+}
+
+// marcarIguais põe a pasta no cliente do item quando dois têm o mesmo nome: só pelo nome não se sabe de qual é.
+func marcarIguais(l *leituraDaOperacao, nomes map[pgtype.UUID]string) {
+	iguais := map[string]int{}
+	for _, n := range nomes {
+		iguais[chaveDaParte(n)]++
+	}
+	for _, p := range l.out.Partes {
+		for i, it := range p.Itens {
+			id := clienteDoItem(l, it)
+			if iguais[chaveDaParte(nomes[id])] > 1 && !strings.HasPrefix(it.Link, linkDaPasta) {
+				p.Itens[i].Cliente = nomes[id] + " (" + linkDaPasta + id.String() + ")"
+			}
+		}
 	}
 }
