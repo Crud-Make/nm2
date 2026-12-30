@@ -23,7 +23,6 @@ function caminhoDe(aberto: Aberto) {
 interface RotaProps {
   aberto: Aberto | undefined;
   busca: Busca;
-  importando?: boolean;
   // a rota /clicknm/folha passa a busca dela; as outras, nada
   folha?: BuscaDaFolha;
   metas?: boolean;
@@ -49,7 +48,7 @@ function useFolha(filtro: BuscaDaFolha | undefined) {
   };
 }
 
-function RotaDoClickNM({ aberto, busca, importando = false, folha, metas = false }: RotaProps) {
+function RotaDoClickNM({ aberto, busca, folha, metas = false }: RotaProps) {
   const irPara = useIrPara();
   const navegar = useNavigate();
   const { usuario } = autenticada.useRouteContext();
@@ -61,11 +60,6 @@ function RotaDoClickNM({ aberto, busca, importando = false, folha, metas = false
       visId={busca.vis}
       tarefaId={busca.tarefa}
       podeConfigurar={usuario.papel !== "atendente"}
-      importacao={{
-        aberta: importando,
-        aoAbrir: () => void navegar({ to: "/clicknm/importar" }),
-        aoFechar: () => void navegar({ to: "/clicknm" }),
-      }}
       folha={daFolha}
       metas={{ aberta: metas, aoAbrir: () => void navegar({ to: "/clicknm/metas" }) }}
       aoIrParaTarefa={irParaTarefa}
@@ -93,10 +87,6 @@ function RotaDoClickNM({ aberto, busca, importando = false, folha, metas = false
 // a tela é uma só; cada rota tem a própria função para trocar de rota remontar e trocar de nó não
 export function RotaInicial() {
   return <RotaDoClickNM aberto={undefined} busca={{}} />;
-}
-
-export function RotaDeImportar() {
-  return <RotaDoClickNM aberto={undefined} busca={{}} importando />;
 }
 
 export function RotaDaFolha() {

@@ -14,8 +14,6 @@ interface Props {
   podeConfigurar: boolean;
   aoAbrir: (aberto: Aberto) => void;
   aoAgir: (acao: Acao) => void;
-  // navega para /clicknm/importar; sem ele o botão não aparece
-  aoImportar: (() => void) | undefined;
   // a Folha de horas (055-G) mora na rota /clicknm/folha
   aoAbrirFolha: (() => void) | undefined;
   folhaAberta: boolean;
@@ -85,11 +83,6 @@ function AcoesDoGestor(p: Props) {
       >
         Lixeira
       </button>
-      {p.aoImportar !== undefined && (
-        <button type="button" onClick={p.aoImportar} className={BOTAO_DO_GESTOR}>
-          Importar do ClickUp
-        </button>
-      )}
       {p.aoAbrirAutomacoes !== undefined && (
         <button type="button" onClick={p.aoAbrirAutomacoes} className={BOTAO_DO_GESTOR}>
           Automações
