@@ -131,7 +131,10 @@ func (n *Memorias) conferirOperacoes(ctx context.Context, quem sessao.Identidade
 		if err != nil {
 			return nil, err
 		}
-		if fica {
+		switch {
+		case fica && o.Acao == "atualizar" && m.pessoal():
+			o.clienteID = pgtype.UUID{} // só o texto muda
+		case fica:
 			o = operacaoDeMemoria{Acao: "lembrar", Tipo: o.Tipo, Texto: o.Texto, semCliente: o.semCliente}
 		}
 		out = append(out, o)
@@ -140,14 +143,15 @@ func (n *Memorias) conferirOperacoes(ctx context.Context, quem sessao.Identidade
 }
 
 // comDono põe o cliente na operação. O fato sobre cliente é do cliente, nunca do escritório; sem cliente identificado, fica
-// com a pessoa. A atualização que levaria o fato de um cliente à memória do escritório ou de outro cliente vira uma nova.
+// com a pessoa. A atualização que levaria o fato de um cliente à memória do escritório ou de outro cliente vira uma nova; a que
+// diz de que cliente é a da pessoa, que não dizia, passa a ser dele (spec 116, item 8).
 func (n *Memorias) comDono(ctx context.Context, tenant, cliente pgtype.UUID, m memoriaLida, o operacaoDeMemoria) (operacaoDeMemoria, error) {
 	if o.Acao != "lembrar" {
 		o.Escritorio, o.Cliente, o.clienteID = false, false, m.ClienteID
 		if o.Acao == "atualizar" && o.Texto == m.Texto && o.Tipo == m.Tipo {
 			o.Acao = acaoRepetir
 		}
-		if pessoal := !m.DoEscritorio && !m.ClienteID.Valid; o.Acao != "atualizar" || pessoal {
+		if o.Acao != "atualizar" {
 			return o, nil
 		}
 	}
@@ -156,6 +160,15 @@ func (n *Memorias) comDono(ctx context.Context, tenant, cliente pgtype.UUID, m m
 		return o, err
 	}
 	switch {
+	case o.Acao == "atualizar" && m.pessoal():
+		if !citou || !id.Valid {
+			return o, nil
+		}
+		_, dizia, err := clienteDe(ctx, n.pool, tenant, pgtype.UUID{}, m.Texto, nil)
+		if err == nil && !dizia { // a que já dizia ficou com a pessoa por vir de dado privado: não sai dela
+			o.clienteID = id
+		}
+		return o, err
 	case o.Acao == "atualizar" && citou && id != m.ClienteID:
 		return operacaoDeMemoria{Acao: "lembrar", Tipo: o.Tipo, Texto: o.Texto, clienteID: id, semCliente: !id.Valid}, nil
 	case o.Acao == "lembrar" && (citou || o.Cliente):

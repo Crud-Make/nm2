@@ -162,6 +162,26 @@ func TestLembrar_ClienteNaoIdentificadoPedeONome(t *testing.T) {
 	}
 }
 
+// Spec 116, item 8: dito o nome completo, a memória que ficou com a pessoa passa ao cliente; a que já dizia o nome ficou com ela por vir de
+// dado privado e não sai, nem a da conversa que leu tarefa.
+func TestLembrar_ONomeCompletoLevaAoCliente(t *testing.T) {
+	const completa = "Belmiro Juazeiro Tavares prefere ligação à tarde"
+	for _, c := range []struct{ nome, antiga, leu, quero string }{
+		{"agora disse", "Belmiro prefere ligação à tarde", ensino.Lembrar.Nome, "cliente"},
+		{"já dizia", "Belmiro Juazeiro Tavares prefere ligação de manhã", ensino.Lembrar.Nome, "pessoa"},
+		{"leu tarefa", "Belmiro prefere ligação à tarde", "listar_tarefas_da_lista", "pessoa"},
+	} {
+		s := novaMemoriaPrivada(t)
+		nomes := map[pgtype.UUID]string{s.cliente(t, s.e.tenant, "Belmiro Juazeiro Tavares"): "cliente"}
+		s.respostaDoCaco(t, s.e, []string{c.leu})
+		antiga := s.guardar(t, s.e.usuario, c.antiga)
+		r := s.pedirParaLembrar(t, dominioNenhum, iateste.Chamadas(pedeParaLembrar("x", "")), leuDasFalas("atualizar", completa, `,"id":"`+antiga.String()+`"`))
+		if dono := s.dono(t, completa, nomes); dono != c.quero || !strings.Contains(r.Conteudo, `"de":["`+c.quero+`"]`) || s.vivas(t) != 1 {
+			t.Errorf("%s: ficou com %s, %d vivas, resultado = %+v", c.nome, dono, s.vivas(t), r)
+		}
+	}
+}
+
 // Spec 108, item 7: o que a pessoa corrige substitui a antiga; repetir o mesmo texto não duplica.
 func TestLembrar_CorrigeERepeteSemDuplicar(t *testing.T) {
 	s := novaMemoriaPrivada(t)

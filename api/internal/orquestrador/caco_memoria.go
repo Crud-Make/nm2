@@ -33,6 +33,8 @@ type memoriaLida struct {
 	CriadaEm, AtualizadaEm time.Time
 }
 
+func (m memoriaLida) pessoal() bool { return !m.DoEscritorio && !m.ClienteID.Valid }
+
 // etiqueta diz ao Caco o tipo, de quem é e de quando é a memória.
 func (m memoriaLida) etiqueta() string {
 	dono := "pessoa"
