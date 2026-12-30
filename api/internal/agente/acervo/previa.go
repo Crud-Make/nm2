@@ -88,8 +88,14 @@ func (a *Agente) buscarMaterial(ctx context.Context, quem sessao.Identidade, pas
 	return preparar(material), aviso, err
 }
 
-// notaDoAviso conta ao modelo o que não foi consultado; na resposta, quem diz é o código (fechar).
+const buscaForaDoAr = "A busca feita no acervo antes desta resposta falhou: sem outra que dê certo, diga que ele não foi consultado, nunca que não tem."
+
+// notaDoAviso conta ao modelo o que não foi consultado; na resposta, quem diz o aviso é o código (fechar). Com a busca fora do
+// ar e o dado vindo de outra ferramenta, o modelo diria que o acervo não tem.
 func (pv previa) notaDoAviso() string {
+	if pv.falhou {
+		return "\n\n" + buscaForaDoAr
+	}
 	if pv.aviso == "" {
 		return ""
 	}

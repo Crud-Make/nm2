@@ -21,9 +21,10 @@ var VerHistoricoDoCliente = ia.Ferramenta{
 	Descricao: "Lê o que o NM tem hoje de UM cliente: a pasta (situação, advogado, estagiário), a última providência, o que já foi " +
 		"feito com data, quem fez e link, as tarefas abertas com os responsáveis e há quantos dias cada uma está parada, as " +
 		"pendências, os documentos que faltam, os prazos (faltamDias negativo é vencido), as próximas audiências e os processos. " +
-		"foraDaLista é quantos itens não couberam. Com mais de uma pasta para o termo, volta só candidatos; só leitura",
+		"total 0 é que não há nada; foraDaLista é quantos itens não couberam; naoLido é o que não deu para ler agora, e " +
+		"\"feito (x)\" nele é o feito que veio sem x. Mais de uma pasta para o termo volta só candidatos; só leitura",
 	Esquema: json.RawMessage(`{"type":"object","additionalProperties":false,"required":["cliente"],"properties":{
-		"cliente":{"type":"string","minLength":2,"maxLength":200,"description":"nome, CPF ou número do processo do cliente"}}}`),
+		"cliente":{"type":"string","minLength":2,"maxLength":200,"description":"nome, CPF ou número do processo do cliente, ou o link de um dos candidatos"}}}`),
 }
 
 // HistoricoDoClienteBase lê o que o NM tem de um cliente pelo nome, CPF ou CNJ, com a visão de quem pede e já mascarado
@@ -38,8 +39,8 @@ const regraDoNM = `Pergunta sobre um cliente (o que foi feito, última providên
 ver_historico_do_cliente com o nome, o CPF ou o número do processo, mesmo com trechos já achados. O que veio dela é o
 estado de hoje no NM; o que veio dos trechos é o histórico exportado do ClickUp: separe os dois na resposta. Diga a data
 e quem fez cada providência. O que vier em naoLido não foi lido: diga isso, nunca que não há nada. Se vierem candidatos,
-diga os nomes e pergunte qual é. Histórico completo de uma demanda: ver_tarefa_clickup com o idClickUp dela ou, sem ele,
-com o ID que vem depois de "aberto=" no link.
+diga o nome e o link de cada um e pergunte qual é; escolhido, chame de novo com o link dele. Histórico completo de uma
+demanda: ver_tarefa_clickup com o idClickUp dela ou, sem ele, com o ID que vem depois de "aberto=" no link.
 Pergunta com ID de tarefa, do ClickUp (ex.: 86adx58y4) ou do NM: chame ver_tarefa_clickup com o ID e responda pelo
 registro dela, que é a tarefa inteira e exata (sem ela, consultar_acervo com o ID literal).`
 

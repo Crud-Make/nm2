@@ -16,12 +16,14 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 )
 
+const pastaDaMaria = "/controladoria/0192f0a1-7c3e-7000-8000-0000000000a1"
+
 // historicoDaMaria tem o formato da leitura do NM (spec 115, item 14b).
 func historicoDaMaria(oQue string) any {
 	ultima := map[string]any{"quando": "10/12/2026 09:30", "tipo": "comentario", "quem": "Ana Souza", "oQue": oQue,
 		"link": "/tarefas?aberto=0192f0a1-7c3e-7000-8000-000000000001"}
 	return map[string]any{
-		"pasta":             map[string]any{"nome": "Maria da Silva", "situacao": "em andamento", "advogado": "Ana Souza", "link": "/clientes/1"},
+		"pasta":             map[string]any{"nome": "Maria da Silva", "situacao": "em andamento", "advogado": "Ana Souza", "link": pastaDaMaria},
 		"ultimaProvidencia": ultima,
 		"feito":             map[string]any{"total": 1, "foraDaLista": 0, "itens": []any{ultima}},
 		"naoLido":           []string{"prazos"},
@@ -141,10 +143,11 @@ func TestHistorico_ClienteInexistente(t *testing.T) {
 	}
 }
 
-// Homônimos são material: o Caco diz os nomes e pergunta qual, e o texto fixo não cobre a pergunta dele.
+// Homônimos são material: o Caco diz os nomes e pergunta qual, e o texto fixo não cobre a pergunta dele. O link do escolhido
+// abre a pasta na chamada seguinte.
 func TestHistorico_HomonimosPerguntaQual(t *testing.T) {
 	h := &historicoFixo{volta: map[string]any{"candidatos": []any{
-		map[string]string{"nome": "Maria da Silva Souza", "link": "/clientes/1"}, map[string]string{"nome": "Maria da Silva Lima", "link": "/clientes/2"}}}}
+		map[string]string{"nome": "Maria da Silva Souza", "link": pastaDaMaria}, map[string]string{"nome": "Maria da Silva Lima", "link": "/controladoria/x"}}}}
 	m := iateste.Novo(pedeHistorico("Maria da Silva"), iateste.Texto("Maria da Silva Souza ou Maria da Silva Lima?"))
 	r, err := New(buscaCom(), m).ComHistoricoDoCliente(h.ler).ResponderEquipe(t.Context(), perguntaSobreMaria())
 	if err != nil || r.Texto != "Maria da Silva Souza ou Maria da Silva Lima?" {
@@ -152,6 +155,28 @@ func TestHistorico_HomonimosPerguntaQual(t *testing.T) {
 	}
 	if d := devolvido(t, m).Conteudo; !strings.Contains(d, "Maria da Silva Lima") {
 		t.Errorf("devolvido = %s", d)
+	}
+	h.volta = historicoDaMaria("Pedi o CNIS.")
+	m = iateste.Novo(pedeHistorico(pastaDaMaria), iateste.Texto("CNIS pedido."))
+	if r, err = New(buscaCom(), m).ComHistoricoDoCliente(h.ler).ResponderEquipe(t.Context(), perguntaSobreMaria()); err != nil || r.Texto != "CNIS pedido." || h.pediu[1] != pastaDaMaria {
+		t.Errorf("escolhida: %q, %v, leu %q", r.Texto, err, h.pediu)
+	}
+}
+
+// Com a busca do acervo fora do ar e o cliente lido, vale a resposta do modelo, e ele sabe que o acervo não foi consultado.
+func TestHistorico_AcervoForaDoAr(t *testing.T) {
+	fora := func(context.Context, pgtype.UUID, pgtype.UUID, string, string) ([]Trecho, error) {
+		return nil, errors.New("fora do ar")
+	}
+	h := &historicoFixo{volta: historicoDaMaria("Pedi o CNIS.")}
+	m := iateste.Novo(pedeHistorico("Maria da Silva"), iateste.Texto("No NM: CNIS pedido. O acervo não foi consultado."))
+	r, err := New(fora, m).ComHistoricoDoCliente(h.ler).ResponderEquipe(t.Context(), perguntaSobreMaria())
+	if err != nil || r.Texto != "No NM: CNIS pedido. O acervo não foi consultado." || !strings.Contains(m.Pedidos()[0].Volatil, buscaForaDoAr) {
+		t.Fatalf("texto = %q, %v", r.Texto, err)
+	}
+	m = iateste.Novo(pedeHistorico("Maria da Silva"), iateste.Texto("x"))
+	if _, err := New(buscaCom(), m).ComHistoricoDoCliente(h.ler).ResponderEquipe(t.Context(), perguntaSobreMaria()); err != nil || strings.Contains(m.Pedidos()[0].Volatil, buscaForaDoAr) {
+		t.Errorf("a busca que não achou nada foi dita como falha: %v", err)
 	}
 }
 
