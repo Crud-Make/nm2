@@ -38,8 +38,7 @@ func TestMemoriaDaDirecao_LembrarSoPelaDirecao(t *testing.T) {
 		{"direção depois do consumo da IA", direcao, []string{"ler_consumo_da_ia"}, "", false},
 		{"direção depois do atendimento", direcao, []string{"ver_conversa"}, "", false},
 		{"direção com fonte aberta", direcao, []string{}, "Manual", true},
-		// a fonte lida antes da fala prende: TestMemoriaSolta_FonteDeAreaPrende
-		{"direção, com a fonte só dela na busca que respondeu a própria fala", direcao, []string{}, "Sócios.pdf", true},
+		{"direção com fonte só dela", direcao, []string{}, "Sócios.pdf", false},
 	} {
 		t.Run(c.nome, func(t *testing.T) {
 			s := novaMemoriaPrivada(t, iateste.Texto(lembrarNoEscritorio(comum)))

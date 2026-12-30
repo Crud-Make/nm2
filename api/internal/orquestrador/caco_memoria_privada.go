@@ -49,12 +49,13 @@ var ferramentasSemTarefa = map[string]bool{
 
 // trocaLeuTarefa diz se a conversa até a mensagem dada pode ter trazido dado de tarefa: alguma ferramenta fora da lista
 // segura e das soltas ou fala sem pedido registrado (voz ao vivo), de que não se sabe o que o Caco leu.
-func trocaLeuTarefa(ctx context.Context, q *db.Queries, tenant, conversa, ate pgtype.UUID, soltas map[string]bool) (bool, error) {
-	return usouForaDe(ctx, q, tenant, conversa, ate, ferramentasSemTarefa, soltas)
+func trocaLeuTarefa(ctx context.Context, q *db.Queries, tenant, conversa, ate pgtype.UUID, soltas map[string]bool, conta ateOnde) (bool, error) {
+	return usouForaDe(ctx, q, tenant, conversa, ate, ferramentasSemTarefa, soltas, conta)
 }
 
-func usouForaDe(ctx context.Context, q *db.Queries, tenant, conversa, ate pgtype.UUID, seguras, soltas map[string]bool) (bool, error) {
-	ps, err := q.PedidosDaTroca(ctx, db.PedidosDaTrocaParams{TenantID: tenant, ConversaID: conversa, Ate: ate, Limite: falasDaOrigem})
+func usouForaDe(ctx context.Context, q *db.Queries, tenant, conversa, ate pgtype.UUID, seguras, soltas map[string]bool, conta ateOnde) (bool, error) {
+	ps, err := q.PedidosDaTroca(ctx, db.PedidosDaTrocaParams{TenantID: tenant, ConversaID: conversa, Ate: ate, Limite: falasDaOrigem,
+		SoAntesDaFala: bool(conta)})
 	if err != nil {
 		return false, fmt.Errorf("ferramentas da troca: %w", err)
 	}
@@ -104,8 +105,8 @@ func ultimaDaPessoa(falas []chat.Fala) string {
 
 // origemPrivada diz se o texto não pode virar memória do escritório: cita título de tarefa privada ou sai de troca que
 // leu tarefa.
-func origemPrivada(ctx context.Context, b db.DBTX, tenant, conversa, ate pgtype.UUID, soltas map[string]bool, textos ...string) (bool, error) {
-	leu, err := trocaLeuTarefa(ctx, db.New(b), tenant, conversa, ate, soltas)
+func origemPrivada(ctx context.Context, b db.DBTX, tenant, conversa, ate pgtype.UUID, soltas map[string]bool, conta ateOnde, textos ...string) (bool, error) {
+	leu, err := trocaLeuTarefa(ctx, db.New(b), tenant, conversa, ate, soltas, conta)
 	if leu || err != nil {
 		return leu, err
 	}
@@ -255,7 +256,7 @@ func memoriasDoContexto(ctx context.Context, b db.DBTX, leitor sessao.Identidade
 	for _, r := range append(achadas, recentes...) {
 		if m := r.CacoMemoria; !vistas[m.ID] && len(out) < limite {
 			vistas[m.ID] = true
-			out = append(out, memoriaLida{ID: m.ID.String(), Tipo: m.Tipo, Texto: semSegredo(m.Texto), ClienteID: m.ClienteID, Cliente: r.ClienteNome,
+			out = append(out, memoriaLida{ID: m.ID.String(), Tipo: m.Tipo, Texto: semSegredo(m.Texto), ClienteID: m.ClienteID, Cliente: r.ClienteNome, Pedida: r.Pedida,
 				DoEscritorio: !m.UsuarioID.Valid && !m.ClienteID.Valid, CriadaEm: m.CriadaEm.Time, AtualizadaEm: m.AtualizadaEm.Time})
 		}
 	}

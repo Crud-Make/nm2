@@ -18,8 +18,8 @@ import (
 func (a ambienteInterno) respostaDoCaco(t *testing.T, e equipeInterna, ferramentas []string) pgtype.UUID {
 	t.Helper()
 	var id pgtype.UUID
-	a.scan(t, `INSERT INTO pedidos_agente_interno (tenant_id, usuario_id, conversa_id, mensagem_id, ferramentas)
-		VALUES ($1, $2, $3, $4, $5) RETURNING id`, new(pgtype.UUID), e.tenant, e.usuario, e.conversa, e.mensagem, ferramentas)
+	a.scan(t, `INSERT INTO pedidos_agente_interno (tenant_id, usuario_id, conversa_id, mensagem_id, ferramentas, resultado)
+		VALUES ($1, $2, $3, $4, $5, 'respondeu') RETURNING id`, new(pgtype.UUID), e.tenant, e.usuario, e.conversa, e.mensagem, ferramentas)
 	a.scan(t, `INSERT INTO chat_mensagens (tenant_id, conversa_id, texto, do_agente, criada_em)
 		VALUES ($1, $2, 'Você recebeu R$ 10', true, now() + interval '1 second') RETURNING id`, &id, e.tenant, e.conversa)
 	return id

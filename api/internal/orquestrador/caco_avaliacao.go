@@ -153,7 +153,7 @@ func donoDaCorrecao(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, mens
 		return pessoa, err
 	}
 	if cliente.Valid {
-		privada, err := origemPrivada(ctx, tx, quem.TenantID, m.ConversaID, mensagem, soltas(ctx, tx, quem), m.Pergunta, m.Texto, motivo, certa)
+		privada, err := origemPrivada(ctx, tx, quem.TenantID, m.ConversaID, mensagem, soltas(ctx, tx, quem), comAResposta, m.Pergunta, m.Texto, motivo, certa)
 		if !privada && err == nil && !quem.Papel.Alcanca(sessao.Admin) { // a da direção é dele, sem o que o Caco respondeu (aprender)
 			privada, err = leuFonteRestrita(ctx, tx, quem, m.ConversaID, mensagem, comAResposta)
 		}

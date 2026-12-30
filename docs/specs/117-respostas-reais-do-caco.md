@@ -12,6 +12,7 @@ não tem essa ferramenta, e o Caco diz "não encontrei" sobre o que existe.
 
 1. **Dado um pedido de lembrar algo de um cliente feito pela direção,** quando a busca que responde a própria fala traz fonte restrita,
    **então** a memória é do cliente. O que foi lido **antes** da fala continua prendendo a memória em quem falou.
+   A mesma regra vale para as ferramentas que responderam à fala. Pedido anterior ainda sem resposta prende: não se sabe o que ele já mostrou.
 2. **Dado um lembrete da própria pessoa** ("lembra que eu tenho que ligar para a cliente X na sexta", "não esquece"), **então** ele é
    guardado na hora, sem cartão, e volta quando ela pergunta o que tem a fazer ou o que pediu, em qualquer área.
 3. **Dada uma pergunta sobre a operação** (responsável, tarefa, prazo, agenda, documento que falta, última providência, anexo, demanda)

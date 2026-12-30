@@ -27,7 +27,7 @@ var (
 	ProporAcompanhamento = ia.Ferramenta{
 		Nivel:     2,
 		Nome:      "propor_acompanhamento",
-		Descricao: "Propõe as próximas datas de retorno de um cliente ou processo, uma tarefa por data, até 6; nada é criado até a pessoa confirmar no cartão (spec 111)",
+		Descricao: "Propõe as próximas datas de retorno de um cliente ou processo, uma tarefa por data, até 6; nada é criado até a pessoa confirmar no cartão (spec 111). Só quando ela pede os retornos, uma tarefa, um aviso ou uma cobrança: o que ela pede para você lembrar ou não esquecer não é retorno",
 		Esquema: json.RawMessage(`{"type":"object","additionalProperties":false,"required":["descricao","datas"],"properties":{
 			"cliente":{"type":"string","minLength":2,"maxLength":100,"description":"nome ou CPF/CNPJ; mande cliente ou processo, um dos dois"},
 			"processo":{"type":"string","minLength":2,"maxLength":100,"description":"número, nome do cliente ou parte contrária"},

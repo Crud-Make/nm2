@@ -113,10 +113,13 @@ func TestMemoriaSeparada_ClienteSoNaConversaDele(t *testing.T) {
 func (s *memoriaPrivada) memorizarCom(t *testing.T, cliente pgtype.UUID, ferramentas []string, operacoes string) string {
 	t.Helper()
 	if s.contar(t, `SELECT count(*) FROM pedidos_agente_interno WHERE mensagem_id = $1`, s.e.mensagem) > 0 { // a fala sem pedido conta como voz
-		s.scan(t, `INSERT INTO chat_mensagens (tenant_id, conversa_id, autor_id, texto) VALUES ($1, $2, $3, 'anote') RETURNING id`,
-			&s.e.mensagem, s.e.tenant, s.e.conversa, s.e.usuario)
+		s.e.mensagem = s.falar(t, false, 0, "e agora?")
 	}
-	resposta := s.respostaDoCaco(t, s.e, ferramentas)
+	if len(ferramentas) > 0 { // são da fala de antes: as da própria não prendem (spec 117)
+		s.pedidoCom(t, s.e.mensagem, ferramentas)
+		s.e.mensagem = s.falar(t, false, 0, "anote")
+	}
+	resposta := s.respostaDoCaco(t, s.e, []string{})
 	var pedido pgtype.UUID
 	s.scan(t, `UPDATE pedidos_agente_interno SET cliente_id = $2 WHERE mensagem_id = $1 RETURNING id`, &pedido, s.e.mensagem, cliente)
 	modelo := iateste.Novo(iateste.Texto(`{"operacoes":[` + operacoes + `]}`))

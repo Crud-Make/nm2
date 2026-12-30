@@ -96,7 +96,7 @@ func ficaComAPessoa(ctx context.Context, b db.DBTX, quem sessao.Identidade, conv
 		return true, nil
 	}
 	livres := soltas(ctx, b, quem)
-	privada, err := origemPrivada(ctx, b, quem.TenantID, conversa, ate, livres, o.Texto)
+	privada, err := origemPrivada(ctx, b, quem.TenantID, conversa, ate, livres, antesDaFala, o.Texto)
 	if privada || err != nil {
 		return privada, err
 	}
@@ -106,8 +106,8 @@ func ficaComAPessoa(ctx context.Context, b db.DBTX, quem sessao.Identidade, conv
 	return leuFonteRestrita(ctx, b, quem, conversa, ate, antesDaFala)
 }
 
-// ateOnde diz que leitura da base conta. A memória sai do que a pessoa disse: só conta o que veio antes da última fala dela, porque a
-// busca que respondeu essa fala não pode tê-la ditado (spec 117). A proposta e a correção saem da resposta: conta tudo.
+// ateOnde diz que leitura do Caco conta, da base e das ferramentas. A memória sai do que a pessoa disse: só conta o que veio antes da última fala dela, porque o
+// que se leu para responder essa fala não pode tê-la ditado (spec 117). A proposta e a correção saem da resposta: conta tudo.
 type ateOnde bool
 
 const (
@@ -118,7 +118,7 @@ const (
 // leuSoDaDirecao diz se a conversa até a mensagem dada pode ter trazido dado que nem toda a equipe vê: pela ferramenta do pedido ou pela
 // fonte restrita.
 func leuSoDaDirecao(ctx context.Context, b db.DBTX, quem sessao.Identidade, conversa, ate pgtype.UUID, soltas map[string]bool, conta ateOnde) (bool, error) {
-	if leu, err := usouForaDe(ctx, db.New(b), quem.TenantID, conversa, ate, ferramentasParaTodos, soltas); leu || err != nil {
+	if leu, err := usouForaDe(ctx, db.New(b), quem.TenantID, conversa, ate, ferramentasParaTodos, soltas, conta); leu || err != nil {
 		return leu, err
 	}
 	return leuFonteRestrita(ctx, b, quem, conversa, ate, conta)

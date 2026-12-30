@@ -95,6 +95,7 @@ type modeloPerfeito struct{ caso casoDeIntencao }
 
 func (m modeloPerfeito) Conversar(_ context.Context, p ia.Pedido) (ia.Resposta, error) {
 	for _, regra := range []string{`Em "buscas" ponha até 2 textos`, "Não acrescente nome, número, valor nem fato", "passageiro ou sobre um cliente não é ensino: é nenhum",
+		"também quando o que ela manda guardar tem dia marcado ou é algo que ela tem de fazer", "É tarefas só quando ela pede uma tarefa",
 		"pendências abertas nas pastas da controladoria, documentos que faltam (nas pastas e nos checklists das tarefas), próximas audiências", "pendente ou faltando nas pastas é analise",
 		"quais e quantos clientes, processos ou tarefas, e com quem estão",
 		"tarefas atrasadas, urgentes, paradas ou que vencem num período (hoje, esta semana, este mês), processos que pedem atenção",
