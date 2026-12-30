@@ -10,6 +10,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/Crud-Make/nm2/api/internal/conhecimento/segredo"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 )
 
@@ -361,5 +362,37 @@ func TestAnotarCorrecao_FicaComAutorEHistorico(t *testing.T) {
 	}
 	if b.recados(t, membro, "%aprovou%") != 1 || len(b.fila(t, false)) != 0 {
 		t.Fatal("quem já tinha sugerido não ficou sabendo ou a proposta sobrou na fila")
+	}
+}
+
+// Spec 116, item 18: a senha dita ao ensinar não fica na fila, no que a direção aprova nem na FAQ, venha de quem vier.
+func TestEnsinado_SemSenha(t *testing.T) {
+	const pergunta, senha = "Qual a senha do portal?", "abacate-123"
+	for nome, ensinar := range map[string]func(base){
+		"sugestão": func(b base) {
+			if _, err := b.s.Sugerir(t.Context(), b.membro(t, "Bia Teste"), Sugestao{Pergunta: pergunta, RespostaDada: "É " + senha, Resposta: senha}); err != nil {
+				t.Fatal(err)
+			}
+		},
+		"aprovação com outro texto": func(b base) {
+			b.sugerir(t, b.membro(t, "Bia Teste"), pergunta, "Peça ao cliente.")
+			b.aprovar(t, Decisao{Resposta: "É " + senha + ", tudo minúsculo"})
+		},
+		"direção": func(b base) {
+			if err := b.s.AnotarCorrecao(t.Context(), b.a, pergunta, "É "+senha); err != nil {
+				t.Fatal(err)
+			}
+		},
+	} {
+		b := novaBasePropostas(t)
+		ensinar(b)
+		if n := b.contar(t, `SELECT (SELECT count(*) FROM conhecimentos_propostos p WHERE tenant_id = $1 AND strpos(p::text, $2) > 0)
+			+ (SELECT count(*) FROM fontes_conhecimento WHERE tenant_id = $1 AND strpos(texto, $2) > 0)
+			+ (SELECT count(*) FROM chat_mensagens WHERE tenant_id = $1 AND strpos(texto, $2) > 0)`, b.a.TenantID, senha); n != 0 {
+			t.Errorf("%s: a senha ficou em %d lugares", nome, n)
+		}
+		if n := b.contar(t, "SELECT count(*) FROM conhecimentos_propostos p WHERE tenant_id = $1 AND strpos(p::text, $2) > 0", b.a.TenantID, segredo.Marca); n != 1 {
+			t.Errorf("%s: %d ensinamentos com a marca, quero 1", nome, n)
+		}
 	}
 }

@@ -163,8 +163,12 @@ func (r *rastro) segue(bruta, limpa string) {
 	}
 }
 
-// liga diz se a palavra seguinte pode ser o valor; em "token de verificação X", o "de" e o que ele nomeia não separam.
+// liga diz se a palavra seguinte pode ser o valor; em "token de verificação X", o "de" e o que ele nomeia não separam, nem o
+// sistema em "senha do INSS X".
 func (r *rastro) liga(bruta, limpa string) bool {
+	if (r.classe == daSenha || r.classe == doToken) && sistema.MatchString(limpa) {
+		return true
+	}
 	nomeia := r.classe == doToken && (r.palavras == 0 && deQuem.MatchString(limpa) || r.palavras == 1 && deQuem.MatchString(r.anterior))
 	return (nomeia || ligacao.MatchString(bruta) || r.classe == daEntrada && comQue.MatchString(bruta)) && !endereco.MatchString(limpa)
 }

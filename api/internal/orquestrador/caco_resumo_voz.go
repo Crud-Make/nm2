@@ -16,6 +16,7 @@ import (
 
 	"github.com/Crud-Make/nm2/api/internal/agente"
 	"github.com/Crud-Make/nm2/api/internal/chat"
+	"github.com/Crud-Make/nm2/api/internal/conhecimento/segredo"
 	"github.com/Crud-Make/nm2/api/internal/orquestrador/internal/db"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/eventos"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
@@ -115,7 +116,7 @@ func guardarPendencias(ctx context.Context, q *db.Queries, tenant, usuario, orig
 func transcricaoDaVoz(ms []chat.Mensagem, guardadas []string) string {
 	var b strings.Builder
 	if len(guardadas) > 0 {
-		b.WriteString("## Já guardado nesta ligação\n- " + strings.Join(guardadas, "\n- ") + "\n\n## Transcrição\n")
+		b.WriteString("## Já guardado nesta ligação\n- " + segredo.Trocar(strings.Join(guardadas, "\n- ")) + "\n\n## Transcrição\n")
 	}
 	for _, m := range ms {
 		quem := "Pessoa"
@@ -144,7 +145,7 @@ func resumirLigacao(ctx context.Context, modelo ia.Modelo, transcricao string) (
 	return r, resp.Uso, err
 }
 
-// lerResumoDeLigacao valida a saída: resumo não vazio, até 5 pendências curtas.
+// lerResumoDeLigacao valida a saída: resumo não vazio, até 5 pendências curtas, os dois sem senha (spec 116, item 18).
 func lerResumoDeLigacao(saida string) (resumoDeLigacao, error) {
 	ini, fim := strings.Index(saida, "{"), strings.LastIndex(saida, "}")
 	if ini < 0 || fim < ini {
@@ -154,13 +155,13 @@ func lerResumoDeLigacao(saida string) (resumoDeLigacao, error) {
 	if err := json.Unmarshal([]byte(saida[ini:fim+1]), &r); err != nil {
 		return resumoDeLigacao{}, fmt.Errorf("ler saída do resumo: %w", err)
 	}
-	if r.Resumo = strings.TrimSpace(r.Resumo); r.Resumo == "" {
+	if r.Resumo = segredo.Trocar(strings.TrimSpace(r.Resumo)); r.Resumo == "" {
 		return resumoDeLigacao{}, fmt.Errorf("resumo da voz vazio")
 	}
 	var ps []string
 	for _, p := range r.Pendencias {
 		if p = strings.TrimSpace(p); p != "" && utf8.RuneCountInString(p) <= textoMaxMemoria && len(ps) < memoriasPorTroca {
-			ps = append(ps, p)
+			ps = append(ps, semSegredo(p))
 		}
 	}
 	r.Pendencias = ps

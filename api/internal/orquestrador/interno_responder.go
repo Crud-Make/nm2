@@ -180,15 +180,15 @@ func (n *Interno) responderConversa(ctx context.Context, p db.PedidosAgenteInter
 }
 
 // escolherArea classifica a pergunta; a reformulação vai só para a busca que a área usa (spec 104).
-func (a *pergunta) escolherArea(ctx context.Context, reformularAcervo func(completa string, buscas []string)) error {
+func (a *pergunta) escolherArea(ctx context.Context, reformularAcervo func(completa, tema string, buscas []string)) error {
 	inicio := time.Now()
 	e, uso, err := classificar(ctx, a.modelo, a.conversa, a.registros, a.coordena)
 	logDuracao(ctx, a.pedido, "classificar", inicio)
 	a.escolha, a.dominio, a.custo = e, a.agentes.areaDe(e.dominio, a.conversa), uso.CustoCentavos
 	if a.dominio == dominioAcervo || a.podeIrAoAcervo() {
-		reformularAcervo(e.completa, e.buscas)
+		reformularAcervo(e.completa, e.tema, e.buscas)
 	} else {
-		reformularAcervo("", nil)
+		reformularAcervo("", "", nil)
 	}
 	if err != nil {
 		logFalha(ctx, a.pedido, "classificar", err)

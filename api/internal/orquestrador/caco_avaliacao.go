@@ -5,12 +5,14 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Crud-Make/nm2/api/internal/conhecimento"
+	"github.com/Crud-Make/nm2/api/internal/conhecimento/segredo"
 	"github.com/Crud-Make/nm2/api/internal/orquestrador/internal/db"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 )
@@ -64,6 +66,7 @@ func (a *Avaliacao) AvaliarResposta(ctx context.Context, quem sessao.Identidade,
 		if err != nil {
 			return fmt.Errorf("resposta do Caco para avaliar: %w", err)
 		}
+		motivo, certa = semSenhaDita(m.Pergunta, motivo, certa)
 		if dono, err = donoDaCorrecao(ctx, tx, quem, mensagem, m, motivo, certa); err != nil {
 			return err
 		}
@@ -169,8 +172,19 @@ func lembrarAvaliacao(ctx context.Context, q *db.Queries, tenant, mensagem pgtyp
 	return nil
 }
 
-// aprendizado monta a memória da avaliação; tipo vazio = nada a lembrar. Cabe nos 500 caracteres da memória.
+// semSenhaDita tira a senha do que a pessoa escreveu no 👎, para tudo o que segue: a nota, a memória e a base (spec 116, item 18).
+func semSenhaDita(pergunta, motivo, certa string) (semMotivo, semCerta string) {
+	motivo = segredo.TrocarResposta(pergunta, motivo)
+	if utf8.RuneCountInString(motivo) > motivoMaxAvaliacao { // a marca pode ser maior que a senha
+		motivo = cortar(motivo, motivoMaxAvaliacao-1)
+	}
+	return motivo, segredo.TrocarResposta(pergunta, certa)
+}
+
+// aprendizado monta a memória da avaliação, sem senha (spec 116, item 18); tipo vazio = nada a lembrar. Cabe nos 500 caracteres da
+// memória. A senha sai antes dos cortes, que a deixariam pela metade.
 func aprendizado(nota int16, motivo, certa, pergunta, resposta string, usouFerramenta bool) (tipo, texto string) {
+	resposta, pergunta = segredo.TrocarResposta(pergunta, resposta), segredo.Trocar(pergunta)
 	switch {
 	case nota < 0 && certa != "":
 		return "correcao", cortar(fmt.Sprintf("Errei ao responder %q%s. %sResposta certa: %s",

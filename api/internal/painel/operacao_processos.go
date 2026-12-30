@@ -1,6 +1,7 @@
 package painel
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"slices"
@@ -153,6 +154,9 @@ func (it *ItemOperacao) somarMotivo(o ItemOperacao) {
 	if it.Cliente == "" {
 		it.Cliente = o.Cliente
 	}
+	if it.cliente = cmp.Or(it.cliente, o.cliente); o.cliente.Valid && it.cliente != o.cliente {
+		it.cliente.Valid = false // audiências de dois clientes; não volta a ser o nulo, que ganharia o do processo
+	}
 	if o.peso < it.peso || (o.peso == it.peso && o.ordem.Before(it.ordem)) {
 		it.peso, it.ordem, it.Quando, it.Tempo = o.peso, o.ordem, o.Quando, o.Tempo
 	}
@@ -200,7 +204,7 @@ func itemDaAudiencia(a audiencia.Audiencia, donos map[pgtype.UUID][]pgtype.UUID)
 	quando := a.DataHora.In(fusoSP).Format(formatoHora)
 	it := ItemOperacao{Nome: "Audiência de " + a.Cliente.Nome, Cliente: a.Cliente.Nome, Motivos: []string{"audiência em " + quando},
 		tipos: []string{motivoAudiencia}, Quando: quando, Tipo: audiencia.RotuloDoTipo(a.Tipo), Local: a.Local, Sala: a.Link,
-		Link: "/audiencias/" + a.ID, peso: 1, ordem: a.DataHora, achar: a.NumeroProcesso + " " + a.Titulo}
+		Link: "/audiencias/" + a.ID, peso: 1, ordem: a.DataHora, achar: a.NumeroProcesso + " " + a.Titulo, cliente: idDe(a.Cliente.ID)}
 	for _, p := range []*audiencia.Pessoa{a.Advogado, a.Colaborador} {
 		if p != nil {
 			it.donos = append(it.donos, idDe(p.ID))

@@ -18,6 +18,7 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/agente/financas"
 	"github.com/Crud-Make/nm2/api/internal/chat"
 	"github.com/Crud-Make/nm2/api/internal/conhecimento"
+	"github.com/Crud-Make/nm2/api/internal/minutas"
 	"github.com/Crud-Make/nm2/api/internal/orquestrador"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/embedding"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/eventos"
@@ -186,12 +187,44 @@ func TestBuscaHibrida_JurisprudenciaComAPerguntaCompleta(t *testing.T) {
 	buscar := buscaHibrida(testebanco.Pool(t), modulos{}, nil, tribunaisFalsos(t, &consultas), semBase)
 	ctx, r := conhecimento.ComReformulacao(t.Context(), true)
 	const inteira = "qual a jurisprudência sobre atraso de voo?"
-	go r.Entregar(inteira, []string{inteira})
+	go r.Entregar(inteira, "", []string{inteira})
 	if ts, err := buscar(ctx, pgtype.UUID{}, pgtype.UUID{}, "", "e a jurisprudência?"); err != nil || len(ts) != 1 {
 		t.Fatalf("trechos = %v (%v)", ts, err)
 	}
 	if len(consultas) != 1 || consultas[0] != "atraso voo" {
 		t.Errorf("consultas = %q, quero uma, com o tema da pergunta completa", consultas)
+	}
+}
+
+// Spec 116, item 26: a hipótese comprida vai ao tribunal pelo tema curto que o classificador tirou dela, sem a cliente de quem se falava antes;
+// sem esse tema não sai, e o registro não diz que ela trazia dado do escritório.
+func TestBuscaHibrida_JurisprudenciaDaHipoteseComprida(t *testing.T) {
+	pool := testebanco.Pool(t)
+	var tenant pgtype.UUID
+	if err := pool.QueryRow(t.Context(), `WITH e AS (INSERT INTO tenants (nome) VALUES ('Escritório 116') RETURNING id)
+		INSERT INTO clientes (tenant_id, nome) SELECT id, 'Conceição Quixabeira' FROM e RETURNING tenant_id`).Scan(&tenant); err != nil {
+		t.Fatal(err)
+	}
+	const hipotese = "imagina que uma pessoa comprou um apartamento na planta, a construtora atrasou a entrega quase um ano e nesse tempo ela continuou " +
+		"pagando aluguel e juros de obra para o banco, sem ninguém dar previsão nenhuma. qual é a jurisprudência do STJ sobre isso?"
+	for tema, quer := range map[string]string{
+		"atraso na entrega de imóvel na planta da Conceição Quixabeira": "atraso entrega imóvel planta",
+		"": "",
+	} {
+		var consultas, motivos []string
+		buscar := buscaHibrida(pool, modulos{}, nil, tribunaisFalsos(t, &consultas), semBase)
+		ctx, r := conhecimento.ComReformulacao(equipe.ComRegistro(t.Context(), func(_ context.Context, r equipe.Registro) { motivos = append(motivos, r.Motivo) }), false)
+		go r.Entregar("", tema, nil)
+		ts, err := buscar(ctx, tenant, pgtype.UUID{}, "", hipotese)
+		if err != nil || len(ts) != 1 {
+			t.Fatalf("tema %q: trechos = %+v (%v)", tema, ts, err)
+		}
+		if quer != "" && (ts[0].Aviso || len(consultas) != 1 || consultas[0] != quer) {
+			t.Errorf("tema %q: aviso = %v, consultas = %q, quer %q", tema, ts[0].Aviso, consultas, quer)
+		}
+		if quer == "" && (!ts[0].Aviso || len(consultas) != 0 || len(motivos) != 1 || motivos[0] != minutas.TemaSemAssunto) {
+			t.Errorf("sem tema: aviso = %v, consultas = %q, motivos = %q", ts[0].Aviso, consultas, motivos)
+		}
 	}
 }
 

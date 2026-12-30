@@ -56,7 +56,9 @@ var (
 	// senhaDeFila é a do guichê, que não abre nada.
 	senhaDeFila = regexp.MustCompile(`(?i)^\s+(?:d[aeo]\s+)?(?:atendimento|guich[êe]|fila|chamada|painel|retirada|espera|triagem)`)
 	fimDeLinha  = regexp.MustCompile(`(?i)\n|` + blocoHTML)
-	etiqueta    = regexp.MustCompile(`(?i)` + etiquetaHTML)
+	// sistemaEResto é o nome do sistema no lugar do valor: em "Senhas: Meu INSS abc2030", a senha vem depois dele.
+	sistemaEResto = regexp.MustCompile(`(?i)^(?:` + sistemas + `)[ \t:–-]+[^\s:–-]`)
+	etiqueta      = regexp.MustCompile(`(?i)` + etiquetaHTML)
 )
 
 // NomeDeCredencial diz se o nome de um campo anuncia um segredo ("Senha do INSS", "Token"): aí o valor inteiro é dele.
@@ -88,7 +90,7 @@ func trocarAnotados(re *regexp.Regexp, texto string, senha bool) string {
 		}
 		separador, etiquetas := grupo("separador"), grupo("etiqueta")
 		outraLinha := strings.ContainsAny(separador, "\n\\") || fimDeLinha.MatchString(etiquetas)
-		if !vale(senha, grupo("janela"), separador, grupo("valor"), outraLinha && temResto(texto[m[1]:])) {
+		if sistemaEResto.MatchString(texto[m[2*re.SubexpIndex("valor")]:]) || !vale(senha, grupo("janela"), separador, grupo("valor"), outraLinha && temResto(texto[m[1]:])) {
 			de := m[2*re.SubexpIndex("janela")]
 			if de < 0 {
 				de = m[2*re.SubexpIndex("valor")]

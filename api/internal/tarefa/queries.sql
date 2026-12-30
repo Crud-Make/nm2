@@ -3651,25 +3651,52 @@ WHERE tenant_id = @tenant_id AND id = ANY(@ids::uuid[]) AND apagado_em IS NULL;
 
 -- name: TarefasAbertasComResponsaveis :many
 -- Spec 096: as não concluídas e não arquivadas, com todos os responsáveis (o principal e os da tarefas_responsaveis)
--- e a pasta do cliente. usuario nulo traz todas (admin); senão só as em que a pessoa é responsável. movida_em (spec 115)
--- é o último comentário ou mudança; o que a importação e o sistema gravam sozinhos (fonte sistema) não é movimento.
-SELECT t.id, t.descricao, t.prazo, t.criada_em, t.cliente_id, c.nome AS cliente_nome, t.prioridade,
-       GREATEST(t.criada_em,
-                (SELECT max(h.em) FROM tarefas_historico h
-                 WHERE h.tenant_id = t.tenant_id AND h.tarefa_id = t.id AND h.fonte <> 'sistema'),
-                (SELECT max(k.criado_em) FROM tarefas_comentarios k
-                 WHERE k.tenant_id = t.tenant_id AND k.tarefa_id = t.id))::timestamptz AS movida_em,
-       ARRAY(SELECT x.u FROM (SELECT t.responsavel_id AS u
+-- e a pasta do cliente. usuario nulo traz todas (admin); senão só as em que a pessoa é responsável. movida_em (specs 115 e
+-- 116, item 23) é a última coisa feita na tarefa ou embaixo dela, em qualquer nível: comentário, mudança, anexo, item de
+-- checklist marcado e subtarefa nova. O que a importação e o sistema gravam sozinhos (fonte sistema, anexo e item sem quem
+-- fez) não é movimento. A subtarefa que a pessoa não vê também conta, porque daqui só sai a data. O UNION elimina o par
+-- repetido, então a volta na árvore termina. As filhas vêm numa cópia só e o movimento, já somado por tarefa: sem isso o
+-- custo estimado da recursão liga o JIT, que com 8 mil tarefas leva a leitura de 50 para 350 ms.
+WITH RECURSIVE abertas AS (
+    SELECT t.id, t.descricao, t.prazo, t.criada_em, t.cliente_id, t.prioridade, t.responsavel_id
+    FROM tarefas t
+    WHERE t.tenant_id = @tenant_id AND t.status <> 'concluida' AND t.arquivada_em IS NULL
+      AND (sqlc.narg(usuario_id)::uuid IS NULL OR t.responsavel_id = sqlc.narg(usuario_id)::uuid
+           OR EXISTS (SELECT 1 FROM tarefas_responsaveis r WHERE r.tenant_id = t.tenant_id AND r.tarefa_id = t.id
+                      AND r.usuario_id = sqlc.narg(usuario_id)::uuid))
+), filhas AS MATERIALIZED (
+    SELECT t.id, t.tarefa_pai_id AS pai FROM tarefas t WHERE t.tenant_id = @tenant_id AND t.tarefa_pai_id IS NOT NULL
+), arvore AS (
+    SELECT a.id AS raiz, a.id FROM abertas a
+    UNION
+    SELECT r.raiz, f.id FROM arvore r JOIN filhas f ON f.pai = r.id
+), movimentos AS (
+    SELECT m.tarefa_id, max(m.em) AS em
+    FROM (SELECT h.tarefa_id, h.em FROM tarefas_historico h WHERE h.tenant_id = @tenant_id AND h.fonte <> 'sistema'
+          UNION ALL
+          SELECT k.tarefa_id, k.criado_em FROM tarefas_comentarios k WHERE k.tenant_id = @tenant_id
+          UNION ALL
+          SELECT x.tarefa_id, x.criado_em FROM tarefas_anexos x WHERE x.tenant_id = @tenant_id AND x.enviado_por IS NOT NULL
+          UNION ALL
+          SELECT l.tarefa_id, i.feito_em FROM checklists l
+          JOIN checklist_itens i ON i.tenant_id = l.tenant_id AND i.checklist_id = l.id
+          WHERE l.tenant_id = @tenant_id AND i.feito_por IS NOT NULL
+          UNION ALL
+          SELECT n.id, n.criada_em FROM tarefas n WHERE n.tenant_id = @tenant_id AND n.origem <> 'importacao') m
+    GROUP BY m.tarefa_id
+), movidas AS (
+    SELECT r.raiz, max(m.em) AS em FROM arvore r JOIN movimentos m ON m.tarefa_id = r.id GROUP BY r.raiz
+)
+SELECT a.id, a.descricao, a.prazo, a.criada_em, a.cliente_id, c.nome AS cliente_nome, a.prioridade,
+       GREATEST(a.criada_em, m.em)::timestamptz AS movida_em,
+       ARRAY(SELECT x.u FROM (SELECT a.responsavel_id AS u
                               UNION SELECT r.usuario_id FROM tarefas_responsaveis r
-                                    WHERE r.tenant_id = t.tenant_id AND r.tarefa_id = t.id) x
+                                    WHERE r.tenant_id = @tenant_id AND r.tarefa_id = a.id) x
              WHERE x.u IS NOT NULL ORDER BY x.u)::uuid[] AS responsaveis
-FROM tarefas t
-LEFT JOIN clientes c ON c.tenant_id = t.tenant_id AND c.id = t.cliente_id
-WHERE t.tenant_id = @tenant_id AND t.status <> 'concluida' AND t.arquivada_em IS NULL
-  AND (sqlc.narg(usuario_id)::uuid IS NULL OR t.responsavel_id = sqlc.narg(usuario_id)::uuid
-       OR EXISTS (SELECT 1 FROM tarefas_responsaveis r WHERE r.tenant_id = t.tenant_id AND r.tarefa_id = t.id
-                  AND r.usuario_id = sqlc.narg(usuario_id)::uuid))
-ORDER BY t.criada_em, t.id;
+FROM abertas a
+LEFT JOIN movidas m ON m.raiz = a.id
+LEFT JOIN clientes c ON c.tenant_id = @tenant_id AND c.id = a.cliente_id
+ORDER BY a.criada_em, a.id;
 
 -- Spec 100. Fase vinculos: liga as tarefas importadas do ClickUp à pasta do cliente.
 
@@ -3902,10 +3929,11 @@ LEFT JOIN tarefas ta ON ta.tenant_id = m.tenant_id AND ta.id = m.id_interno;
 -- Spec 115, item 14b: as tarefas no histórico de um cliente (tarefa/docliente).
 
 -- name: FeitosDoCliente :many
--- A tarefa concluída e o comentário das tarefas de um cliente. A de espaço privado que a pessoa não vê (055-A1) não entra
--- na linha nem no total. da_importacao é o que a importação do Markdown gravou com a hora dela, sem a data de verdade.
--- providencia é o que pessoa, agente ou automação fez; até @teto de cada lado, para o último não sumir atrás da
--- importação. total conta todos.
+-- A tarefa concluída, o comentário e, do que pessoa, agente ou automação fez (spec 116, item 24), a mudança de status e o item
+-- de checklist marcado, nas tarefas de um cliente. A de espaço privado que a pessoa não vê (055-A1) não entra na linha nem
+-- no total. da_importacao é o que a importação do Markdown gravou com a hora dela, sem a data de verdade. providencia é o
+-- que pessoa, agente ou automação fez; até @teto de cada lado, para o último não sumir atrás da importação. total conta
+-- todos. No empate de hora vale a ordem em que foi gravado: a tarefa que se repete fecha e reabre na mesma transação.
 WITH visiveis AS (
     SELECT t.id, t.descricao, t.status, t.criada_em, t.concluida_em, t.concluida_por,
            CASE WHEN t.origem = 'importacao' THEN regexp_replace(t.chave_origem, '^clickup:', '') ELSE '' END AS id_clickup,
@@ -3920,7 +3948,7 @@ WITH visiveis AS (
                                             WHERE m.tenant_id = e.tenant_id AND m.espaco_id = e.id
                                               AND m.usuario_id = @usuario_id::uuid)))
 ), fatos AS (
-    SELECT false AS comentario, v.id, v.id_clickup, v.descricao, ''::text AS texto, v.concluida_em AS em,
+    SELECT 'conclusao' AS tipo, v.id AS fato_id, v.id, v.id_clickup, v.descricao, ''::text AS texto, v.concluida_em AS em,
            coalesce(v.concluida_por, h.autor_id) AS autor_id,
            CASE WHEN v.concluida_por IS NOT NULL THEN 'pessoa' ELSE coalesce(h.fonte, 'sistema') END AS fonte,
            (v.do_markdown AND v.concluida_em = v.criada_em) AS da_importacao
@@ -3930,22 +3958,72 @@ WITH visiveis AS (
                        ORDER BY x.em DESC, x.id DESC LIMIT 1) h ON true
     WHERE v.status = 'concluida' AND v.concluida_em IS NOT NULL
     UNION ALL
-    SELECT true, v.id, v.id_clickup, v.descricao, c.texto, c.criado_em, c.autor_id, 'pessoa',
+    SELECT 'comentario', c.id, v.id, v.id_clickup, v.descricao, c.texto, c.criado_em, c.autor_id, 'pessoa',
            (v.do_markdown AND c.criado_em = v.criada_em)
     FROM visiveis v
     JOIN tarefas_comentarios c ON c.tenant_id = @tenant_id AND c.tarefa_id = v.id
+    UNION ALL
+    -- a troca grava status e statusId na mesma hora: fica o statusId, que tem o nome; a que concluiu já é o fato de cima
+    SELECT 'status', h.id, v.id, v.id_clickup, v.descricao,
+           CASE h.campo WHEN 'status' THEN h.depois #>> '{}' ELSE coalesce(s.nome, 'status removido') END,
+           h.em, h.autor_id, h.fonte, false
+    FROM visiveis v
+    JOIN tarefas_historico h ON h.tenant_id = @tenant_id AND h.tarefa_id = v.id
+    LEFT JOIN status_tarefa s ON s.tenant_id = @tenant_id AND s.id::text = h.depois #>> '{}'
+    WHERE h.campo IN ('status', 'statusId') AND h.fonte <> 'sistema' AND h.depois IS NOT NULL
+      AND h.em IS DISTINCT FROM v.concluida_em
+      AND (h.campo = 'statusId'
+           OR NOT EXISTS (SELECT 1 FROM tarefas_historico g
+                          WHERE g.tenant_id = @tenant_id AND g.tarefa_id = v.id AND g.em = h.em AND g.fonte = h.fonte
+                            AND g.campo = 'statusId' AND g.depois IS NOT NULL))
+    UNION ALL
+    SELECT 'item', i.id, v.id, v.id_clickup, v.descricao, concat_ws(': ', k.nome, p.texto, i.texto), i.feito_em, i.feito_por, 'pessoa', false
+    FROM visiveis v
+    JOIN checklists k ON k.tenant_id = @tenant_id AND k.tarefa_id = v.id
+    JOIN checklist_itens i ON i.tenant_id = @tenant_id AND i.checklist_id = k.id
+    LEFT JOIN checklist_itens p ON p.tenant_id = @tenant_id AND p.id = i.pai_id
+    WHERE i.feito_em IS NOT NULL AND i.feito_por IS NOT NULL
 ), marcados AS (
     SELECT f.*, (f.fonte <> 'sistema' AND NOT f.da_importacao)::boolean AS providencia FROM fatos f
 )
-SELECT x.comentario::boolean AS comentario, x.id, x.id_clickup::text AS id_clickup, x.descricao, x.texto::text AS texto,
+SELECT x.tipo::text AS tipo, x.id, x.id_clickup::text AS id_clickup, x.descricao, x.texto::text AS texto,
        x.em::timestamptz AS em, x.fonte::text AS fonte, x.da_importacao::boolean AS da_importacao, x.providencia,
        coalesce(u.nome, '')::text AS quem, x.total
 FROM (SELECT m.*, count(*) OVER ()::integer AS total,
-             row_number() OVER (PARTITION BY m.providencia ORDER BY m.em DESC) AS ordem
+             row_number() OVER (PARTITION BY m.providencia ORDER BY m.em DESC, m.fato_id DESC) AS ordem
       FROM marcados m) x
 LEFT JOIN usuarios u ON u.tenant_id = @tenant_id AND u.id = x.autor_id
 WHERE x.ordem <= @teto::integer
-ORDER BY x.em DESC;
+ORDER BY x.em DESC, x.fato_id DESC;
+
+-- name: TarefasSemClienteQueCitam :many
+-- Spec 116, item 25: as tarefas sem cliente ligado que trazem o nome no título ou na descrição, a mais nova primeiro, com o
+-- total. padrao é a expressão do nome completo (docliente.padraoDoNome). A de espaço privado que a pessoa não vê (055-A1)
+-- não entra na linha nem no total.
+SELECT t.id, t.descricao AS titulo,
+       (coalesce(s.nome, t.status) || CASE WHEN t.arquivada_em IS NULL THEN '' ELSE ' (arquivada)' END)::text AS status,
+       ARRAY(SELECT u.nome FROM usuarios u
+             WHERE u.tenant_id = t.tenant_id
+               AND (u.id = t.responsavel_id OR u.id IN (SELECT r.usuario_id FROM tarefas_responsaveis r
+                                                        WHERE r.tenant_id = t.tenant_id AND r.tarefa_id = t.id))
+             ORDER BY u.nome)::text[] AS responsaveis,
+       count(*) OVER ()::integer AS total
+FROM tarefas t
+LEFT JOIN status_tarefa s ON s.tenant_id = t.tenant_id AND s.id = t.status_id
+WHERE t.tenant_id = @tenant_id AND t.cliente_id IS NULL
+  AND (t.descricao || E'\n' || coalesce(
+           (SELECT string_agg(b ->> 'texto', E'\n')
+            FROM jsonb_array_elements(CASE WHEN jsonb_typeof(t.descricao_rica -> 'blocos') = 'array'
+                                           THEN t.descricao_rica -> 'blocos' ELSE '[]'::jsonb END) AS b), '')) ~* @padrao::text
+  AND (t.lista_id IS NULL OR @ve_privado::boolean
+       OR NOT EXISTS (SELECT 1 FROM listas l
+                      JOIN espacos e ON e.tenant_id = l.tenant_id AND e.id = l.espaco_id
+                      WHERE l.tenant_id = t.tenant_id AND l.id = t.lista_id AND e.privado
+                        AND NOT EXISTS (SELECT 1 FROM espacos_membros m
+                                        WHERE m.tenant_id = e.tenant_id AND m.espaco_id = e.id
+                                          AND m.usuario_id = @usuario_id::uuid)))
+ORDER BY t.criada_em DESC, t.id DESC
+LIMIT @teto;
 
 -- name: ComplementoDasAbertas :many
 -- O ID do ClickUp e o nome dos responsáveis (o principal e os outros) das tarefas pedidas.
@@ -3991,7 +4069,7 @@ WHERE c.tenant_id = @tenant_id AND c.id = ANY(@ids::uuid[]) AND c.apagado_em IS 
 -- Spec 115, seção C: as concluídas do escritório, a mais nova primeiro, com a pasta do cliente, quem concluiu (nulo na
 -- importada) e todos os responsáveis. A arquivada vem, porque foi feita; a de espaço privado, só para membros ou quem vê
 -- todos (055-A1).
-SELECT t.id, t.descricao, t.concluida_em, t.concluida_por, c.nome AS cliente_nome,
+SELECT t.id, t.descricao, t.concluida_em, t.concluida_por, t.cliente_id, c.nome AS cliente_nome,
        ARRAY(SELECT x.u FROM (SELECT t.responsavel_id AS u
                               UNION SELECT r.usuario_id FROM tarefas_responsaveis r
                                     WHERE r.tenant_id = t.tenant_id AND r.tarefa_id = t.id) x
@@ -4081,17 +4159,24 @@ FROM tarefas t WHERE t.tenant_id = @tenant_id AND t.id = @id;
 SELECT id FROM tarefas WHERE tenant_id = @tenant_id AND id = ANY(@ids::uuid[]) AND cliente_id = ANY(@clientes::uuid[]);
 
 -- name: ItensAbertosDoCliente :many
--- Os itens de checklist por fazer das tarefas abertas (a regra da TarefasAbertasComResponsaveis) de um cliente, a tarefa mais
--- antiga primeiro e o item de dentro logo abaixo do de cima. A tarefa de espaço privado que a pessoa não vê (055-A1) não entra
--- nem no total.
+-- Os itens de checklist por fazer das tarefas abertas (a regra da TarefasAbertasComResponsaveis) de um cliente ou, com cliente_id
+-- nulo, de todas, também as sem cliente (spec 116, item 21); a tarefa mais antiga primeiro e o item de dentro logo abaixo do de
+-- cima. A tarefa de espaço privado que a pessoa não vê (055-A1) e a de cliente em travados não entram nem no total.
 SELECT t.id AS tarefa_id, t.descricao AS tarefa, c.nome AS checklist, coalesce(p.texto, '')::text AS dentro_de, i.texto,
-       coalesce(u.nome, '')::text AS responsavel, (count(*) OVER ())::integer AS total
+       coalesce(u.nome, '')::text AS responsavel, (count(*) OVER ())::integer AS total,
+       t.criada_em, t.cliente_id, coalesce(cl.nome, '')::text AS cliente_nome,
+       ARRAY(SELECT x.u FROM (SELECT t.responsavel_id AS u
+                              UNION SELECT r.usuario_id FROM tarefas_responsaveis r
+                                    WHERE r.tenant_id = t.tenant_id AND r.tarefa_id = t.id) x
+             WHERE x.u IS NOT NULL)::uuid[] AS responsaveis
 FROM tarefas t
 JOIN checklists c ON c.tenant_id = t.tenant_id AND c.tarefa_id = t.id
 JOIN checklist_itens i ON i.tenant_id = c.tenant_id AND i.checklist_id = c.id AND i.feito_em IS NULL
 LEFT JOIN checklist_itens p ON p.tenant_id = i.tenant_id AND p.id = i.pai_id
 LEFT JOIN usuarios u ON u.tenant_id = i.tenant_id AND u.id = i.responsavel_id
-WHERE t.tenant_id = @tenant_id AND t.cliente_id = @cliente_id AND t.status <> 'concluida' AND t.arquivada_em IS NULL
+LEFT JOIN clientes cl ON cl.tenant_id = t.tenant_id AND cl.id = t.cliente_id
+WHERE t.tenant_id = @tenant_id AND (sqlc.narg(cliente_id)::uuid IS NULL OR t.cliente_id = sqlc.narg(cliente_id)::uuid)
+  AND t.status <> 'concluida' AND t.arquivada_em IS NULL AND (t.cliente_id = ANY(@travados::uuid[])) IS NOT TRUE
   AND (t.lista_id IS NULL OR @ve_privado::boolean
        OR NOT EXISTS (SELECT 1 FROM listas l
                       JOIN espacos e ON e.tenant_id = l.tenant_id AND e.id = l.espaco_id

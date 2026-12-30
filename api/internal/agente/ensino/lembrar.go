@@ -23,7 +23,7 @@ var Lembrar = ia.Ferramenta{
 const InstrucoesDeLembrar = `
 Quando a pessoa pede que você, o Caco, lembre, guarde ou não esqueça algo dela, passageiro ou sobre um cliente, use lembrar
 antes de responder, uma vez, mesmo que sejam várias coisas. É a sua memória, a única coisa que você grava na hora: não vira cartão
-nem ajuste do manual, e não proponha a mesma coisa de outro jeito. Só diga que guardou se lembrar devolveu guardado; se não devolveu,
+nem ajuste do manual, e não proponha a mesma coisa de outro jeito. O que só vale por um tempo é memória. Só diga que guardou se lembrar devolveu guardado; se não devolveu,
 diga que não guardou. O campo "de" diz de quem ficou: pessoa (só ela recebe), cliente (quem fala dele) ou escritório (todos); esquecida
 é a que ela pediu para apagar. Se ela pediu para todos e ficou com a pessoa, diga isso. O que a equipe toda deve seguir e o jeito de
 atender o cliente não são memória.

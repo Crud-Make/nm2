@@ -120,7 +120,7 @@ func TestBuscar_ClienteTravadoSoParaADirecao(t *testing.T) {
 		t.Helper()
 		for _, p := range perguntas {
 			comOutras, ref := ComReformulacao(quem, false)
-			ref.Entregar("", []string{"honorários combinados"})
+			ref.Entregar("", "", []string{"honorários combinados"})
 			for _, c := range []context.Context{quem, comOutras} {
 				r, err := b.s.BuscarComDocumentos(c, tenant, pgtype.UUID{}, p, 10)
 				tem := func(nome string) bool {

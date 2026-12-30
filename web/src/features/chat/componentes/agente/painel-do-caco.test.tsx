@@ -203,7 +203,7 @@ describe("Consulta a tribunal e a leis, na mesma lista", () => {
       ["CLT, art. 482", "Bia · Busca em leis · 12/03/2026 09:00 · Não achou nada · 0,012 s"],
       ["dano moral", "Bia · Busca em súmulas · 12/03/2026 09:00 · Trouxe resultado"],
       ["teto", "Bia · Busca em acórdãos do STF · 12/03/2026 09:00 · A resposta saiu antes de a consulta acabar · 0,9 s"],
-      ["Sem os dados pessoais, não sobrou assunto para pesquisar", "Bia · Busca em informativos · 12/03/2026 09:00 · Não foi enviada"],
+      ["Não deu para tirar do texto um assunto público para pesquisar", "Bia · Busca em informativos · 12/03/2026 09:00 · Não foi enviada"],
     ]);
   });
 });
