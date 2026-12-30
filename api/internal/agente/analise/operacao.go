@@ -15,10 +15,12 @@ var VerOperacao = ia.Ferramenta{
 	Nivel: 1,
 	Nome:  "ver_operacao",
 	Descricao: "Lê a operação do escritório agora, com total exato, motivo, desde quando, responsável e link: aguardando (clientes esperando " +
-		"atendimento), atrasadas (tarefas), processos (que pedem atenção), responsavel (quem responde pelo termo), hoje (o que resolver hoje) " +
-		"e riscos; prazo de processo no máximo até amanhã e audiência até 7 dias; janela diz até que dia leu e qual é o próximo prazo depois disso; só leitura (spec 110)",
+		"atendimento), atrasadas (tarefas), processos (que pedem atenção), responsavel (quem responde pelo termo), hoje (o que resolver hoje), " +
+		"riscos, pendencias (as abertas nas pastas da Controladoria, a mais antiga primeiro), documentos (o que falta em cada pasta, a falta mais " +
+		"antiga primeiro) e audiencias (todas as próximas, sem limite de dias). Em processos, hoje e riscos, prazo de processo vai no máximo até " +
+		"amanhã e audiência até 7 dias; janela diz até que dia leu e qual é o próximo prazo depois disso; só leitura (specs 110 e 115)",
 	Esquema: json.RawMessage(`{"type":"object","additionalProperties":false,"required":["assunto"],"properties":{
-		"assunto":{"type":"string","enum":["aguardando","atrasadas","processos","responsavel","hoje","riscos"]},
+		"assunto":{"type":"string","enum":["aguardando","atrasadas","processos","responsavel","hoje","riscos","pendencias","documentos","audiencias"]},
 		"pessoa":{"type":"string","maxLength":120,"description":"eu, todos ou o nome de alguém da equipe; vazio usa o padrão do assunto"},
 		"termo":{"type":"string","maxLength":200,"description":"só no assunto responsavel: o nome do cliente, o número do processo ou o assunto da tarefa, sem outra palavra"}}}`),
 }
