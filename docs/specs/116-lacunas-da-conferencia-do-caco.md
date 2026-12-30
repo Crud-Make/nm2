@@ -95,6 +95,34 @@
     classificador tirou dela, limpo como o da internet. Sem esse tema a consulta não sai, e o registro diz "sem assunto", não "dado do escritório".
 27. A pergunta hipotética feita depois de uma conversa que cita cliente entra na bateria do classificador, e um teste sem o modelo prova que o tema dela sai.
 
+### G. O que a terceira rodada da conferência achou (30/12/2026)
+
+**Regra e memória**
+
+28. **Dada** a direção mudando uma regra que o Caco já aprendeu com outras palavras ("agora o retorno é em 24h", e ele já ensinava 48h para "qual o prazo de
+    retorno?"), **quando** ela confirma, **então** a antiga sai do ar junto: nunca ficam as duas valendo. O cartão mostra a que sai, antes do aceite; se for
+    outro assunto, a antiga fica. Vale também para a resposta certa que a direção escreve na avaliação.
+29. **Dado** um escritório sem tarefa em espaço privado, **quando** a pessoa lê o histórico, a operação ou uma tarefa de um cliente e em seguida manda lembrar
+    algo dele, ou corrige o que o Caco lembrava ("não, é às 15h"), **então** a memória é do cliente e a corrigida sai do lugar da antiga. Havendo algo que só
+    ela vê, a memória fica com ela, como hoje, e o Caco diz que a antiga continua valendo para os outros.
+30. **Dado** um tema de pesquisa com nome de lugar que também é nome de alguém citado na conversa ("em São Paulo", com o cliente João Paulo; "em Santos", com
+    Ana Santos), **então** o lugar fica no tema. O nome da pessoa continua saindo.
+
+**Operação**
+
+31. **Dado** "quem cuida do Ivo?" com a pasta dele arquivada, **então** o Caco diz que ela está arquivada e quem respondia por ela, em vez de "nada encontrado".
+    "Dona", "seu", "doutor" e "senhora" na frente do nome não atrapalham a procura.
+32. **Dado** "o que eu tenho amanhã?", ou outro período, **então** vêm também a reunião, a tarefa marcada na agenda e o retorno prometido naqueles dias, com a
+    mesma visão do "hoje".
+33. **Dado** um nome que serve a mais de um cliente, **então** `ver_operacao` diz quantos são e quais, para a resposta separar um do outro e perguntar qual é.
+
+**Histórico do cliente**
+
+34. O responsável que saiu do escritório aparece como quem saiu, nunca como quem cuida hoje.
+35. **Dado** "me dá o histórico completo" de um cliente com mais do que cabe numa resposta, **quando** a pessoa diz "continua", **então** o Caco segue de onde
+    parou, uma parte por vez, até o fim, sem repetir nem pular; na voz também. O registro de uma tarefa já vai a 200 comentários e 60 mil letras, com a conta do resto.
+36. O anexo que alguém pôs numa tarefa do cliente entra no que foi feito e pode ser a última providência.
+
 **Falhas:** leitura fora do ar é dita e não vira "não há"; a lista que mudou entre uma página e outra segue pela posição, e o total diz o de agora;
 falha ao gravar o rastro não derruba a resposta e vai para o log sem dado pessoal.
 
@@ -122,6 +150,7 @@ Nenhuma tabela nova. `consultas_agente_interno.parametros` ganha `alvo` (`tipo` 
 ## Agente integrado
 
 **Embedded AI Agent** (o Caco). Nenhuma ferramenta nova: `ver_operacao` ganha o assunto `prazos` e os campos `de`, `ate`, `parte` e `aPartirDe`;
+`ver_historico_do_cliente` ganha `parte` e `aPartirDe`; `propor_conhecimento` ganha `substitui`, a pergunta já ensinada que a nova troca;
 `ler_prazos_em_aberto` ganha `responsavel`, `de`, `ate` e `aPartirDe`; `ver_tarefa_clickup` e `ver_historico_do_cliente` devolvem mais. Só leitura.
 O Caco não pode listar as tarefas de um colega (atrasadas, paradas, prioritárias, prazos) sem ser da direção, nem atribuir memória a cliente que o
 código não identificou. O item de checklist por fazer sai para quem vê a tarefa na tela.
