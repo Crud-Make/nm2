@@ -185,15 +185,7 @@ func abrirGmail(cfg config.Config, pool *pgxpool.Pool) email.Abrir {
 func buscaHibrida(pool *pgxpool.Pool, m modulos, leisMCP, jurisMCP *mcpleis.Cliente, naBase buscarNaBase) acervo.Buscar {
 	consulta := jurisprudencia.NovaConsulta(jurisMCP, nomesDoEscritorio(pool).TemaLimpo)
 	return func(ctx context.Context, t, pasta pgtype.UUID, cliente, pergunta string) ([]acervo.Trecho, error) {
-		doBase, porNome := pergunta, false // pasta achada pelo nome: o histórico do ClickUp não é da pasta, então sem trecho busca em tudo
-		if cliente != "" {
-			if ps, err := controladoria.BuscarPasta(ctx, pool, t, cliente); err == nil && len(ps) == 1 {
-				pasta, porNome = ps[0].ID, true
-			}
-			if !strings.Contains(strings.ToLower(pergunta), strings.ToLower(cliente)) {
-				doBase += " " + cliente // o nome entra na busca por palavra mesmo sem pasta única (não vai às buscas de lei)
-			}
-		}
+		citado := acharCitado(ctx, pool, t, pasta, cliente, pergunta)
 		lei := make(chan []string, 1) // RAG híbrido (spec 080): a lei oficial em paralelo com o acervo
 		go func() {
 			tl, err := leis.Trechos(ctx, leisMCP, conhecimento.PerguntaCompleta(ctx, pergunta))
@@ -207,9 +199,9 @@ func buscaHibrida(pool *pgxpool.Pool, m modulos, leisMCP, jurisMCP *mcpleis.Clie
 			completa := conhecimento.PerguntaCompleta(ctx, pergunta)
 			juris <- trechosDeJurisprudencia(ctx, consulta, t, completa, pergunta+"\n"+completa+"\ncliente "+cliente)
 		}()
-		base, err := trechosDaBase(ctx, pool, naBase, t, pasta, doBase)
-		if err == nil && len(base) == 0 && porNome {
-			base, err = trechosDaBase(ctx, pool, naBase, t, pgtype.UUID{}, doBase)
+		base, err := trechosDaBase(ctx, pool, naBase, t, citado.pasta, citado.busca)
+		if err == nil && len(base) == 0 && citado.porNome {
+			base, err = trechosDaBase(ctx, pool, naBase, t, pgtype.UUID{}, citado.busca)
 		}
 		inicio := time.Now()
 		tls, tjs := <-lei, <-juris
@@ -218,7 +210,7 @@ func buscaHibrida(pool *pgxpool.Pool, m modulos, leisMCP, jurisMCP *mcpleis.Clie
 		for _, tl := range tls {
 			ts = append(ts, acervo.Trecho{Conteudo: tl, Nota: 1, Fonte: leis.Fonte})
 		}
-		return append(append(ts, tjs...), base...), err
+		return comAviso(append(append(ts, tjs...), base...), citado.aviso), err
 	}
 }
 

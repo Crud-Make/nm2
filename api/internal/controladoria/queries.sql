@@ -549,6 +549,10 @@ ORDER BY p.criado_em, p.id;
 SELECT DISTINCT nome FROM clientes
 WHERE tenant_id = @tenant_id AND regexp_split_to_array(nome_normalizado(nome), '[^[:alnum:]]+') && @palavras::text[];
 
+-- name: NomesDasPastas :many
+-- Spec 115, item 13b: só id e nome, também das arquivadas, para achar o nome escrito errado (plataforma/nome).
+SELECT id, nome, (arquivado_em IS NOT NULL)::boolean AS arquivada FROM clientes WHERE tenant_id = @tenant_id ORDER BY nome, id;
+
 -- name: ListarPastasAtivas :many
 -- Cruza escritórios de propósito: é a lista do vincular-importados, só ids.
 SELECT tenant_id, id FROM clientes WHERE arquivado_em IS NULL ORDER BY tenant_id, criado_em;

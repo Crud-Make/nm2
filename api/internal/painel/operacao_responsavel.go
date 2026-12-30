@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/Crud-Make/nm2/api/internal/controladoria"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/nome"
 	"github.com/Crud-Make/nm2/api/internal/processo"
 	"github.com/Crud-Make/nm2/api/internal/tarefa"
 )
@@ -16,26 +17,65 @@ import (
 // nadaComOTermo diz como procurar de novo: "processo da Maria" não acha a Maria, porque "processo" não está no nome.
 const nadaComOTermo = "Nada encontrado: toda palavra do termo precisa estar no nome. Se foi outra junto, procure de novo só com o nome ou o número."
 
-// verResponsavel procura o termo na pasta, no processo e na tarefa aberta e diz quem responde por cada um.
+// parecido marca o termo da segunda tentativa: casa aceita também o nome que soa igual ou tem uma letra errada.
+const parecido = "~"
+
+// verResponsavel procura o termo na pasta, no processo e na tarefa aberta e diz quem responde por cada um. Só quando as três
+// responderam e nada bate exatamente procura o nome parecido, e a visão diz qual foi usado.
 func (l *leituraDaOperacao) verResponsavel(ctx context.Context, termo string) error {
 	ps := palavrasDoTermo(termo)
 	if len(ps) == 0 {
 		return RecusaDaOperacao("Diga o nome do cliente, o número do processo ou o assunto da tarefa.")
 	}
 	l.out.Vazio = nadaComOTermo
-	procurar := func(nome, regra string, ler func(context.Context, []string) ([]ItemOperacao, error)) {
-		l.tentar(ctx, nome, func(ctx context.Context) error {
+	var achados []ItemOperacao
+	procurar := func(parte, regra string, ler func(context.Context, []string) ([]ItemOperacao, error)) {
+		l.tentar(ctx, parte, func(ctx context.Context) error {
 			itens, err := ler(ctx, ps)
 			if err == nil {
-				l.juntar(nome, regra, itens, maxItensPorParte)
+				achados = append(achados, itens...)
+				l.juntar(parte, regra, itens, maxItensPorParte)
 			}
 			return err
 		})
 	}
-	procurar("pastas", "advogado e estagiário da pasta não arquivada", l.pastasCom)
-	procurar("processos", "responsável da caixa da última movimentação, advogado e estagiário da pasta do cliente", l.processosCom)
-	procurar("tarefas abertas", "todos os responsáveis da tarefa não concluída", l.tarefasCom)
+	nasTres := func() {
+		procurar("pastas", "advogado e estagiário da pasta não arquivada", l.pastasCom)
+		procurar("processos", "responsável da caixa da última movimentação, advogado e estagiário da pasta do cliente", l.processosCom)
+		procurar("tarefas abertas", "todos os responsáveis da tarefa não concluída", l.tarefasCom)
+	}
+	if nasTres(); len(achados) > 0 || len(l.out.NaoResponderam) > 0 {
+		return nil
+	}
+	// a palavra vai como foi escrita, com o ç, que diz o som; a que o exato ignora continua de fora
+	escritas := slices.DeleteFunc(strings.Fields(termo), func(p string) bool { return len(palavrasDoTermo(p)) == 0 })
+	ps, l.out.Partes = []string{parecido + strings.Join(escritas, " ")}, []ParteDaOperacao{}
+	if nasTres(); len(achados) > 0 {
+		l.out.Visao += ". " + nome.Aviso(termo, nomesAchados(escritas, achados))
+	}
 	return nil
+}
+
+// nomesAchados são os nomes usados no lugar do termo: o do cliente inteiro, que separa dois parecidos; sem cliente, só as
+// palavras que casaram no título.
+func nomesAchados(escritas []string, itens []ItemOperacao) []string {
+	procurado := nome.Ler(strings.Join(escritas, " "))
+	var clientes, palavras []string
+	for _, it := range itens {
+		quem, pasta := strings.CutPrefix(it.Nome, "Pasta de ")
+		if !pasta {
+			quem = strings.TrimPrefix(it.Cliente, "parte contrária: ")
+		}
+		if _, ok := procurado.Em(quem); ok {
+			clientes = append(clientes, quem)
+		} else if a, ok := procurado.Em(it.Nome + " " + quem); ok {
+			palavras = append(palavras, a.Escrito)
+		}
+	}
+	if len(clientes) > 0 {
+		return clientes
+	}
+	return palavras
 }
 
 func (l *leituraDaOperacao) pastasCom(ctx context.Context, ps []string) (itens []ItemOperacao, err error) {
@@ -94,8 +134,14 @@ func palavrasDoTermo(termo string) []string {
 	})
 }
 
-// casa diz se todas as palavras do termo estão nos textos, sem ligar para acento, caixa e ordem.
+// casa diz se todas as palavras do termo estão nos textos, sem ligar para acento, caixa e ordem; com a marca de parecido,
+// nem para o jeito de escrever.
 func casa(termo []string, textos ...string) bool {
-	ps := tarefa.Palavras(strings.Join(textos, " "))
+	texto := strings.Join(textos, " ")
+	if escrito, ok := strings.CutPrefix(strings.Join(termo, " "), parecido); ok {
+		_, achou := nome.Ler(escrito).Em(texto)
+		return achou
+	}
+	ps := tarefa.Palavras(texto)
 	return !slices.ContainsFunc(termo, func(p string) bool { return !slices.Contains(ps, p) })
 }

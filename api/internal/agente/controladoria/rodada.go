@@ -26,8 +26,8 @@ type rodada struct {
 	usada    pgtype.UUID // última pasta não homônima
 	cnj      string
 	guardou  bool
-	// arquivada é a busca que só achou pasta arquivada: o documento é desse cliente, não vai para a pasta padrão.
-	arquivada bool
+	// semPadrao é a busca que só achou pasta arquivada ou de nome parecido: o documento é desse cliente, não vai para a padrão.
+	semPadrao bool
 }
 
 // entrada junta os campos de todas as ferramentas; cada uma usa só os do seu esquema.
@@ -106,7 +106,7 @@ func (r *rodada) buscarPasta(ctx context.Context, c ia.Chamada, e entrada) ia.Re
 	if len(a.Pastas) == 1 {
 		r.usada = a.Pastas[0].ID
 	}
-	r.arquivada = r.arquivada || len(a.Arquivadas) > 0
+	r.semPadrao = r.semPadrao || len(a.Arquivadas)+len(a.Parecidas) > 0
 	return r.devolver(ctx, c, a, err, "Não consegui buscar a pasta agora; diga isso à pessoa.")
 }
 
@@ -175,7 +175,7 @@ func (r *rodada) registrarPendencia(ctx context.Context, c ia.Chamada, id pgtype
 // guardarSozinho grava o documento que o modelo não guardou: na pasta usada, senão na padrão (a aberta na tela).
 func (r *rodada) guardarSozinho(ctx context.Context, padrao pgtype.UUID) (pgtype.UUID, error) {
 	id := r.usada
-	if !id.Valid && !r.arquivada {
+	if !id.Valid && !r.semPadrao {
 		id = padrao
 	}
 	if !id.Valid {
