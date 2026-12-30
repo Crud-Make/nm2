@@ -132,6 +132,7 @@ func escritorioFicticio(t *testing.T, pool *pgxpool.Pool) map[string]sessao.Iden
 	semearProcesso(t, pool, lia, marta)
 	semearTarefas(t, pool, tenant, append([]tarefaSemeada{{"Juntar laudo da Marta", rui.UsuarioID, marta, -3, false}, {"Cobrar recibo do Osvaldo", lia.UsuarioID, osvaldo, -2, false},
 		{"Ligar para o Osvaldo", lia.UsuarioID, osvaldo, 0, false}, {"Revisar contrato do Osvaldo", lia.UsuarioID, osvaldo, 10, false}}, semearCarteira(t, pool, rui, lia)...))
+	semearDemanda(t, pool, helena, rui, lia)
 	semearHonorarios(t, pool, tenant, osvaldo)
 	return map[string]sessao.Identidade{quemDirecao: helena, quemAtendente: rui}
 }

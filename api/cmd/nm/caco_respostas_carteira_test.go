@@ -9,16 +9,18 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 )
 
+func novaPasta(t *testing.T, pool *pgxpool.Pool, tenant pgtype.UUID, nome string, advogado pgtype.UUID) pgtype.UUID {
+	t.Helper()
+	return novoID(t, pool, `INSERT INTO clientes (tenant_id, nome, area, status, advogado_id) VALUES ($1, $2, 'civel', 'em_andamento', $3) RETURNING id`, tenant, nome, advogado)
+}
+
 // semearCarteira grava as pastas dos casos da spec 115: duas clientes de nome parecido, uma pasta sem responsável, pendências, documentos que
 // faltam e audiências. Devolve as tarefas delas. Nada aqui está vencido nem é prazo de processo, para os casos antigos seguirem com a resposta deles.
 func semearCarteira(t *testing.T, pool *pgxpool.Pool, rui, lia sessao.Identidade) []tarefaSemeada {
 	t.Helper()
-	pasta := func(nome string, advogado pgtype.UUID) pgtype.UUID {
-		return novoID(t, pool, `INSERT INTO clientes (tenant_id, nome, area, status, advogado_id) VALUES ($1, $2, 'civel', 'em_andamento', $3) RETURNING id`,
-			rui.TenantID, nome, advogado)
-	}
-	braz, brandao := pasta("Zenaide Carnaúba Braz", lia.UsuarioID), pasta("Zenaide Carnaúba Brandão", rui.UsuarioID)
-	ivo, quiteria := pasta("Ivo Juazeiro Paes", pgtype.UUID{}), pasta("Quitéria Umbuzeiro Lins", lia.UsuarioID)
+	tenant := rui.TenantID
+	braz, brandao := novaPasta(t, pool, tenant, "Zenaide Carnaúba Braz", lia.UsuarioID), novaPasta(t, pool, tenant, "Zenaide Carnaúba Brandão", rui.UsuarioID)
+	ivo, quiteria := novaPasta(t, pool, tenant, "Ivo Juazeiro Paes", pgtype.UUID{}), novaPasta(t, pool, tenant, "Quitéria Umbuzeiro Lins", lia.UsuarioID)
 	for _, x := range []struct {
 		cliente         pgtype.UUID
 		tipo, descricao string
