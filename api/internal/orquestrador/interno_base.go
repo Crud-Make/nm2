@@ -149,18 +149,12 @@ Se algo do que você lembra responde à pergunta, responda com isso e diga de qu
 responde, diga só que não encontrou.`
 
 // semTrecho responde no lugar do acervo que não trouxe nada: com a internet, quando ela trouxe, ou com o que o Caco lembra da
-// pergunta (spec 116, item 9). Da memória só vale a resposta com a data de uma delas; sem isso fica o "não encontrei". Com o nome de
-// mais de um cliente, a resposta é a dúvida, que não tem data (spec 117); a pergunta sem área a recebe depois, em responderLivre.
+// pergunta (spec 116, item 9). Da memória só vale a resposta com a data de uma delas; sem isso fica o "não encontrei".
 func (a *pergunta) semTrecho(ctx context.Context, s saida, vazio, aviso string) saida {
 	var lembradas []db.ListarCacoMemoriasContextoRow
-	switch {
-	case len(a.internet.fontes) > 0:
+	if len(a.internet.fontes) > 0 {
 		ctx = a.comParcial(ctx, a.pedido, a.internet.parcial)
-	case a.homonimos != "":
-		if a.escolha.dominio != dominioAcervo {
-			return s
-		}
-	default:
+	} else {
 		var err error
 		if lembradas, err = memoriasDaFala(ctx, a.pool, a.quem, a.pedido.ClienteID, ultimaFala(a.conversa), memoriasDaPergunta); err != nil {
 			logFalha(ctx, a.pedido, "memorias da pergunta", err)
@@ -170,11 +164,7 @@ func (a *pergunta) semTrecho(ctx context.Context, s saida, vazio, aviso string) 
 		}
 		vazio += soPelaMemoria
 	}
-	r := a.conversaLivre(ctx, a.pedido, a.quem, a.conversa, equipe.QuemPergunta(a.conta)+vazio+a.internet.bloco+a.homonimos, s.custo, nil)
-	if a.homonimos != "" && r.resultado == resultadoForaDoEscopo { // o modelo falhou: o "não encontrei" diz mais que o texto fixo
-		s.custo = r.custo
-		return s
-	}
+	r := a.conversaLivre(ctx, a.pedido, a.quem, a.conversa, equipe.QuemPergunta(a.conta)+vazio+a.internet.bloco, s.custo, nil)
 	if lembradas != nil && !slices.ContainsFunc(lembradas, func(m db.ListarCacoMemoriasContextoRow) bool {
 		return strings.Contains(r.texto, diaDaMemoria(m.CacoMemoria.CriadaEm.Time)) || strings.Contains(r.texto, diaDaMemoria(m.CacoMemoria.AtualizadaEm.Time))
 	}) {

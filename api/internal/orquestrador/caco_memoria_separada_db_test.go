@@ -9,10 +9,8 @@ import (
 
 	"github.com/jackc/pgx/v5/pgtype"
 
-	"github.com/Crud-Make/nm2/api/internal/agente/acervo"
 	"github.com/Crud-Make/nm2/api/internal/agente/equipe"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/eventos"
-	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/ia/iateste"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 )
@@ -157,36 +155,9 @@ func TestMemoriaSeparada_AvisaDoNomeDeMaisDeUm(t *testing.T) {
 	}
 }
 
-// Spec 117: a base que não trouxe nada não cala o aviso, e a resposta sem data vale; o modelo fora do ar deixa o "não encontrei".
-func TestMemoriaSeparada_AvisaTambemSemTrecho(t *testing.T) {
-	const pergunta = "que horas eu ligo pro Otávio Prado?"
-	const duvida = "Em geral, das 9h às 18h, mas pode haver exceção anotada: abra a pasta dele."
-	for nome, c := range map[string]struct {
-		classificou string
-		passo       iateste.Passo
-		quer        string
-	}{
-		"acervo":            {`{"dominio":"acervo","confianca":0.9,"buscas":[]}`, iateste.Texto(duvida), duvida},
-		"sem área":          {comBusca, iateste.Texto(duvida), duvida},
-		"modelo fora do ar": {`{"dominio":"acervo","confianca":0.9,"buscas":[]}`, iateste.Falha(ia.ErrIndisponivel), acervo.SemAcervo},
-	} {
-		t.Run(nome, func(t *testing.T) {
-			s := novaMemoriaPrivada(t, iateste.Texto(c.classificou), c.passo)
-			s.n.agentes.Acervo = &agenteFalso{resposta: equipe.Resposta{Texto: acervo.SemAcervo, Ferramentas: []string{"consultar_acervo"}}}
-			s.cliente(t, s.e.tenant, "Otávio de Lima Prado")
-			s.guardarDoCliente(t, s.e.tenant, s.cliente(t, s.e.tenant, "Otávio Prado"), "atende às 19h")
-			s.scan(t, `UPDATE chat_mensagens SET texto = $2 WHERE id = $1 RETURNING id`, &s.e.mensagem, s.e.mensagem, pergunta)
-			s.perguntar(t, s.e)
-			if got := s.respostas(t, s.e); len(got) != 1 || got[0] != c.quer {
-				t.Errorf("respostas = %q", got)
-			}
-			ps := s.modelo.Pedidos()
-			if livre := ps[len(ps)-1]; len(ps) != 2 || !strings.Contains(livre.Volatil, nomeDeMaisDeUm) || strings.Contains(livre.Estavel+livre.Volatil, "19h") {
-				t.Errorf("%d chamadas; a conversa livre recebeu %s", len(ps), livre.Volatil)
-			}
-		})
-	}
-	for _, diz := range []string{"não pergunte o nome de novo", "com a pasta do cliente aberta", "sem dizer de qual", "O que as ferramentas mostram"} {
+// Spec 117: quando o nome completo também serve a dois clientes, o aviso não pergunta em círculo.
+func TestMemoriaSeparada_AvisoPerguntaUmaVez(t *testing.T) {
+	for _, diz := range []string{"não pergunte de novo", "com a pasta do cliente aberta", "sem dizer de qual", "O que as ferramentas mostram"} {
 		if !strings.Contains(nomeDeMaisDeUm, diz) {
 			t.Errorf("o aviso não diz %q", diz)
 		}

@@ -62,7 +62,8 @@ func (l *leituraDaOperacao) verParadas(ctx context.Context) {
 			"nível; o que a importação grava sozinha não conta", diasDaTarefaParada), paradas(ts, l.agora), maxItensOperacao)
 		return nil
 	})
-	if len(l.termo) == 0 { // com termo, o total é do escritório e faria o nome que não existe contar como respondido
+	// com termo que nada achou, o total é do escritório e faria o nome que não existe contar como respondido
+	if len(l.termo) == 0 || slices.ContainsFunc(l.out.Partes, func(p ParteDaOperacao) bool { return p.Total > 0 }) {
 		dizerPendenciasFora(ctx, l)
 	}
 }

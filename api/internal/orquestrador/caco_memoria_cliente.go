@@ -133,15 +133,15 @@ func (a *pergunta) anotarCliente(ctx context.Context) pgtype.UUID {
 	return id
 }
 
-// nomeDeMaisDeUm não traz o que as anotações dizem nem de qual cliente são. Quem já disse nome e sobrenome não tem mais o que dizer:
-// recebe a regra geral com a ressalva, e a pasta aberta é o que desempata (spec 117).
+// nomeDeMaisDeUm não traz o que as anotações dizem nem de qual cliente são. Pergunta o nome uma vez só:
+// quando o nome completo também é de mais de um, a pasta aberta é o que desempata (spec 117).
 const nomeDeMaisDeUm = "\n\n## Falta saber de qual cliente se fala\n" +
 	"O sistema conferiu: o nome dito na conversa é de mais de um cliente do escritório, e há anotação sobre cliente com esse nome (combinado ou " +
 	"preferência) que pode mudar como, quando ou com quem tratar com ele. Ela só vem quando se sabe qual é o cliente.\n" +
-	"- Se a pessoa só disse o primeiro nome, a regra geral do material do escritório pode não valer para ele, então não a dê como resposta: diga que " +
-	"há mais de um cliente com esse nome e pergunte o nome completo.\n" +
-	"- Se ela já disse nome e sobrenome, ou você já perguntou o nome completo nesta conversa, não pergunte o nome de novo: dê a regra geral, avise que " +
-	"pode haver exceção anotada para um dos clientes com esse nome, sem dizer de qual, e peça que ela pergunte de novo com a pasta do cliente aberta.\n" +
+	"- A regra geral do material do escritório pode não valer para ele, então não a dê como resposta: diga que há mais de um cliente com esse nome " +
+	"e pergunte o nome completo.\n" +
+	"- Se você já perguntou o nome completo nesta conversa e a dúvida continua, não pergunte de novo: diga o que o material do escritório traz, se trouxer, " +
+	"avise que pode haver exceção anotada para um dos clientes com esse nome, sem dizer de qual, e peça que ela pergunte com a pasta do cliente aberta.\n" +
 	"Isto só vale para combinado e preferência. O que as ferramentas mostram (audiência, prazo, tarefa, responsável) você responde normalmente, de todos " +
 	"os clientes com esse nome, dizendo qual é de quem.\n"
 
