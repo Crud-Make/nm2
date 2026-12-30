@@ -50,5 +50,5 @@ func (a *Agente) chamarAuditoria(ctx context.Context, c ia.Chamada, p equipe.Ped
 	case errors.Is(err, drive.ErrDesconectado):
 		frase = "O Google Drive não está conectado; o admin conecta em Conexões."
 	}
-	return equipe.Devolver(ctx, c.Nome, t, r, err, frase), err == nil
+	return equipe.DevolverConteudo(ctx, c.Nome, t, "auditoria da pasta do Drive", r, err, frase), err == nil
 }

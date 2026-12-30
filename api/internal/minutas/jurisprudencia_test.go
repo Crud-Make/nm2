@@ -2,8 +2,14 @@ package minutas
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"strings"
 	"testing"
+
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/Crud-Make/nm2/api/internal/plataforma/ia/iateste"
 )
 
 func TestJulgadosDaResposta_SoSiteDeTribunal(t *testing.T) {
@@ -36,6 +42,33 @@ func TestBuscarJurisprudencia_SigilosaNaoSai(t *testing.T) {
 	_, err := m.BuscarJurisprudencia(context.Background(), Quem{}, BuscaJuris{Tema: "dano moral", Sigilosa: true}, Gasto{})
 	if !errors.Is(err, ErrJurisSigilosa) {
 		t.Fatalf("err = %v; quer ErrJurisSigilosa", err)
+	}
+}
+
+// Item 15 da spec 019: o tema sai do escritório sem o dado do cliente, o que escapa da tarja não sai, e o custo é somado.
+func TestBuscarJurisprudencia_TemaSaiTarjado(t *testing.T) {
+	passo := iateste.Texto("[]")
+	passo.Resposta.Uso.CustoCentavos = 3
+	modelo := iateste.Novo(passo)
+	m := &Modulo{modelo: modelo}
+	var custo float64
+	g := Gasto{Somar: func(_ context.Context, _ pgtype.UUID, c float64) { custo += c }}
+	tema := "dano moral de Maria Souza Lima, CPF 529.982.247-25, telefone (38) 99999-0000, contra o banco"
+	if _, err := m.BuscarJurisprudencia(t.Context(), Quem{}, BuscaJuris{Tema: tema}, g); err != nil {
+		t.Fatal(err)
+	}
+	saiu, _ := json.Marshal(modelo.Pedidos())
+	for _, dado := range []string{"Maria", "Souza", "529.982.247-25", "99999-0000"} {
+		if strings.Contains(string(saiu), dado) {
+			t.Errorf("%q saiu na busca: %s", dado, saiu)
+		}
+	}
+	if !strings.Contains(string(saiu), "dano moral") || custo != 3 {
+		t.Errorf("o assunto não saiu ou o custo não foi somado (%v): %s", custo, saiu)
+	}
+	var sobrou ErrDadoPessoalSobrou
+	if _, err := m.BuscarJurisprudencia(t.Context(), Quem{}, BuscaJuris{Tema: "dano moral x52998224725y"}, g); !errors.As(err, &sobrou) || len(modelo.Pedidos()) != 1 {
+		t.Errorf("CPF colado: %v com %d pedidos, quer recusa sem chamar a IA", err, len(modelo.Pedidos()))
 	}
 }
 

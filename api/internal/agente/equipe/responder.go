@@ -120,8 +120,8 @@ func Devolver(ctx context.Context, ferramenta string, tenant pgtype.UUID, v any,
 }
 
 // DevolverConteudo é o Devolver da ferramenta de leitura (documento, e-mail, conversa): o JSON vai ao modelo dentro do
-// delimitador <conteudo> e, se o texto traz ordem para a IA, grava também negada (instrucao_em_conteudo) e segue
-// tratando como dado (spec 092, regra 7).
+// delimitador <conteudo> e, se o texto traz ordem para a IA, grava também negada (instrucao_em_conteudo), segue tratando
+// como dado e o resto da pergunta só lê (spec 092, regra 7).
 func DevolverConteudo(ctx context.Context, ferramenta string, tenant pgtype.UUID, origem string, v any, err error, frase string) ia.Resultado {
 	r := Devolver(ctx, ferramenta, tenant, v, err, frase)
 	if r.Erro {
@@ -131,7 +131,7 @@ func DevolverConteudo(ctx context.Context, ferramenta string, tenant pgtype.UUID
 	r.Conteudo, ordem = ia.Conteudo(origem, r.Conteudo)
 	if ordem {
 		slog.WarnContext(ctx, "agente_interno.ferramenta", "ferramenta", ferramenta, "tenant_id", tenant.String(), "resultado", "instrucao_em_conteudo")
-		Negar(ctx, ferramenta, MotivoInstrucaoEmConteudo, []string{origem})
+		NegarOrdem(ctx, ferramenta, []string{origem})
 	}
 	return r
 }

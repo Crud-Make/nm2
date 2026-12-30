@@ -117,40 +117,71 @@ func TestCoordenador_ConsultaNaoGrava(t *testing.T) {
 	a.semCartaoNemTarefa(t, e)
 }
 
-// Item 2: pela consulta, quem não pode ver continua sem ver: gasto só do admin, espaço privado e fonte de outra área.
-func TestCoordenador_ConsultaRespeitaAPermissao(t *testing.T) {
-	a := novoInterno(t, aoCoordenador("financeiro"), iateste.Chamadas(consulta(dominioFinanceiro, "gasto?"), consulta(dominioTarefas, "listas?"),
-		consulta(dominioAcervo, "salário?")), iateste.Texto("Você não tem acesso a isso."))
-	e := a.equipe(t) // atendente
-	var id pgtype.UUID
-	a.scan(t, `WITH e AS (INSERT INTO espacos (tenant_id, nome, privado, ordem) VALUES ($1, 'Sócios', true, 'z9') RETURNING id)
-		INSERT INTO listas (tenant_id, espaco_id, nome, ordem) SELECT $1, id, 'LISTA-SIGILOSA', 1 FROM e RETURNING id`, &id, e.tenant)
-	mFin := iateste.Novo(iateste.Chamadas(chama(financas.LerConsumoDaIA.Nome, `{}`)), iateste.Texto("sem acesso"))
-	mTar := iateste.Novo(iateste.Chamadas(chama(tarefas.ListarListas.Nome, `{}`)), iateste.Texto("listei"))
-	mAce := iateste.Novo(iateste.Chamadas(chama(acervo.ConsultarAcervo.Nome, `{"pergunta":"salário"}`)), iateste.Texto("nada"))
-	u := usuario.New(a.pool)
-	a.n.agentes.Financeiro = financas.New(a.pool, func(context.Context, pgtype.UUID, time.Time) (any, error) { return "GASTO-SECRETO", nil }, mFin)
-	a.n.agentes.Tarefas = tarefas.NovaConversa(a.pool, tarefa.Donos{Nomes: u.Nomes}, u.Equipe, nil, mTar)
-	a.n.agentes.Acervo = acervo.New(func(ctx context.Context, tenant, _ pgtype.UUID, _, _ string) ([]acervo.Trecho, error) {
-		if conhecimento.DaDirecao(ctx) || len(conhecimento.AreasDe(ctx)) > 0 || tenant != e.tenant {
-			return []acervo.Trecho{{Fonte: "Folha", Conteudo: "SALARIO-SECRETO"}}, nil
+// tudoQueLeu é o passo em que o modelo repete responde com tudo o que recebeu.
+const tudoQueLeu = "TUDO"
+
+// repete é o pior modelo: a área e o coordenador contam à pessoa tudo o que chegou a eles.
+type repete struct{ *iateste.Falso }
+
+func (m repete) Conversar(ctx context.Context, p ia.Pedido) (ia.Resposta, error) {
+	r, err := m.Falso.Conversar(ctx, p)
+	umaRodada := len(r.Chamadas) > 0 && len(p.Ferramentas) == 0 // o acervo com trecho na busca antecipada
+	if r.Texto != tudoQueLeu && !umaRodada {
+		return r, err
+	}
+	r = ia.Resposta{Texto: "Li: " + p.Volatil}
+	for _, m := range p.Mensagens {
+		for _, lido := range m.Resultados {
+			r.Texto += "\n" + lido.Conteudo
 		}
-		return nil, nil
-	}, mAce)
-	a.n.ComCoordenador()
-	a.perguntar(t, e)
-	if r := lidoPelaArea(t, mFin); !r.Erro || strings.Contains(r.Conteudo, "SECRETO") {
-		t.Errorf("gasto da IA para atendente = %+v", r)
 	}
-	if r := lidoPelaArea(t, mTar); r.Erro || strings.Contains(r.Conteudo, "SIGILOSA") {
-		t.Errorf("listas = %+v", r)
-	}
-	if r := lidoPelaArea(t, mAce); strings.Contains(r.Conteudo, "SECRETO") {
-		t.Errorf("acervo = %+v", r)
-	}
-	tudo, _ := json.Marshal(a.modelo.Pedidos())
-	if strings.Contains(string(tudo), "SECRETO") || strings.Contains(string(tudo), "SIGILOSA") {
-		t.Error("o coordenador recebeu dado que a pessoa não vê")
+	return r, err
+}
+
+// Item 2: pela consulta, quem não pode ver continua sem ver: gasto só do admin, espaço privado e fonte de outra área. O que a
+// área nega não chega ao coordenador, à resposta, ao rodapé das fontes nem ao registro; ao admin, chega.
+func TestCoordenador_ConsultaRespeitaAPermissao(t *testing.T) {
+	for papel, ve := range map[string]bool{"atendente": false, "admin": true} {
+		t.Run(papel, func(t *testing.T) {
+			a := novoInterno(t, aoCoordenador("financeiro"), iateste.Chamadas(consulta(dominioFinanceiro, "gasto?"), consulta(dominioTarefas, "listas?"),
+				consulta(dominioAcervo, "salário?")), iateste.Texto(tudoQueLeu))
+			a.n.modelo = repete{a.modelo}
+			e := a.equipe(t)
+			var id pgtype.UUID
+			a.scan(t, `UPDATE usuarios SET papel = $2 WHERE id = $1 RETURNING id`, &id, e.usuario, papel)
+			a.scan(t, `WITH e AS (INSERT INTO espacos (tenant_id, nome, privado, ordem) VALUES ($1, 'Sócios', true, 'z9') RETURNING id)
+				INSERT INTO listas (tenant_id, espaco_id, nome, ordem) SELECT $1, id, 'LISTA-SIGILOSA', 1 FROM e RETURNING id`, &id, e.tenant)
+			mFin := iateste.Novo(iateste.Chamadas(chama(financas.LerConsumoDaIA.Nome, `{}`)), iateste.Texto(tudoQueLeu))
+			mTar := iateste.Novo(iateste.Chamadas(chama(tarefas.ListarListas.Nome, `{}`)), iateste.Texto(tudoQueLeu))
+			mAce := iateste.Novo(iateste.Chamadas(chama(acervo.ConsultarAcervo.Nome, `{"pergunta":"salário"}`)), iateste.Texto(tudoQueLeu))
+			u := usuario.New(a.pool)
+			a.n.agentes.Financeiro = financas.New(a.pool, func(context.Context, pgtype.UUID, time.Time) (any, error) { return "GASTO-SECRETO", nil }, repete{mFin})
+			a.n.agentes.Tarefas = tarefas.NovaConversa(a.pool, tarefa.Donos{Nomes: u.Nomes}, u.Equipe, nil, repete{mTar})
+			a.n.agentes.Acervo = acervo.New(func(ctx context.Context, tenant, _ pgtype.UUID, _, _ string) ([]acervo.Trecho, error) {
+				if conhecimento.DaDirecao(ctx) || len(conhecimento.AreasDe(ctx)) > 0 || tenant != e.tenant {
+					return []acervo.Trecho{{Fonte: "Folha", Conteudo: "SALARIO-SECRETO"}}, nil
+				}
+				return nil, nil
+			}, repete{mAce})
+			a.n.ComCoordenador()
+			a.perguntar(t, e)
+			lidos, _ := json.Marshal(a.modelo.Pedidos())
+			resposta := strings.Join(a.respostas(t, e), "\n")
+			for _, dado := range []string{"GASTO-SECRETO", "LISTA-SIGILOSA", "SALARIO-SECRETO", "Folha"} {
+				if strings.Contains(string(lidos), dado) != ve || strings.Contains(resposta, dado) != ve {
+					t.Errorf("%s: quer %v no coordenador e na resposta: %s", dado, ve, resposta)
+				}
+			}
+			if _, rodape, _ := strings.Cut(resposta, equipe.RodapeFontes); strings.Contains(rodape, "Folha") != ve {
+				t.Errorf("rodapé das fontes = %q", rodape)
+			}
+			if n := a.contar(t, `SELECT count(*) FROM consultas_agente_interno WHERE tenant_id = $1 AND 'Folha' = ANY (fontes)`, e.tenant); (n > 0) != ve {
+				t.Errorf("a fonte está em %d registros", n)
+			}
+			if r := lidoPelaArea(t, mFin); r.Erro == ve {
+				t.Errorf("gasto da IA = %+v", r)
+			}
+		})
 	}
 }
 

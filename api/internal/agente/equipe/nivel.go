@@ -39,7 +39,8 @@ type Portao struct {
 	Proposta *Acao
 	// SoPropoe é o pedido que leu a internet (spec 107): nada grava sem o cartão, nem com o teto do tenant acima do padrão.
 	SoPropoe bool
-	// SoLeitura é a consulta que o coordenador faz a uma área (spec 109): só nível 1, e nada vira cartão.
+	// SoLeitura é a consulta que o coordenador faz a uma área (spec 109) e a pergunta que leu ordem para a IA em conteúdo de
+	// fora (NegarOrdem): só nível 1, e nada vira cartão.
 	SoLeitura bool
 	// Juntas é quantas chamadas do mesmo passo rodam ao mesmo tempo; zero, uma por vez (quem liga cuida da concorrência).
 	Juntas int
