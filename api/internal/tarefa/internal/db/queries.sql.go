@@ -12519,7 +12519,12 @@ func (q *Queries) TarefaTemTrecho(ctx context.Context, arg TarefaTemTrechoParams
 }
 
 const tarefasAbertasComResponsaveis = `-- name: TarefasAbertasComResponsaveis :many
-SELECT t.id, t.descricao, t.prazo, t.criada_em, t.cliente_id, c.nome AS cliente_nome,
+SELECT t.id, t.descricao, t.prazo, t.criada_em, t.cliente_id, c.nome AS cliente_nome, t.prioridade,
+       GREATEST(t.criada_em,
+                (SELECT max(h.em) FROM tarefas_historico h
+                 WHERE h.tenant_id = t.tenant_id AND h.tarefa_id = t.id AND h.fonte <> 'sistema'),
+                (SELECT max(k.criado_em) FROM tarefas_comentarios k
+                 WHERE k.tenant_id = t.tenant_id AND k.tarefa_id = t.id))::timestamptz AS movida_em,
        ARRAY(SELECT x.u FROM (SELECT t.responsavel_id AS u
                               UNION SELECT r.usuario_id FROM tarefas_responsaveis r
                                     WHERE r.tenant_id = t.tenant_id AND r.tarefa_id = t.id) x
@@ -12545,11 +12550,14 @@ type TarefasAbertasComResponsaveisRow struct {
 	CriadaEm     pgtype.Timestamptz
 	ClienteID    pgtype.UUID
 	ClienteNome  pgtype.Text
+	Prioridade   string
+	MovidaEm     pgtype.Timestamptz
 	Responsaveis []pgtype.UUID
 }
 
 // Spec 096: as não concluídas e não arquivadas, com todos os responsáveis (o principal e os da tarefas_responsaveis)
-// e a pasta do cliente. usuario nulo traz todas (admin); senão só as em que a pessoa é responsável.
+// e a pasta do cliente. usuario nulo traz todas (admin); senão só as em que a pessoa é responsável. movida_em (spec 115)
+// é o último comentário ou mudança; o que a importação e o sistema gravam sozinhos (fonte sistema) não é movimento.
 func (q *Queries) TarefasAbertasComResponsaveis(ctx context.Context, arg TarefasAbertasComResponsaveisParams) ([]TarefasAbertasComResponsaveisRow, error) {
 	rows, err := q.db.Query(ctx, tarefasAbertasComResponsaveis, arg.TenantID, arg.UsuarioID)
 	if err != nil {
@@ -12566,6 +12574,8 @@ func (q *Queries) TarefasAbertasComResponsaveis(ctx context.Context, arg Tarefas
 			&i.CriadaEm,
 			&i.ClienteID,
 			&i.ClienteNome,
+			&i.Prioridade,
+			&i.MovidaEm,
 			&i.Responsaveis,
 		); err != nil {
 			return nil, err

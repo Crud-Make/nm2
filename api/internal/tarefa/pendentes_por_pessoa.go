@@ -19,6 +19,8 @@ type Aberta struct {
 	Prazo         *time.Time
 	Fatal         bool // a regra do painel: prazo vencido ou em até 48 h
 	CriadaEm      time.Time
+	MovidaEm      time.Time // último comentário ou mudança; a importação e o sistema não contam (spec 115)
+	Prioridade    string
 	Responsaveis  []pgtype.UUID
 }
 
@@ -40,7 +42,7 @@ func AbertasComResponsaveis(ctx context.Context, b Banco, quem sessao.Identidade
 	out := make([]Aberta, len(linhas))
 	for i, l := range linhas {
 		a := Aberta{ID: l.ID, ClienteID: l.ClienteID, Descricao: l.Descricao, ClienteNome: l.ClienteNome.String,
-			CriadaEm: l.CriadaEm.Time, Responsaveis: l.Responsaveis}
+			CriadaEm: l.CriadaEm.Time, MovidaEm: l.MovidaEm.Time, Prioridade: l.Prioridade, Responsaveis: l.Responsaveis}
 		if l.Prazo.Valid {
 			p := l.Prazo.Time
 			a.Prazo, a.Fatal = &p, !p.After(agora.Add(janelaFatal))

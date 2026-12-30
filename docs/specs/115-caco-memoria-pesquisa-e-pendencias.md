@@ -48,7 +48,17 @@ procedimento aprovado (spec 112). O manual do atendimento (spec 064) não é mem
 13. **Dado** um pedido de pendências, **então** `ver_operacao` lista as abertas das pastas, a mais antiga primeiro, com cliente, tipo, desde quando,
     responsável e link, e o total exato.
 14. O mesmo para documentos que faltam nas pastas e para as próximas audiências, sem o corte de 7 dias.
-15. Cada número bate com a tela da Controladoria e com o acesso de quem pergunta. Sem nada aberto, diz que não há.
+    - **14a.** Demandas prioritárias: as tarefas abertas marcadas como urgente ou alta, a urgente primeiro e, entre iguais, a de prazo mais perto.
+      Tarefas paradas: as abertas sem comentário nem mudança há 15 dias ou mais, a mais parada primeiro, com há quantos dias. O que a importação
+      grava sozinha não conta como movimento.
+    - **14b.** **Dado** o nome, o CPF ou o processo de um cliente, **quando** alguém pergunta o que já foi feito, a última providência, quem cuida, o que
+      falta ou o que está parado, **então** `ver_historico_do_cliente` responde pelo NM: a pasta e quem responde por ela, os últimos fatos em ordem
+      (tarefa concluída, comentário, mudança na pasta, pendência resolvida, documento recebido, audiência, andamento), as tarefas abertas com há
+      quantos dias estão paradas, as pendências, os documentos que faltam, os prazos e as audiências, cada um com data, quem fez e link.
+      Homônimo: diz os nomes e pergunta qual. Senha anotada sai trocada pelo marcador, como na base.
+    - **14c.** **Dada** uma tarefa, pelo ID do ClickUp ou pelo do NM, `ver_tarefa_clickup` devolve o histórico completo dela, também a que nasceu no NM.
+15. Cada número bate com a tela da Controladoria e com o acesso de quem pergunta. Sem nada aberto, diz que não há. Tarefa de espaço privado que a
+    pessoa não vê não aparece no histórico do cliente nem entra na conta.
 
 ### D. Segurança da memória
 

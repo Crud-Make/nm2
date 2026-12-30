@@ -3639,8 +3639,14 @@ WHERE tenant_id = @tenant_id AND id = ANY(@ids::uuid[]) AND apagado_em IS NULL;
 
 -- name: TarefasAbertasComResponsaveis :many
 -- Spec 096: as não concluídas e não arquivadas, com todos os responsáveis (o principal e os da tarefas_responsaveis)
--- e a pasta do cliente. usuario nulo traz todas (admin); senão só as em que a pessoa é responsável.
-SELECT t.id, t.descricao, t.prazo, t.criada_em, t.cliente_id, c.nome AS cliente_nome,
+-- e a pasta do cliente. usuario nulo traz todas (admin); senão só as em que a pessoa é responsável. movida_em (spec 115)
+-- é o último comentário ou mudança; o que a importação e o sistema gravam sozinhos (fonte sistema) não é movimento.
+SELECT t.id, t.descricao, t.prazo, t.criada_em, t.cliente_id, c.nome AS cliente_nome, t.prioridade,
+       GREATEST(t.criada_em,
+                (SELECT max(h.em) FROM tarefas_historico h
+                 WHERE h.tenant_id = t.tenant_id AND h.tarefa_id = t.id AND h.fonte <> 'sistema'),
+                (SELECT max(k.criado_em) FROM tarefas_comentarios k
+                 WHERE k.tenant_id = t.tenant_id AND k.tarefa_id = t.id))::timestamptz AS movida_em,
        ARRAY(SELECT x.u FROM (SELECT t.responsavel_id AS u
                               UNION SELECT r.usuario_id FROM tarefas_responsaveis r
                                     WHERE r.tenant_id = t.tenant_id AND r.tarefa_id = t.id) x
