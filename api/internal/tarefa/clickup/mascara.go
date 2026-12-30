@@ -15,8 +15,8 @@ var ErrSemMascara = errors.New("clickup: leitura sem a máscara de credenciais")
 // Mascara devolve o texto sem o valor das senhas e chaves anotadas nele.
 type Mascara func(texto string) string
 
-// semTexto é o que Mascarado entrega como veio: pessoas, privacidade, configuração e os bytes do anexo. Método novo do
-// Cliente só chega ao importador se entrar aqui ou ganhar a versão mascarada.
+// semTexto é o que Mascarado entrega como veio: pessoas, privacidade, configuração, passagem por status e os bytes do
+// anexo. Método novo do Cliente só chega ao importador se entrar aqui ou ganhar a versão mascarada.
 type semTexto interface {
 	Workspaces(ctx context.Context) ([]Workspace, error)
 	Campos(ctx context.Context, listaID string) ([]Campo, error)
@@ -24,6 +24,7 @@ type semTexto interface {
 	TiposDeTarefa(ctx context.Context, workspaceID string) ([]TipoDeTarefa, error)
 	Lugar(ctx context.Context, tipo, id string) (Lugar, error)
 	Privacidade(ctx context.Context, workspaceID, tipo, id string) (Acesso, error)
+	Passagens(ctx context.Context, ids []string) (map[string][]Passagem, error)
 	BaixarAnexo(ctx context.Context, endereco string) ([]byte, string, error)
 }
 
