@@ -8,6 +8,7 @@ export type CacoAvaliacao = components["schemas"]["CacoAvaliacao"];
 export type CacoMemoria = components["schemas"]["CacoMemoria"];
 export type CacoAcao = components["schemas"]["CacoAcao"];
 export type CacoConfig = components["schemas"]["CacoConfig"];
+export type CacoPesquisa = components["schemas"]["CacoPesquisa"];
 
 const chaveMemorias = ["caco", "memorias"] as const;
 export const chaveAcoes = ["caco", "acoes"] as const;
@@ -63,6 +64,15 @@ export function useDesfazerAcao() {
       if (!r.response.ok) exigir(r, "desfazer a ação");
     },
     onSettled: () => void qc.invalidateQueries({ queryKey: chaveAcoes }),
+  });
+}
+
+// spec 115: só admin (a rota responde 403 aos outros)
+export function usePesquisasDoCaco() {
+  return useQuery({
+    queryKey: ["caco", "pesquisas"],
+    queryFn: async () =>
+      exigir(await cliente.GET("/v1/caco/pesquisas"), "listar o que o Caco pesquisou").itens,
   });
 }
 
