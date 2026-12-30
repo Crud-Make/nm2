@@ -8,6 +8,6 @@ import (
 // Acervo na pasta do cliente: buscar fontes importadas e vincular ou soltar sem novo upload.
 func init() {
 	registrar(func(d dependencias) []rota.Rota {
-		return controladoria.RotasAcervo(d.usuarios.Validador(), d.pool)
+		return controladoria.RotasAcervo(d.usuarios.Validador(), d.pool, tarefasTravadas(d.pool))
 	})
 }

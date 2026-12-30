@@ -40,6 +40,9 @@ func (s *Servico) Editar(ctx context.Context, tenant, id pgtype.UUID, nome, text
 		}
 		return s.enfileirar(ctx, tx, tenant, id)
 	})
+	if err == nil && f.Nome == FonteCorrecoes {
+		err = acertarComATela(ctx, s, tenant)
+	}
 	if err != nil {
 		return Fonte{}, err
 	}

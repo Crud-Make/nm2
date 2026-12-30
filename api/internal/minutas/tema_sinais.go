@@ -89,7 +89,7 @@ func empresas(ps []palavra) [][2]int {
 func chamaEmpresa(base string) bool { return artigos[base] || base == "contra" || comum(base) }
 
 func daEmpresa(ps []palavra, i int) bool {
-	return !ligacoes[ps[i].base] && !conhecida(ps[i]) && !titulos[ps[i].base] && sufixoDeEmpresa(ps, i) == 0 &&
+	return !ligacoes[ps[i].base] && !conhecida(ps[i]) && !ehTitulo(ps, i) && sufixoDeEmpresa(ps, i) == 0 &&
 		(maiuscula(ps[i]) || !reNaoENome.MatchString(ps[i].base))
 }
 
@@ -112,7 +112,7 @@ func ehSufixo(p palavra) bool { return sufixos[p.base] || p.texto == "ME" || p.t
 func comPapel(ps []palavra) [][2]int {
 	var out [][2]int
 	for i := range len(ps) - 1 {
-		if !titulos[ps[i].base] || ps[i].base == "seu" {
+		if !ehTitulo(ps, i) || ps[i].base == "seu" {
 			continue
 		}
 		n, fim := nomeEm(ps, i+1)
@@ -121,6 +121,11 @@ func comPapel(ps []palavra) [][2]int {
 		}
 	}
 	return out
+}
+
+// ehTitulo diz se a palavra i é o papel ou o tratamento de alguém; em "Nossa Senhora" não é.
+func ehTitulo(ps []palavra, i int) bool {
+	return titulos[ps[i].base] && (i == 0 || ps[i-1].base != "nossa")
 }
 
 // nomeEm conta as palavras de nome a partir de i, passando por "da", e diz onde a última está.
@@ -139,4 +144,53 @@ func pareceNome(p palavra) bool {
 	r, _ := utf8.DecodeRuneInString(p.texto)
 	return unicode.IsLetter(r) && len(p.base) > 1 && !ligacoes[p.base] && !conhecida(p) && !titulos[p.base] && !ehSigla(p) &&
 		!naoENome[strings.TrimSuffix(p.base, "s")] && !naoENome[p.base] && (ehPrimeiroNome(p) || !reNaoENome.MatchString(p.base))
+}
+
+// semLugar é o trecho do nome até onde começa o lugar: de "Ana Santos em Santos", "Ana Santos". O resto se decide palavra por palavra.
+func semLugar(ps, nome []palavra, t [2]int) [2]int {
+	if ps[t[0]].base != nome[0].base && !comTitulo(ps, t[0]) && noNome(lugarComposto, ps, t[0]) && noNome(lugarComposto, ps, t[1]) {
+		return [2]int{t[0], t[0] - 1} // "no Espírito Santo"
+	}
+	for i := t[0]; i <= t[1]; i++ {
+		if emLugar[ps[i].base] {
+			return [2]int{t[0], i - 1}
+		}
+	}
+	return t
+}
+
+// deLugar diz se a palavra i do tema, que também é do nome de alguém citado, é de um lugar (spec 116, item 30): "São Paulo", "Porto
+// Alegre", "governo da Bahia" e, no sobrenome, o que vem depois de "em" ("em Santos"). Na dúvida é a pessoa.
+func deLugar(ps, nome []palavra, i int) bool {
+	antes := ""
+	if i > 0 {
+		antes = ps[i-1].base
+	}
+	primeiro := ps[i].base == nome[0].base || ehPrimeiroNome(ps[i])
+	switch {
+	case publico(ps, i), noNome(sinalDeLugar, ps, i):
+		return true
+	case comSanto(ps, i):
+		return !doNome(nome, antes)
+	case noNome(lugarComposto, ps, i):
+		return !comTitulo(ps, i)
+	case primeiro:
+		return false
+	case ehPrimeiroNome(nome[0]), noNome(lugarOuSobrenome, ps, i):
+		return emLugar[antes]
+	}
+	return antes == "em" && !comum(nome[0].base) && !daLei[nome[0].base] // pode ser empresa: "na Mandacaru"
+}
+
+// daPessoa diz se a palavra i do tema é do nome citado e não de um lugar.
+func daPessoa(ps, nome []palavra, i int) bool {
+	return doNome(nome, ps[i].base) && !deLugar(ps, nome, i)
+}
+
+// comSanto diz se a palavra i completa "São", "Santo" ou "Santa".
+func comSanto(ps []palavra, i int) bool {
+	if i == 0 || !santos[ps[i-1].base] {
+		return false
+	}
+	return ps[i-1].base != "sao" || maiuscula(ps[i-1]) || i > 1 && antesDoSanto[ps[i-2].base]
 }

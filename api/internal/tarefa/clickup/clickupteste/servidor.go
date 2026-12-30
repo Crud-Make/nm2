@@ -208,7 +208,7 @@ func (s *Servidor) api(w http.ResponseWriter, r *http.Request) {
 	}
 	corpo = soDoArquivo(s, s.trocar(nome, corpo), r.URL.Query().Get("archived"))
 	if strings.HasPrefix(nome, "tasks_") {
-		corpo = semAnexos(s.soMudadas(corpo, r.URL.Query().Get("date_updated_gt")))
+		corpo = semAnexos(soMudadas(s, corpo, r.URL.Query().Get("date_updated_gt")))
 		if r.URL.Query().Get("include_timl") != "true" {
 			corpo = soDeOrigem(corpo, strings.Split(nome, "_")[1])
 		}

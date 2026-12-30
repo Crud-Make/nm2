@@ -41,6 +41,18 @@ func TestTitulosPrivados_Citado(t *testing.T) {
 	}
 }
 
+// O título que o índice não guarda ainda é tarefa privada, e o espaço sem tarefa ainda é espaço privado.
+func TestTitulosPrivados_OQueHa(t *testing.T) {
+	for _, c := range []struct {
+		titulos         []string
+		espaco, tarefas bool
+	}{{nil, false, false}, {[]string{""}, true, false}, {[]string{"", "RH"}, true, true}} {
+		if ts := indexarTitulos(c.titulos); ts.TemEspaco != c.espaco || ts.TemTarefa != c.tarefas {
+			t.Errorf("%q: espaço = %v, tarefa = %v", c.titulos, ts.TemEspaco, ts.TemTarefa)
+		}
+	}
+}
+
 // Custo de uma leitura com 20 mil tarefas privadas e 500 memórias: MEDIR_MEMORIAS=1.
 func TestTitulosPrivados_Custo(t *testing.T) {
 	if os.Getenv("MEDIR_MEMORIAS") == "" {

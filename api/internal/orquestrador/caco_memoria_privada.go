@@ -48,18 +48,18 @@ var ferramentasSemTarefa = map[string]bool{
 }
 
 // trocaLeuTarefa diz se a conversa até a mensagem dada pode ter trazido dado de tarefa: alguma ferramenta fora da lista
-// segura ou fala sem pedido registrado (voz ao vivo), de que não se sabe o que o Caco leu.
-func trocaLeuTarefa(ctx context.Context, q *db.Queries, tenant, conversa, ate pgtype.UUID) (bool, error) {
-	return usouForaDe(ctx, q, tenant, conversa, ate, ferramentasSemTarefa)
+// segura e das soltas ou fala sem pedido registrado (voz ao vivo), de que não se sabe o que o Caco leu.
+func trocaLeuTarefa(ctx context.Context, q *db.Queries, tenant, conversa, ate pgtype.UUID, soltas map[string]bool) (bool, error) {
+	return usouForaDe(ctx, q, tenant, conversa, ate, ferramentasSemTarefa, soltas)
 }
 
-func usouForaDe(ctx context.Context, q *db.Queries, tenant, conversa, ate pgtype.UUID, seguras map[string]bool) (bool, error) {
+func usouForaDe(ctx context.Context, q *db.Queries, tenant, conversa, ate pgtype.UUID, seguras, soltas map[string]bool) (bool, error) {
 	ps, err := q.PedidosDaTroca(ctx, db.PedidosDaTrocaParams{TenantID: tenant, ConversaID: conversa, Ate: ate, Limite: falasDaOrigem})
 	if err != nil {
 		return false, fmt.Errorf("ferramentas da troca: %w", err)
 	}
 	return slices.ContainsFunc(ps, func(p db.PedidosDaTrocaRow) bool {
-		return !p.TemPedido || slices.ContainsFunc(p.Ferramentas, func(f string) bool { return !seguras[f] })
+		return !p.TemPedido || slices.ContainsFunc(p.Ferramentas, func(f string) bool { return !seguras[f] && !soltas[f] })
 	}), nil
 }
 
@@ -104,8 +104,8 @@ func ultimaDaPessoa(falas []chat.Fala) string {
 
 // origemPrivada diz se o texto não pode virar memória do escritório: cita título de tarefa privada ou sai de troca que
 // leu tarefa.
-func origemPrivada(ctx context.Context, b db.DBTX, tenant, conversa, ate pgtype.UUID, textos ...string) (bool, error) {
-	leu, err := trocaLeuTarefa(ctx, db.New(b), tenant, conversa, ate)
+func origemPrivada(ctx context.Context, b db.DBTX, tenant, conversa, ate pgtype.UUID, soltas map[string]bool, textos ...string) (bool, error) {
+	leu, err := trocaLeuTarefa(ctx, db.New(b), tenant, conversa, ate, soltas)
 	if leu || err != nil {
 		return leu, err
 	}
@@ -149,7 +149,7 @@ func (n *Memorias) conferirOperacoes(ctx context.Context, quem sessao.Identidade
 		case fica && o.Acao == "atualizar" && m.pessoal():
 			o.clienteID = pgtype.UUID{} // só o texto muda
 		case fica:
-			o = operacaoDeMemoria{Acao: "lembrar", Tipo: o.Tipo, Texto: o.Texto, semCliente: o.semCliente}
+			o = operacaoDeMemoria{Acao: "lembrar", Tipo: o.Tipo, Texto: o.Texto, semCliente: o.semCliente, antigaFica: o.corrige(m)}
 		}
 		out = append(out, o)
 	}
@@ -161,7 +161,7 @@ func (n *Memorias) conferirOperacoes(ctx context.Context, quem sessao.Identidade
 // de outro cliente vira uma nova; a que diz de que cliente é a da pessoa, que não dizia, passa a ser dele (item 8).
 func (n *Memorias) comDono(ctx context.Context, tenant, cliente pgtype.UUID, m memoriaLida, o operacaoDeMemoria) (operacaoDeMemoria, error) {
 	if o.soDaPessoa(m) {
-		return operacaoDeMemoria{Acao: "lembrar", Tipo: o.Tipo, Texto: o.Texto}, nil
+		return operacaoDeMemoria{Acao: "lembrar", Tipo: o.Tipo, Texto: o.Texto, antigaFica: o.corrige(m)}, nil
 	}
 	if o.Acao != "lembrar" {
 		o.Escritorio, o.Cliente, o.clienteID = false, false, m.ClienteID

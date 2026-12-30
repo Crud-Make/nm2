@@ -77,7 +77,7 @@ func soDoArquivo(s *Servidor, corpo []byte, archived string) []byte {
 }
 
 // soMudadas anota o date_updated_gt e, com ele, só deixa as tarefas atualizadas depois, como o ClickUp.
-func (s *Servidor) soMudadas(corpo []byte, desde string) []byte {
+func soMudadas(s *Servidor, corpo []byte, desde string) []byte {
 	s.mu.Lock()
 	s.mudadasDesde = append(s.mudadasDesde, desde)
 	s.mu.Unlock()

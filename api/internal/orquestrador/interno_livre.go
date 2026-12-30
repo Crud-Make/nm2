@@ -28,8 +28,8 @@ Não invente fatos sobre clientes, processos ou valores do escritório.
 // instrucoesDeAprender vão junto só quando a ferramenta é oferecida (spec 112, item 2).
 const instrucoesDeAprender = `
 Se a pessoa conta um procedimento, uma regra ou uma decisão nova do escritório que a equipe toda deve saber, use
-propor_conhecimento uma vez, com as palavras dela: vira um cartão que ela confirma e, se ela não é da direção, a direção
-ainda aprova; não diga que já guardou. Pergunta, opinião, conta do momento e informação de cliente, processo ou tarefa não entram.
+propor_conhecimento, com as palavras dela: vira um cartão que ela confirma e, se ela não é da direção, a direção
+ainda aprova; não diga que já guardou. Se em vez do cartão voltar uma regra que já vale, chame de novo dizendo qual sai. Pergunta, opinião, conta do momento e informação de cliente, processo ou tarefa não entram.
 `
 
 // conversaLivre responde o que não é de nenhum domínio, como um chat de IA com a memória do escritório (manual do

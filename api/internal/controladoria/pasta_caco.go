@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"log/slog"
 	"math"
+	"slices"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
@@ -28,9 +29,11 @@ type Autor struct {
 
 // PastaAchada é a pasta que a busca do Caco devolve; mais de uma = homônimo, o Caco não escolhe.
 type PastaAchada struct {
-	ID   pgtype.UUID
-	Nome string
-	CPF  string
+	ID         pgtype.UUID
+	Nome       string
+	CPF        string
+	Advogado   string
+	Estagiario string
 }
 
 // registrarHistorico grava a escrita na pasta; antes e depois podem ser nil.
@@ -58,7 +61,10 @@ var escaparLike = strings.NewReplacer(`\`, `\\`, "%", `\%`, "_", `\_`)
 const MaxPastas = 20
 
 // O CNJ leva à pasta pelo contato do cliente (o mesmo elo de ProcessoDoCliente) ou pelo anexo já ligado ao processo.
-const sqlBuscarPasta = `SELECT id, nome, coalesce(cpf_cnpj, '') FROM clientes
+const sqlBuscarPasta = `SELECT id, nome, coalesce(cpf_cnpj, ''),
+	       coalesce((SELECT u.nome FROM usuarios u WHERE u.tenant_id = $1 AND u.id = advogado_id), ''),
+	       coalesce((SELECT u.nome FROM usuarios u WHERE u.tenant_id = $1 AND u.id = estagiario_id), '')
+	FROM clientes
 	WHERE tenant_id = $1 AND (arquivado_em IS NOT NULL) = $4
 	  AND (nome_normalizado(nome) LIKE '%' || nome_normalizado($2) || '%'
 	       OR ($3 <> '' AND regexp_replace(coalesce(cpf_cnpj, ''), '\D', '', 'g') = $3)
@@ -68,11 +74,20 @@ const sqlBuscarPasta = `SELECT id, nome, coalesce(cpf_cnpj, '') FROM clientes
 	            UNION ALL
 	            SELECT cc.cliente_id FROM clientes_contatos cc JOIN processos p ON p.tenant_id = cc.tenant_id AND p.contato_id = cc.contato_id
 	            WHERE cc.tenant_id = $1 AND p.numero_cnj = $3)))
-	ORDER BY nome LIMIT $5`
+	ORDER BY ' ' || nome_normalizado(nome) || ' ' LIKE '% ' || nome_normalizado($2) || ' %' DESC, nome LIMIT $5`
 
-// BuscarPasta acha as pastas ativas por nome (parte, sem acento), CPF/CNPJ (só dígitos) ou CNJ de processo do cliente.
+// BuscarPasta acha as pastas ativas por nome (parte, sem acento e sem o tratamento da frente), CPF/CNPJ (só dígitos) ou CNJ de processo
+// do cliente. O pedaço de um nome não vale quando a pessoa procurada está arquivada: o Ivo não vira a Ivonete.
 func BuscarPasta(ctx context.Context, b Transacional, tenant pgtype.UUID, termo string) ([]PastaAchada, error) {
-	return buscarPastas(ctx, b, tenant, termo, false)
+	ps, err := buscarPastas(ctx, b, tenant, termo, false)
+	if err != nil || len(ps) == 0 || len(ComONome(ps, termo)) > 0 {
+		return ps, err
+	}
+	arquivadas, err := BuscarPastaArquivada(ctx, b, tenant, termo)
+	if err != nil || len(ComONome(arquivadas, termo)) > 0 {
+		return nil, err
+	}
+	return ps, nil
 }
 
 // BuscarPastaArquivada é a mesma busca nas arquivadas: diz que a pasta já existe, para ninguém criar outra igual.
@@ -81,17 +96,29 @@ func BuscarPastaArquivada(ctx context.Context, b Transacional, tenant pgtype.UUI
 }
 
 func buscarPastas(ctx context.Context, b Transacional, tenant pgtype.UUID, termo string, arquivadas bool) ([]PastaAchada, error) {
-	termo = strings.TrimSpace(termo)
-	if termo == "" {
+	if termo = nome.SemTratamento(termo); termo == "" {
 		return nil, nil
 	}
 	rows, err := b.Query(ctx, sqlBuscarPasta, tenant, escaparLike.Replace(termo), soDigitos(termo), arquivadas, MaxPastas+1)
 	if err != nil {
 		return nil, fmt.Errorf("buscar pasta: %w", err)
 	}
-	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (PastaAchada, error) {
+	ps, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (PastaAchada, error) {
 		var p PastaAchada
-		return p, r.Scan(&p.ID, &p.Nome, &p.CPF)
+		return p, r.Scan(&p.ID, &p.Nome, &p.CPF, &p.Advogado, &p.Estagiario)
+	})
+	if inteiras := ComONome(ps, termo); len(inteiras) > 0 {
+		return inteiras, err
+	}
+	return ps, err
+}
+
+// ComONome são as pastas com o nome procurado em palavras inteiras; a busca olha pedaços. O número vale como veio.
+func ComONome(ps []PastaAchada, termo string) []PastaAchada {
+	procurado := nome.Ler(termo)
+	return slices.DeleteFunc(slices.Clone(ps), func(p PastaAchada) bool {
+		_, tem := procurado.Em(p.Nome)
+		return !tem && !strings.ContainsAny(termo, "0123456789")
 	})
 }
 

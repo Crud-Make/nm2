@@ -864,6 +864,32 @@ func (q *Queries) CriarTokenCanal(ctx context.Context, arg CriarTokenCanalParams
 	return i, err
 }
 
+const devolverSubstituido = `-- name: DevolverSubstituido :exec
+UPDATE conhecimentos_propostos p SET estado = 'aprovada', substituido_por = NULL, atualizado_em = now()
+WHERE p.tenant_id = $1 AND p.id IN (
+    SELECT DISTINCT ON (o.pergunta_chave) o.id FROM conhecimentos_propostos o
+    JOIN conhecimentos_propostos c ON c.tenant_id = o.tenant_id AND c.id = o.substituido_por
+    WHERE o.tenant_id = $1 AND o.estado = 'substituida' AND o.mensagem_id IS DISTINCT FROM $2
+      AND c.mensagem_id = $2 AND c.autor_id = $3 AND c.decidido_por = $3
+      AND (o.vale_ate IS NULL OR o.vale_ate >= (now() AT TIME ZONE 'America/Sao_Paulo')::date)
+      AND NOT EXISTS (SELECT 1 FROM conhecimentos_propostos v
+          WHERE v.tenant_id = o.tenant_id AND v.estado = 'aprovada' AND v.pergunta_chave = o.pergunta_chave)
+    ORDER BY o.pergunta_chave, o.atualizado_em DESC, o.id DESC)
+`
+
+type DevolverSubstituidoParams struct {
+	TenantID   pgtype.UUID
+	MensagemID pgtype.UUID
+	Quem       pgtype.UUID
+}
+
+// Retirada a correção desta resposta, volta ao ar o que ela, ou a anterior da mesma resposta, tinha tirado: no prazo, sem outra que já
+// responda à pergunta e uma só por pergunta (spec 116, item 28).
+func (q *Queries) DevolverSubstituido(ctx context.Context, arg DevolverSubstituidoParams) error {
+	_, err := q.db.Exec(ctx, devolverSubstituido, arg.TenantID, arg.MensagemID, arg.Quem)
+	return err
+}
+
 const editarFonte = `-- name: EditarFonte :one
 UPDATE fontes_conhecimento
 SET nome = coalesce($1, nome), texto = coalesce($2, texto),
@@ -1405,7 +1431,7 @@ func (q *Queries) LerFontesAgente(ctx context.Context, arg LerFontesAgenteParams
 }
 
 const lerProposta = `-- name: LerProposta :one
-SELECT tenant_id, id, pergunta, pergunta_chave, resposta_dada, resposta_sugerida, resposta_chave, resposta, autor_id, outros_autores, mensagem_id, estado, decidido_por, decidido_em, motivo, vale_ate, substituido_por, criado_em, atualizado_em FROM conhecimentos_propostos WHERE tenant_id = $1 AND id = $2
+SELECT tenant_id, id, pergunta, pergunta_chave, resposta_dada, resposta_sugerida, resposta_chave, resposta, autor_id, outros_autores, mensagem_id, estado, decidido_por, decidido_em, motivo, vale_ate, substituido_por, criado_em, atualizado_em, outras_mensagens FROM conhecimentos_propostos WHERE tenant_id = $1 AND id = $2
 `
 
 type LerPropostaParams struct {
@@ -1436,6 +1462,7 @@ func (q *Queries) LerProposta(ctx context.Context, arg LerPropostaParams) (Conhe
 		&i.SubstituidoPor,
 		&i.CriadoEm,
 		&i.AtualizadoEm,
+		&i.OutrasMensagens,
 	)
 	return i, err
 }
@@ -1655,7 +1682,7 @@ func (q *Queries) ListarParaRefragmentar(ctx context.Context, arg ListarParaRefr
 }
 
 const listarPropostas = `-- name: ListarPropostas :many
-SELECT tenant_id, id, pergunta, pergunta_chave, resposta_dada, resposta_sugerida, resposta_chave, resposta, autor_id, outros_autores, mensagem_id, estado, decidido_por, decidido_em, motivo, vale_ate, substituido_por, criado_em, atualizado_em FROM conhecimentos_propostos
+SELECT tenant_id, id, pergunta, pergunta_chave, resposta_dada, resposta_sugerida, resposta_chave, resposta, autor_id, outros_autores, mensagem_id, estado, decidido_por, decidido_em, motivo, vale_ate, substituido_por, criado_em, atualizado_em, outras_mensagens FROM conhecimentos_propostos
 WHERE tenant_id = $1 AND (estado IN ('proposta', 'vencida')) <> $2::boolean
 ORDER BY atualizado_em DESC, id DESC LIMIT 200
 `
@@ -1695,6 +1722,7 @@ func (q *Queries) ListarPropostas(ctx context.Context, arg ListarPropostasParams
 			&i.SubstituidoPor,
 			&i.CriadoEm,
 			&i.AtualizadoEm,
+			&i.OutrasMensagens,
 		); err != nil {
 			return nil, err
 		}
@@ -2000,6 +2028,33 @@ func (q *Queries) MarcarSituacao(ctx context.Context, arg MarcarSituacaoParams) 
 	return i, err
 }
 
+const mensagensSemEnsinamento = `-- name: MensagensSemEnsinamento :many
+SELECT m.id::uuid AS mensagem_id FROM conhecimentos_propostos p CROSS JOIN LATERAL unnest(array_append(p.outras_mensagens, p.mensagem_id)) AS m (id)
+WHERE p.tenant_id = $1 AND m.id IS NOT NULL
+GROUP BY m.id HAVING NOT bool_or(p.estado = 'proposta' OR (p.estado = 'aprovada' AND p.resposta = p.resposta_sugerida))
+`
+
+// As respostas do Caco cuja correção, com as palavras de quem corrigiu, não vale nem espera decisão; a reavaliada tem mais de uma.
+func (q *Queries) MensagensSemEnsinamento(ctx context.Context, tenantID pgtype.UUID) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, mensagensSemEnsinamento, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var mensagem_id pgtype.UUID
+		if err := rows.Scan(&mensagem_id); err != nil {
+			return nil, err
+		}
+		items = append(items, mensagem_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const origensNoDrive = `-- name: OrigensNoDrive :many
 SELECT f.nome, a.arquivo_id, coalesce(a.caminho, '')::text AS caminho
 FROM drive_arquivos a
@@ -2115,9 +2170,17 @@ func (q *Queries) RetirarEnsinamento(ctx context.Context, arg RetirarEnsinamento
 }
 
 const retirarSugestao = `-- name: RetirarSugestao :exec
-DELETE FROM conhecimentos_propostos
-WHERE tenant_id = $1 AND autor_id = $2 AND mensagem_id = $3 AND estado = 'proposta' AND outros_autores = '{}'
-  AND resposta_chave <> $4
+WITH solta AS (
+    UPDATE conhecimentos_propostos o
+    SET mensagem_id = CASE WHEN o.mensagem_id = $3::uuid THEN o.outras_mensagens[1] ELSE o.mensagem_id END,
+        outras_mensagens = CASE WHEN o.mensagem_id = $3::uuid THEN o.outras_mensagens[2:] ELSE array_remove(o.outras_mensagens, $3::uuid) END
+    WHERE o.tenant_id = $1 AND o.resposta_chave <> $4
+      AND ($3::uuid = ANY (o.outras_mensagens) OR o.mensagem_id = $3::uuid AND o.autor_id IS DISTINCT FROM o.decidido_por
+          AND NOT (o.estado = 'proposta' AND o.autor_id = $2 AND o.outros_autores = '{}' AND o.outras_mensagens = '{}'))
+)
+DELETE FROM conhecimentos_propostos p
+WHERE p.tenant_id = $1 AND p.autor_id = $2 AND p.mensagem_id = $3 AND p.estado = 'proposta' AND p.outros_autores = '{}'
+  AND p.outras_mensagens = '{}' AND p.resposta_chave <> $4
 `
 
 type RetirarSugestaoParams struct {
@@ -2128,7 +2191,8 @@ type RetirarSugestaoParams struct {
 }
 
 // Reavaliar a mesma resposta do Caco troca a sugestão anterior da pessoa; a que outra pessoa também fez fica, e a que veio
-// igual de novo (@manter é a chave dela) também, para a direção não receber o mesmo recado.
+// igual de novo (@manter é a chave dela) também, para a direção não receber o mesmo recado. A que fica, por outra pessoa ou outra
+// mensagem, solta esta; a que a direção aprovou para si não, que o 👍 ainda a desfaz (RetirarEnsinamento).
 func (q *Queries) RetirarSugestao(ctx context.Context, arg RetirarSugestaoParams) error {
 	_, err := q.db.Exec(ctx, retirarSugestao,
 		arg.TenantID,
@@ -2239,7 +2303,9 @@ VALUES ($1, $2, $3, $4, $5,
         $6, $7, $8)
 ON CONFLICT (tenant_id, pergunta_chave, resposta_chave) WHERE estado = 'proposta' DO UPDATE
 SET outros_autores = CASE WHEN p.autor_id = excluded.autor_id OR excluded.autor_id = ANY (p.outros_autores) THEN p.outros_autores
-        ELSE array_append(p.outros_autores, excluded.autor_id) END, atualizado_em = now()
+        ELSE array_append(p.outros_autores, excluded.autor_id) END,
+    outras_mensagens = CASE WHEN excluded.mensagem_id IS NULL OR p.mensagem_id = excluded.mensagem_id OR excluded.mensagem_id = ANY (p.outras_mensagens)
+        THEN p.outras_mensagens ELSE array_append(p.outras_mensagens, excluded.mensagem_id) END, atualizado_em = now()
 RETURNING id, (xmax = 0)::boolean AS nova
 `
 
@@ -2259,7 +2325,8 @@ type SugerirConhecimentoRow struct {
 	Nova bool
 }
 
-// A mesma correção de duas pessoas é uma proposta só (spec 112, item 9): a segunda entra em outros_autores.
+// A mesma correção de duas pessoas é uma proposta só (spec 112, item 9): a segunda entra em outros_autores, e a mensagem dela, em
+// outras_mensagens.
 func (q *Queries) SugerirConhecimento(ctx context.Context, arg SugerirConhecimentoParams) (SugerirConhecimentoRow, error) {
 	row := q.db.QueryRow(ctx, sugerirConhecimento,
 		arg.TenantID,
@@ -2322,17 +2389,18 @@ func (q *Queries) TarefasNoAcervo(ctx context.Context, tenantID pgtype.UUID) ([]
 	return items, nil
 }
 
-const temFonteSoDaDirecao = `-- name: TemFonteSoDaDirecao :one
-SELECT EXISTS (SELECT 1 FROM fontes_conhecimento WHERE tenant_id = $1 AND nome = ANY($2::text[]) AND restrita_direcao)
+const temFonteRestrita = `-- name: TemFonteRestrita :one
+SELECT EXISTS (SELECT 1 FROM fontes_conhecimento WHERE tenant_id = $1 AND nome = ANY($2::text[]) AND (restrita_direcao OR cardinality(areas) > 0))
 `
 
-type TemFonteSoDaDirecaoParams struct {
+type TemFonteRestritaParams struct {
 	TenantID pgtype.UUID
 	Nomes    []string
 }
 
-func (q *Queries) TemFonteSoDaDirecao(ctx context.Context, arg TemFonteSoDaDirecaoParams) (bool, error) {
-	row := q.db.QueryRow(ctx, temFonteSoDaDirecao, arg.TenantID, arg.Nomes)
+// Só da direção ou de uma área: o que veio dela nem toda a equipe pode ler.
+func (q *Queries) TemFonteRestrita(ctx context.Context, arg TemFonteRestritaParams) (bool, error) {
+	row := q.db.QueryRow(ctx, temFonteRestrita, arg.TenantID, arg.Nomes)
 	var exists bool
 	err := row.Scan(&exists)
 	return exists, err
@@ -2368,6 +2436,20 @@ func (q *Queries) TemFontes(ctx context.Context, arg TemFontesParams) (bool, err
 		arg.Direcao,
 		arg.Areas,
 	)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
+const temTarefaRestrita = `-- name: TemTarefaRestrita :one
+SELECT EXISTS (SELECT 1 FROM fontes_conhecimento f
+               JOIN trechos_conhecimento t ON t.tenant_id = f.tenant_id AND t.versao_id = f.versao_ativa_id AND t.tarefa_id IS NOT NULL
+               WHERE f.tenant_id = $1 AND f.estado <> 'arquivada' AND (f.restrita_direcao OR cardinality(f.areas) > 0))
+`
+
+// Diz se a base tem texto de tarefa do ClickUp numa fonte de área ou só da direção (spec 116, item 29).
+func (q *Queries) TemTarefaRestrita(ctx context.Context, tenantID pgtype.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, temTarefaRestrita, tenantID)
 	var exists bool
 	err := row.Scan(&exists)
 	return exists, err

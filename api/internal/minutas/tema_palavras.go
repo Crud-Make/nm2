@@ -14,7 +14,7 @@ import (
 // As palavras que a limpeza do tema conhece, sem acento e em minúscula.
 var (
 	ligacoes = conjunto("a as o os e de da do das dos em no na nos nas para pra pro por pela pelo com sem sobre ao aos um uma que qual quais como contra entre")
-	titulos  = conjunto("sr sra dr dra dona seu doutor doutora cliente clienta autor autora reu requerente requerida requerido testemunha paciente segurado segurada lead")
+	titulos  = conjunto("sr sra senhor senhora dr dra dona seu doutor doutora cliente clienta autor autora reu requerente requerida requerido testemunha paciente segurado segurada lead")
 	rotulos  = conjunto("cpf cnpj rg cep telefone celular fone email endereco id")
 	// antesDeLugar: "em Salvador", "São Paulo", "Lei Maria da Penha" não falam da pessoa cadastrada.
 	antesDeLugar = conjunto("em no na nos nas sao santa santo lei")
@@ -39,6 +39,19 @@ var (
 	santos      = conjunto("sao santa santo")
 	normas      = conjunto("lei sumula tema codigo")
 	logradouros = conjunto("rua av avenida travessa alameda praca estrada")
+	emLugar     = conjunto("em no na nos nas")
+	// antesDoSanto separa o lugar do verbo: "em são paulo", mas "os herdeiros são Paulo e Ana".
+	antesDoSanto = conjunto("em no na de do da para pra a ate por pelo pela")
+	// Estado e capital que não começam por santo; "Pará" é a ligação "para", que não fica no nome. O de uma palavra também é
+	// sobrenome: só o sinal claro ("em Natal", "governo da Bahia") diz que é o lugar; "o estado de Vitória" é o de saúde dela.
+	estadoDeUmaPalavra = `(?:acre|alagoas|amapa|amazonas|bahia|ceara|goias|maranhao|paraiba|parana|pernambuco|piaui|rondonia|roraima|sergipe|tocantins)\b`
+	lugarDeUmaPalavra  = `\b(?:` + estadoDeUmaPalavra + `|(?:aracaju|belem|brasilia|cuiaba|curitiba|florianopolis|fortaleza|goiania|macapa|maceio|manaus|natal|palmas|` +
+		`recife|salvador|teresina|vitoria)\b)`
+	lugarOuSobrenome = regexp.MustCompile(lugarDeUmaPalavra)
+	sinalDeLugar     = regexp.MustCompile(`\bestado d[aeo] ` + estadoDeUmaPalavra +
+		`|\b(?:em|(?:governo|prefeitura|comarca|municipio|cidade|tribunal de justica|tj|trt|tre) d[aeo]) ` + lugarDeUmaPalavra)
+	lugarComposto = regexp.MustCompile(`\b(?:espirito santo|mato grosso|minas gerais|rio (?:branco|de janeiro|grande do (?:sul|norte))|belo horizonte|boa vista|` +
+		`campo grande|porto (?:alegre|velho))\b`)
 	// nomesPublicos têm primeiro nome de gente e são lugar ou campanha.
 	nomesPublicos = regexp.MustCompile(`\b(?:joao pessoa|jose bonifacio|vitoria da conquista|gloria do goita|outubro rosa|nossa senhora aparecida)\b`)
 	// siglasPublicas: "LC-123", "CID-10", "BR-324", "COVID-19" são norma, tributo, tribunal, estrada ou doença.
@@ -214,16 +227,19 @@ func ehSigla(p palavra) bool {
 }
 
 // publico diz se a palavra i está num dos nomesPublicos.
-func publico(ps []palavra, i int) bool {
+func publico(ps []palavra, i int) bool { return noNome(nomesPublicos, ps, i) }
+
+// noNome diz se a palavra i está num dos nomes de re, também nos de mais de uma palavra.
+func noNome(re *regexp.Regexp, ps []palavra, i int) bool {
 	var b strings.Builder
 	onde := 0
-	for j := max(0, i-3); j < min(len(ps), i+4); j++ {
+	for j := max(0, i-4); j < min(len(ps), i+4); j++ { // "tribunal de justiça da Bahia"
 		if j == i {
 			onde = b.Len()
 		}
 		b.WriteString(ps[j].base + " ")
 	}
-	return slices.ContainsFunc(nomesPublicos.FindAllStringIndex(b.String(), -1), func(l []int) bool { return l[0] <= onde && onde < l[1] })
+	return slices.ContainsFunc(re.FindAllStringIndex(b.String(), -1), func(l []int) bool { return l[0] <= onde && onde < l[1] })
 }
 
 func semAcento(s string) string {

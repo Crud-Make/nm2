@@ -2,18 +2,21 @@ package painel
 
 import (
 	"context"
+	"slices"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/Crud-Make/nm2/api/internal/agenda"
 	"github.com/Crud-Make/nm2/api/internal/controladoria"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/periodo"
 	"github.com/Crud-Make/nm2/api/internal/tarefa"
 )
 
-const reunioesCortadas = "reuniões além das 50 primeiras do dia"
+const reunioesCortadas = "reuniões além das 50 primeiras"
 
 func (l *leituraDaOperacao) verHoje(ctx context.Context) {
-	amanha := l.hoje.AddDate(0, 0, 1)
+	hoje := periodo.Dias{De: l.hoje, Fim: l.hoje.AddDate(0, 0, 1)}
 	p := l.lerPrazosEAudiencias(ctx, 0, 0)
 	prazos := make([]ItemOperacao, len(p.prazos))
 	for i, pz := range p.prazos {
@@ -32,31 +35,38 @@ func (l *leituraDaOperacao) verHoje(ctx context.Context) {
 	l.semDonos = false // daqui em diante o responsável vem na própria leitura
 
 	var tarefas []ItemOperacao
-	comPrazo := map[string]bool{}
 	l.tentar(ctx, leituraTarefas, func(ctx context.Context) error {
 		ts, err := l.tarefas(ctx, l.pessoa)
-		tarefas = tarefasAte(ts, l.agora, amanha)
-		for _, it := range tarefas {
-			comPrazo[it.Link] = true
-		}
+		tarefas = tarefasAte(ts, l.agora, hoje.Fim)
 		return err
 	})
-	eventos, reunioes := l.eventosDeHoje(ctx)
-	for _, it := range eventos {
-		if !comPrazo[it.Link] {
-			tarefas = append(tarefas, it)
-		}
-	}
-	reunioes = append(reunioes, l.reunioesDeHoje(ctx)...)
+	eventos, reunioes := l.eventosDaAgenda(ctx, hoje)
+	tarefas = append(tarefas, semRepetir(eventos, tarefas)...)
+	reunioes = append(reunioes, l.reunioesMarcadas(ctx, hoje)...)
 	l.juntar("tarefas", "tarefa não concluída com prazo hoje ou vencido, ou marcada na agenda para hoje", tarefas, maxItensPorParte, leituraTarefas, leituraAgenda)
 	l.juntar("reuniões de hoje", "reunião marcada pela conversa ou na agenda, com início hoje", reunioes, maxItensPorParte, leituraAgenda, leituraReunioes, reunioesCortadas)
-	l.verRetornos(ctx)
+	l.verRetornos(ctx, periodo.Dias{Fim: hoje.Fim}, "retorno prometido, não feito nem cancelado, com hora até o fim de hoje")
 }
 
-// eventosDeHoje são as tarefas com início hoje na agenda, as reuniões à parte; a de espaço privado sem acesso não vem.
-func (l *leituraDaOperacao) eventosDeHoje(ctx context.Context) (eventos, reunioes []ItemOperacao) {
+// semRepetir tira da agenda a tarefa que já veio pelo prazo.
+func semRepetir(eventos, comPrazo []ItemOperacao) []ItemOperacao {
+	return slices.DeleteFunc(eventos, func(e ItemOperacao) bool {
+		return slices.ContainsFunc(comPrazo, func(it ItemOperacao) bool { return it.Link == e.Link })
+	})
+}
+
+// diaDe diz o dia do item no motivo, que serve ao "hoje" e ao período pedido.
+func diaDe(l *leituraDaOperacao, t time.Time) string {
+	if instanteSP(t.In(fusoSP)).Equal(l.hoje) {
+		return "hoje"
+	}
+	return "em " + t.In(fusoSP).Format(formatoDia)
+}
+
+// eventosDaAgenda são as tarefas com início nos dias, as reuniões à parte; a de espaço privado sem acesso não vem.
+func (l *leituraDaOperacao) eventosDaAgenda(ctx context.Context, dias periodo.Dias) (eventos, reunioes []ItemOperacao) {
 	l.tentar(ctx, leituraAgenda, func(ctx context.Context) error {
-		f := tarefa.Filtros{De: instante(l.hoje), Ate: instante(l.hoje.AddDate(0, 0, 1))}
+		f := tarefa.Filtros{De: instante(dias.De), Ate: instante(dias.Fim)}
 		lidas := int64(0)
 		for pagina := int32(1); ; pagina++ {
 			pg, err := tarefa.Listar(ctx, l.Banco, l.quem, f, pagina)
@@ -75,7 +85,7 @@ func (l *leituraDaOperacao) eventosDeHoje(ctx context.Context) (eventos, reunioe
 				if t.ConcluidaEm != nil || t.ArquivadaEm != nil {
 					continue
 				}
-				if it := itemDoEvento(t, nomes[clientes[i]]); t.Tipo == "reuniao" {
+				if it := itemDoEvento(l, t, nomes[clientes[i]]); t.Tipo == "reuniao" {
 					reunioes = append(reunioes, it)
 				} else {
 					eventos = append(eventos, it)
@@ -89,11 +99,10 @@ func (l *leituraDaOperacao) eventosDeHoje(ctx context.Context) (eventos, reunioe
 	return eventos, reunioes
 }
 
-func itemDoEvento(t tarefa.Tarefa, cliente string) ItemOperacao {
-	it := ItemOperacao{Nome: t.Descricao, Cliente: cliente, Motivos: []string{"marcada para hoje"}, tipos: []string{"marcada para hoje"},
-		Link: "/tarefas?aberto=" + t.ID, cliente: idDe(t.ClienteID)}
+func itemDoEvento(l *leituraDaOperacao, t tarefa.Tarefa, cliente string) ItemOperacao {
+	it := ItemOperacao{Nome: t.Descricao, Cliente: cliente, tipos: []string{"marcada na agenda"}, Link: "/tarefas?aberto=" + t.ID, cliente: idDe(t.ClienteID)}
 	if t.Inicio != nil {
-		it.ordem, it.Quando = *t.Inicio, t.Inicio.In(fusoSP).Format(formatoHora)
+		it.ordem, it.Quando, it.Motivos = *t.Inicio, t.Inicio.In(fusoSP).Format(formatoHora), []string{"marcada na agenda " + diaDe(l, *t.Inicio)}
 	}
 	if t.Responsavel != nil {
 		it.donos = append(it.donos, idDe(t.Responsavel.ID))
@@ -104,12 +113,12 @@ func itemDoEvento(t tarefa.Tarefa, cliente string) ItemOperacao {
 	return it
 }
 
-func (l *leituraDaOperacao) reunioesDeHoje(ctx context.Context) (out []ItemOperacao) {
+func (l *leituraDaOperacao) reunioesMarcadas(ctx context.Context, dias periodo.Dias) (out []ItemOperacao) {
 	l.tentar(ctx, leituraReunioes, func(ctx context.Context) error {
-		rs, err := l.Reunioes(ctx, l.quem.TenantID, l.hoje, l.hoje.AddDate(0, 0, 1))
+		rs, err := l.Reunioes(ctx, l.quem.TenantID, dias.De, dias.Fim)
 		for _, r := range rs {
-			out = append(out, ItemOperacao{Nome: "Reunião com " + r.Cliente, Cliente: r.Cliente, Motivos: []string{"reunião hoje"},
-				tipos: []string{"reunião hoje"}, Quando: r.Inicio.In(fusoSP).Format(formatoHora), ordem: r.Inicio,
+			out = append(out, ItemOperacao{Nome: "Reunião com " + r.Cliente, Cliente: r.Cliente, Motivos: []string{"reunião " + diaDe(l, r.Inicio)},
+				tipos: []string{"reunião marcada"}, Quando: r.Inicio.In(fusoSP).Format(formatoHora), ordem: r.Inicio,
 				Link: "/caixa?aba=todas&conversa=" + r.ConversaID.String(), donos: []pgtype.UUID{r.Responsavel}})
 		}
 		if len(rs) == agenda.MaxReunioesDoPeriodo {
@@ -120,22 +129,26 @@ func (l *leituraDaOperacao) reunioesDeHoje(ctx context.Context) (out []ItemOpera
 	return out
 }
 
-func (l *leituraDaOperacao) verRetornos(ctx context.Context) {
+// verRetornos traz, sem o primeiro dia, também o que já venceu.
+func (l *leituraDaOperacao) verRetornos(ctx context.Context, dias periodo.Dias, regra string) {
 	l.tentar(ctx, "retornos", func(ctx context.Context) error {
-		es, err := l.Retornos(ctx, l.quem.TenantID, l.hoje.AddDate(0, 0, 1))
+		es, err := l.Retornos(ctx, l.quem.TenantID, dias.Fim)
 		if err != nil {
 			return err
 		}
-		itens := make([]ItemOperacao, len(es))
-		for i, e := range es {
+		var itens []ItemOperacao
+		for _, e := range es {
+			if !dias.Tem(e.Quando) {
+				continue
+			}
 			it := itemDaEspera(e)
-			it.Quando, it.Motivos, it.tipos = e.Quando.In(fusoSP).Format(formatoHora), []string{"retorno prometido para hoje"}, []string{"para hoje"}
+			it.Quando, it.Motivos, it.tipos = e.Quando.In(fusoSP).Format(formatoHora), []string{"retorno a fazer " + diaDe(l, e.Quando)}, []string{"a fazer"}
 			if e.Quando.Before(l.agora) {
 				it.Motivos, it.tipos, it.Tempo = []string{"retorno prometido e ainda não feito"}, []string{"vencido"}, haQuanto(l.agora, e.Quando)
 			}
-			itens[i] = it
+			itens = append(itens, it)
 		}
-		l.juntar("retornos a clientes", "retorno prometido, não feito nem cancelado, com hora até o fim de hoje", itens, maxItensPorParte)
+		l.juntar("retornos a clientes", regra, itens, maxItensPorParte)
 		return nil
 	})
 }

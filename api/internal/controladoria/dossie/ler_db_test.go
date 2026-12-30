@@ -156,7 +156,7 @@ func TestLer_AchaAPasta(t *testing.T) {
 	outro, _ := importadateste.EscritorioDoClickUp(t, c.pool)
 	for termo, quem := range map[string]sessao.Identidade{"João": c.admin, "": c.admin, "Maria Souza": {TenantID: outro, Papel: sessao.Admin},
 		"/controladoria/" + c.maria.String(): {TenantID: outro, Papel: sessao.Admin}} {
-		if h, err := Ler(t.Context(), c.pool, quem, termo); !errors.Is(err, acervo.ErrClienteNaoEncontrado) {
+		if h, err := Ler(t.Context(), c.pool, quem, acervo.PedidoDoHistorico{Cliente: termo}); !errors.Is(err, acervo.ErrClienteNaoEncontrado) {
 			t.Errorf("%q: %+v, %v; quer não encontrado", termo, h, err)
 		}
 	}

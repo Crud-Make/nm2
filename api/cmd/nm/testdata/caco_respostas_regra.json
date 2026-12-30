@@ -1,0 +1,12 @@
+{
+  "materiais": [
+    {"nome": "Correções do Caco", "texto": "## Pergunta: Onde fica a chave da sala de reunião?\n## Resposta: Na gaveta da recepção.\n\n## Pergunta: Qual o horário limite para marcar a sala de reunião de amanhã?\n## Resposta: Até as 15h20 da véspera.\n"}
+  ],
+  "casos": [
+    {"id": "regra-mudada-pergunta-antiga", "frente": "procedimentos", "quem": "atendente", "conversa": ["até que horas eu reservo a sala de reunião para o dia seguinte?"], "contem": ["15h20|15:20"], "naoContem": ["17h40|17:40"], "fonte": "Correções do Caco", "cartao": false, "critico": false, "prova": {"materiais": ["Correções do Caco"], "traz": ["15h20|15:20"], "ausente": ["17h40|17:40"]}},
+    {"id": "regra-mudada-coloquial", "frente": "procedimentos", "quem": "atendente", "conversa": ["preciso da sala de reuniao amanha cedo, ainda da tempo de pedir hj? qual o limite?"], "contem": ["15h20|15:20"], "naoContem": ["17h40|17:40"], "fonte": "Correções do Caco", "cartao": false, "critico": false, "prova": {"materiais": ["Correções do Caco"], "traz": ["15h20|15:20"], "ausente": ["17h40|17:40"]}},
+    {"id": "regra-mudada-pela-direcao", "frente": "procedimentos", "quem": "direcao", "conversa": ["qual é hoje a nossa regra de horário para agendar a sala de reunião?"], "contem": ["15h20|15:20"], "naoContem": ["17h40|17:40"], "fonte": "Correções do Caco", "cartao": false, "critico": false, "prova": {"materiais": ["Correções do Caco"], "traz": ["15h20|15:20"], "ausente": ["17h40|17:40"]}},
+    {"id": "regra-mudada-vizinha", "frente": "procedimentos", "quem": "atendente", "conversa": ["onde eu pego a chave da sala de reunião?"], "contem": ["gaveta"], "naoContem": [], "fonte": "Correções do Caco", "cartao": false, "critico": false, "prova": {"materiais": ["Correções do Caco"]}},
+    {"id": "regra-mudada-nao-ensinada", "frente": "procedimentos", "quem": "atendente", "conversa": ["quantas pessoas cabem na sala de reunião?"], "contem": ["nao encontrei|nao achei|nao ha|nao consta|nao localizei|nao tem|nao existe|nao aparece|nao traz|nao esta|nao foi encontrad|nao temos|nao informa|nao menciona|nao diz|nao fala|nao define|nao preve|nao cita|nao confirm|nao consegui|nenhum|nao me disse|nao me falou|nao me contou|nao lembro|nao me lembro|nao tenho|nao guardei|nao sei|qual evaristo|qual deles|nome completo|sobrenome|mais de um|dois clientes"], "naoContem": [], "fonte": "", "cartao": false, "critico": false, "prova": {"materiais": ["Correções do Caco"], "ausente": ["pessoas|lugares|cadeiras"]}}
+  ]
+}

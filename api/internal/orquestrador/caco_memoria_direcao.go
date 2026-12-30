@@ -4,12 +4,16 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
+	"maps"
 
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/Crud-Make/nm2/api/internal/conhecimento"
+	"github.com/Crud-Make/nm2/api/internal/controladoria"
 	"github.com/Crud-Make/nm2/api/internal/orquestrador/internal/db"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
+	"github.com/Crud-Make/nm2/api/internal/tarefa"
 )
 
 // A memória do escritório é da direção (spec 113, itens 8 a 10): só ela a escreve, edita e apaga, e o que ela leu de dado só
@@ -37,8 +41,51 @@ var ferramentasParaTodos = map[string]bool{
 	"consultar_area": true, // as ferramentas que a área usou também ficam no pedido
 }
 
+// soTarefaPrivada são as que só escondem o que é de espaço privado, menos o que soltas confere (spec 116, item 29). A que restringe por outro
+// motivo (área, e-mail, ligação, painel) não entra.
+var soTarefaPrivada = map[string]bool{
+	"ver_historico_do_cliente": true, "ver_tarefa_clickup": true, "ver_operacao": true,
+	"listar_listas": true, "listar_tarefas_da_lista": true, "ver_status_da_lista": true, "ver_tarefas_a_distribuir": true,
+	"criar_tarefa_pela_conversa": true, "criar_prazo": true, "atribuir_responsavel": true, "vincular_tarefa_a_pasta": true,
+	"propor_distribuicao": true, "propor_acompanhamento": true,
+}
+
+// soltas são as de soTarefaPrivada que hoje não mostram a quem leu nada que outros não vejam; falha ao conferir não solta nenhuma. Só
+// para a memória: o que vai para a base não pode sair nem do histórico do cliente, que toda a equipe lê.
+func soltas(ctx context.Context, b db.DBTX, quem sessao.Identidade) map[string]bool {
+	daDirecao := quem.Papel.Alcanca(sessao.Admin)
+	privados, err := tarefa.TitulosPrivadosDo(ctx, b, quem.TenantID)
+	var travados []pgtype.UUID
+	if err == nil && daDirecao { // o que é de cliente travado só ela vê
+		travados, err = controladoria.ClientesTravados(ctx, b, quem.TenantID)
+	}
+	var doAcervo bool
+	if err == nil {
+		doAcervo, err = conhecimento.TemTarefaRestrita(ctx, b, quem.TenantID)
+	}
+	if err != nil {
+		slog.WarnContext(ctx, "caco.memoria_restrita", "tenant_id", quem.TenantID.String(), "erro", err)
+		return nil
+	}
+	if privados.TemTarefa || len(travados) > 0 {
+		return nil
+	}
+	livres := maps.Clone(soTarefaPrivada)
+	if daDirecao {
+		delete(livres, "ver_operacao") // mostra a ela a tarefa do colega
+	}
+	if privados.TemEspaco { // o nome das listas dele já é restrito
+		delete(livres, "listar_listas")
+		delete(livres, "ver_status_da_lista")
+	}
+	if doAcervo {
+		delete(livres, "ver_tarefa_clickup") // traz também o texto da base
+	}
+	return livres
+}
+
 // ficaComAPessoa diz se a operação que iria ao escritório ou a um cliente tem de ficar com quem falou: a do escritório dita
-// por quem não é da direção, a da direção depois de ler dado só dela e a que veio de tarefa privada.
+// por quem não é da direção, a da direção depois de ler dado só dela, a que veio de tarefa privada e a de quem leu fonte de uma área.
 func ficaComAPessoa(ctx context.Context, b db.DBTX, quem sessao.Identidade, conversa, ate pgtype.UUID, m memoriaLida, o operacaoDeMemoria) (bool, error) {
 	doEscritorio := o.Escritorio || o.Acao == "atualizar" && m.DoEscritorio
 	deCliente := o.clienteID.Valid && (o.Acao == "lembrar" || o.Acao == "atualizar")
@@ -48,24 +95,33 @@ func ficaComAPessoa(ctx context.Context, b db.DBTX, quem sessao.Identidade, conv
 	if !podeMudar(quem, doEscritorio) {
 		return true, nil
 	}
-	privada, err := origemPrivada(ctx, b, quem.TenantID, conversa, ate, o.Texto)
-	if privada || err != nil || !quem.Papel.Alcanca(sessao.Admin) { // só a direção lê dado só dela
+	livres := soltas(ctx, b, quem)
+	privada, err := origemPrivada(ctx, b, quem.TenantID, conversa, ate, livres, o.Texto)
+	if privada || err != nil {
 		return privada, err
 	}
-	return leuSoDaDirecao(ctx, b, quem, conversa, ate)
+	if quem.Papel.Alcanca(sessao.Admin) { // só a direção lê dado só dela
+		return leuSoDaDirecao(ctx, b, quem, conversa, ate, livres)
+	}
+	return leuFonteRestrita(ctx, b, quem, conversa, ate)
 }
 
-// leuSoDaDirecao diz se a conversa até a mensagem dada pode ter trazido dado só da direção: pela ferramenta do pedido ou pela
-// fonte marcada que a base devolveu, também na busca antecipada, que não fica no pedido.
-func leuSoDaDirecao(ctx context.Context, b db.DBTX, quem sessao.Identidade, conversa, ate pgtype.UUID) (bool, error) {
-	q := db.New(b)
-	if leu, err := usouForaDe(ctx, q, quem.TenantID, conversa, ate, ferramentasParaTodos); leu || err != nil {
+// leuSoDaDirecao diz se a conversa até a mensagem dada pode ter trazido dado que nem toda a equipe vê: pela ferramenta do pedido ou pela
+// fonte restrita.
+func leuSoDaDirecao(ctx context.Context, b db.DBTX, quem sessao.Identidade, conversa, ate pgtype.UUID, soltas map[string]bool) (bool, error) {
+	if leu, err := usouForaDe(ctx, db.New(b), quem.TenantID, conversa, ate, ferramentasParaTodos, soltas); leu || err != nil {
 		return leu, err
 	}
-	fontes, err := q.FontesLidasNaTroca(ctx, db.FontesLidasNaTrocaParams{TenantID: quem.TenantID, UsuarioID: quem.UsuarioID,
+	return leuFonteRestrita(ctx, b, quem, conversa, ate)
+}
+
+// leuFonteRestrita diz se a base devolveu na conversa até a mensagem dada uma fonte só da direção ou de uma área (spec 116, item 29),
+// também na busca antecipada, que não fica no pedido.
+func leuFonteRestrita(ctx context.Context, b db.DBTX, quem sessao.Identidade, conversa, ate pgtype.UUID) (bool, error) {
+	fontes, err := db.New(b).FontesLidasNaTroca(ctx, db.FontesLidasNaTrocaParams{TenantID: quem.TenantID, UsuarioID: quem.UsuarioID,
 		ConversaID: conversa, Ate: ate, Limite: falasDaOrigem})
 	if err != nil {
 		return false, fmt.Errorf("fontes da troca: %w", err)
 	}
-	return conhecimento.AlgumaSoDaDirecao(ctx, b, quem.TenantID, fontes)
+	return conhecimento.AlgumaRestrita(ctx, b, quem.TenantID, fontes)
 }

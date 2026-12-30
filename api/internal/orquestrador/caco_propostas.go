@@ -33,7 +33,7 @@ func (n *Interno) semCartaoDeCaso(ctx context.Context, p db.PedidosAgenteInterno
 	deCaso := p.ClienteID.Valid
 	if !deCaso {
 		var err error
-		if deCaso, err = origemPrivada(ctx, n.pool, p.TenantID, p.ConversaID, p.MensagemID, s.acao.Resumo); err != nil {
+		if deCaso, err = origemPrivada(ctx, n.pool, p.TenantID, p.ConversaID, p.MensagemID, nil, s.acao.Resumo); err != nil {
 			logFalha(ctx, p, "conferir ensinamento", err)
 			deCaso = true
 		}
@@ -72,9 +72,9 @@ func sugestaoDe(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, mensagem
 // respostaParaTodos é o que o Caco disse, para a memória do escritório e a fila da direção; vazio quando pode trazer tarefa
 // privada (spec 113, item 12), um caso ou, na do escritório, dado só da direção.
 func respostaParaTodos(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, mensagem pgtype.UUID, m db.MensagemDoCacoParaAvaliarRow) (string, error) {
-	fora, err := trocaLeuTarefa(ctx, db.New(tx), quem.TenantID, m.ConversaID, mensagem)
+	fora, err := trocaLeuTarefa(ctx, db.New(tx), quem.TenantID, m.ConversaID, mensagem, nil)
 	if err == nil && !fora && quem.Papel.Alcanca(sessao.Admin) {
-		fora, err = leuSoDaDirecao(ctx, tx, quem, m.ConversaID, mensagem)
+		fora, err = leuSoDaDirecao(ctx, tx, quem, m.ConversaID, mensagem, nil)
 	}
 	if err == nil && !fora {
 		fora, err = conhecimento.CitaCaso(ctx, tx, quem.TenantID, m.Texto)

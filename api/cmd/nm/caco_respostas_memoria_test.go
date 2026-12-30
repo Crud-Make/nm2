@@ -13,7 +13,7 @@ func abrirPastas(t *testing.T, pool *pgxpool.Pool, tenant pgtype.UUID, antes []p
 	t.Helper()
 	pastas = map[string]pgtype.UUID{}
 	for _, a := range antes {
-		if a.Cliente != "" {
+		if a.Cliente != "" && !pastas[a.Cliente].Valid {
 			pastas[a.Cliente] = novaPasta(t, pool, tenant, a.Cliente, pgtype.UUID{})
 		}
 	}

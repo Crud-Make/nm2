@@ -41,6 +41,7 @@ type Pedido struct {
 type MemoriaGuardada struct {
 	Texto string `json:"texto"`
 	De    string `json:"de"`
+	Aviso string `json:"aviso,omitempty"` // o que mais ela precisa ouvir (spec 116, item 29)
 }
 
 // Rascunho é a tarefa que o modelo entendeu da conversa.

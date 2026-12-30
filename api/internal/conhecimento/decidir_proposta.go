@@ -25,10 +25,11 @@ var (
 )
 
 // Decisao é a aprovação da direção: texto vazio fica o da proposta; Substitui é a pergunta já ensinada sobre o mesmo
-// assunto, que quem aprova confirmou.
+// assunto, que quem aprova confirmou; com seValer, a que já saiu do ar não impede a nova.
 type Decisao struct {
 	Pergunta, Resposta, Substitui string
 	ValeAte                       pgtype.Date
+	seValer                       bool
 }
 
 // AprovarProposta põe o ensinamento no ar, como oficial, no lugar do que já havia para a mesma pergunta e do que a direção
@@ -44,7 +45,7 @@ func (s *Servico) AprovarProposta(ctx context.Context, quem sessao.Identidade, i
 	} else if cita {
 		return errCitaCaso
 	}
-	err = s.mudarCorrecoes(ctx, quem.TenantID, quem.UsuarioID, func(tx pgx.Tx) ([]string, error) { return aprovarNa(ctx, tx, quem, id, d) })
+	err = mudarCorrecoes(ctx, s, quem.TenantID, quem.UsuarioID, func(tx pgx.Tx) ([]string, error) { return aprovarNa(ctx, tx, quem, id, d) })
 	if err != nil {
 		return err
 	}
@@ -54,7 +55,7 @@ func (s *Servico) AprovarProposta(ctx context.Context, quem sessao.Identidade, i
 		if d.Resposta != antes.RespostaSugerida {
 			texto += " Ficou assim: " + cortarRunas(d.Resposta, 2000)
 		}
-		s.contarAQuemSugeriu(ctx, quem, antes, texto)
+		contarAQuemSugeriu(ctx, s, quem, antes, texto)
 	}
 	return nil
 }
@@ -73,7 +74,7 @@ func aprovarNa(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, id pgtype
 	if err != nil {
 		return nil, fmt.Errorf("substituir ensinamento: %w", err)
 	}
-	if d.Substitui != "" && !slices.ContainsFunc(trocadas, func(t db.SubstituirEnsinamentosRow) bool { return t.PerguntaChave == chaves[1] }) {
+	if d.Substitui != "" && !d.seValer && !slices.ContainsFunc(trocadas, func(t db.SubstituirEnsinamentosRow) bool { return t.PerguntaChave == chaves[1] }) {
 		return nil, errSubstituidoFoi
 	}
 	n, err := q.AprovarProposta(ctx, db.AprovarPropostaParams{TenantID: quem.TenantID, ID: id, Pergunta: d.Pergunta,
@@ -108,21 +109,24 @@ func (s *Servico) RecusarProposta(ctx context.Context, quem sessao.Identidade, i
 		if n == 0 {
 			return errJaDecidida
 		}
-		return aviso.Resolver(ctx, tx, quem.TenantID, aviso.ConhecimentoVencido, id)
+		if err := aviso.Resolver(ctx, tx, quem.TenantID, aviso.ConhecimentoVencido, id); err != nil {
+			return err
+		}
+		return esquecerAsQueSairam(ctx, tx, s, quem.TenantID)
 	})
 	if err != nil {
 		return err
 	}
 	slog.InfoContext(ctx, "conhecimento.proposta_recusada", "tenant_id", quem.TenantID.String(), "proposta_id", id.String())
 	if antes.Estado == propostaAberta {
-		s.contarAQuemSugeriu(ctx, quem, antes, fmt.Sprintf("A direção não aprovou o que você sugeriu sobre %q. Motivo: %s",
+		contarAQuemSugeriu(ctx, s, quem, antes, fmt.Sprintf("A direção não aprovou o que você sugeriu sobre %q. Motivo: %s",
 			cortarRunas(antes.Pergunta, 200), motivo))
 	}
 	return nil
 }
 
 // contarAQuemSugeriu manda o resultado na conversa de cada autor com o Caco.
-func (s *Servico) contarAQuemSugeriu(ctx context.Context, quem sessao.Identidade, p db.ConhecimentosProposto, texto string) {
+func contarAQuemSugeriu(ctx context.Context, s *Servico, quem sessao.Identidade, p db.ConhecimentosProposto, texto string) {
 	mandarRecado(context.WithoutCancel(ctx), s, quem, p.ID, autoresDe(p), texto)
 }
 
@@ -137,6 +141,36 @@ func contarADirecao(ctx context.Context, s *Servico, quem sessao.Identidade, pro
 	}
 	mandarRecado(ctx, s, quem, proposta, admins, fmt.Sprintf("Sugeriram uma resposta nova para %q. Aprove, ajuste ou recuse em Conhecimento.",
 		cortarRunas(pergunta, 200)))
+}
+
+// contarDaTroca avisa quem corrigiu, que é da direção, do que houve com a regra de antes: a que saiu do ar era de outra pergunta ou, se
+// nenhuma saiu, as parecidas continuam valendo. Quem decide é a pessoa (spec 116, item 28).
+func contarDaTroca(ctx context.Context, s *Servico, quem sessao.Identidade, proposta pgtype.UUID, pergunta string, sairam []string) {
+	ctx = context.WithoutCancel(ctx)
+	var b strings.Builder
+	fmt.Fprintf(&b, "A resposta certa para %q já vale", cortarRunas(pergunta, 200))
+	if len(sairam) > 0 {
+		outra := slices.IndexFunc(sairam, func(p string) bool { return chaveDoTexto(p) != chaveDoTexto(pergunta) })
+		if outra < 0 {
+			return
+		}
+		fmt.Fprintf(&b, ", e tirei do ar o que eu respondia para %q. Se isso ainda vale, me ensine de novo.", cortarRunas(sairam[outra], 200))
+		mandarRecado(ctx, s, sessao.Identidade{TenantID: quem.TenantID}, proposta, []pgtype.UUID{quem.UsuarioID}, b.String())
+		return
+	}
+	_, parecidas, err := s.Ensinados(ctx, quem.TenantID, pergunta, "")
+	if err != nil {
+		slog.WarnContext(ctx, "conhecimento.parecidas_da_correcao", "tenant_id", quem.TenantID.String(), "proposta_id", proposta.String(), "erro", err)
+	}
+	if len(parecidas) == 0 {
+		return
+	}
+	b.WriteString(", mas continua valendo também o que aprendi antes e parece o mesmo assunto:")
+	for _, p := range parecidas {
+		fmt.Fprintf(&b, "\n- %s %s", cortarRunas(p.Pergunta, 200), cortarRunas(p.Conteudo, 200))
+	}
+	fmt.Fprintf(&b, "\nSe a regra mudou, tire a antiga em Conhecimento, na fonte %q.", FonteCorrecoes)
+	mandarRecado(ctx, s, sessao.Identidade{TenantID: quem.TenantID}, proposta, []pgtype.UUID{quem.UsuarioID}, b.String())
 }
 
 // mandarRecado escreve na conversa de cada pessoa com o Caco, menos na de quem agiu; o que se conta já está gravado, então a
@@ -160,7 +194,7 @@ func (s *Servico) VencerEnsinamentos(ctx context.Context) error {
 	}
 	var falhas []error
 	for _, tenant := range tenants {
-		falhas = append(falhas, s.mudarCorrecoes(ctx, tenant, pgtype.UUID{}, func(tx pgx.Tx) ([]string, error) { return vencerNa(ctx, tx, tenant) }))
+		falhas = append(falhas, mudarCorrecoes(ctx, s, tenant, pgtype.UUID{}, func(tx pgx.Tx) ([]string, error) { return vencerNa(ctx, tx, tenant) }))
 	}
 	return errors.Join(falhas...)
 }

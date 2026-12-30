@@ -165,7 +165,7 @@ func (n *Memorias) gravarPedida(ctx context.Context, p db.PedidosAgenteInterno, 
 	}
 	donos := make([]string, len(guardadas))
 	for i, g := range guardadas {
-		donos[i] = g.De
+		donos[i] = strings.TrimSuffix(g.De+"; "+g.Aviso, "; ")
 	}
 	if err := (feitas{db.New(n.pool), p.TenantID, p.ID}).Gravar(ctx, marcaLembrou, json.RawMessage("true")); err != nil {
 		slog.ErrorContext(ctx, "caco.marca_lembrou", "tenant_id", p.TenantID.String(), "erro", err) // já gravou: só o job pode repetir

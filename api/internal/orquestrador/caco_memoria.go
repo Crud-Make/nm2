@@ -71,7 +71,7 @@ func blocoDeMemorias(ms []memoriaLida) string {
 		return ""
 	}
 	var b strings.Builder
-	b.WriteString("\n\n## O que você lembra (use quando ajudar; não repita sem motivo; correção do escritório prevalece sobre as outras memórias)\n" +
+	b.WriteString("\n\n## O que você lembra (use quando ajudar; não repita sem motivo; correção do escritório prevalece sobre as outras memórias, e a de um cliente, sobre as outras dele)\n" +
 		"Cada item traz de quem é e de quando é: perguntado o que foi decidido ou combinado, responda com a data. Documento oficial vale " +
 		"mais que a memória: se os dois se contradizem, use o documento e avise.\n")
 	for _, m := range ms {
@@ -92,6 +92,7 @@ type operacaoDeMemoria struct {
 
 	clienteID  pgtype.UUID
 	semCliente bool // é sobre um cliente que não deu para identificar
+	antigaFica bool // corrigia a de todos ou a do cliente, que não mudou
 }
 
 // soDaPessoa diz se a operação cria uma memória dela sem tocar em m, que é do cliente ou do escritório.
@@ -102,6 +103,11 @@ func (o operacaoDeMemoria) soDaPessoa(m memoriaLida) bool {
 // repete diz se a atualização não muda nada; o mesmo texto na memória de outro cliente não é a mesma memória.
 func (o operacaoDeMemoria) repete(m memoriaLida, cliente pgtype.UUID) bool {
 	return o.Acao == "atualizar" && o.Texto == m.Texto && o.Tipo == m.Tipo && !m.deOutro(cliente, false)
+}
+
+// corrige diz se a operação troca o que m diz.
+func (o operacaoDeMemoria) corrige(m memoriaLida) bool {
+	return o.Acao == "atualizar" && o.Texto != m.Texto
 }
 
 // acaoRepetir é a atualização que não mudou nada: só renova a data da memória.

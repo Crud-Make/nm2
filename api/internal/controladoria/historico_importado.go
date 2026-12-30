@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/http"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
@@ -18,9 +19,9 @@ type FonteImportada struct {
 }
 
 const sqlHistoricoImportado = `SELECT id, nome, texto, criada_em FROM fontes_conhecimento f
-WHERE tenant_id = $1 AND cliente_id = $2 AND estado <> 'arquivada' AND ` + sqlVisivel + ` ORDER BY nome LIMIT 500`
+WHERE tenant_id = $1 AND cliente_id = $2 AND estado <> 'arquivada' AND ` + sqlVisivel + ` AND ` + sqlSemTravado + ` ORDER BY nome LIMIT 500`
 
-func historicoImportadoHTTP(b Transacional) http.HandlerFunc {
+func historicoImportadoHTTP(b Transacional, travadas TarefasTravadas) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		cliente, ok := idDoCaminho(w, r, tituloNaoEncontrado)
 		if !ok {
@@ -31,7 +32,11 @@ func historicoImportadoHTTP(b Transacional) http.HandlerFunc {
 			falharAnexo(w, r, err)
 			return
 		}
-		rows, err := b.Query(r.Context(), sqlHistoricoImportado, quem.TenantID, cliente, quem.Papel == sessao.Admin, quem.Areas)
+		fora, err := travadas(r.Context(), quem)
+		var rows pgx.Rows
+		if err == nil {
+			rows, err = b.Query(r.Context(), sqlHistoricoImportado, quem.TenantID, cliente, quem.Papel == sessao.Admin, quem.Areas, fora)
+		}
 		if err != nil {
 			falhar(w, r, "historico_importado", fmt.Errorf("listar importados: %w", err))
 			return

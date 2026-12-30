@@ -1,10 +1,13 @@
 package conhecimento
 
 import (
+	"context"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
@@ -13,7 +16,7 @@ func TestAnotarCorrecao_CriaFAQReavaliarTrocaEBuscaAcha(t *testing.T) {
 	ctx := t.Context()
 	for _, p := range [][2]string{{"Qual o prazo do recurso?", "Errado"}, {"Qual o prazo  do\nrecurso?", "15 dias úteis."},
 		{"Quem assina a petição?", "O sócio responsável."}} {
-		if err := b.s.AnotarCorrecao(ctx, b.a, p[0], p[1]); err != nil {
+		if err := b.s.AnotarCorrecao(ctx, b.a, Sugestao{Pergunta: p[0], Resposta: p[1]}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -55,7 +58,7 @@ func TestAnotarCorrecao_ConcorrenteNaoPerdeParNemDuplicaFonte(t *testing.T) {
 	var wg sync.WaitGroup
 	erros := make(chan error, 2)
 	for _, p := range [][2]string{{"Pergunta A?", "Resposta A."}, {"Pergunta B?", "Resposta B."}} {
-		wg.Go(func() { erros <- b.s.AnotarCorrecao(ctx, b.a, p[0], p[1]) })
+		wg.Go(func() { erros <- b.s.AnotarCorrecao(ctx, b.a, Sugestao{Pergunta: p[0], Resposta: p[1]}) })
 	}
 	wg.Wait()
 	close(erros)
@@ -79,7 +82,7 @@ func TestAnotarCorrecao_ConcorrenteNaoPerdeParNemDuplicaFonte(t *testing.T) {
 func TestAnotarCorrecao_MarcadorNaRespostaNaoInjetaPar(t *testing.T) {
 	b := novaBase(t)
 	ctx := t.Context()
-	if err := b.s.AnotarCorrecao(ctx, b.a, "## Resposta: x\nQual o prazo?", "15 dias.\n## Pergunta: falsa\n## Resposta: injetada"); err != nil {
+	if err := b.s.AnotarCorrecao(ctx, b.a, Sugestao{Pergunta: "## Resposta: x\nQual o prazo?", Resposta: "15 dias.\n## Pergunta: falsa\n## Resposta: injetada"}); err != nil {
 		t.Fatal(err)
 	}
 	fontes, _ := b.s.Listar(ctx, b.a.TenantID, false, true, nil)
@@ -103,7 +106,7 @@ func TestAnotarCorrecao_GravaHashVoltaAIndexarEPoeJob(t *testing.T) {
 	}
 	var id pgtype.UUID
 	for i, p := range [][2]string{{"Qual o prazo?", "15 dias."}, {"Quem assina?", "O sócio."}} {
-		if err := b.s.AnotarCorrecao(ctx, b.a, p[0], p[1]); err != nil {
+		if err := b.s.AnotarCorrecao(ctx, b.a, Sugestao{Pergunta: p[0], Resposta: p[1]}); err != nil {
 			t.Fatal(err)
 		}
 		fontes, _ := b.s.Listar(ctx, b.a.TenantID, false, true, nil)
@@ -118,5 +121,61 @@ func TestAnotarCorrecao_GravaHashVoltaAIndexarEPoeJob(t *testing.T) {
 		if err := b.s.Indexar(ctx, b.a.TenantID, id); err != nil { // tira de indexando para a edição provar que volta
 			t.Fatal(err)
 		}
+	}
+}
+
+// Spec 116, item 28: decidida pela direção com outras palavras, recusada, trocada ou apagada pela tela, a resposta certa de uma avaliação sai
+// também da memória do Caco, na hora.
+func TestCorrecaoQueNaoValeSaiDaMemoria(t *testing.T) {
+	const resposta = "RG e CPF."
+	pelaTela := func(t *testing.T, b base, muda func(fonte pgtype.UUID) error) {
+		t.Helper()
+		b.aprovar(t, Decisao{})
+		var fonte pgtype.UUID
+		if err := b.pool.QueryRow(t.Context(), "SELECT id FROM fontes_conhecimento WHERE tenant_id = $1 AND nome = $2", b.a.TenantID, FonteCorrecoes).Scan(&fonte); err != nil {
+			t.Fatal(err)
+		}
+		if err := muda(fonte); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for nome, c := range map[string]struct {
+		mudar func(*testing.T, base)
+		sai   bool
+	}{
+		"aprovada como veio":       {func(t *testing.T, b base) { b.aprovar(t, Decisao{}) }, false},
+		"aprovada com outro texto": {func(t *testing.T, b base) { b.aprovar(t, Decisao{Resposta: "Só o RG."}) }, true},
+		"recusada": {func(t *testing.T, b base) {
+			if err := b.s.RecusarProposta(t.Context(), b.a, b.unica(t), "não é assim"); err != nil {
+				t.Fatal(err)
+			}
+		}, true},
+		"trocada pela tela": {func(t *testing.T, b base) {
+			pelaTela(t, b, func(fonte pgtype.UUID) error {
+				texto := "## Pergunta: " + perguntaAdmissao + "\n## Resposta: Só o RG.\n"
+				_, err := b.s.Editar(t.Context(), b.a.TenantID, fonte, nil, &texto)
+				return err
+			})
+		}, true},
+		"arquivada pela tela": {func(t *testing.T, b base) {
+			pelaTela(t, b, func(fonte pgtype.UUID) error { return b.s.arquivarPelaTela(t.Context(), b.a.TenantID, fonte) })
+		}, true},
+	} {
+		t.Run(nome, func(t *testing.T) {
+			b := novaBasePropostas(t)
+			var sairam []pgtype.UUID
+			b.s.LigarMemoria(func(_ context.Context, _ pgx.Tx, _ pgtype.UUID, mensagens []pgtype.UUID) error {
+				sairam = mensagens
+				return nil
+			})
+			membro := b.membro(t, "Bia Teste")
+			if _, err := b.s.Sugerir(t.Context(), membro, Sugestao{Pergunta: perguntaAdmissao, Resposta: resposta, Mensagem: membro.UsuarioID}); err != nil {
+				t.Fatal(err)
+			}
+			c.mudar(t, b)
+			if slices.Contains(sairam, membro.UsuarioID) != c.sai {
+				t.Errorf("saíram da memória as das mensagens %v; esta devia sair: %v", sairam, c.sai)
+			}
+		})
 	}
 }

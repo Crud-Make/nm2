@@ -19,7 +19,7 @@ type ItemAberto struct {
 }
 
 func (l *leitor) itensDeChecklist(ctx context.Context) error {
-	is, total, err := docliente.ItensAbertos(ctx, l.pool, l.quem, l.cliente, tetoDaLista)
+	is, total, err := docliente.ItensAbertos(ctx, l.pool, l.quem, l.cliente, l.h.pagina.teto(tetoDaLista))
 	if err != nil {
 		return err
 	}
@@ -34,7 +34,7 @@ func (l *leitor) itensDeChecklist(ctx context.Context) error {
 		}
 		itens[i].Item = semRotulo(rotulo, a.Texto)
 	}
-	l.h.ItensDeChecklist = lista(itens, total)
+	l.h.ItensDeChecklist = folha(l.h.pagina, itens, total, tetoDaLista)
 	return nil
 }
 

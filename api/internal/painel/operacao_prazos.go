@@ -16,9 +16,11 @@ const (
 	motivoAVencer      = "a vencer"
 	aVencerPrimeiro    = "; o que ainda vai vencer vem primeiro, do mais próximo ao mais distante, e depois o vencido"
 	semLimiteNaPratica = 100 // anos
+	soAsProprias       = "só as de quem perguntou: "
 )
 
-// verPrazos junta o que vence no período, de uma pessoa ou do escritório: prazo de processo, tarefa e audiência (spec 116).
+// verPrazos junta o que vence no período, de uma pessoa ou do escritório: prazo de processo, tarefa e audiência; com período pedido, também a
+// agenda dele (spec 116).
 func verPrazos(ctx context.Context, l *leituraDaOperacao) {
 	l.out.Vazio = "Nenhum prazo de processo nem audiência neste período."
 	l.out.Janela = l.periodo.String()
@@ -36,16 +38,49 @@ func verPrazos(ctx context.Context, l *leituraDaOperacao) {
 	})
 	l.juntar("prazos de processo", "prazo não cumprido com data limite no período"+aVencerPrimeiro,
 		prazos, maxItensPorParte, leituraPrazos, leituraResponsaveis)
-	verTarefasComPrazo(ctx, l)
+	comPrazo := verTarefasComPrazo(ctx, l)
 	l.juntar("audiências", "audiência agendada no período, só de agora em diante, da mais próxima para a mais distante",
 		lerAudiencias(ctx, l, donos), maxItensPorParte, leituraAudiencias, leituraResponsaveis)
+	if !l.periodo.Vazio() {
+		verAgenda(ctx, l, comPrazo)
+	}
+}
+
+// verAgenda traz do período o que o "hoje" também traz: a tarefa marcada, a reunião e o retorno prometido. Quem não é da administração só vê o
+// seu, como lá, e o de um colega não sai.
+func verAgenda(ctx context.Context, l *leituraDaOperacao, comPrazo []ItemOperacao) {
+	soDe, pessoa, semDonos := "", l.pessoa, l.semDonos
+	if deColega(l) {
+		if l.pessoa.Valid {
+			return
+		}
+		soDe, l.pessoa = soAsProprias, l.quem.UsuarioID
+	}
+	l.semDonos = false
+	defer func() { l.pessoa, l.semDonos = pessoa, semDonos }()
+	l.out.Vazio = "Nenhum prazo de processo, tarefa, audiência, reunião nem retorno a cliente neste período."
+	retornos := l.periodo
+	if retornos.Fim.IsZero() {
+		retornos.Fim = l.hoje.AddDate(semLimiteNaPratica, 0, 0)
+	}
+	marcados := retornos
+	if marcados.De.IsZero() {
+		marcados.De = l.hoje
+		l.out.Janela += "; agenda e reunião só de hoje em diante"
+	}
+	eventos, reunioes := l.eventosDaAgenda(ctx, marcados)
+	l.juntar("tarefas na agenda", soDe+"tarefa não concluída com início no período; a que vence nele está em tarefas com prazo",
+		semRepetir(eventos, comPrazo), maxItensPorParte, leituraAgenda)
+	l.juntar("reuniões", soDe+"reunião marcada pela conversa ou na agenda, com início no período",
+		append(reunioes, l.reunioesMarcadas(ctx, marcados)...), maxItensPorParte, leituraAgenda, leituraReunioes, reunioesCortadas)
+	l.verRetornos(ctx, retornos, soDe+"retorno prometido, não feito nem cancelado, com hora no período")
 }
 
 // verTarefasComPrazo lê também as de todos na visão de uma pessoa, para contar as que não são de ninguém.
-func verTarefasComPrazo(ctx context.Context, l *leituraDaOperacao) {
+func verTarefasComPrazo(ctx context.Context, l *leituraDaOperacao) (itens []ItemOperacao) {
 	regra, sai := regraDasTarefas(l, "tarefa não concluída nem arquivada com prazo no período"+aVencerPrimeiro)
 	if !sai {
-		return
+		return nil
 	}
 	l.out.Vazio = "Nenhum prazo de processo, tarefa com prazo nem audiência neste período."
 	semDonos := l.semDonos
@@ -53,11 +88,13 @@ func verTarefasComPrazo(ctx context.Context, l *leituraDaOperacao) {
 	l.tentar(ctx, leituraTarefas, func(ctx context.Context) error {
 		ts, err := l.tarefas(ctx, pgtype.UUID{})
 		if err == nil {
-			l.juntar("tarefas com prazo", regra, tarefasDoPeriodo(ts, l.agora, l.periodo), maxItensPorParte)
+			itens = tarefasDoPeriodo(ts, l.agora, l.periodo)
+			l.juntar("tarefas com prazo", regra, itens, maxItensPorParte)
 		}
 		return err
 	})
 	l.semDonos = semDonos
+	return itens
 }
 
 // deColega diz que há tarefa que quem pergunta não vê: a dos colegas é só da administração (spec 097).
@@ -69,8 +106,12 @@ func regraDasTarefas(l *leituraDaOperacao, regra string) (_ string, sai bool) {
 	if !deColega(l) {
 		return regra, true
 	}
-	l.out.Visao += ", menos as tarefas dos colegas, que só a administração vê"
-	return "só as de quem perguntou: " + regra, !l.pessoa.Valid
+	oQue := "as tarefas"
+	if !l.periodo.Vazio() {
+		oQue = "as tarefas e a agenda"
+	}
+	l.out.Visao += ", menos " + oQue + " dos colegas, que só a administração vê"
+	return soAsProprias + regra, !l.pessoa.Valid
 }
 
 func prazosDoPeriodo(ps []processo.PrazoAte, donos map[pgtype.UUID][]pgtype.UUID, hoje time.Time, dias periodo.Dias) (out []ItemOperacao) {

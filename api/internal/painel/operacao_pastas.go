@@ -1,6 +1,7 @@
 package painel
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"math"
@@ -12,6 +13,11 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/controladoria"
 	"github.com/Crud-Make/nm2/api/internal/processo"
 	"github.com/Crud-Make/nm2/api/internal/tarefa/docliente"
+)
+
+const (
+	linkDaPasta        = "/controladoria/"
+	maxClientesNoAviso = 5
 )
 
 // comoLerACarteira fecha a regra de cada parte: a lista vem cortada, então "quantos" se responde com o total.
@@ -111,6 +117,36 @@ func operacaoDaPasta(p ItemPendente, agora time.Time, donos ...pgtype.UUID) Item
 	return it
 }
 
+// avisoDaArquivada diz que a pasta com o termo está arquivada e quem respondia por ela: as partes só mostram as ativas.
+func avisoDaArquivada(ctx context.Context, l *leituraDaOperacao, termo string) (string, error) {
+	ps, err := controladoria.BuscarPastaArquivada(ctx, l.Banco, l.quem.TenantID, termo)
+	if ps = controladoria.ComONome(ps, termo); err != nil || len(ps) == 0 {
+		return "", err
+	}
+	linhas := make([]string, min(len(ps), maxClientesNoAviso))
+	for i := range linhas {
+		quem := cmp.Or(strings.Join(papeis(ps[i].Advogado, ps[i].Estagiario), ", "), motivoSemResponsavel)
+		linhas[i] = fmt.Sprintf("%s (%s, %s%s)", ps[i].Nome, quem, linkDaPasta, ps[i].ID)
+	}
+	mais := ""
+	if len(ps) > len(linhas) {
+		mais = " e outras"
+	}
+	return "Está arquivada a pasta de " + strings.Join(linhas, "; ") + mais +
+		". Quem respondia por ela está entre parênteses; o que foi feito está no histórico do cliente.", nil
+}
+
+// papeis diz quem é o advogado e quem é o estagiário, só os que a pasta tem.
+func papeis(advogado, estagiario string) (out []string) {
+	if advogado != "" {
+		out = append(out, "advogado "+advogado)
+	}
+	if estagiario != "" {
+		out = append(out, "estagiário "+estagiario)
+	}
+	return out
+}
+
 // verCarteira diz quantos e quais clientes, processos ativos e tarefas abertas há e com quem estão (spec 115, item 14d).
 // É função, não método, porque leituraDaOperacao está no teto de métodos (skill arquitetura).
 func verCarteira(ctx context.Context, l *leituraDaOperacao) {
@@ -149,7 +185,7 @@ func verCarteira(ctx context.Context, l *leituraDaOperacao) {
 func clientesDaCarteira(ctx context.Context, l *leituraDaOperacao) (itens []ItemOperacao, err error) {
 	pg, err := controladoria.Listar(ctx, l.Banco, l.quem.TenantID, controladoria.Filtros{Pagina: 1, PorPagina: math.MaxInt32})
 	for _, c := range pg.Itens {
-		it := naCarteira(l, ItemOperacao{Nome: c.Nome, Link: "/controladoria/" + c.ID, donos: donosDaPasta(c), cliente: idDe(c.ID)})
+		it := naCarteira(l, ItemOperacao{Nome: c.Nome, Link: linkDaPasta + c.ID, donos: donosDaPasta(c), cliente: idDe(c.ID)})
 		papel := func(nome string, r *controladoria.Responsavel) {
 			if r != nil && l.nomes[idDe(r.ID)] != "" {
 				it.Motivos = append(it.Motivos, nome+" "+r.Nome)
