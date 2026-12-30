@@ -3,6 +3,7 @@ package tarefa
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
@@ -27,12 +28,13 @@ func (e *execucao) gravarEspaco(ctx context.Context, tx pgx.Tx, l espacoLido) er
 			r, err := q.ImportarEspaco(ctx, db.ImportarEspacoParams{
 				TenantID: e.tenant, Fonte: FonteClickUp, IDExterno: string(l.espaco.ID), Nome: l.espaco.Nome,
 				Cor: corImportada(l.espaco.Cor), Privado: l.espaco.Privado, Ordem: ordem, CriadoPor: e.criadaPor,
-				ImportacaoID: e.id,
+				ImportacaoID: e.id, Arquivado: l.espaco.Arquivado,
 			})
 			if err != nil {
 				return err
 			}
 			id = r.ID
+			lerInteiras(e, r.MudouArquivo, l.listas())
 			e.contar(tipoMapaEspaco, r.Criado)
 			if err := q.SincronizarMembrosImportados(ctx, db.SincronizarMembrosImportadosParams{
 				TenantID: e.tenant, Fonte: FonteClickUp, IDExterno: string(l.espaco.ID), EspacoID: id,
@@ -81,12 +83,13 @@ func (e *execucao) gravarPasta(ctx context.Context, tx pgx.Tx, espaco pgtype.UUI
 			}
 			r, err := q.ImportarPasta(ctx, db.ImportarPastaParams{
 				TenantID: e.tenant, Fonte: FonteClickUp, IDExterno: string(p.pasta.ID), Nome: p.pasta.Nome, Cor: corNeutra,
-				StatusProprios: p.pasta.SobrescreveStatus, EspacoID: espaco, Ordem: ordem, ImportacaoID: e.id,
+				StatusProprios: p.pasta.SobrescreveStatus, EspacoID: espaco, Ordem: ordem, ImportacaoID: e.id, Arquivada: p.pasta.Arquivada,
 			})
 			if err != nil {
 				return err
 			}
 			id = r.ID
+			lerInteiras(e, r.MudouArquivo, p.listas)
 			e.contar(tipoMapaPasta, r.Criado)
 			if !p.pasta.SobrescreveStatus {
 				return nil
@@ -99,6 +102,16 @@ func (e *execucao) gravarPasta(ctx context.Context, tx pgx.Tx, espaco pgtype.UUI
 	return e.gravarListas(ctx, tx, espaco, id, p.listas)
 }
 
+// lerInteiras faz a rodada incremental ler sem filtro as listas que entraram agora no NM ou cujo lugar foi arquivado ou
+// desarquivado (spec 102, cenário 27).
+func lerInteiras(e *execucao, mudou bool, ls []clickup.Lista) {
+	for _, l := range ls {
+		if mudou && !e.marco.IsZero() && !slices.Contains(e.inteiras, string(l.ID)) {
+			e.inteiras = append(e.inteiras, string(l.ID))
+		}
+	}
+}
+
 func (e *execucao) gravarListas(ctx context.Context, tx pgx.Tx, espaco, pasta pgtype.UUID, listas []clickup.Lista) error {
 	for _, l := range listas {
 		_, err := e.item(ctx, tx, falhaImportacao{Tipo: tipoMapaLista, IDExterno: string(l.ID), Nome: l.Nome},
@@ -109,15 +122,13 @@ func (e *execucao) gravarListas(ctx context.Context, tx pgx.Tx, espaco, pasta pg
 				}
 				r, err := q.ImportarLista(ctx, db.ImportarListaParams{
 					TenantID: e.tenant, Fonte: FonteClickUp, IDExterno: string(l.ID), Nome: l.Nome, Cor: corNeutra,
-					StatusProprios: l.SobrescreveStatus, EspacoID: espaco, PastaID: pasta, Ordem: ordem, ImportacaoID: e.id,
+					StatusProprios: l.SobrescreveStatus, EspacoID: espaco, PastaID: pasta, Ordem: ordem, ImportacaoID: e.id, Arquivada: l.Arquivada,
 				})
 				if err != nil {
 					return err
 				}
 				e.contar(tipoMapaLista, r.Criado)
-				if r.Criado && !e.marco.IsZero() {
-					e.inteiras = append(e.inteiras, string(l.ID))
-				}
+				lerInteiras(e, r.Criado || r.MudouArquivo, []clickup.Lista{l})
 				if !l.SobrescreveStatus {
 					return nil
 				}

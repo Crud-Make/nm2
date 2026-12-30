@@ -101,7 +101,7 @@ func (e *execucao) motivoDoPai(ctx context.Context, pai clickup.PaiDoDoc, onde l
 	if m, err := e.motivoDoLugar(ctx, onde); err != nil || m != "" {
 		return m, err
 	}
-	// a pasta arquivada não vem entre as do espaço, e a que está acima dela pode ser privada
+	// a pasta que não vem entre as do espaço pode estar dentro de uma privada
 	if onde.Pasta != "" && !slices.ContainsFunc(e.conferido.pastas[onde.Espaco], func(p clickup.Pasta) bool { return string(p.ID) == onde.Pasta }) {
 		return motivoNaoVerificado, nil
 	}

@@ -35,6 +35,47 @@ func (s *Servidor) trocar(nome string, corpo []byte) []byte {
 	return []byte(texto)
 }
 
+// MudarArquivo troca o que o ClickUp falso devolve a quem pede archived (pedido): sem ela, archived=true traz só os
+// arquivados e false só os ativos. A documentação não diz se é assim.
+func (s *Servidor) MudarArquivo(vem func(arquivado, pedido bool) bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.noArquivo = vem
+}
+
+// soDoArquivo deixa na lista de espaços, pastas, listas ou tarefas só o que vem para o archived pedido; na rota sem o
+// parâmetro não mexe.
+func soDoArquivo(s *Servidor, corpo []byte, archived string) []byte {
+	if archived == "" {
+		return corpo
+	}
+	s.mu.Lock()
+	vem := s.noArquivo
+	s.mu.Unlock()
+	if vem == nil {
+		vem = func(arquivado, pedido bool) bool { return arquivado == pedido }
+	}
+	var r map[string]json.RawMessage
+	if err := json.Unmarshal(corpo, &r); err != nil {
+		panic(err)
+	}
+	for _, chave := range []string{"spaces", "folders", "lists", "tasks"} {
+		var itens []json.RawMessage
+		if json.Unmarshal(r[chave], &itens) != nil {
+			continue
+		}
+		r[chave], _ = json.Marshal(slices.DeleteFunc(itens, func(b json.RawMessage) bool {
+			var i struct {
+				Arquivado bool `json:"archived"`
+			}
+			_ = json.Unmarshal(b, &i)
+			return !vem(i.Arquivado, archived == "true")
+		}))
+	}
+	saida, _ := json.Marshal(r)
+	return saida
+}
+
 // soMudadas anota o date_updated_gt e, com ele, só deixa as tarefas atualizadas depois, como o ClickUp.
 func (s *Servidor) soMudadas(corpo []byte, desde string) []byte {
 	s.mu.Lock()

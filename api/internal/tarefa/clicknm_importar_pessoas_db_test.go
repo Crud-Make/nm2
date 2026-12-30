@@ -42,7 +42,7 @@ func (it *importacaoTeste) mudancasDeT1(t *testing.T) mudancaDosLados {
 		}
 		equipe[email] = id
 	}
-	ts, _, err := it.s.Cliente(clickupteste.Token).Tarefas(t.Context(), clickupteste.ListaID, 0, time.Time{})
+	ts, _, err := it.s.Cliente(clickupteste.Token).Tarefas(t.Context(), clickupteste.ListaID, 0, time.Time{}, false)
 	if err != nil {
 		t.Fatal(err)
 	}

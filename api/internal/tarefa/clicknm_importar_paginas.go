@@ -31,36 +31,57 @@ type paginaImportacao struct {
 // proximaPagina lê a próxima página da fase fora de transação, só com as tarefas que podem entrar; fim = não há mais
 // listas.
 func (e *execucao) proximaPagina(ctx context.Context) (paginaImportacao, bool, error) {
-	lista, pagina := e.cursor.Lista, e.cursor.Pagina
-	listaNM, achou, err := e.listaDoCursor(ctx, lista, pagina)
+	c := e.cursor
+	listaNM, achou, err := e.listaDoCursor(ctx, c.Lista, c.Pagina)
 	if err != nil || !achou {
 		return paginaImportacao{}, !achou, err
 	}
-	if lista != listaNM.externo {
-		lista, pagina = listaNM.externo, 0
+	if c.Lista != listaNM.externo {
+		c = cursorImportacao{Fase: c.Fase, Lista: listaNM.externo, Desde: c.Desde}
 	}
-	p := paginaImportacao{lista: lista, listaNM: listaNM.interno,
-		proximo: cursorImportacao{Fase: e.cursor.Fase, Lista: lista, Pagina: pagina + 1, Desde: e.cursor.Desde}}
-	onde := e.lugarDaLista(lista)
+	p := paginaImportacao{lista: c.Lista, listaNM: listaNM.interno, proximo: fimDaLista(c)}
+	onde := e.lugarDaLista(c.Lista)
 	livre, err := e.listaLivre(ctx, onde)
-	if err != nil {
+	if err != nil || !livre {
 		return p, false, err
 	}
-	ultima := true
-	if livre {
-		if p.tarefas, ultima, err = e.lerPagina(ctx, onde, pagina, e.mudadasDesde(lista)); err != nil {
-			return p, false, err
-		}
-	}
-	if ultima {
-		p.proximo.Pagina = listaAcabou
-	}
-	return p, false, nil
+	p.tarefas, p.proximo, err = e.lerPagina(ctx, onde, c, e.mudadasDesde(c.Lista))
+	return p, false, err
 }
 
-// lerPagina lê uma página da lista e tira as tarefas que não podem entrar (spec 102, cenário 9).
-func (e *execucao) lerPagina(ctx context.Context, onde lugarClickUp, pagina int, desde time.Time) ([]clickup.Tarefa, bool, error) {
-	ts, ultima, err := e.cliente.Tarefas(ctx, onde.Lista, pagina, desde)
+// fimDaLista é o cursor depois da última página da lista.
+func fimDaLista(c cursorImportacao) cursorImportacao {
+	c.Pagina, c.Arquivados, c.Ativas = listaAcabou, false, false
+	return c
+}
+
+// passada trata a página que veio da lista: a de lugar arquivado fica arquivada (spec 102, cenário 27) e, acabadas as
+// ativas, seguem as arquivadas. A documentação do ClickUp não diz se archived=true repete as ativas, nem com qual dos dois
+// vêm as de lugar arquivado: a ativa que já veio é tirada.
+func passada(onde lugarClickUp, c cursorImportacao, ts []clickup.Tarefa, ultima bool) ([]clickup.Tarefa, cursorImportacao) {
+	if c.Arquivados {
+		ts = slices.DeleteFunc(ts, func(t clickup.Tarefa) bool { return !t.Arquivada && (c.Ativas || !onde.Arquivado) })
+	} else {
+		c.Ativas = c.Ativas || len(ts) > 0
+	}
+	for i := range ts {
+		ts[i].Arquivada = ts[i].Arquivada || onde.Arquivado
+	}
+	switch {
+	case !ultima:
+		c.Pagina++
+	case !c.Arquivados:
+		c.Pagina, c.Arquivados = 0, true
+	default:
+		c = fimDaLista(c)
+	}
+	return ts, c
+}
+
+// lerPagina lê a página da lista em que c está, sem as tarefas que não podem entrar (spec 102, cenário 9), e devolve o
+// cursor da seguinte.
+func (e *execucao) lerPagina(ctx context.Context, onde lugarClickUp, c cursorImportacao, desde time.Time) ([]clickup.Tarefa, cursorImportacao, error) {
+	ts, ultima, err := e.cliente.Tarefas(ctx, onde.Lista, c.Pagina, desde, c.Arquivados)
 	avisa := e.cursor.Fase == faseTarefas || e.cursor.Fase == fasePrevia // as outras fases releem as mesmas páginas
 	if r, ok := errors.AsType[*clickup.ErrResposta](err); ok {
 		// a lista sumiu ou ficou sem acesso no ClickUp: segue para a próxima
@@ -68,10 +89,10 @@ func (e *execucao) lerPagina(ctx context.Context, onde lugarClickUp, pagina int,
 			e.relatorio.falhou(falhaImportacao{Tipo: "lista", IDExterno: onde.Lista, Motivo: fmt.Sprintf("o ClickUp recusou a lista (%d)", r.Status),
 				semPerda: r.Status == http.StatusNotFound})
 		}
-		return nil, true, nil
+		return nil, fimDaLista(c), nil
 	}
 	if err != nil {
-		return nil, false, fmt.Errorf("tarefas da lista: %w", err)
+		return nil, c, fmt.Errorf("tarefas da lista: %w", err)
 	}
 	// a que está em várias listas só entra pela de origem, que pode ser privada: vai para o relatório sem o nome (cenário 15)
 	ts = slices.DeleteFunc(ts, func(t clickup.Tarefa) bool {
@@ -85,11 +106,12 @@ func (e *execucao) lerPagina(ctx context.Context, onde lugarClickUp, pagina int,
 		}
 		return true
 	})
+	ts, c = passada(onde, c, ts, ultima)
 	livres, err := e.tarefasLivres(ctx, onde, ts)
 	if err == nil {
 		err = juntarEquipes(ctx, e, livres)
 	}
-	return e.relatorio.anotarTarefas(livres...), ultima, err
+	return e.relatorio.anotarTarefas(livres...), c, err
 }
 
 type parMapa struct {

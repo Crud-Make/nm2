@@ -16,12 +16,14 @@ import (
 // citadaFora é a tarefa citada que o token não alcança, ou de espaço que ele não vê: não se liga, mas não é bloqueio.
 const citadaFora = "fora"
 
-// lugarClickUp é onde a lista está no ClickUp; Pasta vazia = solta no espaço. Nova = ainda não está no NM (na prévia).
+// lugarClickUp é onde a lista está no ClickUp; Pasta vazia = solta no espaço. Nova (na prévia) = ainda não está no NM, ou o
+// lugar foi arquivado ou desarquivado: a gravação vai lê-la inteira. Arquivado = a lista, a pasta ou o espaço está arquivado.
 type lugarClickUp struct {
-	Lista  string `json:"lista"`
-	Pasta  string `json:"pasta,omitempty"`
-	Espaco string `json:"espaco,omitempty"`
-	Nova   bool   `json:"nova,omitempty"`
+	Lista     string `json:"lista"`
+	Pasta     string `json:"pasta,omitempty"`
+	Espaco    string `json:"espaco,omitempty"`
+	Nova      bool   `json:"nova,omitempty"`
+	Arquivado bool   `json:"arquivado,omitempty"`
 }
 
 // lugarDaTarefa é a tarefa de cima e o lugar de uma tarefa; achou = false quando o ClickUp recusa a tarefa.

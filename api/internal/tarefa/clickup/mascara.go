@@ -197,8 +197,8 @@ func cada[T any](itens []T, limpar func(*T)) []T {
 }
 
 // Tarefas é Cliente.Tarefas sem credencial.
-func (m *Mascarado) Tarefas(ctx context.Context, listaID string, pagina int, mudadasDesde time.Time) ([]Tarefa, bool, error) {
-	ts, ultima, err := m.cru.Tarefas(ctx, listaID, pagina, mudadasDesde)
+func (m *Mascarado) Tarefas(ctx context.Context, listaID string, pagina int, mudadasDesde time.Time, arquivadas bool) ([]Tarefa, bool, error) {
+	ts, ultima, err := m.cru.Tarefas(ctx, listaID, pagina, mudadasDesde, arquivadas)
 	return cada(ts, m.limparTarefa), ultima, err
 }
 

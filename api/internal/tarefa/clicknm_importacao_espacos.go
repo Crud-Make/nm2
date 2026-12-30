@@ -68,6 +68,9 @@ func espacosParaEscolher(es []clickup.Espaco, equipe map[string]pgtype.UUID, que
 		}) {
 			nome = nomeEspacoPrivado
 		}
+		if e.Arquivado { // só na escolha (spec 102, cenário 27)
+			nome += " (arquivado)"
+		}
 		itens = append(itens, EspacoClickUp{ID: string(e.ID), Nome: nome, Privado: e.Privado})
 	}
 	return itens

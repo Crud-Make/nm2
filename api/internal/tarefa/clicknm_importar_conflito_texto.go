@@ -97,8 +97,15 @@ func (e *execucao) textosNoNM(ctx context.Context, tx pgx.Tx, id pgtype.UUID) (m
 		campoObservadores: strings.Join(r.Observadores, ", "), campoPrazo: dataParaLer(r.Prazo, r.PrazoComHora),
 		campoInicio: dataParaLer(r.Inicio, false), campoEstimativa: comUnidade(r.EstimativaMin, " min"),
 		campoPontos: comUnidade(r.Pontos, ""), campoTipo: r.Tipo, campoLista: e.limpo(r.Lista), campoPai: e.limpo(r.Pai),
-		campoTags: strings.Join(r.Tags, ", "), campoConcluidaEm: dataParaLer(r.ConcluidaEm, false),
+		campoTags: strings.Join(r.Tags, ", "), campoConcluidaEm: dataParaLer(r.ConcluidaEm, false), campoArquivada: simOuVazio(r.Arquivada),
 	}, nil
+}
+
+func simOuVazio(sim bool) string {
+	if sim {
+		return "sim"
+	}
+	return ""
 }
 
 func (e *execucao) textosNoClickUp(ctx context.Context, q *db.Queries, t clickup.Tarefa) (map[string]string, error) {
@@ -126,6 +133,7 @@ func (e *execucao) textosNoClickUp(ctx context.Context, q *db.Queries, t clickup
 		campoInicio: dataParaLer(horaDoClickUp(t.Inicio), false), campoEstimativa: comUnidade(estimativaDoClickUp(t.EstimativaMs), " min"),
 		campoPontos: comUnidade(pontosDoClickUp(t.Pontos), ""), campoTipo: doNM[campoTipo], campoLista: doNM[campoLista],
 		campoPai: doNM[campoPai], campoTags: strings.Join(tags, ", "), campoConcluidaEm: dataParaLer(horaDoClickUp(cmp.Or(t.Fechada, t.Feita)), false),
+		campoArquivada: simOuVazio(t.Arquivada),
 	}, nil
 }
 

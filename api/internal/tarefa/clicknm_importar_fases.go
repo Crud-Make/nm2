@@ -56,8 +56,10 @@ type cursorImportacao struct {
 	// BuscaDocs é o cursor da busca de Docs da página atual e Doc o último Doc feito nela (spec 100, fase docs).
 	BuscaDocs string `json:"buscaDocs,omitempty"`
 	Doc       string `json:"doc,omitempty"`
-	// Arquivados diz que a busca dos Docs ativos acabou e a fase percorre a dos arquivados.
+	// Arquivados diz que a busca dos Docs (ou as páginas da lista) ativos acabou e a fase percorre a dos arquivados; Ativas,
+	// que a lista devolveu alguma tarefa antes disso (passada).
 	Arquivados bool `json:"arquivados,omitempty"`
+	Ativas     bool `json:"ativas,omitempty"`
 
 	Impede   bool              `json:"impede,omitempty"`
 	Inteiras []string          `json:"inteiras,omitempty"`
@@ -107,8 +109,8 @@ type execucao struct {
 	espacoIDs []string
 	// marco é desde quando o ClickUp devolve as tarefas mudadas, já com a folga; zero = lê tudo.
 	marco time.Time
-	// inteiras são as listas que entraram no NM depois do marco: a tarefa movida ou desarquivada nelas pode não ter
-	// mudado de data, então são lidas inteiras.
+	// inteiras são as listas que entraram no NM, ou cujo lugar foi arquivado ou desarquivado, depois do marco: a tarefa
+	// delas pode não ter mudado de data, então são lidas inteiras.
 	inteiras []string
 	// confirmada diz que a pessoa aceitou a prévia; sem isso o job só roda a prévia (spec 102, cenário 11).
 	confirmada bool

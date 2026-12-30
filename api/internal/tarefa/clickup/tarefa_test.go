@@ -53,7 +53,7 @@ func TestSenhaNoItemDeDentroDaChecklist(t *testing.T) {
 	s.Trocar("tasks_9101_0.json", `"name":"Procuração","orderindex":0`,
 		`"name":"Senha do portal","orderindex":0,"children":[{"id":"ck1-i1a","name":"abacate-123","orderindex":0}],"resolvido":0`)
 	s.Trocar("tasks_9101_0.json", `"date_created":"1730000000000","children":[]}`, `"date_created":"1730000000000"}`)
-	ts, _, err := mascarado(t, s).Tarefas(t.Context(), clickupteste.ListaID, 0, time.Time{})
+	ts, _, err := mascarado(t, s).Tarefas(t.Context(), clickupteste.ListaID, 0, time.Time{}, false)
 	if err != nil {
 		t.Fatal(err)
 	}

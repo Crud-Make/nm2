@@ -62,6 +62,8 @@ type Servidor struct {
 	mudadasDesde []string
 	// acessos são as respostas de /acls por "tipo/id" (Privar, SemCampoPrivado...); sem uma, o item não é privado
 	acessos map[string]acesso
+	// noArquivo troca o que vem com archived=true e false (MudarArquivo)
+	noArquivo func(arquivado, pedido bool) bool
 	historicoDeStatus
 }
 
@@ -202,7 +204,7 @@ func (s *Servidor) api(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte(`{"err":"Item not found","ECODE":"ITEM_015"}`))
 		return
 	}
-	corpo = s.trocar(nome, corpo)
+	corpo = soDoArquivo(s, s.trocar(nome, corpo), r.URL.Query().Get("archived"))
 	if strings.HasPrefix(nome, "tasks_") {
 		corpo = semAnexos(s.soMudadas(corpo, r.URL.Query().Get("date_updated_gt")))
 		if r.URL.Query().Get("include_timl") != "true" {

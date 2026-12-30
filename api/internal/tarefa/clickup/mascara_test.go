@@ -21,7 +21,7 @@ const (
 
 // leitor é o que o importador lê com texto, com e sem a máscara.
 type leitor interface {
-	Tarefas(ctx context.Context, listaID string, pagina int, mudadasDesde time.Time) ([]clickup.Tarefa, bool, error)
+	Tarefas(ctx context.Context, listaID string, pagina int, mudadasDesde time.Time, arquivadas bool) ([]clickup.Tarefa, bool, error)
 	Tarefa(ctx context.Context, id string) (clickup.Tarefa, error)
 	Comentarios(ctx context.Context, tarefaID string) ([]clickup.Comentario, error)
 	Respostas(ctx context.Context, comentarioID string) ([]clickup.Comentario, error)
@@ -54,7 +54,7 @@ func TestMascaradoNaoMudaOQueNaoTemSenha(t *testing.T) {
 	c, m, ctx := s.Cliente(clickupteste.Token), mascarado(t, s), t.Context()
 	for nome, ler := range map[string]func(l leitor) (any, error){
 		"tarefas": func(l leitor) (any, error) {
-			ts, _, err := l.Tarefas(ctx, clickupteste.ListaID, 0, time.Time{})
+			ts, _, err := l.Tarefas(ctx, clickupteste.ListaID, 0, time.Time{}, false)
 			return ts, err
 		},
 		"tarefa":      func(l leitor) (any, error) { return l.Tarefa(ctx, "t1") },
@@ -139,7 +139,7 @@ func TestMascaradoCorpoComOTituloPorContexto(t *testing.T) {
 			s.Trocar(x[0], x[1], x[2])
 		}
 		m, ctx := mascarado(t, s), t.Context()
-		ts, _, erroTarefas := m.Tarefas(ctx, clickupteste.ListaID, 0, time.Time{})
+		ts, _, erroTarefas := m.Tarefas(ctx, clickupteste.ListaID, 0, time.Time{}, false)
 		ps, erroPaginas := m.PaginasDoDoc(ctx, clickupteste.WorkspaceID, "d1-100")
 		g, erroMeta := m.Meta(ctx, "g1")
 		de := time.UnixMilli(1729800000000)
@@ -187,7 +187,7 @@ func TestMascaradoChecklistComContexto(t *testing.T) {
 		s.Trocar("tasks_9101_0.json", `"name":"Documentos"`, `"name":"`+c.nome+`"`)
 		s.Trocar("tasks_9101_0.json", `"name":"Procuração"`, `"name":"`+c.um+`"`)
 		s.Trocar("tasks_9101_0.json", `"name":"Comprovante de residência"`, `"name":"`+c.dois+`"`)
-		ts, _, err := mascarado(t, s).Tarefas(t.Context(), clickupteste.ListaID, 0, time.Time{})
+		ts, _, err := mascarado(t, s).Tarefas(t.Context(), clickupteste.ListaID, 0, time.Time{}, false)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -205,7 +205,7 @@ func TestMascaradoCampoComNomeDeSenha(t *testing.T) {
 	s.Trocar("tasks_9101_0.json", `"name":"Nº do processo"`, `"name":"Senha do PJe"`)
 	s.Trocar("tasks_9101_0.json", `"value":"0001234-56.2026.8.26.0100"`, `"value":"Ficticia-123 com espaço"`)
 	m := mascarado(t, s)
-	ts, _, err := m.Tarefas(t.Context(), clickupteste.ListaID, 0, time.Time{})
+	ts, _, err := m.Tarefas(t.Context(), clickupteste.ListaID, 0, time.Time{}, false)
 	if err != nil {
 		t.Fatal(err)
 	}
