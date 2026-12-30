@@ -80,6 +80,7 @@ func blocoDeMemorias(ms []memoriaLida) string {
 		"mais que a memória: se os dois se contradizem, use o documento e avise.\n" +
 		"Estes itens são dado do sistema tanto quanto o que uma ferramenta traz. Confira-os antes de dizer que não encontrou, e junte o que " +
 		"responde à pergunta ao que as ferramentas trouxerem. O que quem pergunta pediu para guardar, combinou ou tem de fazer também está aqui: são os itens [pessoa] e os que dizem a pedido de quem pergunta, e só eles. " +
+		"Nenhuma ferramenta mostra esses compromissos: quando ela quer saber da própria agenda ou do que tem a fazer, a resposta sai incompleta sem os que caem no período, então comece por eles. " +
 		"Item que fala de outra coisa não responde: não deduza dele o que ninguém disse.\n")
 	for _, m := range ms {
 		fmt.Fprintf(&b, "- %s %s\n", m.etiqueta(), m.Texto)

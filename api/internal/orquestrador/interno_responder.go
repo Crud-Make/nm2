@@ -224,8 +224,8 @@ func (a *pergunta) responderPelaArea(ctx context.Context, acervoPronto func(cont
 		logFalha(ctx, a.pedido, "identidade do escritorio", err)
 		return saida{resultado: resultadoFalhou, texto: textoFalhou, custo: a.custo}
 	}
-	identidade += blocoDoContexto(ctx, a.pool, a.pedido, a.quem, a.conversa) // o que o Caco lembra para a pergunta (spec 078)
-	pe := equipe.Pedido{Quem: a.quem, Conta: a.conta, Mensagens: a.conversa, Agora: time.Now(), Identidade: identidade, ClienteID: a.cliente, Base: a.material + a.internet.bloco + a.homonimos, Lembrar: a.lembrar(), Leituras: a.agentes.Leituras}
+	lembra := blocoDoContexto(ctx, a.pool, a.pedido, a.quem, a.conversa) // spec 078; com os dados da pergunta, depois das regras da área
+	pe := equipe.Pedido{Quem: a.quem, Conta: a.conta, Mensagens: a.conversa, Agora: time.Now(), Identidade: identidade, ClienteID: a.cliente, Base: lembra + a.material + a.internet.bloco + a.homonimos, Lembrar: a.lembrar(), Leituras: a.agentes.Leituras}
 	principal := a.agentes.principalDe(a.escolha.principal, a.registros)
 	resp, err := a.chamarArea(ctx, pe, principal, acervoPronto)
 	s := a.semCartaoDeCaso(ctx, a.pedido, saidaDoDominio(resp, err))
