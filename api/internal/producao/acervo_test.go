@@ -19,6 +19,7 @@ import (
 // embedderFalso põe o texto com "dano" num eixo e o resto no outro: o vetor acha "prejuízo" sem a palavra.
 type embedderFalso struct {
 	textos int
+	vistos []string
 	err    error
 }
 
@@ -27,6 +28,7 @@ func (e *embedderFalso) Embedar(_ context.Context, textos []string) (embedding.R
 		return embedding.Resultado{}, e.err
 	}
 	e.textos += len(textos)
+	e.vistos = append(e.vistos, textos...)
 	r := embedding.Resultado{}
 	for _, t := range textos {
 		v := make([]float32, 1536)

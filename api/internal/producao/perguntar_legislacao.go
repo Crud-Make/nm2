@@ -67,10 +67,18 @@ func NovoFundamentador(b Banco, modelo ia.Modelo, teto Teto) *Fundamentador {
 	return &Fundamentador{banco: b, modelo: modelo, teto: teto}
 }
 
-// Tarjando esconde o dado pessoal da pergunta antes da IA e da busca na web (spec 093, item 9).
+// Tarjando esconde o dado pessoal da pergunta antes da IA, da busca na web e do vetor (spec 093, item 9; spec 115, item 12b).
 func (f *Fundamentador) Tarjando(t TarjaDaPergunta) *Fundamentador {
 	f.tarja = t
 	return f
+}
+
+// abrirTarja devolve a tarja desta pergunta; sem Tarjando (testes), o texto passa igual.
+func (f *Fundamentador) abrirTarja(ctx context.Context, tenant pgtype.UUID, pergunta string) Tarjador {
+	if f.tarja == nil {
+		return semTarja{}
+	}
+	return f.tarja(ctx, tenant, pergunta)
 }
 
 // Embedando liga a busca por sentido (spec 054, item 8); sem ele a Fundamentação busca só por palavra.
@@ -105,7 +113,8 @@ func (f *Fundamentador) Perguntar(ctx context.Context, tenant pgtype.UUID, pergu
 	case n > maxPergunta:
 		return RespostaLegislacao{}, ErrPerguntaLonga
 	}
-	linhas, err := buscarArtigos(ctx, f.banco, f.emb, pergunta, norma, maxArtigos)
+	tarja := f.abrirTarja(ctx, tenant, pergunta)
+	linhas, err := buscarArtigos(ctx, f.banco, pergunta, norma, vetorDa(ctx, f.emb, tarja.Tarjar(pergunta)), maxArtigos)
 	if err != nil {
 		return RespostaLegislacao{}, err
 	}
@@ -114,7 +123,7 @@ func (f *Fundamentador) Perguntar(ctx context.Context, tenant pgtype.UUID, pergu
 		res.Artigos = append(res.Artigos, ArtigoEncontrado{Norma: l.Norma, Numero: l.Numero, Texto: l.Texto})
 	}
 	res.EncontrouArtigos = len(res.Artigos) > 0
-	res.Resposta, res.Fontes, res.MotivoIA = f.responder(ctx, tenant, pergunta, res.Artigos)
+	res.Resposta, res.Fontes, res.MotivoIA = f.responder(ctx, tenant, tarja, pergunta, res.Artigos)
 	if !res.EncontrouArtigos && res.MotivoIA != "" {
 		// Sem artigo e sem IA (sem chave, teto, falha): o "não encontrei" de hoje (spec 034, item 16).
 		res.Resposta, res.MotivoIA = RespostaNaoEncontrei, ""
@@ -125,17 +134,13 @@ func (f *Fundamentador) Perguntar(ctx context.Context, tenant pgtype.UUID, pergu
 }
 
 // responder confere o teto, chama a IA sem transação aberta e soma o gasto, inclusive da chamada que falhou.
-func (f *Fundamentador) responder(ctx context.Context, tenant pgtype.UUID, pergunta string, artigos []ArtigoEncontrado) (string, []FonteWeb, string) {
+func (f *Fundamentador) responder(ctx context.Context, tenant pgtype.UUID, tarja Tarjador, pergunta string, artigos []ArtigoEncontrado) (string, []FonteWeb, string) {
 	semFontes := []FonteWeb{}
 	if f.teto.Estourado(ctx, tenant) {
 		return "", semFontes, MotivoTeto
 	}
 	ctxIA, cancelar := context.WithTimeout(ctx, prazoFundamentar)
 	defer cancelar()
-	tarja := Tarjador(semTarja{})
-	if f.tarja != nil {
-		tarja = f.tarja(ctx, tenant, pergunta)
-	}
 	c, err := conversarOficial(ctxIA, f.modelo, tenant, "fundamentação", pedidoFundamentacao(tarja.Tarjar(pergunta), artigos))
 	f.teto.Somar(context.WithoutCancel(ctx), tenant, c.Uso.CustoCentavos)
 	// Registro de uso sem texto (spec 034, "Dados"): só tokens e custo.

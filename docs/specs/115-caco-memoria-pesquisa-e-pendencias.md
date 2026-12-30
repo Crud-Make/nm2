@@ -47,8 +47,13 @@ procedimento aprovado (spec 112). O manual do atendimento (spec 064) não é mem
 **12a.** Toda consulta de jurisprudência (spec 082) grava em `consultas_agente_interno.parametros` a ferramenta do servidor e os argumentos exatamente como saíram; na recusa grava `recusada`, sem texto. A direção vê o tema na lista de consultas do cartão do Drive ("Enviado ao tribunal").
 
 **12b.** A pesquisa na internet que a Produção Jurídica e o MinutoNM fazem (documento, fundamentação, ajuste, IA Jurídica, jurisprudência, NatJus, pesquisa
-profunda) também fica registrada: onde, quem, os termos que o provedor diz ter buscado, já tarjados, as fontes, o resultado, o tempo e o custo. A direção vê
+profunda) também fica registrada: onde, quem, os termos que o provedor diz ter buscado, as fontes, o resultado, o tempo e o custo. A direção vê
 tudo na mesma lista do item 11, com a origem. Falha ao registrar não derruba a pesquisa e vai para o log sem o texto.
+    - Os termos ficam sem nome de gente do cadastro, em nenhuma caixa: onde saiu um nome fica `[nome]`, e o termo que a limpeza recusa, ou que não deu
+      para conferir, vira `[termo com dado pessoal]`.
+    - No que a pessoa digita (IA Jurídica, fundamentação, pesquisa profunda, jurisprudência e NatJus), o nome de gente cadastrado, com duas palavras ou
+      mais, sai da pergunta em qualquer caixa e volta na resposta. Na fundamentação vale também para o texto que vira vetor. Sem conseguir ler os
+      nomes, a pesquisa segue com a tarja de sempre.
 
 ### C. Operação
 
@@ -66,8 +71,9 @@ tudo na mesma lista do item 11, com a origem. Falha ao registrar não derruba a 
       falta ou o que está parado, **então** `ver_historico_do_cliente` responde pelo NM: a pasta e quem responde por ela, os últimos fatos em ordem
       (tarefa concluída, comentário, mudança na pasta, pendência resolvida, documento recebido, audiência, andamento), as tarefas abertas com há
       quantos dias estão paradas, as pendências, os documentos que faltam, os prazos e as audiências, cada um com data, quem fez e link.
-      Homônimo: diz de cada um o nome, o final do CPF, o advogado e desde quando é cliente, e pergunta qual. Senha anotada sai trocada pelo marcador, como na base. Com o processamento travado (spec 094),
-      quem não é da direção recebe só o nome e o aviso. Na voz saem os primeiros itens de cada parte, com o total.
+      Homônimo: diz de cada um o nome, o final do CPF, o advogado e desde quando é cliente, e pergunta qual; do travado, só o nome. Senha anotada sai
+      trocada pelo marcador, como na base. Com o processamento travado (spec 094), quem não é da direção recebe só o nome e o aviso. Na voz saem os
+      primeiros itens de cada parte, com o total.
       Perguntar por uma tarefa já concluída mostra que foi concluída, por quem e quando, em vez de "nada encontrado".
     - **14c.** **Dada** uma tarefa, pelo ID do ClickUp ou pelo do NM, `ver_tarefa_clickup` devolve o histórico completo dela, também a que nasceu no NM.
       A de cliente travado, só para a direção; as listas de tarefas seguem o que cada um já vê na tela de Tarefas.
@@ -82,6 +88,8 @@ tudo na mesma lista do item 11, com a origem. Falha ao registrar não derruba a 
     pessoa, no pedido e no job. A resposta anterior do Caco só conta quando a pessoa manda guardar "isso". Sem nada nas falas, o Caco diz que não guardou.
 17. A memória de cliente dita pela direção depois de ler dado só dela fica com a pessoa, como a do escritório (113, item 9).
     No 👎 da direção sobre um cliente, a correção dela vale para ele, sem repetir o que o Caco respondeu.
+18. A máscara de senha da base não apaga palavra comum ("polo passivo:", "Pinheiro -") e pega a senha em negrito. A fonte que perdeu palavra com a
+    máscara antiga é refeita do arquivo original quando a versão sobe, sem ninguém pedir; a que não mudou não é relida.
 
 ## Fora do escopo
 
@@ -91,7 +99,8 @@ Prazo de validade da memória, voz pesquisar na internet, exportar o registro da
 
 Migration `0256` (dono `orquestrador`): `pesquisas_web_caco` ganha `tema` (até 200) e `motivo`, e `resultado` aceita `recusada`.
 Migration `0257` (dono `orquestrador`): `pesquisas_web_documentos` guarda as do item 12b, uma linha por chamada: tenant, pessoa, origem (`producao` ou `minutonm`),
-onde, termos (até 10, de até 200), endereços (até 20), resultado, tempo, custo e data.
+onde, termos (até 10, de até 200), endereços (até 20), resultado, tempo, custo, data e `buscas`, que é quantas pesquisas o provedor cobrou na chamada.
+Migration `0258` (dono `conhecimento`): sem coluna nova; marca quais fontes voltam a ser cortadas (item 18).
 
 ## Contrato
 
