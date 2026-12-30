@@ -10,6 +10,10 @@ func TestLimparTema_LugarQueENomeDeAlguem(t *testing.T) {
 		{"prazo do recurso do auxílio reclusão em sao paulo", paulo, "João Paulo Ferreira", "prazo do recurso do auxílio reclusão em sao paulo"},
 		{"salário mínimo regional em Santos", ana, "Ana Santos", "salário mínimo regional em Santos"},
 		{"concurso do governo da Bahia", "a cliente Maria Bahia ligou", "Maria Bahia", "concurso do governo da Bahia"},
+		{"defesa no tribunal de justiça da Bahia", "a cliente Maria Bahia ligou", "Maria Bahia", "defesa no tribunal de justiça da Bahia"},
+		{"concurso na Bahia", "o cliente Edvaldo Bahia ligou", "Edvaldo Bahia", "concurso na Bahia"},
+		{"ITCMD de Porto Alegre", "a Sandra Porto ligou", "Sandra Porto", "ITCMD de Porto Alegre"},
+		{"feriado de nossa senhora Aparecida", "a cliente Maria Aparecida ligou", "Maria Aparecida", "feriado de nossa senhora Aparecida"},
 		{"ITCMD em Porto Alegre", "a Sandra Porto ligou", "Sandra Porto", "ITCMD em Porto Alegre"},
 		{"feriado em João Pessoa", paulo, "João Paulo Ferreira", "feriado em João Pessoa"},
 		{"ITCMD em Salvador", "o cliente Salvador Pereira ligou", "Salvador Pereira", "ITCMD em Salvador"},
@@ -29,6 +33,10 @@ func TestLimparTema_LugarQueENomeDeAlguem(t *testing.T) {
 		{"pensão por morte do Salvador", "o cliente Salvador Pereira ligou", "Salvador Pereira", "pensão por morte"},
 		{"pensão por morte da Maria do Espírito Santo", "a cliente Maria do Espírito Santo ligou", "Maria do Espírito Santo", "pensão por morte"},
 		{"aposentadoria rural da dona Bahia", "a cliente Maria Bahia ligou", "Maria Bahia", "aposentadoria rural"},
+		{"recurso do INSS da senhora Bahia", "a cliente Maria Bahia ligou", "Maria Bahia", "recurso do INSS"},
+		{"multa do FGTS que a Bahia não recebeu", "a cliente Maria Bahia ligou", "Maria Bahia", "multa do FGTS não recebeu"},
+		{"auxílio doença pelo estado de Vitória", "a cliente Ana Vitória ligou", "Ana Vitória", "auxílio doença pelo estado"},
+		{"pensão por morte da dona Espírito Santo", "a cliente Maria do Espírito Santo ligou", "Maria do Espírito Santo", "pensão por morte"},
 		{"multa contratual na Mandacaru", "a Construtora Mandacaru Ltda ligou", "Construtora Mandacaru Ltda", "multa contratual"},
 	} {
 		for _, cadastro := range [][]string{{c.nome}, nil} {
