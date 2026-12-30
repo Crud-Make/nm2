@@ -109,7 +109,10 @@ func (s *Servico) RecusarProposta(ctx context.Context, quem sessao.Identidade, i
 		if n == 0 {
 			return errJaDecidida
 		}
-		return aviso.Resolver(ctx, tx, quem.TenantID, aviso.ConhecimentoVencido, id)
+		if err := aviso.Resolver(ctx, tx, quem.TenantID, aviso.ConhecimentoVencido, id); err != nil {
+			return err
+		}
+		return esquecerAsQueSairam(ctx, tx, s, quem.TenantID)
 	})
 	if err != nil {
 		return err

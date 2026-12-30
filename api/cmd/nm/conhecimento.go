@@ -40,7 +40,7 @@ func montarConhecimento(cfg config.Config, pool *pgxpool.Pool, f *chaves.Fonte, 
 		agente.SomarGastoIA(ctx, pool, t, cfg.IATetoMensalDolares, "embedding", c)
 	})
 	s.LigarNomes(usuario.New(pool).Nomes)
-	s.LigarMemoria(orquestrador.EsquecerCorrecoesDoEscritorio)
+	s.LigarMemoria(orquestrador.EsquecerCorrecoes)
 	return s, nil
 }
 

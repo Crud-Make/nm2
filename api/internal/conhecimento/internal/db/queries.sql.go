@@ -2029,10 +2029,10 @@ func (q *Queries) MarcarSituacao(ctx context.Context, arg MarcarSituacaoParams) 
 const mensagensSemEnsinamento = `-- name: MensagensSemEnsinamento :many
 SELECT mensagem_id FROM conhecimentos_propostos
 WHERE tenant_id = $1 AND mensagem_id IS NOT NULL
-GROUP BY mensagem_id HAVING bool_and(estado IN ('substituida', 'vencida'))
+GROUP BY mensagem_id HAVING NOT bool_or(estado = 'proposta' OR (estado = 'aprovada' AND resposta = resposta_sugerida))
 `
 
-// As respostas do Caco cujas correções já não valem nenhuma; a reavaliada tem mais de uma.
+// As respostas do Caco cuja correção, com as palavras de quem corrigiu, não vale nem espera decisão; a reavaliada tem mais de uma.
 func (q *Queries) MensagensSemEnsinamento(ctx context.Context, tenantID pgtype.UUID) ([]pgtype.UUID, error) {
 	rows, err := q.db.Query(ctx, mensagensSemEnsinamento, tenantID)
 	if err != nil {

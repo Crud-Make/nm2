@@ -504,10 +504,10 @@ WHERE p.tenant_id = @tenant_id AND p.id IN (
     ORDER BY o.pergunta_chave, o.atualizado_em DESC, o.id DESC);
 
 -- name: MensagensSemEnsinamento :many
--- As respostas do Caco cujas correções já não valem nenhuma; a reavaliada tem mais de uma.
+-- As respostas do Caco cuja correção, com as palavras de quem corrigiu, não vale nem espera decisão; a reavaliada tem mais de uma.
 SELECT mensagem_id FROM conhecimentos_propostos
 WHERE tenant_id = @tenant_id AND mensagem_id IS NOT NULL
-GROUP BY mensagem_id HAVING bool_and(estado IN ('substituida', 'vencida'));
+GROUP BY mensagem_id HAVING NOT bool_or(estado = 'proposta' OR (estado = 'aprovada' AND resposta = resposta_sugerida));
 
 -- name: ListarPropostas :many
 -- A fila é o que espera decisão (proposta e vencida); o histórico, o resto.

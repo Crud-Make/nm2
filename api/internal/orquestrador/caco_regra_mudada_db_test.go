@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/riverqueue/river"
 	"github.com/riverqueue/river/riverdriver/riverpgxv5"
@@ -189,6 +190,33 @@ func TestRegraMudada_AMemoriaDaAvaliacaoSaiJunto(t *testing.T) {
 	s.valem(t, 0, 1)
 	if s.lembra(t, respostaAntiga) || !s.lembra(t, outra) {
 		t.Error("a memória da regra que saiu ficou, ou a de outra avaliação foi junto")
+	}
+}
+
+// Some a resposta certa do escritório e a de quem a sugeriu; ficam a do cliente, a que só diz o que errou e a de outra resposta do Caco.
+func TestEsquecerCorrecoes_SoAQueJaNaoVale(t *testing.T) {
+	s := novaMemoriaPrivada(t)
+	cliente, ninguem := s.cliente(t, s.e.tenant, "Jandira Umbuzeiro"), pgtype.UUID{}
+	for _, m := range []struct {
+		usuario, cliente, mensagem pgtype.UUID
+		texto                      string
+	}{
+		{ninguem, ninguem, s.e.mensagem, "sai do escritório. Resposta certa: 48h"}, {s.e.outro, ninguem, s.e.mensagem, "sai da pessoa. Resposta certa: 48h"},
+		{ninguem, cliente, s.e.mensagem, "fica a do cliente. Resposta certa: 48h"}, {s.e.outro, ninguem, s.e.mensagem, "fica o que errou. Não repetir."},
+		{ninguem, ninguem, s.e.conversa, "fica a de outra. Resposta certa: 48h"},
+	} {
+		if _, err := s.pool.Exec(t.Context(), `INSERT INTO caco_memorias (tenant_id, usuario_id, cliente_id, tipo, texto, origem_mensagem_id)
+			VALUES ($1, $2, $3, 'correcao', $4, $5)`, s.e.tenant, m.usuario, m.cliente, m.texto, m.mensagem); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := pgx.BeginFunc(t.Context(), s.pool, func(tx pgx.Tx) error {
+		return EsquecerCorrecoes(t.Context(), tx, s.e.tenant, []pgtype.UUID{s.e.mensagem})
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if n := s.contar(t, `SELECT count(*) FROM caco_memorias WHERE tenant_id = $1 AND (esquecida_em IS NOT NULL) <> (texto LIKE 'sai%')`, s.e.tenant); n != 0 {
+		t.Errorf("%d memórias ficaram ou saíram por engano", n)
 	}
 }
 

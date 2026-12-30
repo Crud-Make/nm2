@@ -121,29 +121,31 @@ type enfileirador func(ctx context.Context, tx pgx.Tx, tenant, fonte pgtype.UUID
 // não apagam uma à outra nem criam duas FAQs. mudar devolve as perguntas que deixam de responder já. A memória da avaliação cuja
 // correção já não vale sai junto.
 func mudarCorrecoesNa(ctx context.Context, tx pgx.Tx, s *Servico, tenant, quem pgtype.UUID, mudar func(tx pgx.Tx) ([]string, error)) error {
-	q := db.New(tx)
-	if err := q.TravarCorrecoes(ctx, tenant); err != nil {
-		return fmt.Errorf("trava das correções: %w", err)
-	}
-	faq, err := q.FonteDasCorrecoes(ctx, db.FonteDasCorrecoesParams{TenantID: tenant, Nome: FonteCorrecoes})
-	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
-		return fmt.Errorf("ler correções: %w", err)
-	}
-	if err := conferirFAQ(ctx, q, tenant, faq.Texto); err != nil {
+	faq, err := correcoesTravadas(ctx, tx, tenant)
+	if err != nil {
 		return err
 	}
 	tiradas, err := mudar(tx)
 	if err != nil {
 		return err
 	}
-	if err := remontarFAQ(ctx, tx, s.enfileirar, tenant, quem, faq, tiradas); err != nil || s.esquecer == nil {
+	if err := remontarFAQ(ctx, tx, s.enfileirar, tenant, quem, faq, tiradas); err != nil {
 		return err
 	}
-	mensagens, err := q.MensagensSemEnsinamento(ctx, tenant)
-	if err != nil {
-		return fmt.Errorf("correções que já não valem: %w", err)
+	return esquecerAsQueSairam(ctx, tx, s, tenant)
+}
+
+// correcoesTravadas prende as correções do escritório até o fim da transação e devolve a FAQ, com a tabela já igual a ela.
+func correcoesTravadas(ctx context.Context, tx pgx.Tx, tenant pgtype.UUID) (faq db.FonteDasCorrecoesRow, err error) {
+	q := db.New(tx)
+	if err := q.TravarCorrecoes(ctx, tenant); err != nil {
+		return faq, fmt.Errorf("trava das correções: %w", err)
 	}
-	return s.esquecer(ctx, tx, tenant, mensagens)
+	faq, err = q.FonteDasCorrecoes(ctx, db.FonteDasCorrecoesParams{TenantID: tenant, Nome: FonteCorrecoes})
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return faq, fmt.Errorf("ler correções: %w", err)
+	}
+	return faq, conferirFAQ(ctx, q, tenant, faq.Texto)
 }
 
 // conferirFAQ traz para a tabela o que a direção mudou na FAQ pela tela e os pares de antes da spec 112: a FAQ é o que

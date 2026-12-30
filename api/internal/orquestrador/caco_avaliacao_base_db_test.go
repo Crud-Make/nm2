@@ -56,7 +56,7 @@ func novaAvaliacaoNaBase(t *testing.T) *avaliacaoNaBase {
 	}
 	s.base.LigarFila(fila)
 	s.base.LigarNomes(chat.Nomes(pessoasDoTeste(s.pool).Donos.Nomes))
-	s.base.LigarMemoria(EsquecerCorrecoesDoEscritorio)
+	s.base.LigarMemoria(EsquecerCorrecoes)
 	s.av = NovaAvaliacao(s.pool, func(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, g conhecimento.Sugestao) (bool, func(), error) {
 		foi, contar, err := s.base.EnsinarNa(ctx, tx, quem, g)
 		return foi, contar, errors.Join(err, s.falha)
