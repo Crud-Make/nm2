@@ -18,6 +18,7 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/chat"
 	"github.com/Crud-Make/nm2/api/internal/orquestrador/internal/db"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/eventos"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/fala"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 )
@@ -153,32 +154,84 @@ func (n *Memorias) gravarPedida(ctx context.Context, p db.PedidosAgenteInterno, 
 	if err != nil {
 		return nil, err
 	}
-	lembradas, err := memoriasDoContexto(ctx, n.pool, quem, p.ClienteID, ultimaDaPessoa(falas), memoriasNoContexto)
+	guardadas, err := n.gravarDasFalas(ctx, quem, p.ConversaID, p.MensagemID, p.ClienteID, falas)
 	if err != nil {
 		return nil, err
 	}
-	ops, uso, err := extrairMemorias(ctx, n.modelo, falas, lembradas)
-	n.teto.somarDe(ctx, p.TenantID, "memoria_caco", uso.CustoCentavos)
-	if err != nil {
-		return nil, err
-	}
-	if ops, err = n.conferirOperacoes(ctx, quem, p.ConversaID, p.MensagemID, p.ClienteID, lembradas, ops); err != nil {
-		return nil, err
-	}
-	if len(ops) == 0 {
+	if len(guardadas) == 0 {
 		return nil, errNadaALembrar
 	}
-	donos := make([]string, 0, len(ops))
-	for _, o := range ops {
-		if err := n.aplicarMemoria(ctx, p.TenantID, quem.UsuarioID, p.MensagemID, o); err != nil {
-			return nil, err
-		}
-		donos = append(donos, donoDaOperacao(o, lembradas))
+	donos := make([]string, len(guardadas))
+	for i, g := range guardadas {
+		donos[i] = g.De
 	}
 	if err := (feitas{db.New(n.pool), p.TenantID, p.ID}).Gravar(ctx, marcaLembrou, json.RawMessage("true")); err != nil {
 		slog.ErrorContext(ctx, "caco.marca_lembrou", "tenant_id", p.TenantID.String(), "erro", err) // já gravou: só o job pode repetir
 	}
 	return donos, nil
+}
+
+// LembrarDaVoz guarda o que a pessoa pediu na ligação por voz (spec 115, item 6a) pela mesma leitura e conferência do chat;
+// falas são as dela, em ordem. A fala da voz não tem pedido registrado, então conta como se o Caco tivesse lido algo privado e
+// a memória fica com a pessoa (ficaComAPessoa). Vazio sem erro = nada a lembrar nelas.
+func (n *Memorias) LembrarDaVoz(ctx context.Context, quem sessao.Identidade, conversa string, falas []fala.FalaDaSessao) ([]equipe.MemoriaGuardada, error) {
+	if n.teto.Estourado(ctx, quem.TenantID) {
+		return nil, errors.New("teto de IA do mês")
+	}
+	var daConversa, ultima pgtype.UUID
+	var ditas []chat.Fala
+	var texto strings.Builder
+	for _, f := range falas {
+		// sem o id certo, a conferência não acharia a fala e a memória poderia ir a um cliente ou ao escritório
+		if err := ultima.Scan(f.ID); err != nil {
+			return nil, fmt.Errorf("id da fala da voz: %w", err)
+		}
+		ditas = append(ditas, chat.Fala{Texto: f.Texto})
+		fmt.Fprintln(&texto, f.Texto)
+	}
+	if err := daConversa.Scan(conversa); err != nil {
+		return nil, fmt.Errorf("id da conversa da voz: %w", err)
+	}
+	cliente, _, err := clienteDe(ctx, n.pool, quem.TenantID, pgtype.UUID{}, texto.String())
+	if err != nil {
+		return nil, err
+	}
+	return n.gravarDasFalas(ctx, quem, daConversa, ultima, cliente, ditas)
+}
+
+// gravarDasFalas lê nas falas o que guardar, confere e grava tudo ou nada: "não guardei" tem de ser verdade. ate é a fala com o
+// pedido, que fica como origem; cliente é o da conversa.
+func (n *Memorias) gravarDasFalas(ctx context.Context, quem sessao.Identidade, conversa, ate, cliente pgtype.UUID, falas []chat.Fala) ([]equipe.MemoriaGuardada, error) {
+	lembradas, err := memoriasDoContexto(ctx, n.pool, quem, cliente, ultimaDaPessoa(falas), memoriasNoContexto)
+	if err != nil {
+		return nil, err
+	}
+	ops, uso, err := extrairMemorias(ctx, n.modelo, falas, lembradas)
+	n.teto.somarDe(ctx, quem.TenantID, "memoria_caco", uso.CustoCentavos)
+	if err != nil {
+		return nil, err
+	}
+	if ops, err = n.conferirOperacoes(ctx, quem, conversa, ate, cliente, lembradas, ops); err != nil {
+		return nil, err
+	}
+	guardadas := make([]equipe.MemoriaGuardada, 0, len(ops))
+	err = eventos.EmTransacao(ctx, n.pool, func(tx pgx.Tx) error {
+		for _, o := range ops {
+			if err := aplicarCom(ctx, db.New(tx), quem.TenantID, quem.UsuarioID, ate, o); err != nil {
+				return err
+			}
+			g := equipe.MemoriaGuardada{Texto: o.Texto, De: donoDaOperacao(o, lembradas)}
+			if i := slices.IndexFunc(lembradas, func(m memoriaLida) bool { return m.ID == o.ID }); g.Texto == "" && i >= 0 {
+				g.Texto = lembradas[i].Texto // esquecer só traz o id
+			}
+			guardadas = append(guardadas, g)
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, fmt.Errorf("gravar o que a pessoa pediu para lembrar: %w", err)
+	}
+	return guardadas, nil
 }
 
 // donoDaOperacao é de quem a memória ficou depois de conferida, para a resposta dizer quem a recebe.

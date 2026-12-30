@@ -84,7 +84,7 @@ func FalasDesde(ctx context.Context, b Banco, quem sessao.Identidade, conversa s
 	}
 	falas := make([]fala.FalaDaSessao, len(linhas))
 	for i, l := range linhas {
-		falas[i] = fala.FalaDaSessao{DoModelo: l.DoAgente, Texto: l.Texto}
+		falas[i] = fala.FalaDaSessao{ID: l.ID.String(), DoModelo: l.DoAgente, Texto: l.Texto}
 	}
 	return falas, nil
 }

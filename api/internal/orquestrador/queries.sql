@@ -225,6 +225,15 @@ UPDATE caco_memorias SET esquecida_em = now()
 WHERE tenant_id = sqlc.arg(tenant_id) AND (usuario_id = sqlc.arg(usuario_id) OR usuario_id IS NULL)
   AND origem_mensagem_id = sqlc.arg(mensagem_id) AND tipo IN ('correcao', 'acerto') AND esquecida_em IS NULL;
 
+-- name: MemoriasMexidasDesde :many
+-- Spec 115, item 6a: o que a pessoa guardou, trocou ou apagou das memórias dela desde @desde (o começo da ligação); o
+-- resumo da ligação não guarda de novo.
+SELECT texto FROM caco_memorias
+WHERE tenant_id = sqlc.arg(tenant_id) AND usuario_id = sqlc.arg(usuario_id)
+  AND GREATEST(criada_em, atualizada_em, esquecida_em) >= sqlc.arg(desde)::timestamptz
+ORDER BY criada_em, id
+LIMIT sqlc.arg(limite);
+
 -- Registro das ferramentas que o agente interno executou (spec 089, item 7): nunca a pergunta.
 
 -- name: GravarConsultaAgenteInterno :exec

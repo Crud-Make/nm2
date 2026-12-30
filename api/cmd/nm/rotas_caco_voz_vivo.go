@@ -13,6 +13,7 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/agente"
 	"github.com/Crud-Make/nm2/api/internal/agente/acervo"
 	"github.com/Crud-Make/nm2/api/internal/agente/analise"
+	"github.com/Crud-Make/nm2/api/internal/agente/ensino"
 	"github.com/Crud-Make/nm2/api/internal/agente/equipe"
 	"github.com/Crud-Make/nm2/api/internal/agente/leis"
 	"github.com/Crud-Make/nm2/api/internal/agente/processos"
@@ -65,6 +66,16 @@ func textoDaLei(ctx context.Context, l leisDaVoz, pergunta, norma, artigo string
 	return cacoproativo.Cortar(txt, 1500) + "\nCite a norma, o artigo e a fonte acima; nada além disso.", nil
 }
 
+// leiDaVoz é a ferramenta buscar_lei da voz; sem o servidor de leis, diz que está desligada.
+func leiDaVoz(leis *mcpleis.Cliente) func(ctx context.Context, pergunta, norma, artigo string) (string, error) {
+	return func(ctx context.Context, pergunta, norma, artigo string) (string, error) {
+		if leis == nil {
+			return "A consulta de legislação está desligada; diga que não consegue consultar a lei agora e não cite de memória.", nil
+		}
+		return textoDaLei(ctx, leis, pergunta, norma, artigo)
+	}
+}
+
 // Conversa por voz ao vivo com o Caco (spec 081): sessão efêmera da Realtime API, ferramentas de leitura e a transcrição.
 func init() {
 	registrar(func(d dependencias) []rota.Rota {
@@ -93,18 +104,16 @@ func init() {
 			},
 			Acervo:    acervoDaVoz(d, leis).BuscarPorVoz,
 			Registrar: orquestrador.GravarRegistro(d.pool),
-			Lei: func(ctx context.Context, pergunta, norma, artigo string) (string, error) {
-				if leis == nil {
-					return "A consulta de legislação está desligada; diga que não consegue consultar a lei agora e não cite de memória.", nil
-				}
-				return textoDaLei(ctx, leis, pergunta, norma, artigo)
-			},
+			Lei:       leiDaVoz(leis),
 			Leituras:  leiturasDaVoz(d),
 			Acoes:     acoesDaVoz(d),
 			Propostas: &cacoproativo.Propostas{},
+			Ligacoes:  &cacoproativo.Ligacoes{},
 			Chave:     o.SessaoAoVivo,
 			Estourado: tetoInterno(d.cfg, d.pool).Estourado,
 		}
+		memorias := orquestrador.NovasMemorias(d.pool, d.m.modelo, tetoInterno(d.cfg, d.pool), pessoasDoCaco(d.pool))
+		v.Leituras = append(v.Leituras, v.Lembrar(ensino.Lembrar, memorias.LembrarDaVoz))
 		return append(v.Rotas(d.usuarios.Validador()), chat.RotasFalasAoVivo(d.usuarios.Validador(), d.pool, d.usuarios.Nomes, gastoDaVozAoVivo(d))...)
 	})
 }

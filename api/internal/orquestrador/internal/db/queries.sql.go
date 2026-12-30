@@ -1072,6 +1072,48 @@ func (q *Queries) ListarPesquisasWebCaco(ctx context.Context, tenantID pgtype.UU
 	return items, nil
 }
 
+const memoriasMexidasDesde = `-- name: MemoriasMexidasDesde :many
+SELECT texto FROM caco_memorias
+WHERE tenant_id = $1 AND usuario_id = $2
+  AND GREATEST(criada_em, atualizada_em, esquecida_em) >= $3::timestamptz
+ORDER BY criada_em, id
+LIMIT $4
+`
+
+type MemoriasMexidasDesdeParams struct {
+	TenantID  pgtype.UUID
+	UsuarioID pgtype.UUID
+	Desde     pgtype.Timestamptz
+	Limite    int32
+}
+
+// Spec 115, item 6a: o que a pessoa guardou, trocou ou apagou das memórias dela desde @desde (o começo da ligação); o
+// resumo da ligação não guarda de novo.
+func (q *Queries) MemoriasMexidasDesde(ctx context.Context, arg MemoriasMexidasDesdeParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, memoriasMexidasDesde,
+		arg.TenantID,
+		arg.UsuarioID,
+		arg.Desde,
+		arg.Limite,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var texto string
+		if err := rows.Scan(&texto); err != nil {
+			return nil, err
+		}
+		items = append(items, texto)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const mensagemDoCacoParaAvaliar = `-- name: MensagemDoCacoParaAvaliar :one
 
 SELECT m.texto, m.conversa_id,

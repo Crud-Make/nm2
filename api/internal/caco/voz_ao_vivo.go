@@ -21,7 +21,8 @@ import (
 )
 
 // VozAoVivo é a conversa por voz em tempo real com o Caco (spec 081): o navegador fala direto com a OpenAI pela chave
-// efêmera e chama as ferramentas por aqui. Escrita só por propor_acao e, depois do sim falado, confirmar_acao.
+// efêmera e chama as ferramentas por aqui. Escrita só por propor_acao e, depois do sim falado, confirmar_acao, e por lembrar, na
+// memória da própria pessoa.
 type VozAoVivo struct {
 	Persona   string // equipe.ContextoInterno
 	Nomes     func(ctx context.Context, tenant pgtype.UUID, ids []pgtype.UUID) (map[pgtype.UUID]string, error)
@@ -35,13 +36,14 @@ type VozAoVivo struct {
 	Leituras  []Leitura // Operação, Processos e Drive, as mesmas do Caco de texto
 	Acoes     map[string]AcaoDeVoz
 	Propostas *Propostas
+	Ligacoes  *Ligacoes // só a ferramenta lembrar usa
 	// Portao é o teto de autonomia e a suspensão do Caco no tenant (spec 092); nil vale teto 2, não suspenso.
 	Portao func(ctx context.Context, tenant pgtype.UUID) *equipe.Portao
 	// Registrar grava cada ferramenta que rodou ou foi negada (spec 092, regra 4); nil não grava.
 	Registrar func(ctx context.Context, quem sessao.Identidade, r equipe.Registro)
 }
 
-// Leitura é um grupo de ferramentas de leitura de outro agente, liberado a partir de um papel.
+// Leitura é um grupo de ferramentas de outro agente, liberado a partir de um papel: as de leitura e lembrar.
 type Leitura struct {
 	Papel       sessao.Papel
 	Ferramentas []ia.Ferramenta
@@ -130,24 +132,13 @@ func (v VozAoVivo) AbrirSessao(ctx context.Context, quem sessao.Identidade) (Ses
 	if err != nil {
 		return Sessao{}, fmt.Errorf("%w: %w", ErrSemVozAoVivo, err)
 	}
+	v.Ligacoes.abrir(quem)
 	return Sessao{ClientSecret: k.Valor, ExpiraEm: k.Expira, Modelo: fala.ModeloAoVivo, ConversaID: conversa}, nil
 }
 
-const regraDaOperacao = "Para saber como está o escritório (quem espera atendimento, tarefas atrasadas, processos que pedem atenção, quem responde por algo, o que é para hoje, riscos, pendências das pastas da Controladoria, documentos que faltam, próximas audiências), " +
-	"chame ver_operacao: diga o total de cada parte como veio, sem contar a lista, e de quem é a visão; não leia link em voz alta; o que vier em naoResponderam você diz que não conseguiu ler, nunca que é zero. "
-
-func (v VozAoVivo) regraDeEscrita() string {
-	if len(v.Acoes) == 0 {
-		return "Você só consulta: não cria, altera nem envia nada nesta conversa. "
-	}
-	return "Para criar prazo, tarefa, pendência ou pedir minuta, chame propor_acao; ela não grava nada. Leia sempre de volta, em voz alta, " +
-		"o que vai fazer (o resumo que ela devolver) e pergunte se confirma. Só chame confirmar_acao com o id depois que a pessoa disser sim; " +
-		"se disser não ou mudar algo, não confirme e proponha de novo. Nunca diga que fez antes de confirmar_acao responder. Fora disso, não altera nem envia nada. "
-}
-
-// Executar roda uma ferramenta de leitura no tenant de quem pediu, com prazo, e devolve o texto cortado para o modelo.
+// Executar roda uma ferramenta no tenant de quem pediu, com prazo, e devolve o texto cortado para o modelo.
 func (v VozAoVivo) Executar(ctx context.Context, quem sessao.Identidade, nome string, args map[string]any) (string, error) {
-	ctx, cancelar := context.WithTimeout(ctx, prazoFerramenta)
+	ctx, cancelar := context.WithTimeout(ctx, prazoDa(nome))
 	defer cancelar()
 	r, err := v.executar(ctx, quem, nome, args)
 	if err == nil && ctx.Err() != nil {
