@@ -10,6 +10,8 @@ import (
 
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/Crud-Make/nm2/api/internal/agente/acervo"
+	"github.com/Crud-Make/nm2/api/internal/agente/equipe"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/ia/iateste"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 )
@@ -56,6 +58,39 @@ func TestMemoriaPessoal_SoDoDono(t *testing.T) {
 
 func comTexto(texto string) func(Memoria) bool {
 	return func(m Memoria) bool { return m.Texto == texto }
+}
+
+// Spec 116, item 9: sem trecho na base, vale o que o Caco lembra da pergunta, com a data. Sem memória dela que a pessoa possa ver,
+// ou sem a data na resposta, fica o "não encontrei".
+func TestMemoria_RespondeQuandoABaseNaoTrouxe(t *testing.T) {
+	const doCafe, lembrou = "A compra do café fica com a Ana", "Não achei na base. Em 05/11/2026 ficou combinado que é com a Ana."
+	for nome, c := range map[string]struct {
+		memoria, doModelo, quer string
+		deOutraPessoa           bool
+		chamadas                int
+	}{
+		"lembra":          {memoria: doCafe, doModelo: lembrou, quer: lembrou, chamadas: 2},
+		"sem a data":      {memoria: doCafe, doModelo: "Fica com o Rui.", quer: acervo.SemAcervo, chamadas: 2},
+		"outro assunto":   {memoria: pessoal, quer: acervo.SemAcervo, chamadas: 1},
+		"de outra pessoa": {memoria: doCafe, quer: acervo.SemAcervo, deOutraPessoa: true, chamadas: 1},
+	} {
+		s := novaMemoriaPrivada(t, classificou("acervo", 0.9), iateste.Texto(c.doModelo))
+		s.n.agentes.Acervo = &agenteFalso{resposta: equipe.Resposta{Texto: acervo.SemAcervo, Ferramentas: []string{"consultar_acervo"}}}
+		dono := s.e.usuario
+		if c.deOutraPessoa {
+			dono = s.leitores["admin"].UsuarioID
+		}
+		id := s.guardar(t, dono, c.memoria)
+		s.scan(t, `UPDATE caco_memorias SET criada_em = '2026-11-05 12:00-03', atualizada_em = '2026-11-05 12:00-03' WHERE id = $1 RETURNING id`, &id, id)
+		s.scan(t, `UPDATE chat_mensagens SET texto = 'quem compra o café?' WHERE id = $1 RETURNING id`, &s.e.mensagem, s.e.mensagem)
+		s.perguntar(t, s.e)
+		if got := s.respostas(t, s.e); len(got) != 1 || got[0] != c.quer || len(s.modelo.Pedidos()) != c.chamadas {
+			t.Errorf("%s: respostas = %q com %d chamadas", nome, got, len(s.modelo.Pedidos()))
+		}
+		if dominio, _ := s.pedido(t, s.e); dominio.String != dominioAcervo {
+			t.Errorf("%s: domínio = %v", nome, dominio)
+		}
+	}
 }
 
 // A conversa de uma pessoa não troca nem esquece a memória de outra, nem que o modelo devolva o id dela.
