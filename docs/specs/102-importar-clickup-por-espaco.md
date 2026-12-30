@@ -84,6 +84,23 @@
     porque a API não diz. A passagem é movimento da tarefa na data dela, e não na da importação. Rodar de novo não duplica. Com o recurso "Total time in
     Status" desligado no workspace, a importação segue e o relatório diz, uma vez só, que o histórico não veio e como ligar; ligado depois, "Reler tudo" o traz.
 
+Os cenários 15 a 20 fecham o que a conferência independente de 30/12/2026 achou aberto no mesmo item 4.
+
+15. **Tarefa em mais de uma lista.** Dada a tarefa que no ClickUp está em mais de uma lista (`include_timl`, developer.clickup.com/reference/gettasks), então ela
+    entra uma vez só, na lista de origem dela. Se a de origem não está entre as escolhidas, entra na primeira em que aparece e fica nessa nas rodadas
+    seguintes; a privacidade da lista de origem também é conferida, e sem resposta clara ela não entra (cenário 9). A prévia a conta uma vez. O NM não tem tarefa
+    em várias listas: o relatório diz quais estão em mais de uma, em qual ficaram, com o link.
+16. **Conclusão com a data do ClickUp.** Dada a tarefa concluída no ClickUp (`date_closed` ou, sem ela, `date_done`), então no NM ela fica concluída nessa data e conta
+    como providência no histórico do cliente, com a fonte ClickUp e sem dizer quem concluiu, que a API não informa. A concluída sem data nenhuma no ClickUp
+    fica com a da importação e não conta como providência.
+17. **O que não entrou continua no relatório.** Dada a rodada seguinte, então o anexo grande, recusado ou vazio, a descrição cortada e a tarefa em mais de uma
+    lista que a rodada anterior anotou seguem no relatório, sem repetir, até a tarefa deles ser relida sem o problema. "Reler tudo" confere todos.
+18. **Doc sem pasta se abre.** Dado o Doc guardado que não foi para a pasta de cliente nenhum, então o relatório lista cada página dele com o nome e o link do ClickUp, e
+    gestor e administrador a abrem dali. O Doc solto no workspace, que não é lido, aparece só com o link e o motivo.
+19. **Cobertura.** Dada a importação concluída, então a tela diz, por tipo, quantos estão no NM e quantos ficaram de fora (bloqueados, pendentes e não importados), somando
+    todas as rodadas; e diz se o material foi levado à base do Caco: com a opção desligada, que não foi, e o que o Caco lê direto do NM.
+20. **Da tarefa à origem.** Dada a tarefa que veio do ClickUp, pelos dois caminhos, então o painel dela mostra "Abrir no ClickUp".
+
 ## Material já exportado e importação direta (auditoria de 29/12/2026, item 4)
 
 | | Exportação que já está na base do Caco | Importação direta (esta spec) |
@@ -141,6 +158,8 @@ Migration `0245_importacoes_por_espaco.sql` (dono `tarefa`); reversão em `docs/
 - `VinculosImportacao` ganha `anexosRetidos` e `docsRetidos`; `BloqueioImportacao.tipo` ganha `doc`.
 - `GET .../{id}/bloqueios`; `GET .../conflitos` e `POST .../conflitos/{id}/resolver`.
 - `GET|PUT|DELETE .../conexao` (token). Com token cadastrado, `token` é opcional nas outras rotas.
+- `VinculosImportacao` ganha `docsSemPasta`, `Importacao` ganha `cobertura` e `TarefaCompleta` ganha `linkClickUp`; `GET .../docs/{id}/arquivo` abre a página
+  de Doc guardada (cenários 18 a 20). O que não entrou e a tarefa em várias listas usam `FalhaImportacao`, que já existe.
 
 ## Valor e medição
 

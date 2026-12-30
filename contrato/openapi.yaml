@@ -1906,6 +1906,7 @@ components:
             tempoEmStatus: { type: array, items: { $ref: "#/components/schemas/TempoEmStatus" } }
             campos: { type: array, maxItems: 500, items: { $ref: "#/components/schemas/ValorCampo" }, description: "um por campo em vigor na lista da tarefa, na ordem da lista; os calculados vêm prontos (spec 055-C)" }
             tempo: { $ref: "#/components/schemas/TempoDaTarefa" }
+            linkClickUp: { type: string, format: uri, description: "a tarefa no ClickUp; ausente na que nasceu no NM (spec 102, cenário 20)" }
     # Spec 055-G (controle de tempo): início do bloco de schemas.
     LancamentoTempo:
       type: object
@@ -2189,6 +2190,18 @@ components:
         docsNaPasta: { type: integer, minimum: 0 }
         docsSemCliente: { type: integer, minimum: 0 }
         docsRetidos: { type: integer, minimum: 0, description: "Docs de espaço fechado no NM, que não entraram pelo mesmo motivo" }
+        docsSemPasta:
+          type: array
+          maxItems: 500
+          description: "páginas de Doc guardadas que não estão na pasta de cliente nenhum, e o Doc solto no workspace, que não é lido (spec 102, cenário 18)"
+          items:
+            type: object
+            required: [url]
+            properties:
+              id: { type: string, format: uuid, description: "abre em /v1/clicknm/importacoes/docs/{id}/arquivo; ausente no que não foi guardado" }
+              nome: { type: string, description: "ausente no que não foi guardado" }
+              motivo: { type: string }
+              url: { type: string, format: uri, description: "o Doc no ClickUp" }
         semCliente:
           type: array
           maxItems: 1000
@@ -2260,6 +2273,17 @@ components:
         progresso: { $ref: "#/components/schemas/ProgressoImportacao" }
         previa: { $ref: "#/components/schemas/PreviaImportacao" }
         relatorio: { $ref: "#/components/schemas/RelatorioImportacao" }
+        cobertura:
+          type: array
+          maxItems: 30
+          description: "só no detalhe da concluída: por tipo do mapa, somando todas as rodadas, quantos estão no NM e quantos ficaram de fora (spec 102, cenário 19)"
+          items:
+            type: object
+            required: [tipo, noNm, fora]
+            properties:
+              tipo: { type: string }
+              noNm: { type: integer, minimum: 0 }
+              fora: { type: integer, minimum: 0, description: "bloqueados, pendentes e não importados" }
         criadaEm: { type: string, format: date-time }
         iniciadaEm: { type: string, format: date-time }
         concluidaEm: { type: string, format: date-time }
@@ -23094,6 +23118,30 @@ paths:
         "200":
           description: "Bloqueados e pendentes; total conta todos"
           content: { application/json: { schema: { type: object, required: [itens, total], properties: { total: { type: integer, minimum: 0 }, itens: { type: array, maxItems: 500, items: { $ref: "#/components/schemas/BloqueioImportacao" } } } } } }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/clicknm/importacoes/docs/{id}/arquivo:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: abrirDocImportado
+      summary: "A página de Doc do ClickUp guardada pela importação, em markdown, com nosniff e como download (spec 102, cenário 18)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: gestor
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "o agente nunca importa (spec 055, Agente integrado)"
+      responses:
+        "200":
+          description: O texto da página
+          content:
+            application/octet-stream:
+              schema: { type: string, format: binary }
         "401": { $ref: "#/components/responses/Problema" }
         "403": { $ref: "#/components/responses/Problema" }
         "404": { $ref: "#/components/responses/Problema" }
