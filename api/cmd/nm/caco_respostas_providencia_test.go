@@ -9,7 +9,7 @@ import (
 
 func init() { semeadoresDaBateria = append(semeadoresDaBateria, semearProvidencias) }
 
-// semearProvidencias cria duas pastas arquivadas, que não entram na carteira dos casos antigos (spec 116, itens 34 a 36): a da Dalvina, com
+// semearProvidencias cria duas pastas arquivadas, que não entram na carteira dos casos antigos (spec 116, itens 25 e 34 a 36): a da Dalvina, com
 // o advogado que saiu do escritório e o laudo que a Lia anexou por último, e a do Genivaldo, com mais coisa feita do que cabe numa resposta.
 func semearProvidencias(t *testing.T, pool *pgxpool.Pool, p pessoasDaBateria) {
 	t.Helper()
@@ -30,4 +30,8 @@ func semearProvidencias(t *testing.T, pool *pgxpool.Pool, p pessoasDaBateria) {
 		SELECT $1, ta.id, $3, CASE n WHEN 5 THEN 'Recebi a procuração com firma reconhecida' WHEN 12 THEN 'Pedi a certidão de casamento atualizada'
 			ELSE 'Passo interno ' || n || ' do inventário' END, '2026-02-03T13:00:00Z'::timestamptz + n * interval '1 day'
 		FROM ta, generate_series(1, 45) n`, tenant, genivaldo, p.Rui.UsuarioID)
+	// a que cita o Genivaldo e ninguém ligou a ele (item 25); concluída, para não entrar no que está aberto nos casos antigos
+	gravarTeste(t, pool, `INSERT INTO tarefas (tenant_id, descricao, origem, status, criada_em, concluida_em, concluida_por, responsavel_id)
+		VALUES ($1, 'Emitir a guia do ITCMD de Genivaldo Umbuzeiro Lins', 'pessoa', 'concluida', '2026-02-01T13:00:00Z', '2026-02-04T13:00:00Z', $2, $2)`,
+		tenant, p.Lia.UsuarioID)
 }
