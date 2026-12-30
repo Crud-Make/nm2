@@ -9,12 +9,15 @@ import { rotuloDoItem } from "./textos";
 const LISTA =
   "flex flex-col text-[13px] [&>li]:flex [&>li]:min-h-7 [&>li]:items-center [&>li]:gap-2";
 
+const urlDaTarefa = (id: string) => `https://app.clickup.com/t/${encodeURIComponent(id)}`;
+
 export function Relatorio({ relatorio: r }: { relatorio: DadosDoRelatorio }) {
   return (
     <section aria-label="Relatório" className="flex flex-col gap-5">
       <Contagens contagens={r.contagens} />
       {r.vinculos !== undefined && <PastasDosClientes vinculos={r.vinculos} />}
       <Falhas relatorio={r} />
+      <SenhasRetiradas relatorio={r} />
       <PessoasSemPar pessoas={r.pessoasSemPar} />
       {r.camposSemPar.length > 0 && (
         <Bloco titulo="Campos sem tipo equivalente">
@@ -99,6 +102,34 @@ function Falhas({ relatorio: r }: { relatorio: DadosDoRelatorio }) {
   );
 }
 
+// só onde havia senha ou chave: o valor nunca chega ao NM (spec 102, cenário 13)
+function SenhasRetiradas({ relatorio }: { relatorio: DadosDoRelatorio }) {
+  // o relatório guardado antes do cenário 13 vem sem os dois campos
+  const { credenciais = [], credenciaisTotal = 0 } = relatorio;
+  if (credenciaisTotal === 0) return null;
+  const resto = credenciaisTotal - credenciais.length;
+  return (
+    <Bloco titulo="Senhas retiradas">
+      <p className="text-[13px] text-muted-foreground">
+        O valor da senha ou chave não foi gravado no NM e continua no ClickUp.
+      </p>
+      <ul className={LISTA}>
+        {credenciais.map((c) => (
+          // o id é o do próprio item, não o da tarefa: dois comentários dela não repetem a chave
+          <li key={`${c.tipo}:${c.idExterno}`}>
+            <span className="text-muted-foreground">{rotuloDoItem(c.tipo)}</span>
+            <span className="min-w-0 truncate">{c.nome ?? c.idExterno}</span>
+            {c.tarefaIdExterno !== undefined && (
+              <LinkDoClickUp url={urlDaTarefa(c.tarefaIdExterno)} />
+            )}
+          </li>
+        ))}
+      </ul>
+      {resto > 0 && <p className="text-[13px] text-muted-foreground">e mais {resto}</p>}
+    </Bloco>
+  );
+}
+
 function PessoasSemPar({ pessoas }: { pessoas: DadosDoRelatorio["pessoasSemPar"] }) {
   if (pessoas.length === 0) return null;
   return (
@@ -125,9 +156,7 @@ function NoClickUp({ falha: f }: { falha: FalhaImportacao }) {
       {f.tamanho !== undefined && (
         <span className="text-muted-foreground tabular-nums">{tamanhoLegivel(f.tamanho)}</span>
       )}
-      {f.tarefaIdExterno !== undefined && (
-        <LinkDoClickUp url={`https://app.clickup.com/t/${encodeURIComponent(f.tarefaIdExterno)}`} />
-      )}
+      {f.tarefaIdExterno !== undefined && <LinkDoClickUp url={urlDaTarefa(f.tarefaIdExterno)} />}
     </>
   );
 }
