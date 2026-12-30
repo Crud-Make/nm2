@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
@@ -22,10 +23,13 @@ const (
 	avisoRestrito = "cliente com processamento travado: o histórico dele é só da direção"
 )
 
-// Candidato é uma das pastas que o termo achou; o link volta como termo para abrir a escolhida.
+// Candidato é uma das pastas que o termo achou, com o que separa dois nomes iguais; o link volta como termo para abrir a escolhida.
 type Candidato struct {
-	Nome string `json:"nome"`
-	Link string `json:"link"`
+	Nome         string `json:"nome"`
+	CPFFinal     string `json:"cpfFinal,omitempty"`
+	Advogado     string `json:"advogado,omitempty"`
+	ClienteDesde string `json:"clienteDesde,omitempty"`
+	Link         string `json:"link"`
 }
 
 // Pasta é a ficha curta do cliente. Com Restrito, só o Nome vem junto; ProcessamentoTravado só o admin recebe.
@@ -69,12 +73,35 @@ func achar(ctx context.Context, pool *pgxpool.Pool, tenant pgtype.UUID, termo st
 	return ps, nome.Aviso(termo, nomes), nil
 }
 
-func soCandidatos(ps []controladoria.PastaAchada) Historico {
+// soCandidatos lista os homônimos com o que separa um do outro; do travado, quem não é da direção recebe só o nome e o link.
+func soCandidatos(ctx context.Context, pool *pgxpool.Pool, quem sessao.Identidade, ps []controladoria.PastaAchada) (Historico, error) {
 	h := Historico{MaisCandidatos: len(ps) > controladoria.MaxPastas}
-	for _, p := range ps[:min(len(ps), controladoria.MaxPastas)] {
+	ps = ps[:min(len(ps), controladoria.MaxPastas)]
+	ids := make([]pgtype.UUID, len(ps))
+	for i, p := range ps {
+		ids[i] = p.ID
 		h.Candidatos = append(h.Candidatos, Candidato{Nome: p.Nome, Link: linkDaPasta + p.ID.String()})
 	}
-	return h
+	dados, err := db.New(pool).DadosDosCandidatos(ctx, db.DadosDosCandidatosParams{TenantID: quem.TenantID, Ids: ids, Direcao: quem.Papel == sessao.Admin})
+	if err != nil {
+		return Historico{}, fmt.Errorf("dados dos homônimos: %w", err)
+	}
+	for _, d := range dados {
+		c := &h.Candidatos[slices.Index(ids, d.ID)]
+		c.CPFFinal, c.Advogado, c.ClienteDesde = finalDoCPF(d.Cpf), d.Advogado, dia(d.CriadoEm.Time)
+	}
+	return h, nil
+}
+
+// finalDoCPF são os 4 últimos dígitos: separam os homônimos sem levar o documento inteiro ao modelo.
+func finalDoCPF(cpf string) string {
+	digitos := strings.Map(func(r rune) rune {
+		if r < '0' || r > '9' {
+			return -1
+		}
+		return r
+	}, cpf)
+	return digitos[max(0, len(digitos)-4):]
 }
 
 func (l *leitor) pasta(ctx context.Context) error {

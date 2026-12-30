@@ -59,3 +59,29 @@ func TestVerTarefa_SemListaSegueVisivel(t *testing.T) {
 		t.Fatalf("sem lista: %+v, %v", v, err)
 	}
 }
+
+// Cliente com processamento travado (spec 094, decisão 1): a tarefa dele, pelo ID do ClickUp ou do NM, só a direção lê; nem o
+// texto do acervo sai para os outros. Autorizado de novo, todos voltam a ler.
+func TestVerTarefa_ClienteTravado(t *testing.T) {
+	pool := testebanco.Pool(t)
+	tenant, ana := importadateste.EscritorioDoClickUp(t, pool)
+	id := importadateste.TarefaImportada(t, pool, tenant, ana, "86adx58y4")
+	importadateste.FonteComTrechos(t, pool, tenant, ana, "Drive · 006.md", "", "86adx58y4", "[Tarefa 86adx58y4] CNIS\n#### CNIS\nPedir.")
+	importadateste.Gravar(t, pool, `WITH c AS (INSERT INTO clientes (tenant_id, nome, processamento_autorizado) VALUES ($1, 'Rosa Lima', false) RETURNING id)
+		UPDATE tarefas SET cliente_id = (SELECT id FROM c) WHERE tenant_id = $1 AND id = $2`, tenant, id)
+	admin, gestor := sessao.Identidade{TenantID: tenant, Papel: sessao.Admin}, sessao.Identidade{TenantID: tenant, Papel: sessao.Gestor}
+	for _, termo := range []string{"86adx58y4", id.String()} {
+		if v, err := Ler(t.Context(), pool, admin, termo); err != nil || len(v.NoNM) != 1 {
+			t.Errorf("%s: a direção leu %+v, %v", termo, v, err)
+		}
+		for _, quem := range []sessao.Identidade{gestor, importadateste.Atendente(t, pool, tenant)} {
+			if v, err := Ler(t.Context(), pool, quem, termo); !errors.Is(err, acervo.ErrTarefaTravada) || len(v.NoNM)+len(v.NoAcervo) != 0 {
+				t.Errorf("%s: %s leu %+v, %v", termo, quem.Papel, v, err)
+			}
+		}
+	}
+	importadateste.Gravar(t, pool, `UPDATE clientes SET processamento_autorizado = true WHERE tenant_id = $1`, tenant)
+	if v, err := Ler(t.Context(), pool, gestor, "86adx58y4"); err != nil || len(v.NoNM) != 1 {
+		t.Errorf("autorizado de novo: %+v, %v", v, err)
+	}
+}

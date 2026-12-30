@@ -77,9 +77,9 @@ func Ler(ctx context.Context, pool *pgxpool.Pool, quem sessao.Identidade, termo 
 		return Historico{}, err
 	}
 	if len(achadas) > 1 {
-		h := soCandidatos(achadas)
+		h, err := soCandidatos(ctx, pool, quem, achadas)
 		h.Aviso = aviso
-		return h, nil
+		return h, err
 	}
 	l := leitor{pool: pool, quem: quem, cliente: achadas[0].ID, agora: time.Now(), h: Historico{Aviso: aviso}}
 	if err := l.pasta(ctx); err != nil {

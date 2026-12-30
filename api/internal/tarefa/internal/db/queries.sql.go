@@ -13355,7 +13355,7 @@ WITH alvo AS (
     SELECT t.id, 3 FROM tarefas t WHERE t.tenant_id = $1 AND t.id = $3::uuid)
 SELECT t.id, a.caminho::integer AS caminho, t.descricao AS titulo, coalesce(s.nome, t.status)::text AS status, t.prioridade,
        t.prazo, coalesce(e.nome, '')::text AS espaco, coalesce(p.nome, '')::text AS pasta, coalesce(l.nome, '')::text AS lista,
-       t.descricao_rica,
+       t.descricao_rica, t.cliente_id,
        ARRAY(SELECT u.nome FROM tarefas_responsaveis r JOIN usuarios u ON u.tenant_id = r.tenant_id AND u.id = r.usuario_id
              WHERE r.tenant_id = t.tenant_id AND r.tarefa_id = t.id ORDER BY u.nome)::text[] AS responsaveis
 FROM alvo a
@@ -13384,6 +13384,7 @@ type TarefasImportadasPorIDRow struct {
 	Pasta         string
 	Lista         string
 	DescricaoRica []byte
+	ClienteID     pgtype.UUID
 	Responsaveis  []string
 }
 
@@ -13410,6 +13411,7 @@ func (q *Queries) TarefasImportadasPorID(ctx context.Context, arg TarefasImporta
 			&i.Pasta,
 			&i.Lista,
 			&i.DescricaoRica,
+			&i.ClienteID,
 			&i.Responsaveis,
 		); err != nil {
 			return nil, err

@@ -66,10 +66,11 @@ tudo na mesma lista do item 11, com a origem. Falha ao registrar não derruba a 
       falta ou o que está parado, **então** `ver_historico_do_cliente` responde pelo NM: a pasta e quem responde por ela, os últimos fatos em ordem
       (tarefa concluída, comentário, mudança na pasta, pendência resolvida, documento recebido, audiência, andamento), as tarefas abertas com há
       quantos dias estão paradas, as pendências, os documentos que faltam, os prazos e as audiências, cada um com data, quem fez e link.
-      Homônimo: diz os nomes e pergunta qual. Senha anotada sai trocada pelo marcador, como na base. Com o processamento travado (spec 094),
+      Homônimo: diz de cada um o nome, o final do CPF, o advogado e desde quando é cliente, e pergunta qual. Senha anotada sai trocada pelo marcador, como na base. Com o processamento travado (spec 094),
       quem não é da direção recebe só o nome e o aviso. Na voz saem os primeiros itens de cada parte, com o total.
       Perguntar por uma tarefa já concluída mostra que foi concluída, por quem e quando, em vez de "nada encontrado".
     - **14c.** **Dada** uma tarefa, pelo ID do ClickUp ou pelo do NM, `ver_tarefa_clickup` devolve o histórico completo dela, também a que nasceu no NM.
+      A de cliente travado, só para a direção; as listas de tarefas seguem o que cada um já vê na tela de Tarefas.
     - **14d.** Carteira: quantos e quais clientes (pastas ativas), processos ativos e tarefas abertas o escritório tem, com quem responde por cada um
       e o que está sem responsável. Com o nome de alguém da equipe, só o que está com essa pessoa.
 15. Cada número bate com a tela da Controladoria e com o acesso de quem pergunta. Sem nada aberto, diz que não há. Tarefa de espaço privado que a

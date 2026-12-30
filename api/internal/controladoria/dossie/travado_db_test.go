@@ -65,15 +65,19 @@ func TestLer_ProcessamentoTravado(t *testing.T) {
 	}
 }
 
-// Entre homônimos o travado aparece como os outros, só com nome e link, e não restringe o que está liberado.
+// Entre homônimos o travado aparece só com nome e link, e não restringe o que está liberado; a direção vê o que separa os dois.
 func TestLer_TravadoEntreHomonimos(t *testing.T) {
 	c := escritorio(t)
 	liberada := c.id(t, `INSERT INTO clientes (tenant_id, nome) VALUES ($1, 'Maria Souza') RETURNING id`)
 	c.gravar(t, `UPDATE clientes SET processamento_autorizado = false WHERE tenant_id = $1 AND id = $2`, c.maria)
 	atendente := importadateste.Atendente(t, c.pool, c.tenant)
 	bruto, _ := json.Marshal(c.ler(t, atendente, "Maria Souza"))
-	if s := string(bruto); !strings.Contains(s, c.maria.String()) || !strings.Contains(s, liberada.String()) || strings.Count(s, `":`) != 5 {
+	travada := `{"nome":"Maria Souza","link":"` + linkDaPasta + c.maria.String() + `"}`
+	if s := string(bruto); !strings.Contains(s, travada) || !strings.Contains(s, liberada.String()) || strings.Count(s, "clienteDesde") != 1 {
 		t.Errorf("candidatos: %s", s)
+	}
+	if bruto, _ := json.Marshal(c.ler(t, c.admin, "Maria Souza")); strings.Count(string(bruto), "clienteDesde") != 2 || !strings.Contains(string(bruto), `"cpfFinal"`) {
+		t.Errorf("candidatos para a direção: %s", bruto)
 	}
 	h := c.ler(t, atendente, linkDaPasta+liberada.String())
 	bruto, _ = json.Marshal(h)

@@ -42,7 +42,7 @@ const regraDoNM = `Pergunta sobre um cliente (o que foi feito, última providên
 ver_historico_do_cliente com o nome, o CPF ou o número do processo, mesmo com trechos já achados. O que veio dela é o
 estado de hoje no NM; o que veio dos trechos é o histórico exportado do ClickUp: separe os dois na resposta. Diga a data
 e quem fez cada providência. O que vier em naoLido não foi lido: diga isso, nunca que não há nada. Se vierem candidatos,
-diga o nome e o link de cada um e pergunte qual é; escolhido, chame de novo com o link dele. Histórico completo de uma
+diga de cada um o nome, o final do CPF, o advogado, desde quando é cliente e o link, e pergunte qual é; escolhido, chame de novo com o link dele. Histórico completo de uma
 demanda: ver_tarefa_clickup com o idClickUp dela ou, sem ele, com o ID que vem depois de "aberto=" no link.
 Pergunta com ID de tarefa, do ClickUp (ex.: 86adx58y4) ou do NM: chame ver_tarefa_clickup com o ID e responda pelo
 registro dela, que é a tarefa inteira e exata (sem ela, consultar_acervo com o ID literal). O fonteId e o ID do NM não vão

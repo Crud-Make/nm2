@@ -58,6 +58,18 @@ func TestVerTarefa_EscondidaPelaAreaSemAcesso(t *testing.T) {
 	}
 }
 
+// Tarefa de cliente travado: o Caco diz que é da direção, nunca que ela não existe, e o registro sai como negada.
+func TestVerTarefa_ClienteTravado(t *testing.T) {
+	base := func(context.Context, sessao.Identidade, string) (any, error) { return nil, ErrTarefaTravada }
+	var regs []equipe.Registro
+	ctx := equipe.ComRegistro(context.Background(), func(_ context.Context, r equipe.Registro) { regs = append(regs, r) })
+	c := ia.Chamada{ID: "1", Nome: VerTarefaClickUp.Nome, Entrada: []byte(`{"id":"zz99zz99z"}`)}
+	r, ok := chamarVerTarefa(ctx, base, c, pedidoDe(pgtype.UUID{Valid: true}))
+	if ok || !r.Erro || !strings.Contains(r.Conteudo, "só da direção") || len(regs) != 1 || regs[0].Resultado != equipe.ResultadoNegada {
+		t.Fatalf("ok=%v resultado=%+v regs=%+v", ok, r, regs)
+	}
+}
+
 // Entrada que não é um ID do ClickUp é recusada sem consultar o banco.
 func TestVerTarefa_IDInvalidoNaoConsulta(t *testing.T) {
 	chamou := false

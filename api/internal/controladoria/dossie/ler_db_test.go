@@ -128,15 +128,20 @@ func TestLer_AchaAPasta(t *testing.T) {
 	}
 }
 
-// Homônimos: só o nome e o link de cada um; o link escolhido abre a pasta certa.
+// Homônimos: de cada um, o nome, o que separa os dois e o link; o link escolhido abre a pasta certa.
 func TestLer_Homonimos(t *testing.T) {
 	c := escritorio(t)
 	c.comHistorico(t)
-	outra := c.id(t, `INSERT INTO clientes (tenant_id, nome) VALUES ($1, 'Maria Souza') RETURNING id`)
+	outra := c.id(t, `INSERT INTO clientes (tenant_id, nome, cpf_cnpj, advogado_id, criado_em)
+		SELECT $1, 'Maria Souza', '111.444.777-35', id, '2026-03-02 12:00-03' FROM usuarios WHERE tenant_id = $1 AND id = $2 RETURNING id`, c.admin.UsuarioID)
 	h := c.ler(t, c.admin, "Maria Souza")
 	bruto, _ := json.Marshal(h)
-	if len(h.Candidatos) != 2 || h.Pasta != nil || h.MaisCandidatos || strings.Count(string(bruto), `":`) != 5 {
+	i := slices.IndexFunc(h.Candidatos, func(k Candidato) bool { return k.Link == "/controladoria/"+outra.String() })
+	if len(h.Candidatos) != 2 || h.Pasta != nil || h.MaisCandidatos || i < 0 || strings.Contains(string(bruto), "111") {
 		t.Fatalf("homônimos: %s", bruto)
+	}
+	if k := h.Candidatos[i]; k.CPFFinal != "7735" || k.Advogado == "" || k.ClienteDesde != "02/03/2026" || k == h.Candidatos[1-i] {
+		t.Errorf("o que separa os dois: %+v", h.Candidatos)
 	}
 	h = c.ler(t, c.admin, "/controladoria/"+outra.String())
 	if h.Pasta == nil || h.UltimaProvidencia != nil || h.Feito.Total != 0 || h.TarefasAbertas.Total != 0 || h.Pendencias.Total != 0 ||
@@ -157,7 +162,7 @@ func TestLer_NomeParecido(t *testing.T) {
 	}
 	c.gravar(t, `INSERT INTO clientes (tenant_id, nome) VALUES ($1, 'Mariah Souza Lima')`)
 	h := c.ler(t, c.admin, "Maria Sousa")
-	if len(h.Candidatos) != 2 || h.Pasta != nil || !strings.HasSuffix(h.Aviso, "Qual deles é o certo?") {
+	if len(h.Candidatos) != 2 || h.Pasta != nil || !strings.HasSuffix(h.Aviso, "Qual deles é o certo?") || h.Candidatos[0].ClienteDesde == "" {
 		t.Errorf("dois parecidos: %+v", h)
 	}
 }

@@ -32,6 +32,9 @@ type TarefaPorIDBase func(ctx context.Context, quem sessao.Identidade, id string
 // ErrTarefaNaoEncontrada é o ID que não está no NM nem no acervo do tenant.
 var ErrTarefaNaoEncontrada = errors.New("acervo: tarefa não encontrada no NM nem no acervo")
 
+// ErrTarefaTravada é a tarefa de cliente com processamento travado, pedida por quem não é da direção.
+var ErrTarefaTravada = errors.New("acervo: tarefa de cliente com processamento travado")
+
 // ErrTarefaSemAcesso é a tarefa que só está em fonte de área que quem pede não tem (spec 092, regra 1).
 var ErrTarefaSemAcesso = errors.New("acervo: tarefa só em fonte sem acesso")
 
@@ -63,6 +66,10 @@ func chamarVerTarefa(ctx context.Context, base TarefaPorIDBase, c ia.Chamada, p 
 	if errors.Is(err, ErrTarefaSemAcesso) {            // nada do conteúdo nem da fonte
 		equipe.Negar(ctx, c.Nome, equipe.MotivoSemAcesso, nil)
 		return ia.Resultado{Conteudo: "Sem acesso: a tarefa " + id + " está em material de uma área que você não tem.", Erro: true}, false
+	}
+	if errors.Is(err, ErrTarefaTravada) {
+		equipe.Negar(ctx, c.Nome, equipe.MotivoSemAcesso, nil)
+		return ia.Resultado{Conteudo: "A tarefa " + id + " é de um cliente com processamento travado: o histórico dela é só da direção. Diga isso; não diga que ela não existe.", Erro: true}, false
 	}
 	if errors.Is(err, ErrTarefaNaoEncontrada) {
 		naoAchada := map[string]string{"id": id, "resultado": "tarefa " + id + " não encontrada no NM nem no acervo"}

@@ -506,6 +506,13 @@ RETURNING id, nome;
 -- Os clientes da pasta ficam sem pasta pelo ON DELETE SET NULL (spec 092, critério 4).
 DELETE FROM grupos_clientes WHERE tenant_id = @tenant_id AND id = @id;
 
+-- name: DadosDosCandidatos :many
+-- Spec 115, item 14b: o que separa os homônimos. A linha do cliente travado só vem para a direção (spec 094).
+SELECT c.id, coalesce(c.cpf_cnpj, '')::text AS cpf, c.criado_em, coalesce(u.nome, '')::text AS advogado
+FROM clientes c
+LEFT JOIN usuarios u ON u.tenant_id = c.tenant_id AND u.id = c.advogado_id
+WHERE c.tenant_id = @tenant_id AND c.id = ANY(@ids::uuid[]) AND (c.processamento_autorizado OR @direcao::boolean);
+
 -- name: ClientesTravados :many
 -- Spec 094: clientes com o processamento travado, arquivados inclusive (o histórico deles segue restrito ao admin).
 SELECT id FROM clientes WHERE tenant_id = @tenant_id AND NOT processamento_autorizado ORDER BY id;

@@ -566,6 +566,52 @@ func (q *Queries) CriarModeloBarema(ctx context.Context, arg CriarModeloBaremaPa
 	return i, err
 }
 
+const dadosDosCandidatos = `-- name: DadosDosCandidatos :many
+SELECT c.id, coalesce(c.cpf_cnpj, '')::text AS cpf, c.criado_em, coalesce(u.nome, '')::text AS advogado
+FROM clientes c
+LEFT JOIN usuarios u ON u.tenant_id = c.tenant_id AND u.id = c.advogado_id
+WHERE c.tenant_id = $1 AND c.id = ANY($2::uuid[]) AND (c.processamento_autorizado OR $3::boolean)
+`
+
+type DadosDosCandidatosParams struct {
+	TenantID pgtype.UUID
+	Ids      []pgtype.UUID
+	Direcao  bool
+}
+
+type DadosDosCandidatosRow struct {
+	ID       pgtype.UUID
+	Cpf      string
+	CriadoEm pgtype.Timestamptz
+	Advogado string
+}
+
+// Spec 115, item 14b: o que separa os homônimos. A linha do cliente travado só vem para a direção (spec 094).
+func (q *Queries) DadosDosCandidatos(ctx context.Context, arg DadosDosCandidatosParams) ([]DadosDosCandidatosRow, error) {
+	rows, err := q.db.Query(ctx, dadosDosCandidatos, arg.TenantID, arg.Ids, arg.Direcao)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []DadosDosCandidatosRow
+	for rows.Next() {
+		var i DadosDosCandidatosRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Cpf,
+			&i.CriadoEm,
+			&i.Advogado,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const definirProcessoAnexo = `-- name: DefinirProcessoAnexo :execrows
 UPDATE anexos_cliente a SET processo_id = $1::uuid
 WHERE a.tenant_id = $2 AND a.cliente_id = $3 AND a.id = $4

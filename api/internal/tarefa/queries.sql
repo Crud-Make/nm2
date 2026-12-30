@@ -3795,7 +3795,7 @@ WITH alvo AS (
     SELECT t.id, 3 FROM tarefas t WHERE t.tenant_id = @tenant_id AND t.id = sqlc.narg(id_no_nm)::uuid)
 SELECT t.id, a.caminho::integer AS caminho, t.descricao AS titulo, coalesce(s.nome, t.status)::text AS status, t.prioridade,
        t.prazo, coalesce(e.nome, '')::text AS espaco, coalesce(p.nome, '')::text AS pasta, coalesce(l.nome, '')::text AS lista,
-       t.descricao_rica,
+       t.descricao_rica, t.cliente_id,
        ARRAY(SELECT u.nome FROM tarefas_responsaveis r JOIN usuarios u ON u.tenant_id = r.tenant_id AND u.id = r.usuario_id
              WHERE r.tenant_id = t.tenant_id AND r.tarefa_id = t.id ORDER BY u.nome)::text[] AS responsaveis
 FROM alvo a

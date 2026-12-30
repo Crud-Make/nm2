@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -14,7 +15,9 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/Crud-Make/nm2/api/internal/agente/acervo"
 	"github.com/Crud-Make/nm2/api/internal/conhecimento"
+	"github.com/Crud-Make/nm2/api/internal/controladoria"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 	"github.com/Crud-Make/nm2/api/internal/tarefa"
 	"github.com/Crud-Make/nm2/api/internal/tarefa/internal/db"
@@ -110,6 +113,12 @@ func tarefasNoNM(ctx context.Context, pool *pgxpool.Pool, quem sessao.Identidade
 	if err != nil {
 		return nil, fmt.Errorf("tarefa no NM: %w", err)
 	}
+	var travados []pgtype.UUID
+	if quem.Papel != sessao.Admin { // o histórico do cliente travado é só da direção (spec 094, decisão 1 de 20/12/2026)
+		if travados, err = controladoria.ClientesTravados(ctx, pool, quem.TenantID); err != nil {
+			return nil, fmt.Errorf("clientes travados: %w", err)
+		}
+	}
 	var visiveis []tarefaNoNM
 	for _, l := range linhas {
 		err := tarefa.ConferirVisivel(ctx, pool, quem, l.ID)
@@ -118,6 +127,9 @@ func tarefasNoNM(ctx context.Context, pool *pgxpool.Pool, quem sessao.Identidade
 		}
 		if err != nil {
 			return nil, fmt.Errorf("tarefa no NM: %w", err)
+		}
+		if l.ClienteID.Valid && slices.Contains(travados, l.ClienteID) {
+			return nil, acervo.ErrTarefaTravada
 		}
 		t := tarefaNoNM{Origem: origensNoNM[l.Caminho], Titulo: l.Titulo, Status: l.Status, Prioridade: l.Prioridade,
 			Prazo: tarefa.Instante(l.Prazo), Espaco: l.Espaco, Pasta: l.Pasta, Lista: l.Lista, Responsaveis: l.Responsaveis,
