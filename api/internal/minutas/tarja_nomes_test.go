@@ -92,7 +92,7 @@ func TestTermoDoRegistro(t *testing.T) {
 		}
 	}
 	longo := strings.Repeat("a cliente quiteria quixaba trabalhou na roça e pede aposentadoria rural ", 4)
-	if fica := TermoDoRegistro(longo, cadastroDoTeste); strings.Contains(fica, "quixaba") || len([]rune(fica)) > maxRunasTema {
+	if fica := TermoDoRegistro(longo, cadastroDoTeste); strings.Contains(fica, "quixaba") || len([]rune(fica)) > MaxRunasTema {
 		t.Errorf("termo longo ficou %q", fica)
 	}
 }

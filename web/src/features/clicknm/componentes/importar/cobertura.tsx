@@ -47,7 +47,7 @@ export function Cobertura({ itens, noCaco, foraDaConta }: Props) {
       <p className="text-[13px] text-muted-foreground">
         {noCaco
           ? "A última rodada levou à memória do Caco o histórico e os anexos das tarefas de cliente com processamento autorizado, e os Docs novos ou mudados. O que é de espaço fechado no NM não foi."
-          : "Nada disto foi levado à memória do Caco. Ele lê direto do NM as tarefas que a pessoa pode ver, com subtarefas, comentários, checklists e histórico."}
+          : "A última rodada não levou nada à memória do Caco. Ele lê direto do NM as tarefas que a pessoa pode ver, com subtarefas, comentários, checklists e histórico."}
       </p>
     </section>
   );

@@ -6,12 +6,14 @@ import (
 	"fmt"
 	"log/slog"
 	"time"
+	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Crud-Make/nm2/api/internal/agente/leis"
+	"github.com/Crud-Make/nm2/api/internal/conhecimento"
 	"github.com/Crud-Make/nm2/api/internal/minutas"
 	"github.com/Crud-Make/nm2/api/internal/orquestrador/internal/db"
 	"github.com/Crud-Make/nm2/api/internal/orquestrador/pesquisas"
@@ -58,6 +60,9 @@ func (n NomesComPalavra) TemaLimpo(ctx context.Context, tenant pgtype.UUID, text
 
 // TemaOuRecusa é o TemaLimpo que diz por que o texto não sai (spec 116, item 14): minutas.TemaComDado ou TemaSemAssunto.
 func (n NomesComPalavra) TemaOuRecusa(ctx context.Context, tenant pgtype.UUID, texto, conversa string) (tema, recusa string, err error) {
+	if utf8.RuneCountInString(texto) > minutas.MaxRunasTema { // comprida, a pergunta conta o caso: vai o tema que o classificador tirou dela
+		texto = cmp.Or(conhecimento.TemaDaPergunta(ctx), texto)
+	}
 	nomes, err := n(ctx, tenant, minutas.PalavrasDoTema(texto))
 	if err != nil {
 		return "", "", fmt.Errorf("nomes do escritório: %w", err)
@@ -67,7 +72,7 @@ func (n NomesComPalavra) TemaOuRecusa(ctx context.Context, tenant pgtype.UUID, t
 		return tema, "", nil
 	}
 	_, recusa = minutas.LimparTema(texto, conversa, nomes)
-	return "", cmp.Or(recusa, minutas.TemaComDado), nil // barrado só pelo tamanho: o texto comprido conta o caso
+	return "", cmp.Or(recusa, minutas.TemaSemAssunto), nil // barrado só pelo tamanho: não há tema separado do caso
 }
 
 // ComInternet liga a pesquisa na internet (spec 107); sem ela, o tema do classificador é ignorado.

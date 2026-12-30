@@ -298,7 +298,7 @@ describe("cobertura da importação concluída (spec 102, cenário 19)", () => {
   ];
 
   it.each([
-    [undefined, /^Nada disto foi levado à memória do Caco\. Ele lê direto do NM as tarefas/],
+    [undefined, /^A última rodada não levou nada à memória do Caco\. Ele lê direto do NM as tarefas/],
     [true, /^A última rodada levou à memória do Caco o histórico e os anexos/],
   ])("com indexarNoCaco %s, conta por tipo e diz se foi ao Caco", async (indexarNoCaco, frase) => {
     await abrirConcluida({ cobertura, ...(indexarNoCaco && { indexarNoCaco }) });

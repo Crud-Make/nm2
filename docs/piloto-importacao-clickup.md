@@ -32,6 +32,9 @@ Anexe também nela um arquivo acima de 100 MB, que não pode sumir do relatório
 
 No comentário da outra tarefa, escreva `Acesso do portal, senha: Teste@123`. A senha é inventada: serve para provar que ela não entra no NM.
 
+Nessa mesma tarefa, crie a checklist `Documentos` com o item `Identidade` e, arrastado para dentro dele, o item `Cópia do verso`. Se o seu ClickUp
+tem **Teams**, ponha também uma equipe em que você está como responsável da tarefa.
+
 O histórico de status só vem com o recurso ligado no ClickUp: Settings → ClickApps → **Total time in Status** (plano Business ou acima).
 
 ## 2. Subir
@@ -83,7 +86,7 @@ Em **Controladoria** → **Novo cliente**, cadastre um cliente inventado chamado
 | 3 | Entre como gestor e como membro | os dois veem o espaço e as tarefas | |
 | 4 | Entre como convidado; procure o título de uma tarefa importada na busca do topo e abra o link direto dela | não vê o espaço, a busca não acha, o link não abre | |
 | 5 | Como convidado, pergunte ao Caco por essa tarefa | o Caco não mostra | |
-| 6 | **Trazer o que mudou** sem mexer em nada | 0 novos e 0 a atualizar | |
+| 6 | **Trazer o que mudou** sem mexer em nada → **Importar agora** | na contagem, 0 novos e 0 a atualizar; depois de importar, nada mudou no NM | |
 | 7 | Mude o título de uma tarefa no ClickUp **e** no NM → **Trazer o que mudou** → **Importar agora** | aparece o conflito com os dois títulos; o do NM fica | |
 | 8 | Mude outra tarefa só no ClickUp e repita | ela atualiza no NM | |
 | 9 | No relatório, veja **Pastas dos clientes** | a tarefa `Cliente Teste NM` ligada ao cliente; o anexo e os Docs `Modelo`, `Só meu` e `Avulso` contados como retidos, porque o espaço nasce fechado; nada na pasta do cliente. Em **O que fica de fora**, o link do `Reservado` abre o Doc no ClickUp | |
@@ -95,8 +98,11 @@ Em **Controladoria** → **Novo cliente**, cadastre um cliente inventado chamado
 | 15 | **Trazer o que mudou** → **Importar agora**, sem mexer em nada | o anexo grande continua em **O que fica de fora** e em **Não importados** | |
 | 16 | Em **Cobertura**, compare "Já vieram" com o que há no `Teste NM` | os números batem; "De fora" tem o anexo grande e os privados; a frase diz que nada foi à memória do Caco | |
 | 17 | Abra uma tarefa importada e clique em **Abrir no ClickUp** | abre a mesma tarefa no ClickUp | |
+| 18 | Abra a checklist `Documentos` na tarefa do comentário | `Cópia do verso` está embaixo de `Identidade`, uma vez só | |
+| 19 | Veja os responsáveis dessa tarefa (sem Teams no ClickUp, anote "não testado") | você está entre eles; se o ClickUp não disser quem é da equipe, **Não importados** traz a equipe com o link da tarefa | |
+| 20 | No ClickUp, arquive a tarefa que você mudou no passo 8 → **Reler tudo** → **Importar agora** | ela sai da lista no NM, a busca do topo ainda a acha, uma vez só, e nenhuma outra tarefa sumiu das listas | |
 
-A contagem não inclui os Docs nem as ligações às pastas dos clientes: eles só aparecem no relatório, depois de importar.
+A contagem não inclui os Docs, as checklists nem as ligações às pastas dos clientes: eles só aparecem no relatório, depois de importar.
 
 A data em que a tarefa foi concluída no ClickUp só aparece no histórico do cliente que o Caco lê; no piloto ela não é conferida, só pelos testes automáticos.
 
@@ -120,7 +126,7 @@ Sem nome de cliente, título de tarefa, print com dado real nem token:
 
 ```
 Commit testado (git rev-parse --short HEAD):
-Teste NM, passos 1 a 17 (ok / falhou / não testado):
+Teste NM, passos 1 a 20 (ok / falhou / não testado):
 Espaço real: novos ___  bloqueados ___  pendentes ___  importados ___
 Tempo da contagem: ___ min para ___ tarefas
 Convidado sem acesso viu algo? (sim / não)

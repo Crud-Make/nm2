@@ -32,7 +32,7 @@ const RESULTADO_DA_CONSULTA: Record<CacoPesquisa["resultado"], string> = {
 
 const MOTIVO: Record<NonNullable<CacoPesquisa["motivo"]>, string> = {
   dado_do_escritorio: "O assunto trazia, ou podia trazer, dado do escritório ou de cliente",
-  sem_assunto: "Sem os dados pessoais, não sobrou assunto para pesquisar",
+  sem_assunto: "Não deu para tirar do texto um assunto público para pesquisar",
   limite: "O limite de pesquisas do escritório foi atingido",
   falha: "Deu erro antes de a pesquisa sair",
 };

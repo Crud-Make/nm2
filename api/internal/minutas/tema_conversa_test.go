@@ -88,7 +88,7 @@ func TestLimparTema_LongoSoComPalavraPublica(t *testing.T) {
 			t.Errorf("LimparTema(%q) = %q, %q; quer %q", tema, got, recusa, quer)
 		}
 	}
-	if got, _ := LimparTema(strings.Join(slices.Sorted(maps.Keys(comuns)), " "), "", nil); utf8.RuneCountInString(got) > maxRunasTema || got == "" {
+	if got, _ := LimparTema(strings.Join(slices.Sorted(maps.Keys(comuns)), " "), "", nil); utf8.RuneCountInString(got) > MaxRunasTema || got == "" {
 		t.Errorf("passou do teto: %q", got)
 	}
 }

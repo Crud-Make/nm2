@@ -72,6 +72,7 @@ func TestTrocarSoltos(t *testing.T) {
 		"| Senha GOV | teste2030 | ok |":                              "| Senha GOV | " + Marca + " | ok |",
 		"MEU INSS: Fulano2030@":                                       "MEU INSS: " + Marca,
 		"Meu INSS: fulano2030":                                        "Meu INSS: " + Marca,
+		"Senhas: Meu INSS fulano-123, PJe Teste2030":                  "Senhas: Meu INSS " + Marca + ", PJe " + Marca,
 		"000.000.000-00 / fulano2030 ok":                              "000.000.000-00 / " + Marca + " ok",
 		"000.000.000-00  \nFu12345678.":                               "000.000.000-00  \n" + Marca + ".",
 		"```text\nfulano123  \n+55 71 90000-0000\n```":                "```text\n" + Marca + "  \n+55 71 90000-0000\n```",
@@ -81,6 +82,7 @@ func TestTrocarSoltos(t *testing.T) {
 		"000.000.000-00\nRg:00.000.000-0":                             "000.000.000-00\nRg:00.000.000-0",
 		"000.000.000-00 fulano2030@exemplo.com":                       "000.000.000-00 fulano2030@exemplo.com",
 		"```\nContrato2024\nlista: `fulano123`":                       "```\nContrato2024\nlista: `fulano123`",
+		"PIN: INSS 4321":                                              "PIN: INSS " + Marca,
 		"PIN - 4321":                                                  "PIN: " + Marca,
 		"senha - 1234":                                                "senha: " + Marca,
 		"| Recuperar senha | Ana | 12345678 |":                        "| Recuperar senha | Ana | 12345678 |",
@@ -114,6 +116,27 @@ func TestTrocarSoltos(t *testing.T) {
 		}
 		if Trocar(got) != got {
 			t.Errorf("não idempotente em %q: %q", got, Trocar(got))
+		}
+	}
+}
+
+// Quem responde "qual a senha?" escreve só ela, ou "é X"; a mesma palavra respondendo a outra pergunta fica.
+func TestTrocarResposta(t *testing.T) {
+	const senha = "abacate-123"
+	for _, resposta := range []string{"X", "É X", "agora é X", "É X, tudo minúsculo", "Resposta: É X"} {
+		dita := strings.Replace(resposta, "X", senha, 1)
+		for _, pergunta := range []string{"Qual a senha do portal?", "qual a senha\ndo portal:", "Senha do INSS da Maria"} {
+			if got := TrocarResposta(pergunta, dita); got != strings.Replace(resposta, "X", Marca, 1) {
+				t.Errorf("%q / %q = %q", pergunta, dita, got)
+			}
+		}
+		if got := TrocarResposta("Qual o apelido da pasta?", dita); got != dita {
+			t.Errorf("sem falar de senha: %q = %q", dita, got)
+		}
+	}
+	for _, resposta := range []string{"É segunda-feira, às 14h", "É com o Pedro, ramal 2030", "Foi 15/12, sem resposta", "É nível-prata", ""} {
+		if got := TrocarResposta("Quem tem a senha do portal?", resposta); got != resposta {
+			t.Errorf("não é senha: %q = %q", resposta, got)
 		}
 	}
 }

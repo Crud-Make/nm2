@@ -24,6 +24,7 @@ type Reformulacao struct {
 	continuada bool // há conversa antes: a pergunta pode depender dela
 	textos     []string
 	completa   string
+	tema       string
 	quando     time.Time
 	espera     time.Duration // só a goroutine da busca lê e grava
 }
@@ -37,9 +38,10 @@ func ComReformulacao(ctx context.Context, continuada bool) (context.Context, *Re
 	return context.WithValue(ctx, chaveReformulacao{}, r), r
 }
 
-// Entregar solta a busca com os textos; completa é a pergunta por inteiro quando ela depende da conversa, ou vazia.
-func (r *Reformulacao) Entregar(completa string, textos []string) {
-	r.completa, r.textos, r.quando = completa, textos, time.Now()
+// Entregar solta a busca com os textos; completa é a pergunta por inteiro quando ela depende da conversa, e tema, o assunto
+// público dela; vazios quando não há.
+func (r *Reformulacao) Entregar(completa, tema string, textos []string) {
+	r.completa, r.tema, r.textos, r.quando = completa, tema, textos, time.Now()
 	close(r.chegou)
 }
 
@@ -71,6 +73,20 @@ func PerguntaCompleta(ctx context.Context, pergunta string) string {
 		return cmp.Or(r.completa, pergunta)
 	case <-ctx.Done():
 		return pergunta
+	}
+}
+
+// TemaDaPergunta espera o assunto público que o classificador tirou da pergunta, ainda sem a limpeza; vazio quando não há.
+func TemaDaPergunta(ctx context.Context) string {
+	r := reformulacaoDe(ctx)
+	if r == nil {
+		return ""
+	}
+	select {
+	case <-r.chegou:
+		return r.tema
+	case <-ctx.Done():
+		return ""
 	}
 }
 

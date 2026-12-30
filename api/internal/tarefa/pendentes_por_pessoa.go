@@ -19,7 +19,7 @@ type Aberta struct {
 	Prazo         *time.Time
 	Fatal         bool // a regra do painel: prazo vencido ou em até 48 h
 	CriadaEm      time.Time
-	MovidaEm      time.Time // último comentário ou mudança; a importação e o sistema não contam (spec 115)
+	MovidaEm      time.Time // a última coisa feita nela ou nas subtarefas; a importação e o sistema não contam (specs 115 e 116)
 	Prioridade    string
 	Responsaveis  []pgtype.UUID
 }
@@ -58,6 +58,7 @@ func AbertasComResponsaveis(ctx context.Context, b Banco, quem sessao.Identidade
 // TarefaConcluida é uma tarefa já feita (spec 115, seção C); ConcluidaPor é nulo na importada e na que o sistema concluiu.
 type TarefaConcluida struct {
 	ID, ConcluidaPor pgtype.UUID
+	ClienteID        pgtype.UUID
 	Descricao        string
 	ClienteNome      string
 	ConcluidaEm      time.Time
@@ -74,7 +75,7 @@ func ConcluidasComResponsaveis(ctx context.Context, b Banco, quem sessao.Identid
 	}
 	out := make([]TarefaConcluida, len(linhas))
 	for i, l := range linhas {
-		out[i] = TarefaConcluida{ID: l.ID, ConcluidaPor: l.ConcluidaPor, Descricao: l.Descricao, ClienteNome: l.ClienteNome.String,
+		out[i] = TarefaConcluida{ID: l.ID, ConcluidaPor: l.ConcluidaPor, ClienteID: l.ClienteID, Descricao: l.Descricao, ClienteNome: l.ClienteNome.String,
 			ConcluidaEm: l.ConcluidaEm.Time, Responsaveis: l.Responsaveis}
 	}
 	return out, nil

@@ -16,7 +16,7 @@ const (
 	linkDaAudiencia = "/audiencias/"
 )
 
-// Tarefa é uma tarefa aberta; DiasParada conta desde o último comentário ou mudança.
+// Tarefa é uma tarefa aberta; DiasParada conta desde a última coisa feita nela ou nas subtarefas (tarefa.Aberta.MovidaEm).
 type Tarefa struct {
 	Titulo       string   `json:"titulo"`
 	Responsaveis []string `json:"responsaveis,omitempty"`

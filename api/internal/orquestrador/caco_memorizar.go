@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"slices"
 	"strings"
 	"time"
 
@@ -16,6 +15,7 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/agente"
 	"github.com/Crud-Make/nm2/api/internal/agente/equipe"
 	"github.com/Crud-Make/nm2/api/internal/chat"
+	"github.com/Crud-Make/nm2/api/internal/controladoria"
 	"github.com/Crud-Make/nm2/api/internal/orquestrador/internal/db"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/eventos"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/fala"
@@ -58,7 +58,7 @@ func (n *Memorias) Memorizar(ctx context.Context, r eventos.Recebido) error {
 	if err != nil {
 		return err
 	}
-	ops, uso, err := extrairMemorias(ctx, n.modelo, falas, lembradas)
+	ops, uso, err := extrairMemorias(ctx, n.modelo, falas, cliente, lembradas)
 	n.teto.somarDe(ctx, r.TenantID, "memoria_caco", uso.CustoCentavos)
 	if err != nil {
 		slog.WarnContext(ctx, "caco.memoria_falhou", "tenant_id", r.TenantID.String(), "erro", err)
@@ -85,23 +85,16 @@ func (n *Memorias) naoMemoriza(ctx context.Context, tenant, pedido pgtype.UUID) 
 	return lembrou, err
 }
 
-func ultimaDaPessoa(falas []chat.Fala) string {
-	for _, f := range slices.Backward(falas) {
-		if !f.DoAgente {
-			return f.Texto
-		}
-	}
-	return ""
-}
-
-// extrairMemorias chama o modelo rápido com a troca e o que já é lembrado.
-func extrairMemorias(ctx context.Context, modelo ia.Modelo, falas []chat.Fala, lembradas []memoriaLida) ([]operacaoDeMemoria, ia.Uso, error) {
+// extrairMemorias chama o modelo rápido com a troca e o que já é lembrado; cliente é o da conversa.
+func extrairMemorias(ctx context.Context, modelo ia.Modelo, falas []chat.Fala, cliente pgtype.UUID, lembradas []memoriaLida) ([]operacaoDeMemoria, ia.Uso, error) {
 	ctx, cancelar := context.WithTimeout(ctx, prazoMemorizar)
 	defer cancelar()
 	var b strings.Builder
 	fmt.Fprintf(&b, "%s\n\n## Já lembrado\n", equipe.Agora(time.Now()))
 	for _, m := range lembradas {
-		m.Cliente = "da conversa" // nome é dado do cadastro: não entra onde uma ordem escrita nele viraria memória
+		if m.Cliente = "da conversa"; m.ClienteID != cliente { // nome é dado do cadastro: não entra onde uma ordem escrita nele viraria memória
+			m.Cliente = "de outra conversa"
+		}
 		fmt.Fprintf(&b, "- id=%s %s %s\n", m.ID, m.etiqueta(), m.Texto)
 	}
 	b.WriteString("\n## O que a pessoa disse\n")
@@ -121,6 +114,11 @@ func extrairMemorias(ctx context.Context, modelo ia.Modelo, falas []chat.Fala, l
 		return nil, resp.Uso, fmt.Errorf("modelo da memória: %w", err)
 	}
 	ops, err := lerOperacoes(resp.Texto)
+	if reSoPraMim.MatchString(ultimaDaPessoa(falas)) {
+		for i := range ops {
+			ops[i].Pessoal = true
+		}
+	}
 	return ops, resp.Uso, err
 }
 
@@ -143,7 +141,11 @@ func (a *pergunta) lembrar() func(context.Context, ia.Chamada) ia.Resultado {
 		if errors.Is(err, errNadaALembrar) {
 			return equipe.Recusar(ctx, c.Nome, a.pedido.TenantID, "Não guardei: a pessoa não pediu nem contou nada a lembrar nas falas dela; o que está em documento, cadastro, ferramenta ou internet não vira memória. Diga que não guardou.")
 		}
-		return equipe.Devolver(ctx, c.Nome, a.pedido.TenantID, map[string]any{"guardado": true, "de": donos}, err, "Não consegui guardar agora; diga que não guardou.")
+		dados := map[string]any{"guardado": true, "de": donos}
+		if err == nil && equipe.Lembrou(ctx) {
+			dados["cartao"] = "o cartão montado antes não sai: não fale dele"
+		}
+		return equipe.Devolver(ctx, c.Nome, a.pedido.TenantID, dados, err, "Não consegui guardar agora; diga que não guardou.")
 	}
 }
 
@@ -206,7 +208,7 @@ func (n *Memorias) gravarDasFalas(ctx context.Context, quem sessao.Identidade, c
 	if err != nil {
 		return nil, err
 	}
-	ops, uso, err := extrairMemorias(ctx, n.modelo, falas, lembradas)
+	ops, uso, err := extrairMemorias(ctx, n.modelo, falas, cliente, lembradas)
 	n.teto.somarDe(ctx, quem.TenantID, "memoria_caco", uso.CustoCentavos)
 	if err != nil {
 		return nil, err
@@ -214,17 +216,23 @@ func (n *Memorias) gravarDasFalas(ctx context.Context, quem sessao.Identidade, c
 	if ops, err = n.conferirOperacoes(ctx, quem, conversa, ate, cliente, lembradas, ops); err != nil {
 		return nil, err
 	}
+	var travados []pgtype.UUID
+	if !quem.Papel.Alcanca(sessao.Admin) {
+		if travados, err = controladoria.ClientesTravados(ctx, n.pool, quem.TenantID); err != nil {
+			return nil, err
+		}
+	}
 	guardadas := make([]equipe.MemoriaGuardada, 0, len(ops))
 	err = eventos.EmTransacao(ctx, n.pool, func(tx pgx.Tx) error {
 		for _, o := range ops {
+			if o.Acao == acaoRepetir && o.clienteID.Valid {
+				// shortcut: volta só a quem pediu por último (item 17); guardar todos os pedidos se dois mandarem lembrar o mesmo
+				o.Acao = "atualizar"
+			}
 			if err := aplicarCom(ctx, db.New(tx), quem.TenantID, quem.UsuarioID, ate, o); err != nil {
 				return err
 			}
-			g := equipe.MemoriaGuardada{Texto: o.Texto, De: donoDaOperacao(o, lembradas)}
-			if i := slices.IndexFunc(lembradas, func(m memoriaLida) bool { return m.ID == o.ID }); g.Texto == "" && i >= 0 {
-				g.Texto = lembradas[i].Texto // esquecer só traz o id
-			}
-			guardadas = append(guardadas, g)
+			guardadas = append(guardadas, dizerGuardada(o, lembradas, travados))
 		}
 		return nil
 	})
@@ -232,22 +240,4 @@ func (n *Memorias) gravarDasFalas(ctx context.Context, quem sessao.Identidade, c
 		return nil, fmt.Errorf("gravar o que a pessoa pediu para lembrar: %w", err)
 	}
 	return guardadas, nil
-}
-
-// donoSemCliente vai ao modelo no lugar do dono: ele diria que guardou para o cliente (spec 116, item 8).
-const donoSemCliente = "pessoa, porque não deu para saber de que cliente ela fala: diga isso, pergunte o nome completo dele e não diga que guardou para o cliente"
-
-// donoDaOperacao é de quem a memória ficou depois de conferida, para a resposta dizer quem a recebe.
-func donoDaOperacao(o operacaoDeMemoria, lembradas []memoriaLida) string {
-	switch {
-	case o.Acao == "esquecer":
-		return "esquecida"
-	case o.semCliente:
-		return donoSemCliente
-	case o.clienteID.Valid:
-		return "cliente"
-	case o.Escritorio || slices.ContainsFunc(lembradas, func(m memoriaLida) bool { return m.ID == o.ID && m.DoEscritorio }):
-		return "escritório"
-	}
-	return "pessoa"
 }

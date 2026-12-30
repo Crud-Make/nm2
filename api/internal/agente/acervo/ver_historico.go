@@ -19,9 +19,12 @@ var VerHistoricoDoCliente = ia.Ferramenta{
 	Nivel: 1,
 	Nome:  "ver_historico_do_cliente",
 	Descricao: "Lê o que o NM tem hoje de UM cliente: a pasta (situação, advogado, estagiário), a última providência, o que já foi " +
-		"feito com data, quem fez e link, as tarefas abertas com os responsáveis e há quantos dias cada uma está parada, as " +
+		"feito com data, quem fez e link (tarefa concluída, comentário, mudança de status, item de checklist marcado, andamento), as " +
+		"tarefas abertas com os responsáveis e há quantos dias cada uma está parada, as " +
 		"pendências, os documentos que faltam, os itens de checklist por fazer nas tarefas abertas (no ClickUp, é neles que fica o " +
 		"documento que falta), os prazos (faltamDias negativo é vencido), as próximas audiências e os processos. " +
+		"tarefasSemPasta, quando vem, são tarefas que trazem o nome completo dele e que ninguém ligou à pasta: conte-as à parte, diga " +
+		"que ninguém as ligou e que podem ser de outra pessoa com o mesmo nome, e nunca que não há nada; " +
 		"total 0 é que não há nada; foraDaLista é quantos itens não couberam; naoLido é o que não deu para ler agora, e " +
 		"\"feito (x)\" nele é o feito que veio sem x. pasta.restrito é cliente com processamento travado: repita o aviso, nunca " +
 		"diga que não há histórico; pasta.processamentoTravado é a direção vendo um cliente travado: diga que ele está. Mais de " +

@@ -105,11 +105,30 @@ func TestLer_ConclusaoDoClickUpEProvidencia(t *testing.T) {
 		INSERT INTO tarefas_historico (tenant_id, tarefa_id, campo, depois, fonte, em)
 		SELECT $1, id, 'status', '"concluida"', 'sistema', '2026-12-02T13:00:00Z' FROM t`, c.maria)
 	h := c.ler(t, c.admin, "Maria Souza")
-	if u := h.UltimaProvidencia; u == nil || u.Quando != "01/04/2026 10:00" || u.Quem != "" || u.OQue != "Protocolar recurso (concluída no ClickUp, que não diz por quem)" {
+	if u := h.UltimaProvidencia; u == nil || u.Quando != "01/04/2026 10:00" || u.Quem != "" || u.OQue != "Protocolar recurso (no ClickUp, que não diz por quem)" {
 		t.Errorf("última providência: %+v", u)
 	}
 	if f := h.Feito.Itens[0]; f.IDClickUp != "86semdata" || !strings.Contains(f.OQue, "a data é a da importação") {
 		t.Errorf("sem data no ClickUp: %+v", f)
+	}
+}
+
+// Spec 102, cenário 14: a passagem de status do ClickUp (pessoa sem autor) é providência com a data de lá, com o nome que a lista não
+// tem mais; a primeira é o status em que a tarefa nasceu e não entra.
+func TestLer_PassagemDoClickUpEProvidencia(t *testing.T) {
+	c := escritorio(t)
+	c.comHistorico(t)
+	antes := c.ler(t, c.admin, "Maria Souza").Feito.Total
+	c.gravar(t, `WITH t AS (INSERT INTO tarefas (tenant_id, cliente_id, descricao, origem, chave_origem, motivo)
+			VALUES ($1, $2, 'Protocolar recurso', 'importacao', '86passagem', 'Importada') RETURNING id)
+		INSERT INTO tarefas_historico (tenant_id, tarefa_id, campo, antes, depois, fonte, em)
+		SELECT $1, t.id, 'statusId', p.antes, p.depois, 'pessoa', p.em FROM t, (VALUES
+			(NULL::jsonb, '"Entrada"'::jsonb, '2026-03-30T13:00:00Z'::timestamptz),
+			('"Entrada"', '"Aguardando INSS"', '2026-04-02T13:00:00Z')) AS p (antes, depois, em)`, c.maria)
+	h := c.ler(t, c.admin, "Maria Souza")
+	if u := h.UltimaProvidencia; u == nil || u.Quando != "02/04/2026 10:00" || u.Quem != "" || u.IDClickUp != "86passagem" ||
+		u.OQue != "Tarefa “Protocolar recurso”: passou para Aguardando INSS (no ClickUp, que não diz por quem)" || h.Feito.Total != antes+1 {
+		t.Errorf("última providência: %+v, feito %d (antes %d)", u, h.Feito.Total, antes)
 	}
 }
 
@@ -156,7 +175,7 @@ func TestLer_Homonimos(t *testing.T) {
 	h := c.ler(t, c.admin, "Maria Souza")
 	bruto, _ := json.Marshal(h)
 	i := slices.IndexFunc(h.Candidatos, func(k Candidato) bool { return k.Link == "/controladoria/"+outra.String() })
-	if len(h.Candidatos) != 2 || h.Pasta != nil || h.MaisCandidatos || i < 0 || strings.Contains(string(bruto), "111") {
+	if len(h.Candidatos) != 2 || h.Pasta != nil || h.MaisCandidatos || i < 0 || strings.Contains(string(bruto), "111.444") || strings.Contains(string(bruto), "11144477735") {
 		t.Fatalf("homônimos: %s", bruto)
 	}
 	if k := h.Candidatos[i]; k.CPFFinal != "7735" || k.Advogado == "" || k.ClienteDesde != "02/03/2026" || k == h.Candidatos[1-i] {

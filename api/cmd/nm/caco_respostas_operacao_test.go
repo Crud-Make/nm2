@@ -10,7 +10,9 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 )
 
-func init() { semeadoresDaBateria = append(semeadoresDaBateria, semearPrazosDaOperacao) }
+func init() {
+	semeadoresDaBateria = append(semeadoresDaBateria, semearPrazosDaOperacao, semearPassosDaOperacao)
+}
 
 // semearPrazosDaOperacao grava três prazos depois do da Marta, que segue sendo o próximo: um da Lia e um do Rui no sábado da semana que vem e
 // outro da Lia na semana seguinte. Quem responde vem da caixa: pasta ou cliente novo mudaria a carteira dos casos antigos.
@@ -31,6 +33,15 @@ func semearPrazosDaOperacao(t *testing.T, pool *pgxpool.Pool, p pessoasDaBateria
 				SELECT $1, id, 15, true, $5::date + $6::int, $3 FROM m RETURNING id`,
 			x.dono.TenantID, x.contra, x.dono.UsuarioID, fmt.Sprintf("080088%d3920268050001", i), segunda, x.dias)
 	}
+}
+
+// semearPassosDaOperacao põe um checklist de passos numa tarefa que já existe e não é de cliente nenhum: falta fazer, mas não é documento.
+func semearPassosDaOperacao(t *testing.T, pool *pgxpool.Pool, p pessoasDaBateria) {
+	t.Helper()
+	gravarTeste(t, pool, `WITH c AS (INSERT INTO checklists (tenant_id, tarefa_id, nome, ordem)
+			SELECT tenant_id, id, 'Passos', 'a' FROM tarefas WHERE tenant_id = $1 AND descricao = 'Renovar o certificado digital do escritório' RETURNING tenant_id, id)
+		INSERT INTO checklist_itens (tenant_id, checklist_id, texto, ordem, feito_em) SELECT c.tenant_id, c.id, i.texto, i.ordem, i.feito FROM c,
+			(VALUES ('Pagar a taxa da certificadora', 'a', now()), ('Marcar a videoconferência de validação', 'b', NULL)) i (texto, ordem, feito)`, p.Lia.TenantID)
 }
 
 // A semana que vem vai da segunda depois de hoje ao domingo dela, também quando hoje é segunda ou domingo.

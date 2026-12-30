@@ -180,7 +180,7 @@ func TermoDoRegistro(termo string, nomes []string) string {
 	switch {
 	case recusa != "":
 		return TermoComDado
-	case utf8.RuneCountInString(tema) > maxRunasTema:
+	case utf8.RuneCountInString(tema) > MaxRunasTema:
 		return limpo // só palavra pública, sem a frase do termo
 	}
 	return comMarcador(marcado, limpo)
