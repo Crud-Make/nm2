@@ -64,6 +64,16 @@ describe("fraseDoHistorico", () => {
     );
   });
 
+  it("status que a lista não tem mais: o do ClickUp vem com o nome (spec 102, cenário 14)", () => {
+    const semAutor = { autor: undefined };
+    expect(fraseDoHistorico(linha("statusId", "Aguardando INSS", A_FAZER, semAutor), nomes)).toBe(
+      "Alguém da equipe mudou o status de Aguardando INSS para A fazer",
+    );
+    expect(fraseDoHistorico(linha("statusId", BIA, A_FAZER), nomes)).toBe(
+      "Ana Exemplo mudou o status de (removido) para A fazer",
+    );
+  });
+
   it("lista e tarefa de espaço privado sem acesso não mostram nome", () => {
     expect(fraseDoHistorico(linha("listaId", { semAcesso: true }, "y"), nomes)).toBe(
       "Ana Exemplo mudou a lista de (sem acesso) para (removido)",

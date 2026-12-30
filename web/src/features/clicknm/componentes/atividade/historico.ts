@@ -67,6 +67,11 @@ const RESOLVE: Record<string, Exclude<keyof Nomes, "campo">> = {
 
 const ISO = /^\d{4}-\d{2}-\d{2}(T|$)/;
 const SEM_VALOR = new Set(["descricaoRica", "recorrencia", "tarefaPaiId", "contatoId"]);
+const ID = /^[0-9a-f-]{36}$/;
+
+// a passagem do ClickUp traz o nome do status que a lista não tem mais, não o id (spec 102, cenário 14)
+const semNome = (campo: string, v: string) =>
+  campo === "statusId" && !ID.test(v) ? v : "(removido)";
 
 function texto(campo: string, v: unknown, nomes: Nomes): string {
   if (v === undefined || v === null) return "vazio";
@@ -77,7 +82,7 @@ function texto(campo: string, v: unknown, nomes: Nomes): string {
   if (typeof v === "object" && "semAcesso" in v) return "(sem acesso)";
   if (typeof v !== "string") return "—";
   const quem = RESOLVE[campo];
-  if (quem !== undefined) return nomes[quem](v) ?? "(removido)";
+  if (quem !== undefined) return nomes[quem](v) ?? semNome(campo, v);
   if (ISO.test(v)) return v.includes("T") ? dataHora(v) : soData(v);
   return PALAVRA[v] ?? v;
 }
