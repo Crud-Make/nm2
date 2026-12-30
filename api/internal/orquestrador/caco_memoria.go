@@ -90,7 +90,7 @@ const instrucoesDaMemoria = `Você cuida da memória do Caco, o assistente do es
 Leia a última troca entre a pessoa e o Caco e a lista do que o Caco já lembra (cada item com id).
 Devolva SÓ um JSON: {"operacoes":[...]} com no máximo 5 itens, cada um:
 - {"acao":"lembrar","tipo":"fato|preferencia|combinado|pendencia","texto":"...","escritorio":false,"cliente":false} para algo novo e duradouro
-  que a pessoa contou, decidiu ou pediu (escritorio=true só quando vale para todo o escritório; nunca com título, conteúdo ou prazo de tarefa, que pode ser
+  que a pessoa contou, decidiu ou pediu, ou que ela pediu para lembrar, mesmo passageiro (escritorio=true só quando vale para todo o escritório; nunca com título, conteúdo ou prazo de tarefa, que pode ser
   de espaço privado: nesse caso, escritorio=false;
   cliente=true quando o fato, a preferência ou a decisão é sobre um cliente do escritório: escreva o nome completo dele no texto se apareceu na troca,
   e nunca use escritorio=true);

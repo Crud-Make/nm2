@@ -90,8 +90,11 @@ func TestEvalIntencaoComProvedor(t *testing.T) {
 type modeloPerfeito struct{ caso casoDeIntencao }
 
 func (m modeloPerfeito) Conversar(_ context.Context, p ia.Pedido) (ia.Resposta, error) {
-	if !strings.Contains(p.Estavel, `Em "buscas" ponha até 2 textos`) || !strings.Contains(p.Estavel, "Não acrescente nome, número, valor nem fato") {
-		return ia.Resposta{}, fmt.Errorf("prompt do classificador sem as regras de buscas")
+	for _, regra := range []string{`Em "buscas" ponha até 2 textos`, "Não acrescente nome, número, valor nem fato", "passageiro ou sobre um cliente não é ensino: é nenhum",
+		"pendências abertas e documentos que faltam nas pastas da controladoria, próximas audiências", "pendente ou faltando nas pastas é analise"} {
+		if !strings.Contains(p.Estavel, regra) {
+			return ia.Resposta{}, fmt.Errorf("prompt do classificador sem %q", regra)
+		}
 	}
 	return ia.Resposta{Texto: `{"dominio":"` + m.caso.Dominios[0] + `","confianca":0.9,` + strings.TrimPrefix(string(m.caso.Perfeita), "{")}, nil
 }

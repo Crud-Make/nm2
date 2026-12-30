@@ -33,7 +33,7 @@ var ferramentasParaTodos = map[string]bool{
 	"listar_reunioes_do_periodo": true, "ler_horarios_livres": true, "propor_marcar_reuniao": true, "propor_desmarcar_reuniao": true,
 	"buscar_processos": true, "ver_processo": true, "ler_prazos_em_aberto": true, "listar_processos_parados": true,
 	"propor_concluir_prazo": true, "calcular_prazo": true, "fazer_calculo": true, "listar_tipos_de_calculo": true,
-	"buscar_pasta": true, "criar_pasta": true, "propor_conhecimento": true, ferramentaDaInternet: true,
+	"buscar_pasta": true, "criar_pasta": true, "propor_conhecimento": true, "lembrar": true, ferramentaDaInternet: true,
 	"consultar_area": true, // as ferramentas que a área usou também ficam no pedido
 }
 

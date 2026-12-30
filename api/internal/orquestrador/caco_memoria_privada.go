@@ -42,7 +42,7 @@ var ferramentasSemTarefa = map[string]bool{
 	"listar_reunioes_do_periodo": true, "ler_horarios_livres": true, "propor_marcar_reuniao": true, "propor_desmarcar_reuniao": true,
 	"buscar_processos": true, "ver_processo": true, "ler_prazos_em_aberto": true, "listar_processos_parados": true,
 	"propor_concluir_prazo": true, "fazer_calculo": true, "listar_calculos": true, "listar_tipos_de_calculo": true, "ver_calculo": true,
-	"buscar_pasta": true, "criar_pasta": true, "propor_ajuste_do_manual": true, "propor_conhecimento": true, "estado_drive": true, ferramentaDaInternet: true,
+	"buscar_pasta": true, "criar_pasta": true, "propor_ajuste_do_manual": true, "propor_conhecimento": true, "lembrar": true, "estado_drive": true, ferramentaDaInternet: true,
 	"calcular_prazo": true, "consultar_area": true, // as ferramentas que a área usou também ficam no pedido
 }
 
