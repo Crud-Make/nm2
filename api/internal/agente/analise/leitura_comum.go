@@ -12,14 +12,11 @@ import (
 func LeituraDaOperacao(o *painel.Operador) equipe.LeituraComum {
 	a := &Agente{op: o}
 	return equipe.LeituraComum{Ferramenta: VerOperacao, Ler: func(ctx context.Context, c ia.Chamada, p equipe.Pedido) equipe.Lida {
-		var recusou, temItem = true, false
+		var recusou, respondeu, faltou = true, false, false
 		r := a.verOperacao(ctx, c, p, func(v painel.Operacao) painel.Operacao { // a recusa sai antes daqui
-			recusou = false
-			for _, parte := range v.Partes {
-				temItem = temItem || parte.Total > 0
-			}
+			recusou, respondeu, faltou = false, v.Respondeu(), len(v.NaoResponderam) > 0
 			return v
 		})
-		return equipe.Lida{Resultado: r, Achou: recusou || temItem && !r.Erro, NaoLeu: r.Erro && !recusou}
+		return equipe.Lida{Resultado: r, Achou: recusou || respondeu && !r.Erro, NaoLeu: !recusou && (r.Erro || faltou && !respondeu)}
 	}}
 }

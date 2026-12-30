@@ -2,6 +2,7 @@
 package periodo
 
 import (
+	"fmt"
 	"strings"
 	"time"
 )
@@ -72,4 +73,22 @@ func (d Dias) String() string {
 		return "até " + ate
 	}
 	return "de " + de + " a " + ate + ", os dois dias incluídos"
+}
+
+// FimDeSemanaDepois são os dias que faltam até o domingo quando o período acaba na sexta ou no sábado; fora disso, nenhum dia.
+func (d Dias) FimDeSemanaDepois() Dias {
+	switch {
+	case !d.Fim.IsZero() && d.Fim.Weekday() == time.Saturday: // Fim é o dia seguinte ao último
+		return Dias{De: d.Fim, Fim: d.Fim.AddDate(0, 0, 2)}
+	case !d.Fim.IsZero() && d.Fim.Weekday() == time.Sunday:
+		return Dias{De: d.Fim, Fim: d.Fim.AddDate(0, 0, 1)}
+	}
+	nenhum := time.Unix(0, 0)
+	return Dias{De: nenhum, Fim: nenhum}
+}
+
+// AvisoDoFimDeSemana diz quantos prazos ficaram logo depois do período.
+func AvisoDoFimDeSemana(n int) string {
+	return fmt.Sprintf("o período parou antes do domingo e no fim de semana logo depois vencem mais %d prazos de processo, fora do total: a semana "+
+		"vai até o domingo; se a pergunta é da semana, leia de novo com ate no domingo", n)
 }

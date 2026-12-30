@@ -2,6 +2,7 @@ package painel
 
 import (
 	"context"
+	"fmt"
 	"maps"
 	"slices"
 	"strings"
@@ -76,6 +77,70 @@ func nomesDasPessoas(ps []usuario.Pessoa) string {
 		nomes[i] = p.Nome
 	}
 	return strings.Join(nomes, ", ")
+}
+
+// ondeProcurar são os assuntos que todo papel vê inteiros e que, juntos, cobrem pasta, processo, tarefa e checklist.
+var ondeProcurar = []string{OperacaoDocumentos, OperacaoPendencias, OperacaoResponsavel}
+
+// comTarefasDaPessoa são os assuntos em que quem não é da administração não vê a tarefa do colega.
+var comTarefasDaPessoa = []string{OperacaoAtrasadas, OperacaoPrioritarias, OperacaoParadas, OperacaoHoje, OperacaoRiscos, OperacaoCarteira, OperacaoPrazos}
+
+// dizerOutroAssunto diz onde mais está o termo: nos outros assuntos, quando este veio vazio, ou entre as tarefas de colega que a visão de
+// quem perguntou deixou de fora. Calado, o vazio e o total daqui passariam pelos do escritório (spec 117).
+func dizerOutroAssunto(ctx context.Context, l *leituraDaOperacao, p PedidoDaOperacao) {
+	ps := palavrasDoTermo(p.Termo)
+	if len(l.termo) > 0 { // o número do processo já formatado
+		ps = l.termo
+	}
+	if len(ps) == 0 || len(l.out.NaoResponderam) > 0 {
+		return
+	}
+	if l.out.Vazio != "" {
+		if onde := assuntosComOTermo(ctx, l, ps); len(onde) > 0 {
+			l.out.ForaDaqui = "O termo está em " + strings.Join(onde, "; ") + ". Se a resposta pode ser essa, leia esse assunto com o mesmo termo antes de dizer que não há."
+		}
+		return
+	}
+	if pediu := strings.ToLower(strings.TrimSpace(p.Pessoa)); l.admin() || pediu != "" && pediu != "todos" || !slices.Contains(comTarefasDaPessoa, p.Assunto) {
+		return
+	}
+	l.tentar(ctx, leituraTarefas, func(ctx context.Context) error {
+		todas, err := l.tarefasCom(ctx, ps)
+		deColega := slices.DeleteFunc(todas, func(it ItemOperacao) bool {
+			donos := l.ativos(it.donos)
+			return len(donos) == 0 || slices.Contains(donos, l.quem.UsuarioID)
+		})
+		if n := len(deColega); n > 0 {
+			l.out.ForaDaqui = strings.TrimSpace(fmt.Sprintf("%s Faltam aqui as tarefas dos colegas: com esse termo há mais %d em aberto, com quem "+
+				"responde por elas, no assunto responsavel. Leia-o antes de dizer quantas ou quais são.", l.out.ForaDaqui, n))
+		}
+		return err
+	})
+}
+
+// assuntosComOTermo lê os outros assuntos numa leitura à parte, com a identidade de quem perguntou, e diz as partes que têm o termo.
+func assuntosComOTermo(ctx context.Context, l *leituraDaOperacao, ps []string) (onde []string) {
+	for _, assunto := range ondeProcurar {
+		if assunto == l.out.Assunto {
+			continue
+		}
+		outro := *l
+		outro.recorte, outro.out, outro.termo = recorte{}, Operacao{Assunto: assunto}, ps
+		outro.pessoa, outro.soSemDono, outro.semDonos = pgtype.UUID{}, false, false
+		outro.achados, outro.sairam = nil, map[string][]pgtype.UUID{}
+		if assunto == OperacaoResponsavel {
+			lerPastas(ctx, &outro)
+			procurarEmTudo(ctx, &outro, ps)
+		} else {
+			leituras[assunto](&outro, ctx)
+		}
+		for _, parte := range outro.out.Partes {
+			if parte.Total > 0 {
+				onde = append(onde, fmt.Sprintf("%s (%s: %d)", assunto, parte.Nome, parte.Total))
+			}
+		}
+	}
+	return onde
 }
 
 // ativos tira quem saiu da equipe: tarefa de quem saiu não tem quem responda.

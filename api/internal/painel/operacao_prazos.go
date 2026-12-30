@@ -2,6 +2,7 @@ package painel
 
 import (
 	"context"
+	"slices"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
@@ -35,6 +36,7 @@ func verPrazos(ctx context.Context, l *leituraDaOperacao) {
 	l.tentar(ctx, leituraPrazos, func(ctx context.Context) error {
 		ps, _, err := processo.PrazosEmAbertoAte(ctx, l.Banco, l.quem.TenantID, l.agora.AddDate(semLimiteNaPratica, 0, 0))
 		prazos = prazosDoPeriodo(ps, donos, l.hoje, l.periodo)
+		dizerFimDeSemana(l, prazosDoPeriodo(ps, donos, l.hoje, l.periodo.FimDeSemanaDepois()))
 		return err
 	})
 	l.juntar("prazos de processo", "prazo não cumprido com data limite no período"+aVencerPrimeiro,
@@ -44,6 +46,16 @@ func verPrazos(ctx context.Context, l *leituraDaOperacao) {
 		lerAudiencias(ctx, l, donos), maxItensPorParte, leituraAudiencias, leituraResponsaveis)
 	if !l.periodo.Vazio() {
 		verAgenda(ctx, l, comPrazo)
+	}
+}
+
+// dizerFimDeSemana avisa do prazo que vence logo depois do período que parou na sexta ou no sábado: quem pede a semana conta com ele.
+func dizerFimDeSemana(l *leituraDaOperacao, itens []ItemOperacao) {
+	itens = slices.DeleteFunc(itens, func(it ItemOperacao) bool {
+		return !doTermo(l, it) || l.pessoa.Valid && !slices.Contains(it.donos, l.pessoa) || l.soSemDono && len(l.ativos(it.donos)) > 0
+	})
+	if len(itens) > 0 {
+		l.out.Janela += "; " + periodo.AvisoDoFimDeSemana(len(itens))
 	}
 }
 

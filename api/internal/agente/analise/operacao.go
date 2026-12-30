@@ -23,7 +23,7 @@ var VerOperacao = ia.Ferramenta{
 		"processo, tarefa e audiência; com período, também a agenda dele: tarefa marcada, reunião e retorno prometido a cliente). O que está sem " +
 		"responsável é carteira com pessoa ninguém; na visão de uma pessoa, semResponsavelForaDoTotal e primeirosSemResponsavel são o que não é de ninguém. " +
 		"respondiaESaiuDoEscritorio é quem cuidava e não está mais no escritório; pastaArquivada é a pasta do termo que está arquivada, com quem " +
-		"respondia por ela; tarefasSemPasta são tarefas, abertas ou concluídas, que citam o termo e ninguém ligou ao cliente. Com termo, qualquer assunto traz só o daquele cliente, processo ou título, e o total é só dele. Em " +
+		"respondia por ela; tarefasSemPasta são tarefas, abertas ou concluídas, que citam o termo e ninguém ligou ao cliente. naoEstaAqui diz em que outro assunto está o que falta aqui. Com termo, qualquer assunto traz só o daquele cliente, processo ou título, e o total é só dele. Em " +
 		"processos, hoje e riscos, prazo de processo vai no máximo até amanhã e audiência até 7 dias, e janela diz até que dia leu e qual é o " +
 		"próximo prazo depois disso; pergunta com período, ou de outro dia que não hoje, é o assunto prazos, com de e ate. A parte com continuaEm tem mais itens: para vê-los, " +
 		"repita o pedido com parte, que é o nome dela, e aPartirDe, que é o continuaEm; só leitura (specs 110, 115 e 116)",
@@ -32,7 +32,7 @@ var VerOperacao = ia.Ferramenta{
 		"pessoa":{"type":"string","maxLength":120,"description":"eu, todos, ninguém (só o que está sem responsável) ou o nome de alguém da equipe; vazio usa o padrão do assunto; \"minha carteira\" é eu"},
 		"termo":{"type":"string","maxLength":200,"description":"o nome do cliente, o número do processo, o título da tarefa ou, em documentos, o do documento, sem outra palavra; vale para todo assunto e é obrigatório em responsavel; vazio traz tudo"},
 		"de":{"type":"string","maxLength":10,"description":"AAAA-MM-DD, o primeiro dia do período, incluído; só em prazos e audiencias; vazio, prazos traz também o vencido"},
-		"ate":{"type":"string","maxLength":10,"description":"AAAA-MM-DD, o último dia do período, incluído; só em prazos e audiencias; vazio é sem limite"},
+		"ate":{"type":"string","maxLength":10,"description":"AAAA-MM-DD, o último dia do período, incluído; só em prazos e audiencias; a semana vai de segunda a domingo; vazio é sem limite"},
 		"parte":{"type":"string","maxLength":120,"description":"o nome de uma das partes da resposta, para vir só ela, até 30 itens"},
 		"aPartirDe":{"type":"integer","minimum":1,"description":"a posição do primeiro item: o continuaEm da resposta anterior"}}}`),
 }

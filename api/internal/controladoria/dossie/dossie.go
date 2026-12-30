@@ -26,7 +26,7 @@ const (
 )
 
 // Historico é o que se sabe de um cliente. Com mais de uma pasta para o termo, só Candidatos vem preenchido. Aviso diz que ninguém
-// tem o nome como foi escrito e qual parecido foi usado. A parte que
+// tem o nome como foi escrito e qual parecido foi usado, ou que a pasta está arquivada. A parte que
 // não foi lida não aparece e é dita em NaoLido; o "feito" incompleto diz ali o que faltou. A ordem é a do JSON: a voz
 // corta a resposta em 3.000 caracteres, então o Feito, o mais longo, fica por último.
 type Historico struct {

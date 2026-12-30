@@ -2,6 +2,7 @@ package acervo
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"strings"
 	"time"
@@ -14,12 +15,12 @@ import (
 )
 
 // previa é o que as buscas trouxeram, a primeira feita antes do modelo; falhou separa a busca que não rodou da que não achou
-// nada, naoLeu é a leitura do cliente ou da tarefa no NM que falhou, e aviso diz o que a busca deixou de consultar.
+// nada, naoLidas são as leituras do NM que falharam e não deram certo depois, e aviso diz o que a busca deixou de consultar.
 type previa struct {
-	trechos []Trecho
-	falhou  bool
-	naoLeu  bool
-	aviso   string
+	trechos  []Trecho
+	falhou   bool
+	naoLidas map[string]bool
+	aviso    string
 }
 
 type chaveReserva struct{}
@@ -103,12 +104,24 @@ func (pv previa) notaDoAviso() string {
 	return "\n\n" + pv.aviso + " O sistema já diz isso à pessoa: não repita, e não cite julgado que não esteja nos trechos."
 }
 
-// semLeitura diz se, depois da chamada c, a leitura do NM segue sem resposta: sem nada achado, "não encontrei" seria falso.
-func (pv previa) semLeitura(c ia.Chamada, r ia.Resultado) bool {
-	if c.Nome != VerHistoricoDoCliente.Nome && c.Nome != VerTarefaClickUp.Nome {
-		return pv.naoLeu
+// semLeitura diz se a leitura do NM falhou: sem nada achado, "não encontrei" seria falso.
+func semLeitura(c ia.Chamada, r ia.Resultado) bool {
+	return c.Nome == VerHistoricoDoCliente.Nome && r.Conteudo == naoLeuCliente || c.Nome == VerTarefaClickUp.Nome && r.Conteudo == naoLeuTarefa
+}
+
+// anotar guarda a leitura que falhou; só a mesma leitura, refeita com sucesso, apaga a falha: a vazia de outra não prova que não há (spec 117).
+func (pv *previa) anotar(c ia.Chamada, falhou bool) {
+	var e struct{ Assunto string } // ver_operacao lê coisas diferentes por assunto
+	_ = json.Unmarshal(c.Entrada, &e)
+	qual := c.Nome + " " + e.Assunto
+	if !falhou {
+		delete(pv.naoLidas, qual)
+		return
 	}
-	return r.Conteudo == naoLeuCliente || r.Conteudo == naoLeuTarefa
+	if pv.naoLidas == nil {
+		pv.naoLidas = map[string]bool{}
+	}
+	pv.naoLidas[qual] = true
 }
 
 // fechar é o texto que vai à pessoa: sem material achado, o texto fixo, seja o que for que o modelo escreveu; com ele, as
@@ -116,7 +129,7 @@ func (pv previa) semLeitura(c ia.Chamada, r ia.Resultado) bool {
 func (pv previa) fechar(texto string, achou bool, conversa []ia.Mensagem) string {
 	comFonte := achou && texto != SemAcervo
 	switch {
-	case !achou && (pv.falhou || pv.naoLeu):
+	case !achou && (pv.falhou || len(pv.naoLidas) > 0):
 		texto = SemBusca
 	case !achou:
 		texto = semAcervo(conversa)
