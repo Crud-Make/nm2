@@ -53,9 +53,10 @@ components:
       required: [id, origem, quem, resultado, buscas, fontes, durMs, custoCentavos, criadaEm]
       properties:
         id: { type: string, format: uuid }
-        origem: { type: string, enum: [chat, producao, minutonm], description: "onde a pesquisa foi feita" }
+        origem: { type: string, enum: [chat, producao, minutonm, tribunal], description: "onde a pesquisa foi feita; tribunal é a consulta de jurisprudência (spec 116)" }
         termos: { type: array, maxItems: 10, items: { type: string, maxLength: 200 }, description: "fora do chat: os termos que o provedor diz ter buscado, já tarjados" }
         quem: { type: string, description: "nome de quem perguntou" }
+        onde: { type: string, maxLength: 60, description: "só na origem tribunal: o que foi consultado, ex. acórdãos do STJ, súmulas (spec 116)" }
         tema: { type: string, maxLength: 200, description: "o texto exatamente como saiu, já limpo; ausente quando nada saiu ou a pesquisa é anterior à spec 115" }
         resultado: { type: string, enum: [iniciada, ok, sem_fonte, falhou, demorou, desligada, recusada] }
         motivo: { type: string, enum: [dado_do_escritorio, sem_assunto, limite, falha], description: "só na recusada: por que não saiu; nunca o texto" }
@@ -1714,7 +1715,15 @@ components:
         itens: { type: integer }
         fontes: { type: array, items: { type: string } }
         motivo: { type: string, enum: [sem_acesso, nivel_bloqueado, instrucao_em_conteudo, suspenso], description: "spec 092: por que a consulta foi negada; ausente quando não foi" }
-        enviado: { type: string, description: "spec 115, item 12a: o tema que saiu para o tribunal, como saiu; ausente quando nada saiu" }
+        enviado: { type: string, description: "spec 115, item 12a: o tema que saiu para o tribunal, como saiu; na busca pelo número, \"tema\" e ele; ausente quando nada saiu" }
+        durMs: { type: integer, minimum: 0, description: "spec 116: quanto levou a consulta ao tribunal; ausente nas outras ferramentas" }
+        alvo:
+          type: object
+          description: "spec 116: de quem ou do que foi a consulta, só pelo ID; ausente quando não foi de um só"
+          required: [tipo, id]
+          properties:
+            tipo: { type: string, enum: [cliente, processo, tarefa] }
+            id: { type: string, maxLength: 40, description: "o ID no NM; na tarefa pode ser o do ClickUp" }
     PropostaAgenteInterno:
       type: object
       description: tarefa ou ação que o agente da equipe montou da frase da pessoa; só quem pediu decide (spec 057, cenário 3; spec 063, itens 6 e 7)
@@ -11047,7 +11056,7 @@ paths:
       x-tenant: sessao
       x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
       x-externos: []
-      x-agente: { ferramenta: ler_prazos_em_aberto, autonomia: executar, descricao: "Lista os prazos de processo em aberto do escritório, com quem responde por cada processo: até 12 a vencer e depois até 12 vencidos, com o total e quantos já venceram; faltamDias é quanto falta e prazoConcedido é o tamanho do prazo", evento: nenhum }
+      x-agente: { ferramenta: ler_prazos_em_aberto, autonomia: executar, descricao: "Lista os prazos de processo em aberto do escritório, com quem responde por cada processo: até 12 a vencer e depois até 12 vencidos, com o total e quantos já venceram; com responsavel, de, ate ou aPartirDe, só os do filtro, até 30 por vez, e continuaEm diz de onde seguir; faltamDias é quanto falta e prazoConcedido é o tamanho do prazo", evento: nenhum }
       responses:
         "200":
           description: Até 12 prazos em aberto

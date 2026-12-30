@@ -80,6 +80,11 @@ func TestVerTarefa_ClienteTravado(t *testing.T) {
 			}
 		}
 	}
+	// a tarefa em espaço privado: quem não a vê no NM também não lê o texto dela pelo acervo (spec 116, item 1)
+	importadateste.Gravar(t, pool, `UPDATE espacos SET privado = true WHERE tenant_id = $1`, tenant)
+	if v, err := Ler(t.Context(), pool, importadateste.Atendente(t, pool, tenant), "86adx58y4"); !errors.Is(err, acervo.ErrTarefaTravada) || len(v.NoAcervo) != 0 {
+		t.Errorf("quem não vê a tarefa leu %+v, %v", v, err)
+	}
 	importadateste.Gravar(t, pool, `UPDATE clientes SET processamento_autorizado = true WHERE tenant_id = $1`, tenant)
 	if v, err := Ler(t.Context(), pool, gestor, "86adx58y4"); err != nil || len(v.NoNM) != 1 {
 		t.Errorf("autorizado de novo: %+v, %v", v, err)

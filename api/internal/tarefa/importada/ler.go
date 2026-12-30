@@ -119,6 +119,11 @@ func tarefasNoNM(ctx context.Context, pool *pgxpool.Pool, quem sessao.Identidade
 			return nil, fmt.Errorf("clientes travados: %w", err)
 		}
 	}
+	if slices.ContainsFunc(linhas, func(l db.TarefasImportadasPorIDRow) bool {
+		return l.ClienteID.Valid && slices.Contains(travados, l.ClienteID)
+	}) {
+		return nil, acervo.ErrTarefaTravada // antes de ver quem alcança a tarefa: quem não alcança leria o texto do acervo (spec 116, item 1)
+	}
 	var visiveis []tarefaNoNM
 	for _, l := range linhas {
 		err := tarefa.ConferirVisivel(ctx, pool, quem, l.ID)
@@ -127,9 +132,6 @@ func tarefasNoNM(ctx context.Context, pool *pgxpool.Pool, quem sessao.Identidade
 		}
 		if err != nil {
 			return nil, fmt.Errorf("tarefa no NM: %w", err)
-		}
-		if l.ClienteID.Valid && slices.Contains(travados, l.ClienteID) {
-			return nil, acervo.ErrTarefaTravada
 		}
 		t := tarefaNoNM{Origem: origensNoNM[l.Caminho], Titulo: l.Titulo, Status: l.Status, Prioridade: l.Prioridade,
 			Prazo: tarefa.Instante(l.Prazo), Espaco: l.Espaco, Pasta: l.Pasta, Lista: l.Lista, Responsaveis: l.Responsaveis,

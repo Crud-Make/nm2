@@ -134,8 +134,19 @@ func escritorioFicticio(t *testing.T, pool *pgxpool.Pool) map[string]sessao.Iden
 		{"Ligar para o Osvaldo", lia.UsuarioID, osvaldo, 0, false}, {"Revisar contrato do Osvaldo", lia.UsuarioID, osvaldo, 10, false}}, semearCarteira(t, pool, rui, lia)...))
 	semearDemanda(t, pool, helena, rui, lia)
 	semearHonorarios(t, pool, tenant, osvaldo)
+	equipe := pessoasDaBateria{Helena: helena, Rui: rui, Lia: lia}
+	for _, semear := range semeadoresDaBateria {
+		semear(t, pool, equipe)
+	}
 	return map[string]sessao.Identidade{quemDirecao: helena, quemAtendente: rui}
 }
+
+// pessoasDaBateria é a equipe do escritório fictício: Helena é a direção, Rui e Lia atendem.
+type pessoasDaBateria struct{ Helena, Rui, Lia sessao.Identidade }
+
+// semeadoresDaBateria gravam o que os casos de cada parte precisam (spec 116); o arquivo da parte acrescenta o dele no init, e o que ele
+// grava não pode mudar a resposta dos casos que já existem.
+var semeadoresDaBateria []func(*testing.T, *pgxpool.Pool, pessoasDaBateria)
 
 // semearProcesso grava o processo cível em que a cliente é ré, com a contestação para daqui a 5 dias, lançada pela responsável.
 func semearProcesso(t *testing.T, pool *pgxpool.Pool, responsavel sessao.Identidade, cliente pgtype.UUID) {
