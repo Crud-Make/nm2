@@ -3875,3 +3875,63 @@ SELECT (count(*) FILTER (WHERE ta.id IS NOT NULL))::integer AS ligadas, (count(*
 FROM ids
 LEFT JOIN importacoes_mapa m ON m.tenant_id = @tenant_id AND m.fonte = 'clickup' AND m.tipo = 'tarefa' AND m.id_externo = ids.tarefa_id
 LEFT JOIN tarefas ta ON ta.tenant_id = m.tenant_id AND ta.id = m.id_interno;
+
+-- Spec 115, item 14b: as tarefas no histórico de um cliente (tarefa/docliente).
+
+-- name: FeitosDoCliente :many
+-- A tarefa concluída e o comentário das tarefas de um cliente. A de espaço privado que a pessoa não vê (055-A1) não entra
+-- na linha nem no total. da_importacao é o que a importação do Markdown gravou com a hora dela, sem a data de verdade.
+-- providencia é o que pessoa, agente ou automação fez; até @teto de cada lado, para o último não sumir atrás da
+-- importação. total conta todos.
+WITH visiveis AS (
+    SELECT t.id, t.descricao, t.status, t.criada_em, t.concluida_em, t.concluida_por,
+           CASE WHEN t.origem = 'importacao' THEN regexp_replace(t.chave_origem, '^clickup:', '') ELSE '' END AS id_clickup,
+           (t.origem = 'importacao' AND t.chave_origem LIKE 'clickup:%') AS do_markdown
+    FROM tarefas t
+    WHERE t.tenant_id = @tenant_id AND t.cliente_id = @cliente_id
+      AND (t.lista_id IS NULL OR @ve_privado::boolean
+           OR NOT EXISTS (SELECT 1 FROM listas l
+                          JOIN espacos e ON e.tenant_id = l.tenant_id AND e.id = l.espaco_id
+                          WHERE l.tenant_id = t.tenant_id AND l.id = t.lista_id AND e.privado
+                            AND NOT EXISTS (SELECT 1 FROM espacos_membros m
+                                            WHERE m.tenant_id = e.tenant_id AND m.espaco_id = e.id
+                                              AND m.usuario_id = @usuario_id::uuid)))
+), fatos AS (
+    SELECT false AS comentario, v.id, v.id_clickup, v.descricao, ''::text AS texto, v.concluida_em AS em,
+           coalesce(v.concluida_por, h.autor_id) AS autor_id,
+           CASE WHEN v.concluida_por IS NOT NULL THEN 'pessoa' ELSE coalesce(h.fonte, 'sistema') END AS fonte,
+           (v.do_markdown AND v.concluida_em = v.criada_em) AS da_importacao
+    FROM visiveis v
+    LEFT JOIN LATERAL (SELECT x.autor_id, x.fonte FROM tarefas_historico x
+                       WHERE x.tenant_id = @tenant_id AND x.tarefa_id = v.id AND x.campo IN ('status', 'statusId')
+                       ORDER BY x.em DESC, x.id DESC LIMIT 1) h ON true
+    WHERE v.status = 'concluida' AND v.concluida_em IS NOT NULL
+    UNION ALL
+    SELECT true, v.id, v.id_clickup, v.descricao, c.texto, c.criado_em, c.autor_id, 'pessoa',
+           (v.do_markdown AND c.criado_em = v.criada_em)
+    FROM visiveis v
+    JOIN tarefas_comentarios c ON c.tenant_id = @tenant_id AND c.tarefa_id = v.id
+), marcados AS (
+    SELECT f.*, (f.fonte <> 'sistema' AND NOT f.da_importacao)::boolean AS providencia FROM fatos f
+)
+SELECT x.comentario::boolean AS comentario, x.id, x.id_clickup::text AS id_clickup, x.descricao, x.texto::text AS texto,
+       x.em::timestamptz AS em, x.fonte::text AS fonte, x.da_importacao::boolean AS da_importacao, x.providencia,
+       coalesce(u.nome, '')::text AS quem, x.total
+FROM (SELECT m.*, count(*) OVER ()::integer AS total,
+             row_number() OVER (PARTITION BY m.providencia ORDER BY m.em DESC) AS ordem
+      FROM marcados m) x
+LEFT JOIN usuarios u ON u.tenant_id = @tenant_id AND u.id = x.autor_id
+WHERE x.ordem <= @teto::integer
+ORDER BY x.em DESC;
+
+-- name: ComplementoDasAbertas :many
+-- O ID do ClickUp e o nome dos responsáveis (o principal e os outros) das tarefas pedidas.
+SELECT t.id,
+       (CASE WHEN t.origem = 'importacao' THEN regexp_replace(t.chave_origem, '^clickup:', '') ELSE '' END)::text AS id_clickup,
+       ARRAY(SELECT u.nome FROM usuarios u
+             WHERE u.tenant_id = t.tenant_id
+               AND (u.id = t.responsavel_id OR u.id IN (SELECT r.usuario_id FROM tarefas_responsaveis r
+                                                        WHERE r.tenant_id = t.tenant_id AND r.tarefa_id = t.id))
+             ORDER BY u.nome)::text[] AS responsaveis
+FROM tarefas t
+WHERE t.tenant_id = @tenant_id AND t.id = ANY(@ids::uuid[]);

@@ -719,3 +719,21 @@ WHERE tenant_id = @tenant_id AND regexp_split_to_array(nome_normalizado(parte_co
 -- Quem recebe o aviso da movimentação que veio do e-mail; sem advogado ativo, sem linha.
 SELECT u.id FROM clientes c JOIN usuarios u ON u.tenant_id = c.tenant_id AND u.id = c.advogado_id
     AND u.ativo WHERE c.tenant_id = @tenant_id AND c.id = @cliente_id;
+
+-- name: AndamentosDoCliente :many
+-- Spec 115, item 14b: os andamentos dos processos ligados à pasta (o elo de ListarProcessos). Só o manual tem autor; o do
+-- e-mail chega sozinho. Até @teto de cada origem, para o último lançado por alguém não sumir; total conta todos.
+SELECT x.processo_id, x.numero_cnj, x.origem, x.data_movimento, x.recebido_em, x.resumo, x.quem, x.total
+FROM (SELECT m.id, m.processo_id, p.numero_cnj, m.origem, m.data_movimento, m.recebido_em,
+             coalesce(nullif(l.resumo_equipe, ''), nullif(m.texto, ''), m.assunto, '')::text AS resumo,
+             coalesce(u.nome, '')::text AS quem, count(*) OVER ()::integer AS total,
+             row_number() OVER (PARTITION BY m.origem ORDER BY m.data_movimento DESC, m.recebido_em DESC, m.id DESC) AS ordem
+      FROM movimentacoes m
+      JOIN processos p ON p.tenant_id = m.tenant_id AND p.id = m.processo_id
+      LEFT JOIN leituras_movimentacao l ON l.tenant_id = m.tenant_id AND l.movimentacao_id = m.id
+      LEFT JOIN usuarios u ON u.tenant_id = m.tenant_id AND u.id = m.criado_por
+      WHERE m.tenant_id = @tenant_id
+        AND EXISTS (SELECT 1 FROM clientes_contatos cc
+                    WHERE cc.tenant_id = p.tenant_id AND cc.cliente_id = @cliente_id AND cc.contato_id = p.contato_id)) x
+WHERE x.ordem <= @teto::integer
+ORDER BY x.data_movimento DESC, x.recebido_em DESC, x.id DESC;

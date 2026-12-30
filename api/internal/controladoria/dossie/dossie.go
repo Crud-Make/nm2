@@ -1,0 +1,119 @@
+// Package dossie junta o que o NM tem de um cliente para o Caco contar o histórico da demanda (spec 115, item 14b).
+package dossie
+
+import (
+	"context"
+	"log/slog"
+	"sync"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
+)
+
+const (
+	prazoDaLeitura = 10 * time.Second
+	tetoDeFatos    = 30
+	tetoDaLista    = 20
+)
+
+// Historico é o que se sabe de um cliente. Com mais de uma pasta para o termo, só Candidatos vem preenchido. A parte que
+// não foi lida não aparece e é dita em NaoLido; o "feito" incompleto diz ali o que faltou.
+type Historico struct {
+	Candidatos         []Candidato       `json:"candidatos,omitempty"`
+	MaisCandidatos     bool              `json:"maisCandidatos,omitempty"`
+	Pasta              *Pasta            `json:"pasta,omitempty"`
+	UltimaProvidencia  *Fato             `json:"ultimaProvidencia,omitempty"`
+	Feito              *Lista[Fato]      `json:"feito,omitempty"`
+	TarefasAbertas     *Lista[Tarefa]    `json:"tarefasAbertas,omitempty"`
+	Pendencias         *Lista[Pendencia] `json:"pendencias,omitempty"`
+	DocumentosFaltando *Lista[Documento] `json:"documentosFaltando,omitempty"`
+	Prazos             *Lista[Prazo]     `json:"prazos,omitempty"`
+	ProximasAudiencias *Lista[Audiencia] `json:"proximasAudiencias,omitempty"`
+	Processos          *Lista[Processo]  `json:"processos,omitempty"`
+	NaoLido            []string          `json:"naoLido,omitempty"`
+}
+
+// Lista é uma parte com teto: Total conta tudo e ForaDaLista, o que não coube.
+type Lista[T any] struct {
+	Total       int `json:"total"`
+	ForaDaLista int `json:"foraDaLista,omitempty"`
+	Itens       []T `json:"itens,omitempty"`
+}
+
+func lista[T any](itens []T, total int) *Lista[T] {
+	return &Lista[T]{Total: total, ForaDaLista: total - len(itens), Itens: itens}
+}
+
+// Ler junta o histórico do cliente achado por nome, CPF, CNJ ou pelo link de um candidato. A leitura que falha vai em
+// NaoLido e não derruba as outras; nenhuma pasta é acervo.ErrClienteNaoEncontrado.
+func Ler(ctx context.Context, pool *pgxpool.Pool, quem sessao.Identidade, termo string) (Historico, error) {
+	ctx, cancelar := context.WithTimeout(ctx, prazoDaLeitura)
+	defer cancelar()
+	achadas, err := achar(ctx, pool, quem.TenantID, termo)
+	if err != nil {
+		return Historico{}, err
+	}
+	if len(achadas) > 1 {
+		return soCandidatos(achadas), nil
+	}
+	l := leitor{pool: pool, quem: quem, cliente: achadas[0].ID, agora: time.Now()}
+	if err := l.pasta(ctx); err != nil {
+		return Historico{}, err
+	}
+	l.rodar(ctx, []parte{
+		{"tarefasAbertas", "", l.tarefasAbertas},
+		{"pendencias", "", l.pendencias},
+		{"documentosFaltando", "", l.documentosFaltando},
+		{"prazos", "", l.prazos},
+		{"processos", "", l.processos},
+		{"proximasAudiencias", "audiências", l.audiencias},
+		{"", "mudanças na pasta, pendências resolvidas e documentos", l.fatosDaPasta},
+		{"", "tarefas concluídas e comentários", l.fatosDasTarefas},
+		{"", "andamentos", l.fatosDosProcessos},
+	})
+	return l.h, nil
+}
+
+// leitor guarda o que as partes leem; cada uma escreve só no seu campo de h e na sua fonte de fatos.
+type leitor struct {
+	pool    *pgxpool.Pool
+	quem    sessao.Identidade
+	cliente pgtype.UUID
+	agora   time.Time
+	h       Historico
+	fontes  [4]fonte
+}
+
+// parte é uma leitura: campo é o do JSON e feito, o que ela põe no "feito"; vazio é o que ela não preenche.
+type parte struct {
+	campo, feito string
+	ler          func(context.Context) error
+}
+
+// rodar lê as partes ao mesmo tempo, espera todas e diz as que falharam.
+func (l *leitor) rodar(ctx context.Context, partes []parte) {
+	erros := make([]error, len(partes))
+	var wg sync.WaitGroup
+	for i, p := range partes {
+		wg.Go(func() { erros[i] = p.ler(ctx) })
+	}
+	wg.Wait()
+	completo := true
+	for i, p := range partes {
+		if erros[i] == nil {
+			continue
+		}
+		slog.WarnContext(ctx, "dossie: parte não lida", "tenant_id", l.quem.TenantID.String(), "parte", p.campo+p.feito, "erro", erros[i])
+		if p.campo != "" {
+			l.h.NaoLido = append(l.h.NaoLido, p.campo)
+		}
+		if p.feito != "" {
+			completo = false
+			l.h.NaoLido = append(l.h.NaoLido, "feito ("+p.feito+")")
+		}
+	}
+	l.juntarFatos(completo)
+}

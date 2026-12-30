@@ -60,6 +60,12 @@ func AgendadasEntre(ctx context.Context, b Banco, tenantID pgtype.UUID, de, ate 
 	return p.Itens, err
 }
 
+// DoCliente devolve todas as audiências de uma pasta em ordem de data, pela mesma consulta da tela (spec 115, item 14b).
+func DoCliente(ctx context.Context, b Banco, tenantID, cliente pgtype.UUID) ([]Audiencia, error) {
+	p, err := Listar(ctx, b, tenantID, db.ListarAudienciasParams{ClienteID: cliente, Limite: math.MaxInt32}, 1)
+	return p.Itens, err
+}
+
 // filtrosDaURL lê a query string; valor fora do contrato devolve false (400).
 func filtrosDaURL(r *http.Request) (db.ListarAudienciasParams, int32, bool) {
 	q := r.URL.Query()
