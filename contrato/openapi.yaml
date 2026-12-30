@@ -1830,7 +1830,7 @@ components:
         tarefaId: { type: string, format: uuid }
         nome: { type: string }
         ordem: { type: string }
-        itens: { type: array, maxItems: 500, items: { $ref: "#/components/schemas/ItemChecklist" } }
+        itens: { type: array, items: { $ref: "#/components/schemas/ItemChecklist" } }
     AnexoTarefa:
       type: object
       required: [id, tarefaId, nome, mime, tamanho, criadoEm]
@@ -1898,7 +1898,7 @@ components:
           required: [subtarefasDiretas, checklists, esperaPor, bloqueia, relacionadas, anexos, tempoEmStatus, campos, tempo]
           properties:
             subtarefasDiretas: { type: array, maxItems: 500, items: { $ref: "#/components/schemas/TarefaNaLista" } }
-            checklists: { type: array, maxItems: 50, items: { $ref: "#/components/schemas/Checklist" } }
+            checklists: { type: array, items: { $ref: "#/components/schemas/Checklist" }, description: "criar à mão para em 50; a importada vem inteira" }
             esperaPor: { type: array, items: { $ref: "#/components/schemas/TarefaNaLista" } }
             bloqueia: { type: array, items: { $ref: "#/components/schemas/TarefaNaLista" } }
             relacionadas: { type: array, items: { $ref: "#/components/schemas/TarefaNaLista" } }
