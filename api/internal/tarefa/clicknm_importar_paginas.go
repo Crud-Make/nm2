@@ -72,7 +72,7 @@ func (e *execucao) lerPagina(ctx context.Context, onde lugarClickUp, pagina int,
 		return nil, false, fmt.Errorf("tarefas da lista: %w", err)
 	}
 	livres, err := e.tarefasLivres(ctx, onde, ts)
-	return livres, ultima, err
+	return e.relatorio.anotarTarefas(livres...), ultima, err
 }
 
 type parMapa struct {

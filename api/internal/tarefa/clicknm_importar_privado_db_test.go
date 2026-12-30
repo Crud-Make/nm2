@@ -42,6 +42,16 @@ func (it *importacaoTeste) conferirBloqueios(t *testing.T, quero ...string) {
 // semNome varre toda tabela do escritório atrás dos nomes, em qualquer coluna.
 func (it *importacaoTeste) semNome(t *testing.T, nomes ...string) {
 	t.Helper()
+	for _, nome := range nomes {
+		if ts := it.tabelasCom(t, nome); len(ts) > 0 {
+			t.Errorf("%q apareceu em %v", nome, ts)
+		}
+	}
+}
+
+// tabelasCom são as tabelas em que alguma linha do escritório tem o texto, em qualquer coluna.
+func (it *importacaoTeste) tabelasCom(t *testing.T, texto string) []string {
+	t.Helper()
 	linhas, err := it.pool.Query(t.Context(), `SELECT c.table_name FROM information_schema.columns c
 		JOIN information_schema.tables b ON b.table_schema = c.table_schema AND b.table_name = c.table_name AND b.table_type = 'BASE TABLE'
 		WHERE c.table_schema = 'public' AND c.column_name = 'tenant_id'`)
@@ -52,18 +62,19 @@ func (it *importacaoTeste) semNome(t *testing.T, nomes ...string) {
 	if err != nil || !slices.Contains(tabelas, "importacoes_bloqueios") {
 		t.Fatalf("tabelas = %d, %v", len(tabelas), err)
 	}
+	var com []string
 	for _, tabela := range tabelas {
-		for _, nome := range nomes {
-			var n int
-			if err := it.pool.QueryRow(t.Context(), fmt.Sprintf(`SELECT count(*) FROM %[1]s x WHERE x.tenant_id = $1 AND x::text LIKE '%%' || $2 || '%%'`,
-				pgx.Identifier{tabela}.Sanitize()), it.e.tenant, nome).Scan(&n); err != nil {
-				t.Fatal(err)
-			}
-			if n > 0 {
-				t.Errorf("%q apareceu em %d linhas de %s", nome, n, tabela)
-			}
+		var tem bool
+		if err := it.pool.QueryRow(t.Context(), fmt.Sprintf(`SELECT EXISTS (SELECT 1 FROM %s x WHERE x.tenant_id = $1 AND x::text LIKE '%%' || $2 || '%%')`,
+			pgx.Identifier{tabela}.Sanitize()), it.e.tenant, texto).Scan(&tem); err != nil {
+			t.Fatal(err)
+		}
+		if tem {
+			com = append(com, tabela)
 		}
 	}
+	slices.Sort(com)
+	return com
 }
 
 func (it *importacaoTeste) tarefasNoNM(t *testing.T) []string {

@@ -37,6 +37,7 @@ func (e *execucao) comAnexos(ctx context.Context, t clickup.Tarefa) (clickup.Tar
 	if err != nil {
 		return t, fmt.Errorf("anexos da tarefa: %w", err)
 	}
+	e.relatorio.anotarTarefas(inteira) // o título do anexo também pode trazer credencial
 	t.Anexos = inteira.Anexos
 	return t, nil
 }

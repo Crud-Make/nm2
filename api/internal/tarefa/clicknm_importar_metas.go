@@ -86,6 +86,7 @@ func importarMetas(ctx context.Context, e *execucao) (bool, error) {
 // gravarGoal grava a meta e avança o cursor; o total dos alvos entra no progresso gravado junto e, a gravação
 // falhando, sai, para a retentativa não somar duas vezes.
 func (e *execucao) gravarGoal(ctx context.Context, id string, m clickup.Meta, ligados ligadosDaMeta) error {
+	e.relatorio.anotarMeta(id, m.Nome, m.TinhaCredencial)
 	e.somarTotal(tipoMapaMetaAlvo, len(m.Alvos))
 	err := e.gravar(ctx, cursorImportacao{Fase: faseMetas, Pastas: true, Meta: id}, func(tx pgx.Tx) error {
 		return e.gravarMeta(ctx, tx, m, ligados)
@@ -126,6 +127,7 @@ func (e *execucao) gravarPastasDeMetas(ctx context.Context) func(tx pgx.Tx) erro
 	return func(tx pgx.Tx) error {
 		var ordem int32
 		for _, p := range e.metas.pastas {
+			e.relatorio.anotarMeta(string(p.ID), p.Nome, p.TinhaCredencial)
 			f := falhaImportacao{Tipo: tipoMapaMetaPasta, IDExterno: string(p.ID), Nome: p.Nome}
 			if _, err := e.item(ctx, tx, f, func(q *db.Queries) error {
 				r, err := q.ImportarMetaPasta(ctx, db.ImportarMetaPastaParams{TenantID: e.tenant, Fonte: FonteClickUp,

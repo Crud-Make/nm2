@@ -2,7 +2,6 @@ package tarefa
 
 import (
 	"context"
-	"fmt"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -112,9 +111,9 @@ func (e *execucao) contarTarefa(t clickup.Tarefa, jaNoNM bool, m mudancaDosLados
 // contarComentarios conta os comentários e as respostas; as respostas só são lidas quando o comentário já está no NM, para
 // saber quais são novas.
 func (e *execucao) contarComentarios(ctx context.Context, t clickup.Tarefa) error {
-	cs, err := e.cliente.Comentarios(ctx, t.ID)
+	cs, err := e.lerComentarios(ctx, t)
 	if err != nil {
-		return fmt.Errorf("comentários da tarefa: %w", err)
+		return err
 	}
 	noNM, err := e.comentariosNoNM(ctx, cs)
 	if err != nil {
@@ -130,9 +129,9 @@ func (e *execucao) contarComentarios(ctx context.Context, t clickup.Tarefa) erro
 		if c.Respostas <= 0 {
 			continue
 		}
-		rs, err := e.cliente.Respostas(ctx, c.ID)
+		rs, err := e.lerRespostas(ctx, t, c.ID)
 		if err != nil {
-			return fmt.Errorf("respostas do comentário: %w", err)
+			return err
 		}
 		velhas, err := e.comentariosNoNM(ctx, rs)
 		if err != nil {

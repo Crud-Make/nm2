@@ -113,7 +113,7 @@ func (e *execucao) camposNosDoisLados(ctx context.Context, tx pgx.Tx, id pgtype.
 			continue
 		}
 		v, lido := valorDoClickUp(cf, l.ids)
-		pares = append(pares, campoNosDoisLados{campo: c, noNM: gravados[c.ID], noClickUp: v, fora: l.citadosFora(cf), ilegivel: !lido})
+		pares = append(pares, campoNosDoisLados{campo: c, noNM: valorSemCredencial(e.cliente, c, gravados[c.ID]), noClickUp: v, fora: l.citadosFora(cf), ilegivel: !lido})
 	}
 	return pares, nil
 }

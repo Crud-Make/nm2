@@ -11,6 +11,8 @@ type PastaDeMetas struct {
 	ID    ID     `json:"id"`
 	Nome  string `json:"name"`
 	Metas []Meta `json:"goals"`
+	// TinhaCredencial: como em Tarefa, no nome da pasta.
+	TinhaCredencial bool `json:"-"`
 }
 
 // AcaoDoAlvo é o last_action de um key result: o valor atual também vem nele.
@@ -69,6 +71,8 @@ type Meta struct {
 	PastaID   ID           `json:"folder_id"`
 	Donos     []Usuario    `json:"owners"`
 	Alvos     []AlvoDeMeta `json:"key_results"`
+	// TinhaCredencial: como em Tarefa, na meta ou num alvo.
+	TinhaCredencial bool `json:"-"`
 }
 
 // Metas lê os goals do workspace, concluídos inclusive: soltos e as pastas com os seus

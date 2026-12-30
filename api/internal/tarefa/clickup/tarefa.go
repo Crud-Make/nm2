@@ -99,6 +99,8 @@ type Tarefa struct {
 	Pasta             RefPasta      `json:"folder"`
 	Espaco            RefLista      `json:"space"`
 	URL               string        `json:"url"`
+	// TinhaCredencial diz que um texto daqui trazia senha ou chave, já fora (Mascarado).
+	TinhaCredencial bool `json:"-"`
 }
 
 // TrechoComentario é um pedaço do texto rico do comentário.
@@ -116,6 +118,8 @@ type Comentario struct {
 	Resolvido bool               `json:"resolved"`
 	Data      Numero             `json:"date"`
 	Respostas Numero             `json:"reply_count"`
+	// TinhaCredencial: como em Tarefa.
+	TinhaCredencial bool `json:"-"`
 }
 
 // TipoDeTarefa é um custom item do workspace (tipo de tarefa).

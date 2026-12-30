@@ -101,7 +101,7 @@ func novaImportacaoTeste(t *testing.T) *importacaoTeste {
 	if err != nil {
 		t.Fatal(err)
 	}
-	it.w = NovoImportadorClickUp(pool, arq, it.c, cliente)
+	it.w = NovoImportadorClickUp(pool, arq, it.c, cliente, MascaraDeTeste)
 	cifrado, err := it.c.Cifrar([]byte(clickupteste.Token), it.e.tenant.Bytes[:])
 	if err != nil {
 		t.Fatal(err)

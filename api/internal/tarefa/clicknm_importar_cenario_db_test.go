@@ -118,7 +118,7 @@ func novoUUID(t *testing.T, pool *pgxpool.Pool) pgtype.UUID {
 
 // execucao monta a rodada do job como o worker monta, com a equipe de Ana (o usuário do escritório) e Bruno.
 func (c cenarioImportacao) execucao(pool *pgxpool.Pool) *execucao {
-	return &execucao{tenant: c.tenant, id: c.importacao, workspaceID: clickupteste.WorkspaceID, cliente: c.srv.Cliente(clickupteste.Token),
+	return &execucao{tenant: c.tenant, id: c.importacao, workspaceID: clickupteste.WorkspaceID, cliente: mascarado(c.srv.Cliente(clickupteste.Token)),
 		banco: pool, relatorio: novoRelatorio(), arquivos: c.arq,
 		equipe: map[string]pgtype.UUID{"ana@escritorio.test": c.usuario, "bruno@escritorio.test": c.bruno}}
 }

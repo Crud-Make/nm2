@@ -88,17 +88,17 @@ func (e *execucao) importarConversa(ctx context.Context, l *loteTarefas, t click
 
 // lerConversa busca os comentários, as respostas dos que têm e os anexos ainda não copiados.
 func (e *execucao) lerConversa(ctx context.Context, t clickup.Tarefa) (conversaClickUp, error) {
-	cs, err := e.cliente.Comentarios(ctx, t.ID)
+	cs, err := e.lerComentarios(ctx, t)
 	if err != nil {
-		return conversaClickUp{}, fmt.Errorf("comentários da tarefa: %w", err)
+		return conversaClickUp{}, err
 	}
 	c := conversaClickUp{comentarios: cs, respostas: map[string][]clickup.Comentario{}}
 	for _, cm := range cs {
 		if cm.Respostas <= 0 {
 			continue
 		}
-		if c.respostas[cm.ID], err = e.cliente.Respostas(ctx, cm.ID); err != nil {
-			return conversaClickUp{}, fmt.Errorf("respostas do comentário: %w", err)
+		if c.respostas[cm.ID], err = e.lerRespostas(ctx, t, cm.ID); err != nil {
+			return conversaClickUp{}, err
 		}
 	}
 	e.somarTotal("comentario", len(cs))

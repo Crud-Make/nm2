@@ -62,7 +62,7 @@ func (e *execucao) gravarValorImportado(ctx context.Context, tx pgx.Tx, tarefa p
 	if _, err := q.GravarValorCampo(ctx, db.GravarValorCampoParams{TenantID: e.tenant, TarefaID: tarefa, CampoID: campo, Valor: novo}); err != nil {
 		return fmt.Errorf("gravar valor importado: %w", err)
 	}
-	m := Mudanca{Campo: PrefixoCampo + c.ID, Antes: bruto(atual), Depois: bruto(novo)}
+	m := Mudanca{Campo: PrefixoCampo + c.ID, Antes: bruto(valorSemCredencial(e.cliente, c, atual)), Depois: bruto(novo)}
 	return GravarHistorico(ctx, tx, e.tenant, tarefa, pgtype.UUID{}, FonteSistema, m)
 }
 

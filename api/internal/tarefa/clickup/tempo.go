@@ -38,21 +38,23 @@ func (t *TagTempo) UnmarshalJSON(b []byte) error {
 
 // RefTarefa é a tarefa do lançamento; lançamento sem tarefa deixa o ID vazio (a API manda objeto, nulo ou texto).
 type RefTarefa struct {
-	ID string
+	ID   string
+	Nome string
 }
 
-// UnmarshalJSON lê o id do objeto task; qualquer outro formato fica sem tarefa.
+// UnmarshalJSON lê o id e o nome do objeto task; qualquer outro formato fica sem tarefa.
 func (r *RefTarefa) UnmarshalJSON(b []byte) error {
 	if !bytes.HasPrefix(bytes.TrimSpace(b), []byte("{")) {
 		return nil
 	}
 	var o struct {
-		ID ID `json:"id"`
+		ID   ID     `json:"id"`
+		Nome string `json:"name"`
 	}
 	if err := json.Unmarshal(b, &o); err != nil {
 		return fmt.Errorf("clickup: tarefa do lançamento: %w", err)
 	}
-	r.ID = string(o.ID)
+	r.ID, r.Nome = string(o.ID), o.Nome
 	return nil
 }
 
@@ -67,6 +69,8 @@ type LancamentoTempo struct {
 	Duracao   Numero     `json:"duration"`
 	Descricao string     `json:"description"`
 	Tags      []TagTempo `json:"tags"`
+	// TinhaCredencial: como em Tarefa, na descrição.
+	TinhaCredencial bool `json:"-"`
 }
 
 // Rodando diz se o cronômetro do lançamento ainda não parou.

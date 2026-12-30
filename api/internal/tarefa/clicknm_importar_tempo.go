@@ -18,8 +18,7 @@ import (
 // Fase "tempo" (spec 055-G, "Importação"): o tempo lançado do workspace em janelas de 30 dias, desde a criação da
 // tarefa mais antiga importada (cursor.Desde, anotado na fase de tarefas), com assignee = todos os membros. A pessoa
 // casa pelo e-mail (sem par vai para o relatório); cada janela grava numa transação, um savepoint por lançamento, e o
-// mapa (tipo tempo) faz a rodada repetida atualizar em vez de duplicar. Na
-// rodada incremental começa 30 dias antes do marco (spec 102, cenário 3).
+// mapa (tipo tempo) evita duplicar. Na rodada incremental começa 30 dias antes do marco (spec 102, cenário 3).
 
 const tipoMapaTempo = "tempo"
 
@@ -178,6 +177,7 @@ func (e *execucao) gravarTempo(ctx context.Context, tx pgx.Tx, tarefas map[strin
 	case invalido != "":
 		f.Motivo = invalido
 	default:
+		e.relatorio.anotarTempo(l)
 		p.TenantID, p.Fonte, p.TarefaID, p.UsuarioID, p.ImportacaoID = e.tenant, FonteClickUp, tarefa, usuario, e.id
 		return e.porItem(ctx, tx, f, func(tx pgx.Tx) error {
 			r, err := db.New(tx).ImportarTempo(ctx, p)
