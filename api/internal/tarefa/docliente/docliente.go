@@ -20,6 +20,7 @@ const (
 	Comentario      = "comentario"
 	MudancaDeStatus = "status" // Texto é o nome do status para onde a tarefa foi
 	ItemMarcado     = "item"   // Texto é o checklist, o item de cima e o item
+	Anexo           = "anexo"  // Texto é o nome do arquivo
 )
 
 // Feito é uma tarefa concluída (Tipo "conclusao") ou o que fizeram nela.
@@ -50,6 +51,16 @@ func Feitos(ctx context.Context, b tarefa.Banco, quem sessao.Identidade, cliente
 			Quem: autor, Em: l.Em.Time, DaImportacao: l.DaImportacao, Providencia: l.Providencia}
 	}
 	return fs, total, nil
+}
+
+// MidiasDosAnexos devolve os arquivos que Feitos conta como anexo, com a mesma visão do espaço privado.
+func MidiasDosAnexos(ctx context.Context, b tarefa.Banco, quem sessao.Identidade, cliente pgtype.UUID) ([]pgtype.UUID, error) {
+	midias, err := db.New(b).MidiasDosAnexosDoCliente(ctx, db.MidiasDosAnexosDoClienteParams{TenantID: quem.TenantID, ClienteID: cliente,
+		VePrivado: tarefa.PodeVerPrivado(quem.Papel), UsuarioID: quem.UsuarioID})
+	if err != nil {
+		return nil, fmt.Errorf("arquivos das tarefas do cliente: %w", err)
+	}
+	return midias, nil
 }
 
 // autoria diz quem fez e o texto sem a marca de autor: sem usuário, a importação e a automação põem o nome entre

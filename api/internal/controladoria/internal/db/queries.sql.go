@@ -567,7 +567,8 @@ func (q *Queries) CriarModeloBarema(ctx context.Context, arg CriarModeloBaremaPa
 }
 
 const dadosDosCandidatos = `-- name: DadosDosCandidatos :many
-SELECT c.id, coalesce(c.cpf_cnpj, '')::text AS cpf, c.criado_em, coalesce(u.nome, '')::text AS advogado
+SELECT c.id, coalesce(c.cpf_cnpj, '')::text AS cpf, c.criado_em,
+       coalesce(u.nome || CASE WHEN u.ativo THEN '' ELSE ' (saiu do escritório)' END, '')::text AS advogado
 FROM clientes c
 LEFT JOIN usuarios u ON u.tenant_id = c.tenant_id AND u.id = c.advogado_id
 WHERE c.tenant_id = $1 AND c.id = ANY($2::uuid[]) AND (c.processamento_autorizado OR $3::boolean)
@@ -917,47 +918,48 @@ func (q *Queries) EditarPasta(ctx context.Context, arg EditarPastaParams) (int64
 const fatosDaPasta = `-- name: FatosDaPasta :many
 WITH fatos AS (
     SELECT 'evento'::text AS origem, e.tipo::text AS acao, coalesce(e.de, '')::text AS de, coalesce(e.para, '')::text AS para,
-           e.autor_id, ''::text AS autor, e.criado_em AS em
+           e.autor_id, ''::text AS autor, e.criado_em AS em, e.id AS fato_id
     FROM clientes_eventos e
     WHERE e.tenant_id = $1 AND e.cliente_id = $3 AND e.tipo NOT IN ('anexo', 'cor')
     UNION ALL
     SELECT 'historico', h.acao, coalesce(h.antes::text, ''), coalesce(h.depois::text, ''), h.autor_id,
-           coalesce(h.autor_nome, ''), h.criado_em
+           coalesce(h.autor_nome, ''), h.criado_em, h.id
     FROM clientes_historico h
     WHERE h.tenant_id = $1 AND h.cliente_id = $3
       AND h.acao NOT IN ('documento_guardado', 'pendencia_registrada', 'pendencia_resolvida', 'tarefa_importada',
                          'importados_vinculados')
     UNION ALL
-    SELECT 'pendencia', p.tipo, '', p.descricao, p.resolvida_por, '', p.resolvida_em
+    SELECT 'pendencia', p.tipo, '', p.descricao, p.resolvida_por, '', p.resolvida_em, p.id
     FROM pendencias_cliente p
     WHERE p.tenant_id = $1 AND p.cliente_id = $3 AND p.resolvida_em IS NOT NULL
     UNION ALL
-    SELECT 'documento', a.origem, '', a.nome, a.enviado_por, CASE WHEN a.origem = 'agente' THEN 'Caco' ELSE '' END, a.criado_em
+    SELECT 'documento', a.origem, '', a.nome, a.enviado_por, CASE WHEN a.origem = 'agente' THEN 'Caco' ELSE '' END, a.criado_em, a.id
     FROM anexos_cliente a
-    WHERE a.tenant_id = $1 AND a.cliente_id = $3
+    WHERE a.tenant_id = $1 AND a.cliente_id = $3 AND (a.midia_id = ANY($4::uuid[])) IS NOT TRUE
     UNION ALL
-    SELECT 'barema', i.modelo_nome, '', i.rotulo, i.atualizado_por, '', i.atualizado_em
+    SELECT 'barema', i.modelo_nome, '', i.rotulo, i.atualizado_por, '', i.atualizado_em, i.id
     FROM itens_barema i
     WHERE i.tenant_id = $1 AND i.cliente_id = $3 AND i.status = 'recebido' AND i.anexo_id IS NULL
 ), marcados AS (
-    SELECT f.origem, f.acao, f.de, f.para, f.autor_id, f.autor, f.em, (NOT (f.origem = 'documento' AND f.acao = 'importacao')
+    SELECT f.origem, f.acao, f.de, f.para, f.autor_id, f.autor, f.em, f.fato_id, (NOT (f.origem = 'documento' AND f.acao = 'importacao')
                  AND (f.autor_id IS NOT NULL OR f.autor <> ''))::boolean AS providencia
     FROM fatos f
 )
 SELECT x.origem, x.acao, x.de, x.para, coalesce(nullif(x.autor, ''), u.nome, '')::text AS quem, x.em::timestamptz AS em,
        x.providencia, x.total
-FROM (SELECT m.origem, m.acao, m.de, m.para, m.autor_id, m.autor, m.em, m.providencia, count(*) OVER ()::integer AS total,
-             row_number() OVER (PARTITION BY m.providencia ORDER BY m.em DESC) AS ordem
+FROM (SELECT m.origem, m.acao, m.de, m.para, m.autor_id, m.autor, m.em, m.fato_id, m.providencia, count(*) OVER ()::integer AS total,
+             row_number() OVER (PARTITION BY m.providencia ORDER BY m.em DESC, m.fato_id DESC) AS ordem
       FROM marcados m) x
 LEFT JOIN usuarios u ON u.tenant_id = $1 AND u.id = x.autor_id
 WHERE x.ordem <= $2::integer
-ORDER BY x.em DESC
+ORDER BY x.em DESC, x.fato_id DESC
 `
 
 type FatosDaPastaParams struct {
-	TenantID  pgtype.UUID
-	Teto      int32
-	ClienteID pgtype.UUID
+	TenantID   pgtype.UUID
+	Teto       int32
+	ClienteID  pgtype.UUID
+	NasTarefas []pgtype.UUID
 }
 
 type FatosDaPastaRow struct {
@@ -972,10 +974,16 @@ type FatosDaPastaRow struct {
 }
 
 // Mudança na pasta, pendência resolvida e documento recebido, cada fato uma vez: o evento de anexo, o documento_guardado
-// e as pendências do histórico repetem as tabelas donas, e a cor é só da tela. providencia é o que pessoa ou Caco fez;
+// e as pendências do histórico repetem as tabelas donas, e a cor é só da tela. O arquivo de @nas_tarefas já sai como anexo da tarefa
+// que o levou para a pasta (spec 116, item 36). providencia é o que pessoa ou Caco fez;
 // até @teto de cada lado, para o último feito por alguém não sumir atrás da importação. total conta todos.
 func (q *Queries) FatosDaPasta(ctx context.Context, arg FatosDaPastaParams) ([]FatosDaPastaRow, error) {
-	rows, err := q.db.Query(ctx, fatosDaPasta, arg.TenantID, arg.Teto, arg.ClienteID)
+	rows, err := q.db.Query(ctx, fatosDaPasta,
+		arg.TenantID,
+		arg.Teto,
+		arg.ClienteID,
+		arg.NasTarefas,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -2061,7 +2069,8 @@ func (q *Queries) PastaAtiva(ctx context.Context, arg PastaAtivaParams) (bool, e
 const pastaDoDossie = `-- name: PastaDoDossie :one
 
 SELECT c.id, c.nome, c.status, c.criado_em, c.arquivado_em, c.processamento_autorizado,
-       coalesce(adv.nome, '')::text AS advogado_nome, coalesce(est.nome, '')::text AS estagiario_nome
+       coalesce(adv.nome || CASE WHEN adv.ativo THEN '' ELSE ' (saiu do escritório)' END, '')::text AS advogado_nome,
+       coalesce(est.nome || CASE WHEN est.ativo THEN '' ELSE ' (saiu do escritório)' END, '')::text AS estagiario_nome
 FROM clientes c
 LEFT JOIN usuarios adv ON adv.tenant_id = c.tenant_id AND adv.id = c.advogado_id
 LEFT JOIN usuarios est ON est.tenant_id = c.tenant_id AND est.id = c.estagiario_id
@@ -2085,7 +2094,8 @@ type PastaDoDossieRow struct {
 }
 
 // Spec 115, item 14b: o histórico de um cliente (controladoria/dossie).
-// A pasta pelo id, também a arquivada (VerPasta só lê a ativa), com o nome de quem cuida.
+// A pasta pelo id, também a arquivada (VerPasta só lê a ativa), com o nome de quem cuida; quem saiu do escritório vem marcado, para
+// não passar por quem cuida hoje (spec 116, item 34; a mesma marca nas tarefas do cliente, em tarefa/queries.sql).
 func (q *Queries) PastaDoDossie(ctx context.Context, arg PastaDoDossieParams) (PastaDoDossieRow, error) {
 	row := q.db.QueryRow(ctx, pastaDoDossie, arg.TenantID, arg.ClienteID)
 	var i PastaDoDossieRow
@@ -2204,6 +2214,36 @@ func (q *Queries) PendenciasAbertasPorPasta(ctx context.Context, arg PendenciasA
 			return nil, err
 		}
 		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const quemSaiu = `-- name: QuemSaiu :many
+SELECT id::text AS id FROM usuarios WHERE tenant_id = $1 AND id::text = ANY($2::text[]) AND NOT ativo
+`
+
+type QuemSaiuParams struct {
+	TenantID pgtype.UUID
+	Ids      []string
+}
+
+// Spec 116, item 34: das pessoas dadas, as que saíram do escritório.
+func (q *Queries) QuemSaiu(ctx context.Context, arg QuemSaiuParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, quemSaiu, arg.TenantID, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
