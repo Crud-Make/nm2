@@ -172,7 +172,7 @@ func (l *leitor) audiencias(ctx context.Context) error {
 		if !realizada && a.Status != "agendada" {
 			continue
 		}
-		item := Audiencia{Quando: hora(a.DataHora), Tipo: audiencia.NomeDoTipo(a.Tipo), Titulo: seguro("", a.Titulo),
+		item := Audiencia{Quando: hora(a.DataHora), Tipo: audiencia.RotuloDoTipo(a.Tipo), Titulo: seguro("", a.Titulo),
 			Processo: a.NumeroProcesso, Local: seguro("", a.Local), Link: linkDaAudiencia + a.ID}
 		if a.Advogado != nil {
 			item.Advogado = a.Advogado.Nome

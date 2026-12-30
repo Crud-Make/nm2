@@ -2003,6 +2003,42 @@ func (q *Queries) PartesComPalavra(ctx context.Context, arg PartesComPalavraPara
 	return items, nil
 }
 
+const pastasDosProcessos = `-- name: PastasDosProcessos :many
+SELECT p.id AS processo_id, string_agg(cl.nome, ' ' ORDER BY cl.nome, cl.id)::text AS nomes
+FROM processos p
+JOIN clientes_contatos cc ON cc.tenant_id = p.tenant_id AND cc.contato_id = p.contato_id
+JOIN clientes cl ON cl.tenant_id = cc.tenant_id AND cl.id = cc.cliente_id
+WHERE p.tenant_id = $1
+GROUP BY p.id
+`
+
+type PastasDosProcessosRow struct {
+	ProcessoID pgtype.UUID
+	Nomes      string
+}
+
+// Spec 115, seção C: o nome das pastas do contato de cada processo, também as arquivadas, porque a tela acha o processo
+// pelo nome do contato ou pelo da pasta (ListarProcessos). Processo sem pasta não volta.
+func (q *Queries) PastasDosProcessos(ctx context.Context, tenantID pgtype.UUID) ([]PastasDosProcessosRow, error) {
+	rows, err := q.db.Query(ctx, pastasDosProcessos, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []PastasDosProcessosRow
+	for rows.Next() {
+		var i PastasDosProcessosRow
+		if err := rows.Scan(&i.ProcessoID, &i.Nomes); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const prazoParaTarefa = `-- name: PrazoParaTarefa :one
 SELECT pz.id, pz.data_limite, pz.cumprido_em, m.id AS movimentacao_id, m.processo_id, p.numero_cnj,
        COALESCE(pz.criado_por, m.criado_por)::uuid AS responsavel_id
@@ -2045,7 +2081,7 @@ func (q *Queries) PrazoParaTarefa(ctx context.Context, arg PrazoParaTarefaParams
 }
 
 const prazosEmAbertoAte = `-- name: PrazosEmAbertoAte :many
-SELECT pz.id, m.processo_id, p.numero_cnj, COALESCE(p.parte_contraria, '')::text AS parte_contraria, pz.data_limite, pz.dias, pz.corrido,
+SELECT pz.id, m.processo_id, p.numero_cnj, p.contato_id, COALESCE(p.parte_contraria, '')::text AS parte_contraria, pz.data_limite, pz.dias, pz.corrido,
        COALESCE(l.tipo, '')::text AS tipo, COALESCE(l.resumo_equipe, '')::text AS resumo_equipe
 FROM prazos pz
 JOIN movimentacoes m ON m.tenant_id = pz.tenant_id AND m.id = pz.movimentacao_id
@@ -2064,6 +2100,7 @@ type PrazosEmAbertoAteRow struct {
 	ID             pgtype.UUID
 	ProcessoID     pgtype.UUID
 	NumeroCnj      string
+	ContatoID      pgtype.UUID
 	ParteContraria string
 	DataLimite     pgtype.Date
 	Dias           int32
@@ -2073,7 +2110,7 @@ type PrazosEmAbertoAteRow struct {
 }
 
 // Spec 110: todos os prazos não cumpridos com data limite até o dia dado, vencidos incluídos (a regra do
-// SomarPrazosDoPainel), sem o corte de 12 da ListarPrazosEmAberto.
+// SomarPrazosDoPainel), sem o corte de 12 da ListarPrazosEmAberto. O nome do cliente é do módulo contato.
 func (q *Queries) PrazosEmAbertoAte(ctx context.Context, arg PrazosEmAbertoAteParams) ([]PrazosEmAbertoAteRow, error) {
 	rows, err := q.db.Query(ctx, prazosEmAbertoAte, arg.TenantID, arg.Ate)
 	if err != nil {
@@ -2087,6 +2124,7 @@ func (q *Queries) PrazosEmAbertoAte(ctx context.Context, arg PrazosEmAbertoAtePa
 			&i.ID,
 			&i.ProcessoID,
 			&i.NumeroCnj,
+			&i.ContatoID,
 			&i.ParteContraria,
 			&i.DataLimite,
 			&i.Dias,

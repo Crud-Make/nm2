@@ -6,13 +6,16 @@ import (
 )
 
 // Spec 115, item 13b: o nome escrito de ouvido ou com uma letra errada acha o cliente só quando nada bate exatamente, e a visão
-// diz qual nome foi usado; dois parecidos viram pergunta; número errado e outro escritório não casam.
+// diz qual nome foi usado; dois parecidos viram pergunta; número errado e outro escritório não casam. O nome exato numa pasta
+// arquivada também é exato: o parecido seria outra pessoa.
 func TestOperacao_NomeParecido(t *testing.T) {
 	m := novaMesaOperacao(t)
 	beto := m.sessoes["beto"].UsuarioID
 	for _, n := range []string{"Maria Umbuzeiro Fictícia", "Luiz Quixaba", "Luiz Facheiro", "Bras Fictício", "Braz Fictício", "Mário Jurema"} {
 		m.pasta(t, m.a, n, beto, nil, false)
 	}
+	m.pasta(t, m.a, "Jerson Baraúna", beto, nil, false)
+	m.pasta(t, m.a, "Gerson Baraúna", beto, nil, true)
 	m.pasta(t, m.sessoes["outro"].TenantID, "Gonçalves Alheio", nil, nil, false)
 	m.tarefaAberta(t, m.a, "Ligar para a Queiroz", beto, nil, nil, "pendente")
 	banco := m.processo(t, m.a, "50012341720264047100", nil, 1, nil)
@@ -32,12 +35,13 @@ func TestOperacao_NomeParecido(t *testing.T) {
 		{"Bras", 1, 0, 0, ""},
 		{"umbuzeiro", 1, 0, 0, ""},
 		{"Maria Jurema", 0, 0, 0, ""},
+		{"Gerson Barauna", 0, 0, 0, ""},
 		{"Gonsalves", 0, 0, 0, ""},
 		{"5001235-17.2026.4.04.7100", 0, 0, 0, ""},
 	} {
 		v := m.ver(t, "beto", OperacaoResponsavel, "", c.termo)
 		tem := [3]int{v.parte(t, "pastas").Total, v.parte(t, "processos").Total, v.parte(t, "tarefas abertas").Total}
-		if tem != [3]int{c.pastas, c.processos, c.tarefas} || len(v.Partes) != 3 {
+		if tem != [3]int{c.pastas, c.processos, c.tarefas} || len(v.Partes) != 4 {
 			t.Errorf("%q = pastas, processos e tarefas %v em %d partes, quer %d, %d e %d", c.termo, tem, len(v.Partes), c.pastas, c.processos, c.tarefas)
 		}
 		if c.visao == "" && strings.Contains(v.Visao, "Não achei") || !strings.Contains(v.Visao, c.visao) {

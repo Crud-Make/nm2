@@ -13006,6 +13006,70 @@ func (q *Queries) TarefasAtuaisDoClickUp(ctx context.Context, arg TarefasAtuaisD
 	return items, nil
 }
 
+const tarefasConcluidasComResponsaveis = `-- name: TarefasConcluidasComResponsaveis :many
+SELECT t.id, t.descricao, t.concluida_em, t.concluida_por, c.nome AS cliente_nome,
+       ARRAY(SELECT x.u FROM (SELECT t.responsavel_id AS u
+                              UNION SELECT r.usuario_id FROM tarefas_responsaveis r
+                                    WHERE r.tenant_id = t.tenant_id AND r.tarefa_id = t.id) x
+             WHERE x.u IS NOT NULL ORDER BY x.u)::uuid[] AS responsaveis
+FROM tarefas t
+LEFT JOIN clientes c ON c.tenant_id = t.tenant_id AND c.id = t.cliente_id
+WHERE t.tenant_id = $1 AND t.status = 'concluida'
+  AND (t.lista_id IS NULL OR $2::boolean
+       OR NOT EXISTS (SELECT 1 FROM listas l
+                      JOIN espacos e ON e.tenant_id = l.tenant_id AND e.id = l.espaco_id
+                      WHERE l.tenant_id = t.tenant_id AND l.id = t.lista_id AND e.privado
+                        AND NOT EXISTS (SELECT 1 FROM espacos_membros m
+                                        WHERE m.tenant_id = e.tenant_id AND m.espaco_id = e.id
+                                          AND m.usuario_id = $3::uuid)))
+ORDER BY t.concluida_em DESC, t.id
+`
+
+type TarefasConcluidasComResponsaveisParams struct {
+	TenantID  pgtype.UUID
+	VePrivado bool
+	UsuarioID pgtype.UUID
+}
+
+type TarefasConcluidasComResponsaveisRow struct {
+	ID           pgtype.UUID
+	Descricao    string
+	ConcluidaEm  pgtype.Timestamptz
+	ConcluidaPor pgtype.UUID
+	ClienteNome  pgtype.Text
+	Responsaveis []pgtype.UUID
+}
+
+// Spec 115, seção C: as concluídas do escritório, a mais nova primeiro, com a pasta do cliente, quem concluiu (nulo na
+// importada) e todos os responsáveis. A arquivada vem, porque foi feita; a de espaço privado, só para membros ou quem vê
+// todos (055-A1).
+func (q *Queries) TarefasConcluidasComResponsaveis(ctx context.Context, arg TarefasConcluidasComResponsaveisParams) ([]TarefasConcluidasComResponsaveisRow, error) {
+	rows, err := q.db.Query(ctx, tarefasConcluidasComResponsaveis, arg.TenantID, arg.VePrivado, arg.UsuarioID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []TarefasConcluidasComResponsaveisRow
+	for rows.Next() {
+		var i TarefasConcluidasComResponsaveisRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Descricao,
+			&i.ConcluidaEm,
+			&i.ConcluidaPor,
+			&i.ClienteNome,
+			&i.Responsaveis,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const tarefasDaLista = `-- name: TarefasDaLista :many
 SELECT t.tenant_id, t.id, t.descricao, t.responsavel_id, t.prioridade, t.prazo, t.status, t.precisa_ajuda, t.cliente_id, t.processo_id, t.audiencia_id, t.movimentacao_id, t.origem, t.motivo, t.chave_origem, t.criada_por, t.concluida_por, t.concluida_em, t.criada_em, t.atualizada_em, t.cobrada_em, t.escalada_em, t.tipo, t.inicio, t.duracao_min, t.contato_id, t.link_reuniao, t.testemunha_id, t.lista_id, t.status_id, t.tarefa_pai_id, t.tipo_id, t.descricao_rica, t.prazo_com_hora, t.estimativa_min, t.pontos, t.ordem, t.recorrencia, t.arquivada_em, r.nome AS responsavel_nome, c.nome AS concluida_por_nome,
        (t.status <> 'concluida' AND t.prazo IS NOT NULL AND t.prazo <= now() + interval '48 hours')::boolean AS fatal

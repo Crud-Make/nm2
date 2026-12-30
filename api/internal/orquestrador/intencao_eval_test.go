@@ -96,7 +96,8 @@ type modeloPerfeito struct{ caso casoDeIntencao }
 func (m modeloPerfeito) Conversar(_ context.Context, p ia.Pedido) (ia.Resposta, error) {
 	for _, regra := range []string{`Em "buscas" ponha até 2 textos`, "Não acrescente nome, número, valor nem fato", "passageiro ou sobre um cliente não é ensino: é nenhum",
 		"pendências abertas e documentos que faltam nas pastas da controladoria, próximas audiências", "pendente ou faltando nas pastas é analise",
-		"quais e quantos clientes, processos ou tarefas, e com quem estão"} {
+		"quais e quantos clientes, processos ou tarefas, e com quem estão",
+		"tarefas atrasadas, urgentes ou paradas, processos que pedem atenção", "Só saber quais estão atrasadas, urgentes ou paradas é analise."} {
 		if !strings.Contains(p.Estavel, regra) {
 			return ia.Resposta{}, fmt.Errorf("prompt do classificador sem %q", regra)
 		}

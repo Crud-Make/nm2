@@ -50,9 +50,10 @@ func (l *leituraDaOperacao) lerPrazosEAudiencias(ctx context.Context, diasPrazo,
 	t := l.quem.TenantID
 	l.out.Janela = fmt.Sprintf("prazo de processo só até %s e audiência só até %s; o que vem depois não foi lido",
 		l.hoje.AddDate(0, 0, diasPrazo).Format(formatoDia), l.hoje.AddDate(0, 0, diasAudiencia).Format(formatoDia))
+	lerPastas(ctx, l)
 	l.tentar(ctx, leituraPrazos, func(ctx context.Context) error {
 		prazos, depois, err := processo.PrazosEmAbertoAte(ctx, l.Banco, t, l.hoje.AddDate(0, 0, diasPrazo))
-		if p.prazos = prazos; depois != nil {
+		if p.prazos = prazos; depois != nil && doTermo(l, itemDoPrazo(*depois, nil, l.hoje)) {
 			l.out.Janela += fmt.Sprintf(", fora o próximo prazo de processo: vence em %s (em %d dias), no processo %s",
 				depois.DataLimite.Format(formatoDia), diasEntre(l.hoje, depois.DataLimite), depois.Numero)
 		}
@@ -154,6 +155,7 @@ func (it *ItemOperacao) somarMotivo(o ItemOperacao) {
 		}
 	}
 	it.donos = append(slices.Clone(it.donos), o.donos...)
+	it.achar += " " + o.Cliente + " " + o.achar
 	if it.Cliente == "" {
 		it.Cliente = o.Cliente
 	}
@@ -166,7 +168,7 @@ func linkDoProcesso(id string) string { return "/processos?aberto=" + id }
 
 func itemDoProcesso(p processo.Processo, donos []pgtype.UUID, tipo, motivo string) ItemOperacao {
 	it := ItemOperacao{Nome: processo.FormatarCNJ(p.NumeroCNJ), Cliente: p.ParteContraria, Motivos: []string{motivo},
-		tipos: []string{tipo}, Link: linkDoProcesso(p.ID.String()), donos: donos}
+		tipos: []string{tipo}, Link: linkDoProcesso(p.ID.String()), donos: donos, achar: p.ParteContraria}
 	if p.Cliente != nil && p.Cliente.Nome != "" {
 		it.Cliente = p.Cliente.Nome
 	} else if it.Cliente != "" {
@@ -183,9 +185,9 @@ func itemParado(p processo.Processo, donos map[pgtype.UUID][]pgtype.UUID, hoje t
 }
 
 func itemDoPrazo(pz processo.PrazoAte, donos map[pgtype.UUID][]pgtype.UUID, hoje time.Time) ItemOperacao {
-	it := ItemOperacao{Nome: pz.Numero, tipos: []string{motivoPrazoPerto}, Link: linkDoProcesso(pz.ProcessoID.String()),
-		donos: donos[pz.ProcessoID], ordem: pz.DataLimite, Quando: pz.DataLimite.Format(formatoDia)}
-	if pz.ParteContraria != "" {
+	it := ItemOperacao{Nome: pz.Numero, Cliente: pz.Cliente, tipos: []string{motivoPrazoPerto}, Link: linkDoProcesso(pz.ProcessoID.String()),
+		donos: donos[pz.ProcessoID], ordem: pz.DataLimite, Quando: pz.DataLimite.Format(formatoDia), achar: pz.ParteContraria}
+	if it.Cliente == "" && pz.ParteContraria != "" {
 		it.Cliente = "parte contrária: " + pz.ParteContraria
 	}
 	switch n := diasEntre(hoje, pz.DataLimite); {
@@ -203,7 +205,8 @@ func itemDoPrazo(pz processo.PrazoAte, donos map[pgtype.UUID][]pgtype.UUID, hoje
 func itemDaAudiencia(a audiencia.Audiencia, donos map[pgtype.UUID][]pgtype.UUID) ItemOperacao {
 	quando := a.DataHora.In(fusoSP).Format(formatoHora)
 	it := ItemOperacao{Nome: "Audiência de " + a.Cliente.Nome, Cliente: a.Cliente.Nome, Motivos: []string{"audiência em " + quando},
-		tipos: []string{motivoAudiencia}, Quando: quando, Link: "/audiencias/" + a.ID, peso: 1, ordem: a.DataHora}
+		tipos: []string{motivoAudiencia}, Quando: quando, Tipo: audiencia.RotuloDoTipo(a.Tipo), Local: a.Local, Sala: a.Link,
+		Link: "/audiencias/" + a.ID, peso: 1, ordem: a.DataHora, achar: a.NumeroProcesso + " " + a.Titulo}
 	for _, p := range []*audiencia.Pessoa{a.Advogado, a.Colaborador} {
 		if p != nil {
 			it.donos = append(it.donos, idDe(p.ID))

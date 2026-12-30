@@ -3,6 +3,7 @@ package painel
 import (
 	"context"
 	"math"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
@@ -49,7 +50,8 @@ func (l *leituraDaOperacao) verDocumentos(ctx context.Context) {
 
 func operacaoDaPasta(p ItemPendente, agora time.Time, donos ...pgtype.UUID) ItemOperacao {
 	return ItemOperacao{Nome: p.Titulo, Cliente: p.ClienteNome, Motivos: []string{p.Detalhe}, tipos: []string{p.Detalhe},
-		Quando: "desde " + p.criado.In(fusoSP).Format(formatoDia), Tempo: haQuanto(agora, p.criado), Link: p.Destino, donos: donos, ordem: p.criado}
+		Quando: "desde " + p.criado.In(fusoSP).Format(formatoDia), Tempo: haQuanto(agora, p.criado), Link: p.Destino, donos: donos, ordem: p.criado,
+		achar: strings.Join(p.Faltando, " ")} // o título só diz os primeiros documentos
 }
 
 // verCarteira diz quantos e quais clientes, processos ativos e tarefas abertas há e com quem estão (spec 115, item 14d).
