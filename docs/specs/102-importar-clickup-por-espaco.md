@@ -109,7 +109,8 @@ Os cenários 15 a 20 fecham o que a conferência independente de 30/12/2026 acho
     relatório aponta, como já faz com a descrição (cenário 17), com o link do original.
 24. **Subitem de checklist.** Dado o item que o ClickUp devolve dentro de outro (`children`), então entra debaixo dele, igual ao que vem solto com `parent`, sem duplicar.
 25. **Doc de cliente travado.** Dado o Doc cujo lugar tem tarefa de cliente com processamento travado, então ele não vai à memória do Caco, nem como material interno; o
-    relatório diz quantos ficaram de fora por isso.
+    relatório diz quantos ficaram de fora por isso. Vale também para a tarefa que o NM não ligou a ninguém porque o nome, o CPF/CNPJ ou a lista dela apontam um
+    cliente travado, sozinho ou em dúvida com outro (spec 100, item 19).
 
 ## Material já exportado e importação direta (auditoria de 29/12/2026, item 4)
 

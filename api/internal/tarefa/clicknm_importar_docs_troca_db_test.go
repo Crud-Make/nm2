@@ -14,10 +14,19 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/tarefa/clickup/clickupteste"
 )
 
-// pastaDaControladoria anexa e troca na pasta de verdade; as falhas e a memória continuam as do falso.
+// pastaDaControladoria identifica, lê a trava, anexa e troca na pasta de verdade; as falhas e a memória continuam as do falso.
 type pastaDaControladoria struct {
 	*pastaFalsaDocs
 	pool *pgxpool.Pool
+}
+
+func (p pastaDaControladoria) Identificar(ctx context.Context, tenant pgtype.UUID, c CandidatoPasta) (IdentificacaoPasta, error) {
+	id, err := controladoria.IdentificarCliente(ctx, p.pool, tenant, controladoria.CandidatoImportado(c))
+	return IdentificacaoPasta(id), err
+}
+
+func (p pastaDaControladoria) Autorizado(ctx context.Context, tenant, cliente pgtype.UUID) (bool, error) {
+	return controladoria.ClienteAutorizado(ctx, p.pool, tenant, cliente)
 }
 
 func (p pastaDaControladoria) AnexarNaPasta(ctx context.Context, tenant, cliente pgtype.UUID, a AutorPasta, as []AnexoDaPasta) (int, error) {

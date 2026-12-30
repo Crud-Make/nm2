@@ -54,7 +54,7 @@ func (e *execucao) gravarEstado(ctx context.Context, q *db.Queries, proximo curs
 	e.progresso.Fase = proximo.Fase
 	proximo.Impede, proximo.Inteiras, proximo.Reler = e.relatorio.impede, e.inteiras, e.aReler
 	proximo.Lugares, proximo.Nomes, proximo.Previa = e.lugares, e.nomes, e.previa
-	proximo.Credenciais = e.relatorio.credenciaisAlem
+	proximo.Credenciais, proximo.Travadas = e.relatorio.credenciaisAlem, e.travadas
 	if proximo.Fase == faseFim {
 		proximo.Inteiras = e.inteirasDaProxima()
 	}

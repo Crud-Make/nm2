@@ -2926,20 +2926,21 @@ func (q *Queries) ClienteDaTarefa(ctx context.Context, arg ClienteDaTarefaParams
 
 const clientesDoLugarImportado = `-- name: ClientesDoLugarImportado :many
 WITH RECURSIVE acima (id, pai) AS (
-    SELECT s.id, s.tarefa_pai_id FROM tarefas s WHERE s.tenant_id = $1 AND s.id = $5::uuid
+    SELECT s.id, s.tarefa_pai_id FROM tarefas s WHERE s.tenant_id = $2 AND s.id = $6::uuid
     UNION
     SELECT s.id, s.tarefa_pai_id FROM tarefas s JOIN acima a ON s.id = a.pai
-    WHERE s.tenant_id = $1 AND $6::boolean
+    WHERE s.tenant_id = $2 AND $7::boolean
 )
-SELECT DISTINCT t.cliente_id::uuid AS cliente_id
+SELECT DISTINCT (CASE WHEN t.id = ANY($1::uuid[]) THEN NULL ELSE t.cliente_id END)::uuid AS cliente_id
 FROM tarefas t
 LEFT JOIN listas l ON l.tenant_id = t.tenant_id AND l.id = t.lista_id
-WHERE t.tenant_id = $1 AND t.cliente_id IS NOT NULL
-  AND (t.id IN (SELECT a.id FROM acima a) OR t.lista_id = $2::uuid
-       OR l.pasta_id = $3::uuid OR l.espaco_id = $4::uuid)
+WHERE t.tenant_id = $2 AND (t.cliente_id IS NOT NULL OR t.id = ANY($1::uuid[]))
+  AND (t.id IN (SELECT a.id FROM acima a) OR t.lista_id = $3::uuid
+       OR l.pasta_id = $4::uuid OR l.espaco_id = $5::uuid)
 `
 
 type ClientesDoLugarImportadoParams struct {
+	Travadas []pgtype.UUID
 	TenantID pgtype.UUID
 	ListaID  pgtype.UUID
 	PastaID  pgtype.UUID
@@ -2950,9 +2951,10 @@ type ClientesDoLugarImportadoParams struct {
 
 // Os clientes distintos ligados às tarefas de um lugar já importado (spec 100, item 11): a própria tarefa (com as_de_cima,
 // também as que estão acima dela), as da lista, as das listas da pasta ou as do espaço. Mais de um é dúvida e o Doc não vai
-// para pasta nenhuma; a trava da memória (spec 102, cenário 25) olha todos.
+// para pasta nenhuma; a trava da memória (spec 102, cenário 25) olha todos, com cliente nulo para a tarefa de travadas.
 func (q *Queries) ClientesDoLugarImportado(ctx context.Context, arg ClientesDoLugarImportadoParams) ([]pgtype.UUID, error) {
 	rows, err := q.db.Query(ctx, clientesDoLugarImportado,
+		arg.Travadas,
 		arg.TenantID,
 		arg.ListaID,
 		arg.PastaID,

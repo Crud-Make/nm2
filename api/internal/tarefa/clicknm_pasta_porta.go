@@ -35,12 +35,14 @@ type CandidatoPasta struct {
 	Textos     []string
 }
 
-// IdentificacaoPasta é a resposta da porta; Regra é documento, nomeTarefa ou nomeLista, vazia sem cliente.
+// IdentificacaoPasta é a resposta da porta; Regra é documento, nomeTarefa ou nomeLista, vazia sem cliente. Travado diz que um
+// dos candidatos está com o processamento travado: a tarefa fica sem cliente e o Doc ao lado dela, fora da memória.
 type IdentificacaoPasta struct {
 	ClienteID  pgtype.UUID
 	Regra      string
 	Motivo     string
 	Candidatos int
+	Travado    bool
 }
 
 // AutorPasta é quem liga: o usuário que disparou a importação, a pessoa da rota ou o Caco.

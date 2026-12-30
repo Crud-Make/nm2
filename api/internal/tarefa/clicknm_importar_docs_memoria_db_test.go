@@ -142,3 +142,102 @@ func TestRelerTudoLevaAMemoriaODocQueJaVeio(t *testing.T) {
 		t.Errorf("mídias = %d, quer as mesmas %d", n, midias)
 	}
 }
+
+// comClientes cadastra os clientes ("nome" autorizado, "nome|cpf|travado"), importa com o espaço aberto no NM e só então liga a
+// memória e a controladoria de verdade, para a rodada seguinte.
+func (it *importacaoTeste) comClientes(t *testing.T, clientes ...string) *pastaFalsaDocs {
+	t.Helper()
+	for _, c := range clientes {
+		partes := strings.Split(c+"||", "|")
+		it.executar(t, `INSERT INTO clientes (tenant_id, nome, cpf_cnpj, processamento_autorizado) VALUES ($1, $2, nullif($3, ''), $4)`,
+			partes[0], partes[1], partes[2] != "travado")
+	}
+	it.publico7001()
+	it.rodarAteOFim(t)
+	it.abrirNoNM(t)
+	it.executar(t, `UPDATE importacoes SET indexar_no_caco = true WHERE tenant_id = $1`)
+	p := &pastaFalsaDocs{anexos: map[pgtype.UUID][]AnexoDaPasta{}}
+	it.w.ComPasta(pastaDaControladoria{pastaFalsaDocs: p, pool: it.pool})
+	it.retomar(t)
+	return p
+}
+
+// travadas são as tarefas que o relatório deixou sem cliente por causa da trava.
+func travadas(r relatorioImportacao) []string {
+	var ts []string
+	for _, t := range r.Vinculos.SemCliente {
+		if t.Motivo == "cliente com o processamento travado" {
+			ts = append(ts, t.IDExterno)
+		}
+	}
+	return ts
+}
+
+// A tarefa que aponta cliente travado nunca é ligada (spec 100, item 19), sai com o motivo, e o Doc do lugar dela não vai à
+// memória nem como interno. O job e a identificação são os de verdade.
+func TestDocAoLadoDeTarefaDeClienteTravado(t *testing.T) {
+	const daLista, doEspaco, arquivado, travada = "Petição inicial", "Manual do escritório", "Acordo antigo", "Carla Nunes|111.444.777-35|travado"
+	t3 := func(nome string) [][3]string {
+		return [][3]string{{"tasks_9101_1.json", "Contestação — Souza", nome}}
+	}
+	for nome, c := range map[string]struct {
+		clientes []string
+		trocas   [][3]string // fixture, de, para
+		travadas []string
+		ligadas  []string
+		memoria  []string
+	}{
+		"pelo nome": {[]string{travada}, t3("Carla Nunes"), []string{"t3"}, nil, nil},
+		"pelo CPF":  {[]string{travada}, t3("Contestação 111.444.777-35"), []string{"t3"}, nil, nil},
+		"pelo nome da lista": {[]string{travada}, [][3]string{{"folders_7001.json", "Processos", "Carla Nunes"}, {"lists_folder_8001.json", "Processos", "Carla Nunes"}},
+			[]string{"t1", "t1a", "t2", "t3"}, nil, nil},
+		"homônimo de um autorizado": {[]string{travada, "Carla Nunes"}, t3("Carla Nunes"), []string{"t3"}, nil, nil},
+		"ao lado de um cliente autorizado": {[]string{travada, "Ana Maria Souza"},
+			append(t3("Carla Nunes"), [3]string{"tasks_9101_1.json", "Reunião com o cliente Silva", "Ana Maria Souza"}), []string{"t3"}, []string{"t2"}, []string{"ClickUp"}},
+		"em outra lista, só o Doc do espaço fica de fora": {[]string{travada}, [][3]string{{"tasks_9102_0.json", "Triagem de novo contato", "Carla Nunes"}},
+			[]string{"t4"}, nil, []string{daLista, arquivado}},
+		"sem cliente travado, nada muda": {[]string{"Carla Nunes|111.444.777-35"}, t3("Carla Nunes"),
+			nil, []string{"t3"}, []string{"ClickUp", daLista, doEspaco, arquivado}},
+	} {
+		t.Run(nome, func(t *testing.T) {
+			it := novaImportacaoTeste(t)
+			for _, x := range c.trocas {
+				it.s.Trocar(x[0], x[1], x[2])
+			}
+			p := it.comClientes(t, c.clientes...)
+			for rodada := range 2 {
+				_, r := it.rodarAteOFim(t)
+				if ts := travadas(r); !slices.Equal(ts, c.travadas) {
+					t.Errorf("rodada %d: sem cliente pela trava = %q, quer %q (%+v)", rodada, ts, c.travadas, r.Vinculos.SemCliente)
+				}
+				if ts := it.ligadas(t); !slices.Equal(ts, c.ligadas) {
+					t.Errorf("rodada %d: ligadas = %q, quer %q", rodada, ts, c.ligadas)
+				}
+				if docs := p.naMemoria(); !slices.Equal(docs, c.memoria) {
+					t.Errorf("rodada %d: memória = %q, quer %q", rodada, docs, c.memoria)
+				}
+				it.retomarImportacao(t, true)
+			}
+		})
+	}
+}
+
+// O job que cai na fase de Docs retoma do cursor sem passar de novo pela vinculos: a trava vem dele.
+func TestTravaDoClienteSobreviveARetomada(t *testing.T) {
+	it := novaImportacaoTeste(t)
+	it.s.Trocar("tasks_9101_1.json", "Contestação — Souza", "Carla Nunes")
+	it.s.Trocar("tasks_9101_1.json", "Reunião com o cliente Silva", "Ana Maria Souza")
+	p := it.comClientes(t, "Carla Nunes||travado", "Ana Maria Souza")
+	it.rodarPrevia(t)
+	it.confirmar(t)
+	p.falhas = 1
+	if err := it.rodar(t, 1); err == nil {
+		t.Fatal("a pasta fora do ar devia devolver erro para o River tentar de novo")
+	}
+	if it.contar(t, `SELECT count(*) FROM importacoes WHERE tenant_id = $1 AND cursor->>'fase' = 'docs'`) != 1 {
+		t.Fatal("o cursor devia parar na fase docs")
+	}
+	if _, r := it.rodarAteOFim(t); !slices.Equal(travadas(r), []string{"t3"}) || !slices.Equal(p.naMemoria(), []string{"ClickUp"}) {
+		t.Fatalf("sem cliente pela trava = %q e memória = %q; quer t3 e só a tarefa ligada", travadas(r), p.naMemoria())
+	}
+}

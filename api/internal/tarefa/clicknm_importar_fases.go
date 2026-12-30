@@ -42,7 +42,8 @@ type faseImportacao struct {
 // gravado (na ordem do id). Os do segundo bloco vão junto em toda fase (gravarEstado): Impede, se já houve falha que segura
 // o marco do incremental; Inteiras, as listas que esta rodada lê sem filtro; Reler, as que a próxima deve ler assim;
 // Lugares, as listas desta rodada que podem entrar (nulo = não se sabe, vazio = nenhuma); Nomes, os dos espaços que
-// entram; Previa, o andamento da prévia; e Credenciais, os itens com senha que passaram do teto do relatório.
+// entram; Previa, o andamento da prévia; Credenciais, os itens com senha que passaram do teto do relatório; e Travadas, as
+// tarefas do NM que apontam cliente com o processamento travado, que a fase docs consulta (spec 102, cenário 25).
 type cursorImportacao struct {
 	Fase   string `json:"fase"`
 	Lista  string `json:"lista,omitempty"`
@@ -65,7 +66,8 @@ type cursorImportacao struct {
 	Nomes    map[string]string `json:"nomes,omitempty"`
 	Previa   *andamentoPrevia  `json:"previa,omitempty"`
 
-	Credenciais []string `json:"credenciais,omitempty"`
+	Credenciais []string      `json:"credenciais,omitempty"`
+	Travadas    []pgtype.UUID `json:"travadas,omitempty"`
 }
 
 // contagemImportacao é o ContagemImportacao do contrato.
@@ -110,11 +112,12 @@ type execucao struct {
 	inteiras []string
 	// confirmada diz que a pessoa aceitou a prévia; sem isso o job só roda a prévia (spec 102, cenário 11).
 	confirmada bool
-	// lugares, nomes, aReler e previa seguem no cursor (cursorImportacao).
-	lugares []lugarClickUp
-	nomes   map[string]string
-	aReler  []string
-	previa  *andamentoPrevia
+	// lugares, nomes, aReler, previa e travadas seguem no cursor (cursorImportacao).
+	lugares  []lugarClickUp
+	nomes    map[string]string
+	aReler   []string
+	previa   *andamentoPrevia
+	travadas []pgtype.UUID
 	// bloqueios são os anotados desde o último passo; limparBloqueios apaga antes os da rodada anterior.
 	bloqueios       []db.RegistrarBloqueioParams
 	limparBloqueios bool

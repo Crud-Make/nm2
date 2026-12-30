@@ -4138,17 +4138,17 @@ WHERE tenant_id = @tenant_id AND fonte = @fonte AND tipo = @tipo AND id_externo 
 -- name: ClientesDoLugarImportado :many
 -- Os clientes distintos ligados às tarefas de um lugar já importado (spec 100, item 11): a própria tarefa (com as_de_cima,
 -- também as que estão acima dela), as da lista, as das listas da pasta ou as do espaço. Mais de um é dúvida e o Doc não vai
--- para pasta nenhuma; a trava da memória (spec 102, cenário 25) olha todos.
+-- para pasta nenhuma; a trava da memória (spec 102, cenário 25) olha todos, com cliente nulo para a tarefa de travadas.
 WITH RECURSIVE acima (id, pai) AS (
     SELECT s.id, s.tarefa_pai_id FROM tarefas s WHERE s.tenant_id = @tenant_id AND s.id = sqlc.narg(tarefa_id)::uuid
     UNION
     SELECT s.id, s.tarefa_pai_id FROM tarefas s JOIN acima a ON s.id = a.pai
     WHERE s.tenant_id = @tenant_id AND @as_de_cima::boolean
 )
-SELECT DISTINCT t.cliente_id::uuid AS cliente_id
+SELECT DISTINCT (CASE WHEN t.id = ANY(@travadas::uuid[]) THEN NULL ELSE t.cliente_id END)::uuid AS cliente_id
 FROM tarefas t
 LEFT JOIN listas l ON l.tenant_id = t.tenant_id AND l.id = t.lista_id
-WHERE t.tenant_id = @tenant_id AND t.cliente_id IS NOT NULL
+WHERE t.tenant_id = @tenant_id AND (t.cliente_id IS NOT NULL OR t.id = ANY(@travadas::uuid[]))
   AND (t.id IN (SELECT a.id FROM acima a) OR t.lista_id = sqlc.narg(lista_id)::uuid
        OR l.pasta_id = sqlc.narg(pasta_id)::uuid OR l.espaco_id = sqlc.narg(espaco_id)::uuid);
 
