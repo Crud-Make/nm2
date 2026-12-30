@@ -228,7 +228,7 @@ RETURNING id;
 
 -- name: FalasDoAgenteDesde :many
 -- Spec 113, item 5: o que a pessoa e o agente disseram na conversa deles depois de @desde, na ordem em que foi gravado.
-SELECT do_agente, texto FROM chat_mensagens
+SELECT id, do_agente, texto FROM chat_mensagens
 WHERE tenant_id = @tenant_id AND conversa_id = @conversa_id AND criada_em > @desde
   AND (do_agente OR autor_id = @usuario_id)
 ORDER BY criada_em, id;

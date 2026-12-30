@@ -11,9 +11,9 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 )
 
-// Executar roda uma ferramenta de leitura no tenant de quem pediu, com prazo, e devolve o texto cortado para o modelo.
+// Executar roda uma ferramenta no tenant de quem pediu, com prazo, e devolve o texto cortado para o modelo.
 func (v VozAoVivo) Executar(ctx context.Context, quem sessao.Identidade, nome string, args map[string]any) (string, error) {
-	ctx, cancelar := context.WithTimeout(ctx, prazoFerramenta)
+	ctx, cancelar := context.WithTimeout(ctx, prazoDa(nome))
 	defer cancelar()
 	r, err := v.executar(ctx, quem, nome, args)
 	if err == nil && ctx.Err() != nil {

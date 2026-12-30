@@ -18,6 +18,7 @@ const (
 
 // FalaDaSessao é um turno da conversa ao vivo como o navegador transcreveu: do modelo (Caco) ou da pessoa.
 type FalaDaSessao struct {
+	ID       string // a mensagem gravada na conversa; vazio antes de gravar
 	DoModelo bool
 	Texto    string
 }
