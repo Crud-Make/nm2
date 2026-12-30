@@ -52,6 +52,32 @@ func TestConversar_PesquisaWeb(t *testing.T) {
 	if !r.BuscaFalhou || r.Uso.BuscasWeb != 2 || math.Abs(r.Uso.CustoCentavos-3) > 1e-9 {
 		t.Errorf("busca falhou = %v, buscas = %d, custo = %v; quero true, 2 e 3", r.BuscaFalhou, r.Uso.BuscasWeb, r.Uso.CustoCentavos)
 	}
+	if quero := []string{"prazo prescricional", "outra"}; !reflect.DeepEqual(r.TermosWeb, quero) {
+		t.Errorf("termos = %q, quero %q: a página aberta não é termo", r.TermosWeb, quero)
+	}
+}
+
+// Spec 115, item 12b: o provedor pode mandar vários termos na mesma busca, só o campo antigo (query) ou nenhum; na recusa eles vêm
+// junto com o erro.
+func TestConversar_TermosDaBusca(t *testing.T) {
+	const recusa = `{"type":"message","content":[{"type":"refusal","refusal":"não posso"}]}`
+	casos := map[string]struct {
+		itens string
+		quero []string
+		erro  error
+	}{
+		"vários":            {`{"type":"web_search_call","action":{"type":"search","query":"a","queries":["a","b"]}}`, []string{"a", "b"}, nil},
+		"só o campo antigo": {`{"type":"web_search_call","action":{"type":"search","query":"a"}}`, []string{"a"}, nil},
+		"não disse":         {`{"type":"web_search_call","action":{"type":"search"}}`, nil, nil},
+		"dentro da página":  {`{"type":"web_search_call","action":{"type":"find_in_page","pattern":"prazo"}}`, nil, nil},
+		"recusou":           {`{"type":"web_search_call","action":{"type":"search","queries":["a"]}},` + recusa, []string{"a"}, ErrRecusado},
+	}
+	for nome, c := range casos {
+		r, err := servidor(t, http.StatusOK, `{"status":"completed","output":[`+c.itens+`]}`, nil).Conversar(t.Context(), pedidoSimples())
+		if !errors.Is(err, c.erro) || !reflect.DeepEqual(r.TermosWeb, c.quero) {
+			t.Errorf("%s: termos = %q, erro = %v; quero %q, %v", nome, r.TermosWeb, err, c.quero, c.erro)
+		}
+	}
 }
 
 // A marca interna sai depois da url_citation: antes, os índices da anotação cairiam em outro trecho.

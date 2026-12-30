@@ -482,7 +482,7 @@ func (q *Queries) DeixarDeSerPrincipal(ctx context.Context, arg DeixarDeSerPrinc
 }
 
 const falasDoAgenteDesde = `-- name: FalasDoAgenteDesde :many
-SELECT do_agente, texto FROM chat_mensagens
+SELECT id, do_agente, texto FROM chat_mensagens
 WHERE tenant_id = $1 AND conversa_id = $2 AND criada_em > $3
   AND (do_agente OR autor_id = $4)
 ORDER BY criada_em, id
@@ -496,6 +496,7 @@ type FalasDoAgenteDesdeParams struct {
 }
 
 type FalasDoAgenteDesdeRow struct {
+	ID       pgtype.UUID
 	DoAgente bool
 	Texto    string
 }
@@ -515,7 +516,7 @@ func (q *Queries) FalasDoAgenteDesde(ctx context.Context, arg FalasDoAgenteDesde
 	var items []FalasDoAgenteDesdeRow
 	for rows.Next() {
 		var i FalasDoAgenteDesdeRow
-		if err := rows.Scan(&i.DoAgente, &i.Texto); err != nil {
+		if err := rows.Scan(&i.ID, &i.DoAgente, &i.Texto); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

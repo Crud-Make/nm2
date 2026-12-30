@@ -29,7 +29,7 @@ func (s *IAJuridica) liberar(ctx context.Context, tenant pgtype.UUID) error {
 func (s *IAJuridica) escrever(ctx context.Context, tenant pgtype.UUID, onde string, prazo time.Duration, tarja Tarjador, ped ia.Pedido) (consultaOficial, error) {
 	ctxIA, cancelar := context.WithTimeout(ctx, prazo)
 	defer cancelar()
-	c, err := conversarOficial(ctxIA, s.Modelo, onde, ped)
+	c, err := conversarOficial(ctxIA, s.Modelo, tenant, onde, ped)
 	s.Teto.Somar(context.WithoutCancel(ctx), tenant, c.Uso.CustoCentavos)
 	slog.InfoContext(ctx, "caco produção: "+onde, "tenant_id", tenant.String(), "entrada", c.Uso.Entrada,
 		"saida", c.Uso.Saida, "custo_centavos", c.Uso.CustoCentavos, "parada", c.Parada)

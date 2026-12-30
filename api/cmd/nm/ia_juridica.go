@@ -31,9 +31,10 @@ func montarIAJuridica(cfg config.Config, pool *pgxpool.Pool, nomes producao.Nome
 				agente.SomarGastoIA(ctx, pool, tenant, cfg.IATetoMensalDolares, "ia_juridica", centavos)
 			},
 		},
-		Tarja: func() producao.Tarjador { return minutas.NovaTarja() },
-		Banco: pool,
-		Nomes: nomes,
+		Tarja:         func() producao.Tarjador { return minutas.NovaTarja() },
+		TarjaPergunta: tarjaDaPergunta(pool),
+		Banco:         pool,
+		Nomes:         nomes,
 	}
 }
 

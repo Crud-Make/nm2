@@ -27,7 +27,9 @@ Para achar o cliente use buscar_pasta com o nome, o CPF ou o número do processo
 documento. Uma pasta achada: use essa. Só arquivada: a pasta já existe, mas não pode ser usada; diga isso e não crie outra,
 a não ser que a pessoa diga que é outro cliente. Nenhuma: crie com criar_pasta; a pendência "cliente_novo", para conferirem o
 cadastro, é o passo seguinte. Mais de uma (homônimo): não escolha; diga quais são e pergunte qual, pelo CPF ou pelo número
-do processo; se a pessoa não souber, registre a pendência "divergencia".
+do processo; se a pessoa não souber, registre a pendência "divergencia". Só em parecidas: ninguém tem o nome escrito assim.
+Diga "não achei X; o nome mais parecido é Y" e pergunte se é essa pasta (mais de uma, qual delas) antes de propor qualquer
+ação ou de criar pasta; quando a pessoa confirmar, busque de novo com o nome como está na pasta.
 Com documento anexado, guarde-o com guardar_documento_na_pasta na pasta identificada, com o cnj quando o documento cita o
 processo. Documento anexado antes nesta conversa está no acervo: ache pelo nome do arquivo com buscar_acervo_para_pasta e
 ligue à pasta com vincular_acervo_a_pasta. Sem nome, CPF nem CNJ, diga que não identificou o cliente e não crie pasta.
@@ -37,17 +39,20 @@ Você não apaga pasta nem documento e não muda responsável.
 
 // Pasta é a pasta achada ou criada.
 type Pasta struct {
-	ID   pgtype.UUID `json:"id,omitzero"`
-	Nome string      `json:"nome"`
-	CPF  string      `json:"cpf,omitempty"`
+	ID        pgtype.UUID `json:"id,omitzero"`
+	Nome      string      `json:"nome"`
+	CPF       string      `json:"cpf,omitempty"`
+	Arquivada bool        `json:"arquivada,omitempty"`
 }
 
 // Achado é o que buscar_pasta devolve ao modelo. Arquivadas só vem sem nenhuma ativa, e sem id: a pasta existe, para não
-// propor outra igual, mas não dá para usar.
+// propor outra igual, mas não dá para usar. Parecidas só vem sem nenhuma das duas, também sem id: ação exige a pessoa dizer
+// que é aquela e uma busca nova com o nome certo.
 type Achado struct {
 	Pastas     []Pasta `json:"pastas"`
 	TemMais    bool    `json:"temMais,omitempty"`
 	Arquivadas []Pasta `json:"arquivadas,omitempty"`
+	Parecidas  []Pasta `json:"parecidas,omitempty"`
 }
 
 // Porta é o que o agente usa do módulo controladoria; o main liga às funções exportadas dele (autor Caco).
@@ -71,7 +76,7 @@ type Documento struct {
 
 var (
 	BuscarPasta = ia.Ferramenta{Nivel: 1, Nome: "buscar_pasta",
-		Descricao: "Busca a pasta do cliente na controladoria pelo nome, sem diferenciar acento, CPF ou número do processo (CNJ); mais de uma é homônimo; temMais quando há outras; arquivadas só vêm quando não há ativa",
+		Descricao: "Busca a pasta do cliente na controladoria pelo nome, sem diferenciar acento, CPF ou número do processo (CNJ); mais de uma é homônimo; temMais quando há outras; arquivadas só vêm quando não há ativa; parecidas só vêm quando ninguém tem o nome escrito assim: diga \"não achei X; o nome mais parecido é Y\" e pergunte à pessoa se é aquela antes de propor qualquer ação",
 		Esquema: json.RawMessage(`{"type":"object","additionalProperties":false,"required":["termo"],"properties":{
 		"termo":{"type":"string","minLength":2,"maxLength":200}}}`)}
 	CriarPasta = ia.Ferramenta{Nivel: 3, Nome: "criar_pasta",

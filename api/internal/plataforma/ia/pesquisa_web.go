@@ -30,6 +30,21 @@ func pesquisaWeb(dominios []string) ferramentaAPI {
 	return f
 }
 
+// acaoWeb é a action do web_search_call. Na search, queries são os termos buscados e pode não vir; query é o nome antigo
+// (https://developers.openai.com/api/reference/resources/responses/methods/create, WebSearchCall).
+type acaoWeb struct {
+	Type    string   `json:"type"`
+	Queries []string `json:"queries"`
+	Query   string   `json:"query"`
+}
+
+func (a acaoWeb) termos() []string {
+	if len(a.Queries) == 0 && a.Query != "" {
+		return []string{a.Query}
+	}
+	return a.Queries
+}
+
 // Citacao é uma url_citation: a página citada. Trecho fica vazio, porque a OpenAI não devolve o texto da página.
 type Citacao struct {
 	URL    string

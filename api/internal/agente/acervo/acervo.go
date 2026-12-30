@@ -28,8 +28,7 @@ Os trechos achados para a última pergunta já vêm no fim das instruções; res
 Pergunta ampla (todos, cada um, a equipe inteira, quais são, liste): a resposta cobre o documento inteiro, item por
 item, não só os trechos mais parecidos. Documento pequeno já vem inteiro e na ordem; se o que veio parece só parte
 dele, chame ler_documento com o nome do arquivo e leia até a última parte antes de responder.
-Pergunta com ID de tarefa do ClickUp (ex.: 86adx58y4): chame ver_tarefa_clickup com o ID e responda pelo registro
-dela, que é a tarefa inteira e exata (sem ela, consultar_acervo com o ID literal). Em toda resposta cite a fonte no corpo: o nome do arquivo de cada trecho usado (e o linkClickUp ou o linkTarefa, se o trecho
+Em toda resposta cite a fonte no corpo: o nome do arquivo de cada trecho usado (e o linkClickUp ou o linkTarefa, se o trecho
 trouxer). Não escreva lista de fontes no fim: o sistema acrescenta as fontes consultadas.
 Trecho do material "Correções do Caco" é a resposta certa definida pela direção: ele prevalece sobre qualquer outra
 fonte que diga diferente. Separe o que o material diz do que é interpretação sua. Se a busca não trouxe nada, diga "Não encontrei isso no
@@ -50,7 +49,7 @@ tarefa ou prazo: só deixa os arquivos na base; trava de cliente que proíbe alt
 Contagem de tarefas: número que você tira dos trechos é "nos trechos encontrados", nunca o total de tarefas do
 escritório; os trechos são uma amostra delas. Os números de auditar_acervo e estado_drive são de arquivos e trechos
 indexados, não de tarefas.
-` + equipe.RegraSituacao + "\n" + equipe.RegraRespostaAnterior + "\n" + equipe.Regras
+` + regraDoNM + "\n" + equipe.RegraSituacao + "\n" + equipe.RegraRespostaAnterior + "\n" + equipe.Regras
 
 // ConsultarAcervo é a busca por significado na base de conhecimento do escritório (spec 022), todas as fontes.
 var ConsultarAcervo = ia.Ferramenta{
@@ -140,11 +139,12 @@ type Agente struct {
 	pasta       *pgxpool.Pool // nil: sem importar_pasta_drive
 	buscar      Buscar
 	modelo      ia.Modelo
-	drive       Drive           // nil: escritório sem o módulo do Drive
-	leitor      LeitorDrive     // nil: sem listar_pasta_drive e ler_documento
-	auditoria   AuditarBase     // nil: sem auditar_acervo
-	validacao   ValidarBase     // nil: sem validar_fragmentos
-	tarefaPorID TarefaPorIDBase // nil: sem ver_tarefa_clickup
+	drive       Drive                  // nil: escritório sem o módulo do Drive
+	leitor      LeitorDrive            // nil: sem listar_pasta_drive e ler_documento
+	auditoria   AuditarBase            // nil: sem auditar_acervo
+	validacao   ValidarBase            // nil: sem validar_fragmentos
+	tarefaPorID TarefaPorIDBase        // nil: sem ver_tarefa_clickup
+	historico   HistoricoDoClienteBase // nil: sem ver_historico_do_cliente
 }
 
 // ComDrive liga as ferramentas do Drive conectado.
@@ -196,21 +196,21 @@ func delimitar(ctx context.Context, ts []Trecho, texto string) string {
 		}
 	}
 	if len(comOrdem) > 0 {
-		equipe.Negar(ctx, ConsultarAcervo.Nome, equipe.MotivoInstrucaoEmConteudo, comOrdem)
+		equipe.NegarOrdem(ctx, ConsultarAcervo.Nome, comOrdem, texto)
 	}
 	embrulhado, _ := ia.Conteudo("acervo", texto)
 	return embrulhado
 }
 
 // responder roda o modelo com a prévia no prompt. Guardrail: sem nenhum trecho achado (prévia ou busca), o texto é
-// SemAcervo (ou SemBusca, se a última busca falhou), seja o que for que o modelo escreveu; com trechos, o rodapé das fontes sai só do que voltou (spec 089).
+// SemAcervo (ou SemBusca, se a última busca ou a leitura do NM falhou), seja o que for que o modelo escreveu; com trechos, o rodapé das fontes sai só do que voltou (spec 089).
 func (a *Agente) responder(ctx context.Context, p equipe.Pedido, pv previa) (equipe.Resposta, error) {
 	achou := len(pv.trechos) > 0
 	ferramentas, passos := a.ferramentas()
-	pedido := equipe.Pedir(prompt, ferramentas, p)
-	if achou && a.drive == nil { // com trechos, uma rodada só e em stream: a segunda busca custava ~8 s antes da primeira palavra
-		pedido.Ferramentas, passos = nil, 1
+	if achou && a.drive == nil { // com trechos, a segunda busca sai do pedido: custava ~8 s antes da primeira palavra
+		ferramentas, passos = a.leiturasDoNM()
 	}
+	pedido := equipe.Pedir(prompt, ferramentas, p)
 	pedido.MaxTokens = maxTokens
 	pedido.Esforco = ia.EsforcoBaixo // o raciocínio longo entre buscas custava 17 s
 	b, _ := json.Marshal(pv.trechos)
@@ -223,12 +223,12 @@ func (a *Agente) responder(ctx context.Context, p equipe.Pedido, pv previa) (equ
 	pedido.Volatil += "\n\n## Trechos já achados no acervo para a última pergunta\n" + achados
 	chamar := func(ctx context.Context, c ia.Chamada) ia.Resultado {
 		if r, ok, tratada := a.chamarDoDrive(ctx, c, p); tratada {
-			achou = achou || ok
+			achou, pv.naoLeu = achou || ok, pv.semLeitura(c, r)
 			return r
 		}
 		r, nova := a.consultar(ctx, c, p)
 		achou = achou || len(nova.trechos) > 0
-		pv = previa{trechos: append(pv.trechos, nova.trechos...), falhou: nova.falhou, aviso: cmp.Or(nova.aviso, pv.aviso)}
+		pv = previa{trechos: append(pv.trechos, nova.trechos...), falhou: nova.falhou, naoLeu: pv.naoLeu, aviso: cmp.Or(nova.aviso, pv.aviso)}
 		return r
 	}
 	ctx, cancelar := context.WithTimeout(ctx, equipe.Timeout)
@@ -274,7 +274,7 @@ func (a *Agente) chamarDrive(ctx context.Context, c ia.Chamada, p equipe.Pedido)
 		return equipe.Recusar(ctx, c.Nome, t, "Informe o nome, até 200 caracteres."), false
 	}
 	fs, err := a.drive.ProcurarArquivos(ctx, t, e.Nome)
-	return equipe.Devolver(ctx, c.Nome, t, arquivosLidos(fs), err, "Não consegui listar o Drive agora; diga isso à pessoa."), err == nil
+	return equipe.DevolverConteudo(ctx, c.Nome, t, "nomes de arquivo do Drive", arquivosLidos(fs), err, "Não consegui listar o Drive agora; diga isso à pessoa."), err == nil
 }
 
 // chamarDoDrive roda as ferramentas do Drive ligadas; tratada diz se a chamada era de uma delas.
@@ -306,5 +306,5 @@ func (a *Agente) ferramentas() ([]ia.Ferramenta, int) {
 	if a.leitor != nil {
 		fs, passos = append(fs, ListarPastaDrive, LerDocumento, AuditarPastaDrive), passosComLeitura
 	}
-	return a.comConferencia(fs), passos
+	return a.comConferencia(fs, passos)
 }

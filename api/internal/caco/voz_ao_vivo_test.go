@@ -50,7 +50,7 @@ func TestVozAoVivo_SessaoLevaPersonaEMemoriasDoTenant(t *testing.T) {
 	if err != nil || s.ClientSecret != "ek_x" || s.ConversaID != "c1" || s.Modelo != fala.ModeloAoVivo {
 		t.Fatalf("sessão = %+v, %v", s, err)
 	}
-	for _, quer := range []string{"PERSONA", "não chame pelo nome da conta", "combinado: ligar " + quem.TenantID.String()} {
+	for _, quer := range []string{"PERSONA", "não chame pelo nome da conta", "tarefas atrasadas, prioritárias ou paradas", "combinado: ligar " + quem.TenantID.String()} {
 		if !strings.Contains(instr, quer) {
 			t.Errorf("instruções sem %q", quer)
 		}
@@ -74,7 +74,7 @@ func TestVozAoVivo_SessaoSabeAHoraAContaEOQueNaoFaz(t *testing.T) {
 	if _, err := v.AbrirSessao(t.Context(), quem); err != nil {
 		t.Fatal(err)
 	}
-	for _, quer := range []string{`a conta de "Ana Souza"`, "calcular prazo", "cálculo judicial", "pesquisar na internet", "pesquisar jurisprudência", "prazo de cabeça", "no chat você faz"} {
+	for _, quer := range []string{`a conta de "Ana Souza"`, "calcular prazo", "cálculo judicial", "pesquisar na internet", "pesquisar jurisprudência", "prazo de cabeça", "no chat você faz", "quantos e quais clientes, processos e tarefas"} {
 		if !strings.Contains(instr, quer) {
 			t.Errorf("instruções sem %q", quer)
 		}
@@ -201,5 +201,46 @@ func TestVozAoVivo_OperacaoLeComoQuemFala(t *testing.T) {
 	}
 	if r := (Alvo{Tenant: quem.TenantID, Responsavel: quem.UsuarioID}).Leitor(); !reflect.DeepEqual(r, sessao.Identidade{TenantID: quem.TenantID}) {
 		t.Fatalf("a rodada lê como %+v, quero ninguém", r)
+	}
+}
+
+// Spec 092, regra 4: a memória, a leitura que esquece de anotar e a ferramenta que não é da pessoa ficam registradas, no nome
+// de quem fala; a falha, como erro.
+func TestVozAoVivo_TodaChamadaFicaRegistrada(t *testing.T) {
+	var instr string
+	quem := sessao.Identidade{TenantID: pgtype.UUID{Bytes: [16]byte{1}, Valid: true}, UsuarioID: pgtype.UUID{Bytes: [16]byte{2}, Valid: true}, Papel: sessao.Atendente}
+	v := vozFalsa(&instr)
+	v.Memorias = func(_ context.Context, _ Alvo, assunto string) ([]string, error) {
+		if assunto == "falha" {
+			return nil, errors.New("banco fora")
+		}
+		return []string{"a", "b"}, nil
+	}
+	v.Leituras = []Leitura{{Papel: sessao.Atendente, Ferramentas: []ia.Ferramenta{{Nome: "ler_x", Nivel: 1, Esquema: json.RawMessage(`{}`)}},
+		Executar: func(context.Context, sessao.Identidade, string, json.RawMessage) (ia.Resultado, bool) {
+			return ia.Resultado{Conteudo: "li"}, true
+		}}}
+	var regs []equipe.Registro
+	v.Registrar = func(_ context.Context, q sessao.Identidade, r equipe.Registro) {
+		if q.UsuarioID != quem.UsuarioID {
+			t.Errorf("registro no nome de %s", q.UsuarioID)
+		}
+		regs = append(regs, r)
+	}
+	for _, c := range []struct {
+		nome, assunto, ferramenta, resultado string
+		itens                                int
+	}{
+		{"memorias", "acordo", "memorias", equipe.ResultadoOk, 2},
+		{"memorias", "falha", "memorias", equipe.ResultadoErro, 0},
+		{"buscar_lei", "", "buscar_lei", equipe.ResultadoRecusada, 0},
+		{"ler_x", "", "ler_x", equipe.ResultadoOk, 1},
+		{"buscar_acervo", "", equipe.Desconhecida, equipe.ResultadoRecusada, 0}, // só de gestor para cima
+	} {
+		regs = nil
+		_, _ = v.Executar(t.Context(), quem, c.nome, map[string]any{"assunto": c.assunto})
+		if len(regs) != 1 || regs[0].Ferramenta != c.ferramenta || regs[0].Resultado != c.resultado || regs[0].Itens != c.itens {
+			t.Errorf("%s %q: registro = %+v, quer %s %s com %d", c.nome, c.assunto, regs, c.ferramenta, c.resultado, c.itens)
+		}
 	}
 }

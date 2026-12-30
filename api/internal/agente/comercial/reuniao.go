@@ -17,6 +17,6 @@ func (v *vez) analisarReuniao(ctx context.Context, id string) ia.Resultado {
 		return equipe.Recusar(ctx, AnalisarReuniaoVenda.Nome, t, "Entrada inválida: id da reunião de venda.")
 	}
 	r, err := v.a.reunioes.Analisar(ctx, v.p.Quem, u)
-	return equipe.Devolver(ctx, AnalisarReuniaoVenda.Nome, t, map[string]any{"titulo": r.Titulo, "analise": r.Analise}, err,
+	return equipe.DevolverConteudo(ctx, AnalisarReuniaoVenda.Nome, t, "reunião de venda", map[string]any{"titulo": r.Titulo, "analise": r.Analise}, err,
 		"Não consegui analisar essa reunião: ela não existe, não tem transcrição ou a IA está fora agora.")
 }

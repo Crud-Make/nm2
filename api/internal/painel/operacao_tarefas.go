@@ -12,6 +12,11 @@ import (
 
 const regraAtrasada = "tarefa não concluída nem arquivada com prazo antes de agora, contada uma vez mesmo com mais de um responsável"
 
+const diasDaTarefaParada = 15 // aberta sem comentário nem mudança há 15 dias ou mais (spec 115, item 14a)
+
+// pesoDaPrioridade tem só as prioritárias; o número entre as duas é da urgente sem prazo.
+var pesoDaPrioridade = map[string]int{"urgente": 0, "alta": 2}
+
 func (l *leituraDaOperacao) verAtrasadas(ctx context.Context) {
 	l.tentar(ctx, leituraTarefas, func(ctx context.Context) error {
 		ts, err := l.tarefas(ctx, l.pessoa)
@@ -19,6 +24,32 @@ func (l *leituraDaOperacao) verAtrasadas(ctx context.Context) {
 			return err
 		}
 		l.juntar("tarefas atrasadas", regraAtrasada, tarefasAte(ts, l.agora, l.agora), maxItensOperacao)
+		return nil
+	})
+}
+
+func (l *leituraDaOperacao) verPrioritarias(ctx context.Context) {
+	l.out.Vazio = "Nenhuma tarefa aberta com prioridade urgente ou alta."
+	l.tentar(ctx, leituraTarefas, func(ctx context.Context) error {
+		ts, err := l.tarefas(ctx, l.pessoa)
+		if err != nil {
+			return err
+		}
+		l.juntar("tarefas prioritárias", "tarefa não concluída nem arquivada com prioridade urgente ou alta, a urgente primeiro e, entre iguais, "+
+			"a de prazo mais perto; quando é o prazo, e a que vem sem ele não tem prazo", prioritarias(ts, l.agora), maxItensOperacao)
+		return nil
+	})
+}
+
+func (l *leituraDaOperacao) verParadas(ctx context.Context) {
+	l.out.Vazio = fmt.Sprintf("Nenhuma tarefa aberta parada há %d dias ou mais.", diasDaTarefaParada)
+	l.tentar(ctx, leituraTarefas, func(ctx context.Context) error {
+		ts, err := l.tarefas(ctx, l.pessoa)
+		if err != nil {
+			return err
+		}
+		l.juntar("tarefas paradas", fmt.Sprintf("tarefa não concluída nem arquivada, sem comentário nem mudança há %d dias ou mais, a mais parada "+
+			"primeiro; o que a importação grava sozinha não conta como mudança", diasDaTarefaParada), paradas(ts, l.agora), maxItensOperacao)
 		return nil
 	})
 }
@@ -47,6 +78,43 @@ func tarefasAte(ts []tarefa.Aberta, agora, ate time.Time) []ItemOperacao {
 			tipo = "prazo vencido"
 		}
 		out = append(out, itemDaTarefa(t, agora, tipo))
+	}
+	return out
+}
+
+func prioritarias(ts []tarefa.Aberta, agora time.Time) []ItemOperacao {
+	var out []ItemOperacao
+	for _, t := range ts {
+		peso, ok := pesoDaPrioridade[t.Prioridade]
+		if !ok {
+			continue
+		}
+		it := itemDaTarefa(t, agora, "prioridade "+t.Prioridade)
+		it.peso = peso
+		switch {
+		case t.Prazo == nil:
+			it.peso++
+		case t.Prazo.Before(agora):
+			it.Motivos, it.tipos = append(it.Motivos, motivoPrazoVencido), append(it.tipos, motivoPrazoVencido)
+		}
+		out = append(out, it)
+	}
+	return out
+}
+
+// paradas conta dias de calendário em São Paulo, como o processo parado.
+func paradas(ts []tarefa.Aberta, agora time.Time) []ItemOperacao {
+	var out []ItemOperacao
+	for _, t := range ts {
+		movida := t.MovidaEm.In(fusoSP)
+		dias := diasEntre(movida, agora.In(fusoSP))
+		if dias < diasDaTarefaParada {
+			continue
+		}
+		it := itemDaTarefa(t, agora, "sem comentário nem mudança")
+		it.tipos, it.ordem = nil, t.MovidaEm
+		it.Quando, it.Tempo = "desde "+movida.Format(formatoDia), fmt.Sprintf("há %d dias", dias)
+		out = append(out, it)
 	}
 	return out
 }

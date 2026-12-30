@@ -56,13 +56,14 @@ type ArtigoAchado struct {
 
 // Buscar devolve até limite artigos por RRF de palavra e sentido; sem chave ou com o provedor fora, só por palavra (item 7).
 func (a *Acervo) Buscar(ctx context.Context, pergunta, norma string, limite int) ([]ArtigoAchado, error) {
-	return buscarArtigos(ctx, a.pool, a.emb, pergunta, norma, limite)
+	return buscarArtigos(ctx, a.pool, pergunta, norma, vetorDa(ctx, a.emb, pergunta), limite)
 }
 
-// buscarArtigos é a busca híbrida no banco dado; a Fundamentação (item 8) e o agente usam a mesma.
-func buscarArtigos(ctx context.Context, banco Banco, emb Embedder, pergunta, norma string, limite int) ([]ArtigoAchado, error) {
+// buscarArtigos é a busca híbrida no banco dado; a Fundamentação (item 8) e o agente usam a mesma. A pergunta só vai ao banco: o
+// que sai para o provedor é o texto que virou o vetor.
+func buscarArtigos(ctx context.Context, banco Banco, pergunta, norma string, vetor pgtype.Text, limite int) ([]ArtigoAchado, error) {
 	linhas, err := db.New(banco).BuscarArtigos(ctx, db.BuscarArtigosParams{
-		Pergunta: pergunta, Norma: textoOuNulo(strings.TrimSpace(norma)), Embedding: vetorDa(ctx, emb, pergunta),
+		Pergunta: pergunta, Norma: textoOuNulo(strings.TrimSpace(norma)), Embedding: vetor,
 		ModeloEmbedding: embedding.Modelo, Limiar: limiarLegislacao, Limite: int32(max(1, min(limite, maxArtigos))),
 	})
 	if err != nil {

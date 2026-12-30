@@ -506,6 +506,13 @@ RETURNING id, nome;
 -- Os clientes da pasta ficam sem pasta pelo ON DELETE SET NULL (spec 092, critério 4).
 DELETE FROM grupos_clientes WHERE tenant_id = @tenant_id AND id = @id;
 
+-- name: DadosDosCandidatos :many
+-- Spec 115, item 14b: o que separa os homônimos. A linha do cliente travado só vem para a direção (spec 094).
+SELECT c.id, coalesce(c.cpf_cnpj, '')::text AS cpf, c.criado_em, coalesce(u.nome, '')::text AS advogado
+FROM clientes c
+LEFT JOIN usuarios u ON u.tenant_id = c.tenant_id AND u.id = c.advogado_id
+WHERE c.tenant_id = @tenant_id AND c.id = ANY(@ids::uuid[]) AND (c.processamento_autorizado OR @direcao::boolean);
+
 -- name: ClientesTravados :many
 -- Spec 094: clientes com o processamento travado, arquivados inclusive (o histórico deles segue restrito ao admin).
 SELECT id FROM clientes WHERE tenant_id = @tenant_id AND NOT processamento_autorizado ORDER BY id;
@@ -549,6 +556,83 @@ ORDER BY p.criado_em, p.id;
 SELECT DISTINCT nome FROM clientes
 WHERE tenant_id = @tenant_id AND regexp_split_to_array(nome_normalizado(nome), '[^[:alnum:]]+') && @palavras::text[];
 
+-- name: NomesDasPastas :many
+-- Spec 115, item 13b: só id e nome, também das arquivadas, para achar o nome escrito errado (plataforma/nome).
+SELECT id, nome, (arquivado_em IS NOT NULL)::boolean AS arquivada FROM clientes WHERE tenant_id = @tenant_id ORDER BY nome, id;
+
 -- name: ListarPastasAtivas :many
 -- Cruza escritórios de propósito: é a lista do vincular-importados, só ids.
 SELECT tenant_id, id FROM clientes WHERE arquivado_em IS NULL ORDER BY tenant_id, criado_em;
+
+-- Spec 115, item 14b: o histórico de um cliente (controladoria/dossie).
+
+-- name: PastaDoDossie :one
+-- A pasta pelo id, também a arquivada (VerPasta só lê a ativa), com o nome de quem cuida.
+SELECT c.id, c.nome, c.status, c.criado_em, c.arquivado_em, c.processamento_autorizado,
+       coalesce(adv.nome, '')::text AS advogado_nome, coalesce(est.nome, '')::text AS estagiario_nome
+FROM clientes c
+LEFT JOIN usuarios adv ON adv.tenant_id = c.tenant_id AND adv.id = c.advogado_id
+LEFT JOIN usuarios est ON est.tenant_id = c.tenant_id AND est.id = c.estagiario_id
+WHERE c.tenant_id = @tenant_id AND c.id = @cliente_id;
+
+-- name: FatosDaPasta :many
+-- Mudança na pasta, pendência resolvida e documento recebido, cada fato uma vez: o evento de anexo, o documento_guardado
+-- e as pendências do histórico repetem as tabelas donas, e a cor é só da tela. providencia é o que pessoa ou Caco fez;
+-- até @teto de cada lado, para o último feito por alguém não sumir atrás da importação. total conta todos.
+WITH fatos AS (
+    SELECT 'evento'::text AS origem, e.tipo::text AS acao, coalesce(e.de, '')::text AS de, coalesce(e.para, '')::text AS para,
+           e.autor_id, ''::text AS autor, e.criado_em AS em
+    FROM clientes_eventos e
+    WHERE e.tenant_id = @tenant_id AND e.cliente_id = @cliente_id AND e.tipo NOT IN ('anexo', 'cor')
+    UNION ALL
+    SELECT 'historico', h.acao, coalesce(h.antes::text, ''), coalesce(h.depois::text, ''), h.autor_id,
+           coalesce(h.autor_nome, ''), h.criado_em
+    FROM clientes_historico h
+    WHERE h.tenant_id = @tenant_id AND h.cliente_id = @cliente_id
+      AND h.acao NOT IN ('documento_guardado', 'pendencia_registrada', 'pendencia_resolvida', 'tarefa_importada',
+                         'importados_vinculados')
+    UNION ALL
+    SELECT 'pendencia', p.tipo, '', p.descricao, p.resolvida_por, '', p.resolvida_em
+    FROM pendencias_cliente p
+    WHERE p.tenant_id = @tenant_id AND p.cliente_id = @cliente_id AND p.resolvida_em IS NOT NULL
+    UNION ALL
+    SELECT 'documento', a.origem, '', a.nome, a.enviado_por, CASE WHEN a.origem = 'agente' THEN 'Caco' ELSE '' END, a.criado_em
+    FROM anexos_cliente a
+    WHERE a.tenant_id = @tenant_id AND a.cliente_id = @cliente_id
+    UNION ALL
+    SELECT 'barema', i.modelo_nome, '', i.rotulo, i.atualizado_por, '', i.atualizado_em
+    FROM itens_barema i
+    WHERE i.tenant_id = @tenant_id AND i.cliente_id = @cliente_id AND i.status = 'recebido' AND i.anexo_id IS NULL
+), marcados AS (
+    SELECT f.*, (NOT (f.origem = 'documento' AND f.acao = 'importacao')
+                 AND (f.autor_id IS NOT NULL OR f.autor <> ''))::boolean AS providencia
+    FROM fatos f
+)
+SELECT x.origem, x.acao, x.de, x.para, coalesce(nullif(x.autor, ''), u.nome, '')::text AS quem, x.em::timestamptz AS em,
+       x.providencia, x.total
+FROM (SELECT m.*, count(*) OVER ()::integer AS total,
+             row_number() OVER (PARTITION BY m.providencia ORDER BY m.em DESC) AS ordem
+      FROM marcados m) x
+LEFT JOIN usuarios u ON u.tenant_id = @tenant_id AND u.id = x.autor_id
+WHERE x.ordem <= @teto::integer
+ORDER BY x.em DESC;
+
+-- name: PendenciasAbertasDaPasta :many
+-- A mais antiga primeiro, com quem registrou: o histórico guarda o tipo e o texto, que são a chave da pendência.
+SELECT p.tipo, p.descricao, p.criado_em, count(*) OVER ()::integer AS total,
+       coalesce((SELECT coalesce(nullif(h.autor_nome, ''), u.nome) FROM clientes_historico h
+                 LEFT JOIN usuarios u ON u.tenant_id = h.tenant_id AND u.id = h.autor_id
+                 WHERE h.tenant_id = p.tenant_id AND h.cliente_id = p.cliente_id AND h.acao = 'pendencia_registrada'
+                   AND h.depois->>'tipo' = p.tipo AND h.depois->>'texto' = p.descricao
+                 ORDER BY h.criado_em LIMIT 1), '')::text AS quem
+FROM pendencias_cliente p
+WHERE p.tenant_id = @tenant_id AND p.cliente_id = @cliente_id AND p.resolvida_em IS NULL
+ORDER BY p.criado_em, p.id
+LIMIT @teto;
+
+-- name: DocumentosPendentesDaPasta :many
+SELECT i.rotulo, i.modelo_nome, i.criado_em, count(*) OVER ()::integer AS total
+FROM itens_barema i
+WHERE i.tenant_id = @tenant_id AND i.cliente_id = @cliente_id AND i.status = 'pendente'
+ORDER BY i.modelo_nome, i.ordem, i.id
+LIMIT @teto;

@@ -205,6 +205,22 @@ func TestFatiarCorte_EmCaracteresNaoBytes(t *testing.T) {
 	}
 }
 
+// Spec 115, item 12b: o vetor é feito por um serviço de fora, então a pergunta vai tarjada também para ele; a busca por palavra, que
+// é no nosso banco, segue com a pergunta inteira.
+func TestPerguntar_VetorSemDadoDoCliente(t *testing.T) {
+	pool := testebanco.Pool(t)
+	normaCarregada(t, pool)
+	emb := &embedderFalso{}
+	res, err := NovoFundamentador(pool, &modeloFalso{resposta: ia.Resposta{Texto: "ok"}}, (&tetoGravado{}).teto()).Embedando(emb).
+		Tarjando(comNomes("Quitéria Quixaba")).Perguntar(t.Context(), novoTenant(t, pool), "quiteria quixaba, CPF 529.982.247-25, precisa reparar o dano?", "")
+	if err != nil || len(res.Artigos) == 0 {
+		t.Fatalf("artigos = %d, err = %v", len(res.Artigos), err)
+	}
+	if v := strings.Join(emb.vistos, "|"); len(emb.vistos) != 1 || !strings.Contains(v, "reparar o dano") || strings.Contains(v, "quixaba") || strings.Contains(v, "529") {
+		t.Errorf("foi para o serviço de vetores: %q", v)
+	}
+}
+
 func TestPerguntar_NoMaximoOitoArtigos(t *testing.T) {
 	pool := testebanco.Pool(t)
 	id := normaCarregada(t, pool)

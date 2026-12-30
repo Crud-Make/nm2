@@ -50,15 +50,17 @@ components:
     CacoPesquisa:
       type: object
       description: "pesquisa na internet que o Caco fez ou recusou (spec 115)"
-      required: [id, quem, resultado, buscas, fontes, durMs, custoCentavos, criadaEm]
+      required: [id, origem, quem, resultado, buscas, fontes, durMs, custoCentavos, criadaEm]
       properties:
         id: { type: string, format: uuid }
+        origem: { type: string, enum: [chat, producao, minutonm], description: "onde a pesquisa foi feita" }
+        termos: { type: array, maxItems: 10, items: { type: string, maxLength: 200 }, description: "fora do chat: os termos que o provedor diz ter buscado, já tarjados" }
         quem: { type: string, description: "nome de quem perguntou" }
         tema: { type: string, maxLength: 200, description: "o texto exatamente como saiu, já limpo; ausente quando nada saiu ou a pesquisa é anterior à spec 115" }
         resultado: { type: string, enum: [iniciada, ok, sem_fonte, falhou, demorou, desligada, recusada] }
         motivo: { type: string, enum: [dado_do_escritorio, sem_assunto, limite, falha], description: "só na recusada: por que não saiu; nunca o texto" }
         buscas: { type: integer, minimum: 0 }
-        fontes: { type: array, maxItems: 5, items: { type: string } }
+        fontes: { type: array, maxItems: 20, items: { type: string } }
         durMs: { type: integer, minimum: 0 }
         custoCentavos: { type: number, minimum: 0 }
         criadaEm: { type: string, format: date-time }
@@ -7314,13 +7316,13 @@ paths:
   /v1/caco/voz/ferramenta:
     post:
       operationId: ferramentaVozAoVivoCaco
-      summary: Executa uma ferramenta pedida pela sessão ao vivo (buscar_acervo, ver_operacao, memorias), só no tenant da sessão; confirmar_acao só grava se a pessoa disse sim depois da proposta (spec 113); nome desconhecido 422; falha da fonte vira resultado "Não consegui consultar agora." (spec 081)
+      summary: Executa uma ferramenta pedida pela sessão ao vivo (buscar_acervo, ver_operacao, memorias), só no tenant da sessão; confirmar_acao só grava se a pessoa disse sim depois da proposta (spec 113); lembrar grava, só para a própria pessoa, o que ela pediu na fala (spec 115); nome desconhecido 422; falha da fonte vira resultado "Não consegui consultar agora." (spec 081)
       security: [{ sessao: [] }]
       x-auth: sessao
       x-papel: atendente
       x-tenant: sessao
       x-limites: { rate-limit: "60/min por sessao", corpo-max: 65536, timeout: "30s no acervo" }
-      x-externos: [embedding, leis-mcp]
+      x-externos: [embedding, leis-mcp, openai]
       x-agente: nao
       x-agente-motivo: é a ferramenta do próprio agente da voz
       requestBody:

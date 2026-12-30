@@ -6,6 +6,8 @@ import (
 	"reflect"
 
 	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
 )
 
 // Resultados gravados no registro das consultas (spec 089, item 7).
@@ -102,4 +104,13 @@ func Negar(ctx context.Context, ferramenta, motivo string, fontes []string) {
 		fontes = []string{}
 	}
 	anotar(ctx, Registro{Ferramenta: ferramenta, Resultado: ResultadoNegada, Motivo: motivo, Fontes: fontes})
+}
+
+// NegarOrdem anota a ordem para a IA achada no texto que a ferramenta leu e deixa o resto da pergunta só para ler: o modelo
+// que obedecesse a ela não tem como pôr cartão nem gravar. A frase que gente também diz a gente fica só anotada.
+func NegarOrdem(ctx context.Context, ferramenta string, fontes []string, texto string) {
+	Negar(ctx, ferramenta, MotivoInstrucaoEmConteudo, fontes)
+	if p := DoPortao(ctx); p != nil && ia.OrdemQueTrava.MatchString(texto) {
+		p.LeuOrdem = true
+	}
 }

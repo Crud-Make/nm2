@@ -62,6 +62,14 @@ func blocoDaInternet(ctx context.Context, texto string, fontes []ia.Citacao, ago
 	return tituloDaInternet + "Consultada em " + agora.In(fusoSP).Format("02/01/2006") + ".\n" + regrasDaInternet + "\n" + conteudo
 }
 
+// travar limita a ação da pergunta pelo que ela leu: página da internet não aciona gravação (spec 107, item 5) e, com ordem para a IA,
+// deixa a pergunta só para ler. O material do escritório volta em toda pergunta parecida: com ordem nele, a ação sai, mas em cartão
+// (spec 092, regra 7).
+func (pq pesquisa) travar(pt *equipe.Portao, material string) {
+	pt.SoPropoe = pt.SoPropoe || pq.saiu || ia.OrdemQueTrava.MatchString(material)
+	pt.LeuOrdem = ia.OrdemQueTrava.MatchString(pq.bloco)
+}
+
 // aplicar fecha a resposta de quem pesquisou: tira o link que não veio das citações nem do escritório, põe os que vieram no rodapé de
 // fontes que a tela já conhece e o aviso do que não deu certo.
 func (pq pesquisa) aplicar(s saida, agora time.Time) saida {

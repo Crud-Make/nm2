@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"math"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
@@ -16,6 +17,7 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/controladoria/internal/db"
 	"github.com/Crud-Make/nm2/api/internal/midia"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/eventos"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/nome"
 )
 
 // Autor é quem escreve na pasta: uma pessoa (UsuarioID) ou o Caco (spec 077, item 6).
@@ -91,6 +93,39 @@ func buscarPastas(ctx context.Context, b Transacional, tenant pgtype.UUID, termo
 		var p PastaAchada
 		return p, r.Scan(&p.ID, &p.Nome, &p.CPF)
 	})
+}
+
+// PastaParecida é a pasta de nome parecido com o procurado: serve para ler e para perguntar, nunca para agir sozinho.
+type PastaParecida struct {
+	ID        pgtype.UUID
+	Nome      string
+	Arquivada bool
+}
+
+// PastasParecidas acha a pasta pelo nome escrito de ouvido ou com uma letra errada, para quando a busca exata não achou nada.
+// Só vêm as mais parecidas; como nas outras buscas, uma além de MaxPastas diz que há mais.
+func PastasParecidas(ctx context.Context, b Banco, tenant pgtype.UUID, termo string) ([]PastaParecida, error) {
+	procurado := nome.Ler(termo)
+	if len(procurado) == 0 {
+		return nil, nil
+	}
+	todas, err := db.New(b).NomesDasPastas(ctx, tenant)
+	if err != nil {
+		return nil, fmt.Errorf("pastas parecidas: %w", err)
+	}
+	var ps []PastaParecida
+	menos := math.MaxInt
+	for _, p := range todas {
+		a, ok := procurado.Em(p.Nome)
+		if !ok || a.Letras > menos {
+			continue
+		}
+		if a.Letras < menos {
+			ps, menos = ps[:0], a.Letras // o que soa igual vence o que tem letra errada
+		}
+		ps = append(ps, PastaParecida{ID: p.ID, Nome: p.Nome, Arquivada: p.Arquivada})
+	}
+	return ps[:min(len(ps), MaxPastas+1)], nil
 }
 
 // ErrPastaHomonima: há mais de uma pasta com o mesmo nome e veio sem CPF; vira pendência, não pasta nova.

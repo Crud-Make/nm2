@@ -1,0 +1,99 @@
+package acervo
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/Crud-Make/nm2/api/internal/agente/equipe"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
+)
+
+// VerHistoricoDoCliente lê o que o NM tem hoje de um cliente (spec 115, item 14b); o que o ClickUp exportou continua na
+// consultar_acervo.
+var VerHistoricoDoCliente = ia.Ferramenta{
+	Nivel: 1,
+	Nome:  "ver_historico_do_cliente",
+	Descricao: "Lê o que o NM tem hoje de UM cliente: a pasta (situação, advogado, estagiário), a última providência, o que já foi " +
+		"feito com data, quem fez e link, as tarefas abertas com os responsáveis e há quantos dias cada uma está parada, as " +
+		"pendências, os documentos que faltam, os prazos (faltamDias negativo é vencido), as próximas audiências e os processos. " +
+		"total 0 é que não há nada; foraDaLista é quantos itens não couberam; naoLido é o que não deu para ler agora, e " +
+		"\"feito (x)\" nele é o feito que veio sem x. pasta.restrito é cliente com processamento travado: repita o aviso, nunca " +
+		"diga que não há histórico; pasta.processamentoTravado é a direção vendo um cliente travado: diga que ele está. Mais de " +
+		"uma pasta para o termo volta só candidatos. aviso diz que ninguém tem o nome como foi escrito e qual parecido foi usado: " +
+		"comece a resposta por ele; só leitura",
+	Esquema: json.RawMessage(`{"type":"object","additionalProperties":false,"required":["cliente"],"properties":{
+		"cliente":{"type":"string","minLength":2,"maxLength":200,"description":"nome, CPF ou número do processo do cliente, ou o link de um dos candidatos"}}}`),
+}
+
+// HistoricoDoClienteBase lê o que o NM tem de um cliente pelo nome, CPF ou CNJ, com a visão de quem pede e já mascarado
+// (spec 115, item 14b); devolve ErrClienteNaoEncontrado quando nenhuma pasta bate. Os homônimos voltam no resultado.
+type HistoricoDoClienteBase func(ctx context.Context, quem sessao.Identidade, cliente string) (any, error)
+
+// ErrClienteNaoEncontrado é o termo que não bate com nenhuma pasta do escritório.
+var ErrClienteNaoEncontrado = errors.New("acervo: cliente não encontrado")
+
+// regraDoNM diz quando ler o cliente e a tarefa no NM e como juntar com os trechos (spec 115, itens 14b e 14c).
+const regraDoNM = `Pergunta sobre um cliente (o que foi feito, última providência, quem cuida, o que falta, o que está parado): chame
+ver_historico_do_cliente com o nome, o CPF ou o número do processo, mesmo com trechos já achados. O que veio dela é o
+estado de hoje no NM; o que veio dos trechos é o histórico exportado do ClickUp: separe os dois na resposta. Diga a data
+e quem fez cada providência. O que vier em naoLido não foi lido: diga isso, nunca que não há nada. Se vierem candidatos,
+diga de cada um o nome, o final do CPF, o advogado, desde quando é cliente e o link, e pergunte qual é; escolhido, chame de novo com o link dele. Histórico completo de uma
+demanda: ver_tarefa_clickup com o idClickUp dela ou, sem ele, com o ID que vem depois de "aberto=" no link.
+Pergunta com ID de tarefa, do ClickUp (ex.: 86adx58y4) ou do NM: chame ver_tarefa_clickup com o ID e responda pelo
+registro dela, que é a tarefa inteira e exata (sem ela, consultar_acervo com o ID literal). O fonteId e o ID do NM não vão
+escritos na resposta: só dentro do link.`
+
+const (
+	// limiteVerHistorico cabe no laço do chat (equipe.Timeout): são só leituras no banco.
+	limiteVerHistorico = 20 * time.Second
+	// passosNoNM: o histórico, a tarefa inteira que ele aponta, mais uma chamada (o homônimo ou o termo refeito) e a resposta.
+	passosNoNM = 4
+	// origemDoHistorico vai também no registro da consulta, que não leva o nome nem o CPF do cliente.
+	origemDoHistorico = "histórico do cliente no NM"
+	naoLeuCliente     = "Não consegui ler o histórico do cliente agora; diga isso à pessoa."
+)
+
+// chamarVerHistorico roda ver_historico_do_cliente com a visão de quem pergunta; ok diz se veio material (os homônimos
+// contam: o Caco pergunta qual). O cliente que não existe volta dito assim, nunca inventado.
+func chamarVerHistorico(ctx context.Context, base HistoricoDoClienteBase, c ia.Chamada, p equipe.Pedido) (ia.Resultado, bool) {
+	t := p.Quem.TenantID
+	var e struct{ Cliente string }
+	err := json.Unmarshal(c.Entrada, &e)
+	cliente := strings.TrimSpace(e.Cliente)
+	if n := utf8.RuneCountInString(cliente); err != nil || n < 2 || n > 200 {
+		return equipe.Recusar(ctx, c.Nome, t, "Informe o nome, o CPF ou o número do processo do cliente, de 2 a 200 caracteres."), false
+	}
+	ctx, cancelar := context.WithTimeout(ctx, limiteVerHistorico)
+	defer cancelar()
+	h, err := base(ctx, p.Quem, cliente)
+	if errors.Is(err, ErrClienteNaoEncontrado) {
+		naoAchado := map[string]string{"resultado": "cliente não encontrado: nenhuma pasta do NM tem esse nome, CPF ou processo"}
+		return equipe.Devolver(ctx, c.Nome, t, naoAchado, nil, ""), false
+	}
+	r := equipe.DevolverConteudo(ctx, c.Nome, t, origemDoHistorico, h, err, naoLeuCliente)
+	return r, !r.Erro
+}
+
+// ComHistoricoDoCliente liga ver_historico_do_cliente.
+func (a *Agente) ComHistoricoDoCliente(f HistoricoDoClienteBase) *Agente { a.historico = f; return a }
+
+// leiturasDoNM são as ferramentas que ficam no pedido quando a busca já trouxe trecho e não há Drive: o trecho não tem o
+// estado de hoje. Sem nenhuma ligada, uma rodada só.
+func (a *Agente) leiturasDoNM() ([]ia.Ferramenta, int) {
+	var fs []ia.Ferramenta
+	if a.historico != nil {
+		fs = append(fs, VerHistoricoDoCliente)
+	}
+	if a.tarefaPorID != nil {
+		fs = append(fs, VerTarefaClickUp)
+	}
+	if len(fs) == 0 {
+		return nil, 1
+	}
+	return fs, passosNoNM
+}

@@ -765,6 +765,41 @@ func (q *Queries) GravarConsultaRastreada(ctx context.Context, arg GravarConsult
 	return err
 }
 
+const gravarPesquisaWebDocumento = `-- name: GravarPesquisaWebDocumento :exec
+INSERT INTO pesquisas_web_documentos (tenant_id, usuario_id, origem, onde, termos, resultado, buscas, enderecos, dur_ms, custo_centavos)
+VALUES ($1, $2, $3, $4, $5, $6, $7::bigint, $8, $9::bigint, $10::float8)
+`
+
+type GravarPesquisaWebDocumentoParams struct {
+	TenantID      pgtype.UUID
+	UsuarioID     pgtype.UUID
+	Origem        string
+	Onde          string
+	Termos        []string
+	Resultado     string
+	Buscas        int64
+	Enderecos     []string
+	DurMs         int64
+	CustoCentavos float64
+}
+
+// Spec 115, item 12b: uma linha por chamada ao provedor, depois da resposta; os termos chegam já tarjados.
+func (q *Queries) GravarPesquisaWebDocumento(ctx context.Context, arg GravarPesquisaWebDocumentoParams) error {
+	_, err := q.db.Exec(ctx, gravarPesquisaWebDocumento,
+		arg.TenantID,
+		arg.UsuarioID,
+		arg.Origem,
+		arg.Onde,
+		arg.Termos,
+		arg.Resultado,
+		arg.Buscas,
+		arg.Enderecos,
+		arg.DurMs,
+		arg.CustoCentavos,
+	)
+	return err
+}
+
 const inserirCacoMemoria = `-- name: InserirCacoMemoria :one
 
 INSERT INTO caco_memorias (tenant_id, usuario_id, tipo, texto, cliente_id, origem_mensagem_id)
@@ -1019,18 +1054,29 @@ func (q *Queries) ListarConsultasAgenteInterno(ctx context.Context, arg ListarCo
 	return items, nil
 }
 
-const listarPesquisasWebCaco = `-- name: ListarPesquisasWebCaco :many
-SELECT pedido_id, usuario_id, tema, resultado, motivo, buscas, enderecos, dur_ms, custo_centavos::float8 AS custo_centavos, criada_em
-FROM pesquisas_web_caco
-WHERE tenant_id = $1
-ORDER BY criada_em DESC, pedido_id DESC
+const listarPesquisasWeb = `-- name: ListarPesquisasWeb :many
+(SELECT 'chat'::text AS origem, c.pedido_id AS id, c.usuario_id, c.tema, '{}'::text[] AS termos, c.resultado, c.motivo, c.buscas,
+        c.enderecos, c.dur_ms, c.custo_centavos::float8 AS custo_centavos, c.criada_em
+ FROM pesquisas_web_caco c
+ WHERE c.tenant_id = $1
+ ORDER BY c.criada_em DESC, c.pedido_id DESC
+ LIMIT 100)
+UNION ALL
+(SELECT d.origem, d.id, d.usuario_id, NULL, d.termos, d.resultado, NULL, d.buscas, d.enderecos, d.dur_ms, d.custo_centavos::float8, d.criada_em
+ FROM pesquisas_web_documentos d
+ WHERE d.tenant_id = $1
+ ORDER BY d.criada_em DESC, d.id DESC
+ LIMIT 100)
+ORDER BY criada_em DESC, id DESC
 LIMIT 100
 `
 
-type ListarPesquisasWebCacoRow struct {
-	PedidoID      pgtype.UUID
+type ListarPesquisasWebRow struct {
+	Origem        string
+	ID            pgtype.UUID
 	UsuarioID     pgtype.UUID
 	Tema          pgtype.Text
+	Termos        []string
 	Resultado     string
 	Motivo        pgtype.Text
 	Buscas        int32
@@ -1040,20 +1086,23 @@ type ListarPesquisasWebCacoRow struct {
 	CriadaEm      pgtype.Timestamptz
 }
 
-// Spec 115, item 11: as mais novas do tenant, para a direção.
-func (q *Queries) ListarPesquisasWebCaco(ctx context.Context, tenantID pgtype.UUID) ([]ListarPesquisasWebCacoRow, error) {
-	rows, err := q.db.Query(ctx, listarPesquisasWebCaco, tenantID)
+// Spec 115, itens 11 e 12b: as mais novas do tenant, as do chat e as dos documentos juntas, para a direção. O corte em cada
+// uma é pelo índice (tenant_id, criada_em).
+func (q *Queries) ListarPesquisasWeb(ctx context.Context, tenantID pgtype.UUID) ([]ListarPesquisasWebRow, error) {
+	rows, err := q.db.Query(ctx, listarPesquisasWeb, tenantID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []ListarPesquisasWebCacoRow
+	var items []ListarPesquisasWebRow
 	for rows.Next() {
-		var i ListarPesquisasWebCacoRow
+		var i ListarPesquisasWebRow
 		if err := rows.Scan(
-			&i.PedidoID,
+			&i.Origem,
+			&i.ID,
 			&i.UsuarioID,
 			&i.Tema,
+			&i.Termos,
 			&i.Resultado,
 			&i.Motivo,
 			&i.Buscas,
@@ -1065,6 +1114,48 @@ func (q *Queries) ListarPesquisasWebCaco(ctx context.Context, tenantID pgtype.UU
 			return nil, err
 		}
 		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const memoriasMexidasDesde = `-- name: MemoriasMexidasDesde :many
+SELECT texto FROM caco_memorias
+WHERE tenant_id = $1 AND usuario_id = $2
+  AND GREATEST(criada_em, atualizada_em, esquecida_em) >= $3::timestamptz
+ORDER BY criada_em, id
+LIMIT $4
+`
+
+type MemoriasMexidasDesdeParams struct {
+	TenantID  pgtype.UUID
+	UsuarioID pgtype.UUID
+	Desde     pgtype.Timestamptz
+	Limite    int32
+}
+
+// Spec 115, item 6a: o que a pessoa guardou, trocou ou apagou das memórias dela desde @desde (o começo da ligação); o
+// resumo da ligação não guarda de novo.
+func (q *Queries) MemoriasMexidasDesde(ctx context.Context, arg MemoriasMexidasDesdeParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, memoriasMexidasDesde,
+		arg.TenantID,
+		arg.UsuarioID,
+		arg.Desde,
+		arg.Limite,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var texto string
+		if err := rows.Scan(&texto); err != nil {
+			return nil, err
+		}
+		items = append(items, texto)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

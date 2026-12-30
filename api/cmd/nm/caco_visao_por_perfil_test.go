@@ -69,7 +69,8 @@ func TestCaco_VisaoPorPerfil(t *testing.T) {
 	naVoz := func(nome string, args map[string]any) func(*testing.T, sessao.Identidade) string {
 		return func(t *testing.T, quem sessao.Identidade) string {
 			r, err := voz.Executar(t.Context(), quem, nome, args)
-			if errors.Is(err, embedding.ErrIndisponivel) { // sem o provedor, a busca vazia é dita como falha
+			// sem o provedor, a busca vazia é dita como falha; e a base e o Drive, na voz, só existem de gestor para cima
+			if errors.Is(err, embedding.ErrIndisponivel) || errors.Is(err, cacoproativo.ErrFerramentaDesconhecida) && !quem.Papel.Alcanca(sessao.Gestor) {
 				return err.Error()
 			}
 			if err != nil {
@@ -103,16 +104,17 @@ func TestCaco_VisaoPorPerfil(t *testing.T) {
 	caminhos := []struct {
 		nome   string
 		partes []string // o que o caminho mostra de cada material
+		minimo sessao.Papel
 		ler    func(*testing.T, sessao.Identidade) string
 	}{
-		{"voz buscar_acervo", []string{"trecho-", "nome-"}, naVoz("buscar_acervo", map[string]any{"pergunta": "honorários"})},
-		{"voz buscar_acervo por ID", []string{"trecho-", "nome-"}, naVoz("buscar_acervo", map[string]any{"pergunta": "86adx58y4"})},
-		{"voz buscar_arquivos_drive", []string{"nome-"}, naVoz("buscar_arquivos_drive", map[string]any{})},
-		{"voz ler_documento", []string{"trecho-", "nome-"}, lerCada},
-		{"chat prévia", []string{"trecho-", "nome-", "link-"}, noChat("honorários", false, false)},
-		{"chat busca antecipada", []string{"trecho-", "nome-", "link-"}, noChat("honorários", false, true)},
-		{"chat consultar_acervo", []string{"trecho-", "nome-", "link-"}, noChat("oi", true, false)},
-		{"ver_tarefa_clickup", []string{"trecho-", "nome-", "link-"}, func(t *testing.T, quem sessao.Identidade) string {
+		{"voz buscar_acervo", []string{"trecho-", "nome-"}, sessao.Gestor, naVoz("buscar_acervo", map[string]any{"pergunta": "honorários"})},
+		{"voz buscar_acervo por ID", []string{"trecho-", "nome-"}, sessao.Gestor, naVoz("buscar_acervo", map[string]any{"pergunta": "86adx58y4"})},
+		{"voz buscar_arquivos_drive", []string{"nome-"}, sessao.Gestor, naVoz("buscar_arquivos_drive", map[string]any{})},
+		{"voz ler_documento", []string{"trecho-", "nome-"}, sessao.Gestor, lerCada},
+		{"chat prévia", []string{"trecho-", "nome-", "link-"}, sessao.Atendente, noChat("honorários", false, false)},
+		{"chat busca antecipada", []string{"trecho-", "nome-", "link-"}, sessao.Atendente, noChat("honorários", false, true)},
+		{"chat consultar_acervo", []string{"trecho-", "nome-", "link-"}, sessao.Atendente, noChat("oi", true, false)},
+		{"ver_tarefa_clickup", []string{"trecho-", "nome-", "link-"}, sessao.Atendente, func(t *testing.T, quem sessao.Identidade) string {
 			v, err := verTarefaClickUp(d.pool)(comVisao(t.Context(), quem), quem, "86adx58y4")
 			if err != nil {
 				return err.Error()
@@ -130,6 +132,10 @@ func TestCaco_VisaoPorPerfil(t *testing.T) {
 		{"sem a área", sessao.Identidade{TenantID: tenant, UsuarioID: usuario, Papel: sessao.Gestor, Areas: []string{"comercial"}}, []string{"geral"}},
 		{"com a área", sessao.Identidade{TenantID: tenant, UsuarioID: usuario, Papel: sessao.Gestor, Areas: []string{"financeiro"}}, []string{"geral", "daarea"}},
 		{"admin", sessao.Identidade{TenantID: tenant, UsuarioID: usuario, Papel: sessao.Admin}, []string{"geral", "daarea", "dadirecao"}},
+		{"atendente sem área", sessao.Identidade{TenantID: tenant, UsuarioID: usuario, Papel: sessao.Atendente}, []string{"geral"}},
+		{"atendente com outra área", sessao.Identidade{TenantID: tenant, UsuarioID: usuario, Papel: sessao.Atendente, Areas: []string{"comercial"}}, []string{"geral"}},
+		{"atendente com a área", sessao.Identidade{TenantID: tenant, UsuarioID: usuario, Papel: sessao.Atendente, Areas: []string{"financeiro"}}, []string{"geral", "daarea"}},
+		{"atendente de outro escritório", sessao.Identidade{TenantID: outro, Papel: sessao.Atendente, Areas: []string{"financeiro"}}, nil},
 	}
 	for _, c := range caminhos {
 		for _, p := range perfis {
@@ -137,7 +143,7 @@ func TestCaco_VisaoPorPerfil(t *testing.T) {
 				saida := c.ler(t, p.quem)
 				ve := map[string]bool{}
 				for _, m := range p.ve {
-					ve[m] = true
+					ve[m] = p.quem.Papel.Alcanca(c.minimo)
 				}
 				for _, m := range []string{"geral", "daarea", "dadirecao"} {
 					for _, parte := range []string{"trecho-", "nome-", "link-"} {

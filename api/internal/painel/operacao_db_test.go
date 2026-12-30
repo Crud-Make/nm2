@@ -160,6 +160,108 @@ func TestOperacao_Atrasadas(t *testing.T) {
 	}
 }
 
+// tarefaCom abre uma tarefa com a prioridade, o prazo (nil é sem prazo) e o dia em que nasceu.
+func (m *mesaOperacao) tarefaCom(t *testing.T, tenant pgtype.UUID, desc string, resp pgtype.UUID, prioridade string, prazo any, criada time.Time) pgtype.UUID {
+	t.Helper()
+	return inserir(t, m.pool, `UPDATE tarefas SET prioridade = $2, criada_em = $3 WHERE id = $1 RETURNING id`,
+		m.tarefaAberta(t, tenant, desc, resp, nil, prazo, "pendente"), prioridade, criada)
+}
+
+// Spec 115, item 14a: urgente antes de alta, prazo mais perto antes, sem prazo no fim da própria prioridade; total sem o corte.
+func TestOperacao_Prioritarias(t *testing.T) {
+	m := novaMesaOperacao(t)
+	ana, beto, outro := m.sessoes["ana"].UsuarioID, m.sessoes["beto"].UsuarioID, m.sessoes["outro"]
+	vazio := "Nenhuma tarefa aberta com prioridade urgente ou alta."
+	m.tarefaCom(t, m.a, "Média vencida", ana, "media", m.agora.AddDate(0, 0, -9), m.agora)
+	m.tarefaCom(t, m.a, "Baixa", ana, "baixa", nil, m.agora)
+	m.tarefaAberta(t, m.a, "Concluída", ana, nil, nil, "concluida")
+	inserir(t, m.pool, `UPDATE tarefas SET prioridade = 'urgente' WHERE tenant_id = $1 AND status = 'concluida' RETURNING id`, m.a)
+	if v := m.ver(t, "admin", OperacaoPrioritarias, "", ""); v.Vazio != vazio || v.Partes[0].Total != 0 {
+		t.Errorf("sem prioritária = %+v", v)
+	}
+	m.tarefaCom(t, m.a, "Alta sem prazo", ana, "alta", nil, m.agora)
+	m.tarefaCom(t, m.a, "Alta vencida", ana, "alta", m.agora.AddDate(0, 0, -5), m.agora)
+	m.tarefaCom(t, m.a, "Urgente sem prazo", ana, "urgente", nil, m.agora)
+	m.tarefaCom(t, m.a, "Urgente longe", ana, "urgente", m.agora.AddDate(0, 0, 20), m.agora)
+	m.tarefaCom(t, m.a, "Urgente perto", ana, "urgente", m.agora.AddDate(0, 0, 1), m.agora)
+	m.tarefaCom(t, m.a, "Urgente vencida", ana, "urgente", m.agora.AddDate(0, 0, -1), m.agora)
+	for i := range 30 {
+		m.tarefaCom(t, m.a, fmt.Sprintf("Do Beto %02d", i), beto, "alta", m.agora.AddDate(0, 0, i+1), m.agora)
+	}
+	m.tarefaCom(t, outro.TenantID, "Outro escritório", outro.UsuarioID, "urgente", nil, m.agora)
+	v := m.ver(t, "ana", OperacaoPrioritarias, "", "")
+	p := v.parte(t, "tarefas prioritárias")
+	conferirNomes(t, "de Ana", p.Itens, "Urgente vencida", "Urgente perto", "Urgente longe", "Urgente sem prazo", "Alta vencida", "Alta sem prazo")
+	if it := p.Itens[0]; !slices.Equal(it.Motivos, []string{"prioridade urgente", "prazo vencido"}) || it.Tempo != "1 dia de atraso" ||
+		it.Responsavel != "Ana" || !strings.HasPrefix(it.Link, "/tarefas?aberto=") || v.Visao != "só o que é de quem perguntou" {
+		t.Errorf("a vencida = %+v, visão %q", it, v.Visao)
+	}
+	if it := p.Itens[1]; !slices.Equal(it.Motivos, []string{"prioridade urgente"}) || it.Quando != m.agora.AddDate(0, 0, 1).Format(formatoHora) {
+		t.Errorf("a que não venceu = %+v", it)
+	}
+	p = m.ver(t, "admin", OperacaoPrioritarias, "", "").parte(t, "tarefas prioritárias")
+	if p.Total != 36 || len(p.Itens) != maxItensOperacao || p.ForaDaLista != 6 || p.Itens[4].Nome != "Alta vencida" ||
+		!slices.Equal(p.PorMotivo, []TotalPorNome{{"prioridade alta", 32}, {"prioridade urgente", 4}, {"prazo vencido", 2}}) {
+		t.Errorf("admin: total = %d, itens = %d, fora = %d, por motivo = %+v", p.Total, len(p.Itens), p.ForaDaLista, p.PorMotivo)
+	}
+	var recusa RecusaDaOperacao
+	if _, err := m.op.Ver(t.Context(), m.sessoes["ana"], m.agora, PedidoDaOperacao{OperacaoPrioritarias, "beto", ""}); !errors.As(err, &recusa) {
+		t.Errorf("colega: err = %v", err)
+	}
+	if p = m.ver(t, "outro", OperacaoPrioritarias, "", "").parte(t, "tarefas prioritárias"); p.Total != 1 || p.Itens[0].Nome != "Outro escritório" {
+		t.Errorf("outro escritório = %+v", p)
+	}
+}
+
+// Spec 115, item 14a: dias de calendário desde o último comentário ou mudança; o que a importação grava não conta.
+func TestOperacao_Paradas(t *testing.T) {
+	m := novaMesaOperacao(t)
+	ana, beto, outro := m.sessoes["ana"].UsuarioID, m.sessoes["beto"].UsuarioID, m.sessoes["outro"]
+	noDia := func(dias, hora int) time.Time {
+		return instanteSP(m.agora).AddDate(0, 0, -dias).Add(time.Duration(hora) * time.Hour)
+	}
+	comentar := func(tarefa pgtype.UUID, em time.Time) {
+		inserir(t, m.pool, `INSERT INTO tarefas_comentarios (tenant_id, tarefa_id, texto, criado_em) VALUES ($1, $2, 'x', $3) RETURNING id`, m.a, tarefa, em)
+	}
+	mudar := func(tarefa pgtype.UUID, fonte string, em time.Time) {
+		inserir(t, m.pool, `INSERT INTO tarefas_historico (tenant_id, tarefa_id, campo, fonte, em) VALUES ($1, $2, 'prazo', $3, $4) RETURNING id`, m.a, tarefa, fonte, em)
+	}
+	m.tarefaCom(t, m.a, "Catorze dias", ana, "media", nil, noDia(14, 0))
+	comentar(m.tarefaCom(t, m.a, "Comentada ontem", ana, "media", nil, noDia(50, 9)), noDia(1, 9))
+	mudar(m.tarefaCom(t, m.a, "Mudada ontem", ana, "media", nil, noDia(50, 9)), "pessoa", noDia(1, 9))
+	if v := m.ver(t, "ana", OperacaoParadas, "", ""); v.Vazio != "Nenhuma tarefa aberta parada há 15 dias ou mais." || v.Partes[0].Total != 0 {
+		t.Errorf("sem parada = %+v", v)
+	}
+	m.tarefaCom(t, m.a, "Quinze dias", ana, "media", m.agora.AddDate(0, 0, 3), noDia(15, 23))
+	comentar(m.tarefaCom(t, m.a, "Comentada há vinte", ana, "media", nil, noDia(90, 9)), noDia(20, 9))
+	mudar(m.tarefaCom(t, m.a, "Importada ontem", ana, "media", nil, noDia(40, 9)), "sistema", noDia(1, 9))
+	m.tarefaCom(t, m.a, "Do Beto", beto, "media", nil, noDia(60, 9))
+	m.tarefaCom(t, outro.TenantID, "Outro escritório", outro.UsuarioID, "media", nil, noDia(99, 9))
+	v := m.ver(t, "ana", OperacaoParadas, "", "")
+	p := v.parte(t, "tarefas paradas")
+	conferirNomes(t, "de Ana", p.Itens, "Importada ontem", "Comentada há vinte", "Quinze dias")
+	for i, dias := range []int{40, 20, 15} {
+		if it := p.Itens[i]; it.Quando != "desde "+noDia(dias, 0).Format(formatoDia) || it.Tempo != fmt.Sprintf("há %d dias", dias) ||
+			it.Responsavel != "Ana" || len(it.Motivos) != 1 || !strings.HasPrefix(it.Link, "/tarefas?aberto=") {
+			t.Errorf("%dª = %+v", i+1, it)
+		}
+	}
+	if p.Total != 3 || v.Vazio != "" || v.Visao != "só o que é de quem perguntou" {
+		t.Errorf("de Ana = %+v", v)
+	}
+	p = m.ver(t, "admin", OperacaoParadas, "", "").parte(t, "tarefas paradas")
+	if p.Total != 4 || p.Itens[0].Nome != "Do Beto" || !slices.Equal(p.PorPessoa, []TotalPorNome{{"Ana", 3}, {"Beto", 1}}) {
+		t.Errorf("admin = %+v", p)
+	}
+	var recusa RecusaDaOperacao
+	if _, err := m.op.Ver(t.Context(), m.sessoes["ana"], m.agora, PedidoDaOperacao{OperacaoParadas, "beto", ""}); !errors.As(err, &recusa) {
+		t.Errorf("colega: err = %v", err)
+	}
+	if p = m.ver(t, "outro", OperacaoParadas, "", "").parte(t, "tarefas paradas"); p.Total != 1 || p.Itens[0].Nome != "Outro escritório" {
+		t.Errorf("outro escritório = %+v", p)
+	}
+}
+
 func TestOperacao_PessoaAmbigua(t *testing.T) {
 	m := novaMesaOperacao(t)
 	inserir(t, m.pool, `INSERT INTO usuarios (tenant_id, email, nome, papel, senha_hash) VALUES ($1, uuidv7()::text || '@teste.local', 'Ana Souza', 'atendente', 'x') RETURNING id`, m.a)

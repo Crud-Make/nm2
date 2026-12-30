@@ -34,7 +34,7 @@ var (
 	invisivel = regexp.MustCompile(`[\p{Cf}\p{Mn}\x00-\x08\x0e-\x1f\x7f-\x84\x86-\x9f\x{115f}\x{1160}\x{3164}\x{ffa0}]+`)
 	colados   = regexp.MustCompile(`(\p{Ll})` + invisivel.String() + `(\p{Lu})`)
 	// papelPrivado acha na conversa o nome de quem é parte do caso, mesmo sem cadastro.
-	papelPrivado = regexp.MustCompile(`(?i:\b(?:client[ea]|autora?|r[ée]u|parte contr[áa]ria|requerente|requerid[oa]|testemunha|paciente|segurad[oa]|lead|sr|sra|dona|seu)\b\.?)(?:\s+é|:)?\s+(\p{Lu}\p{L}+(?:\s+(?:d[aeo]s?\s+)?\p{Lu}\p{L}+)*)`)
+	papelPrivado = regexp.MustCompile(`(?i:\b(?:client[ea]|autora?|r[ée]u|parte contr[áa]ria|requerente|requerid[oa]|testemunha|paciente|segurad[oa]|lead|sr|sra|dona|seu)\b\.?)(?:\s+é|:)?\s+(\p{Lu}\p{L}+(?:(?:\s+(?:d[aeo]s?\s+)?|-)\p{Lu}\p{L}+)*)`)
 )
 
 // palavra é uma palavra do texto: como veio, sem acento e em minúscula, e onde está.
@@ -100,14 +100,12 @@ func LimparTema(tema, conversa string, nomes []string) (limpo, recusa string) {
 	}
 	conversa = visivel(conversa)
 	marcado = semNumeroPrivado(semCodigoInterno(marcado, conversa))
-	for _, m := range papelPrivado.FindAllStringSubmatch(conversa, -1) {
-		if identifica(nomeDe(m[1])) {
-			nomes = append(nomes, m[1])
-		}
-	}
 	ps, ditas := palavrasDe(marcado), palavrasDe(conversa)
 	for _, n := range nomes {
 		tirarNome(ps, ditas, nomeDe(n))
+	}
+	for _, m := range papelPrivado.FindAllStringSubmatch(conversa, -1) {
+		tirarDoPapel(ps, ditas, nomeDe(m[1]))
 	}
 	tirarSemCadastro(ps, ditas)
 	inteiro := juntar(marcado, ps)

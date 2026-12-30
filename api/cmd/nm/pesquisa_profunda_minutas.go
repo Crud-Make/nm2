@@ -17,6 +17,7 @@ import (
 // teto de gasto, sem o minutas importar outros módulos.
 func buscasPesquisa(cfg config.Config, pool *pgxpool.Pool, base *conhecimento.Servico) minutas.BuscasPesquisa {
 	return minutas.BuscasPesquisa{
+		Nomes: minutas.NomesComPalavra(nomesDoEscritorio(pool)),
 		Lei: func(ctx context.Context, q string) ([]minutas.ArtigoLido, error) {
 			achados, err := producao.BuscarArtigos(ctx, pool, q, "")
 			out := make([]minutas.ArtigoLido, 0, len(achados))

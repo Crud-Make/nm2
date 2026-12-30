@@ -45,7 +45,7 @@ type BuscaNatJus struct {
 	Resultados []ResultadoFonte `json:"resultados"`
 }
 
-// BuscarNatJus pesquisa na web só nos domínios do CNJ; o custo (tokens e buscas) soma no gasto da IA do escritório.
+// BuscarNatJus pesquisa na web só nos domínios do CNJ, com a consulta tarjada; o custo (tokens e buscas) soma no gasto da IA do escritório.
 func (m *Modulo) BuscarNatJus(ctx context.Context, q Quem, consulta string) (BuscaNatJus, error) {
 	consulta = strings.TrimSpace(consulta)
 	if consulta == "" || utf8.RuneCountInString(consulta) > maxConsultaFonte || temControle(consulta) {
@@ -54,12 +54,13 @@ func (m *Modulo) BuscarNatJus(ctx context.Context, q Quem, consulta string) (Bus
 	if m.teto.Estourado != nil && m.teto.Estourado(ctx, q.TenantID) {
 		return BuscaNatJus{}, ErrIAFora{Motivo: motivoTetoConsenso}
 	}
+	anon := daPergunta(ctx, m.buscas.Nomes, q.TenantID, true, consulta)
 	cctx, cancelar := context.WithTimeout(ctx, prazoNatJus)
 	defer cancelar()
-	r, err := m.modelo.Conversar(cctx, ia.Pedido{
+	r, err := m.modelo.Conversar(pesquisando(cctx, "e-NatJus", q.TenantID, q.UsuarioID), ia.Pedido{
 		Modelo: ia.ModeloConversa, Esforco: ia.EsforcoBaixo, Estavel: instrucoesNatJus, MaxTokens: 4000,
 		PesquisaWeb: true, DominiosWeb: dominiosNatJus,
-		Mensagens: []ia.Mensagem{{Papel: ia.PapelUsuario, Texto: "Tema: " + consulta}},
+		Mensagens: []ia.Mensagem{{Papel: ia.PapelUsuario, Texto: "Tema: " + anon.tarjar(consulta)}},
 	})
 	if m.teto.Somar != nil {
 		m.teto.Somar(context.WithoutCancel(ctx), q.TenantID, r.Uso.CustoCentavos)
@@ -68,7 +69,7 @@ func (m *Modulo) BuscarNatJus(ctx context.Context, q Quem, consulta string) (Bus
 		slog.WarnContext(ctx, "minutas: busca natjus", "tenant_id", q.TenantID.String(), "erro", err)
 		return BuscaNatJus{}, ErrIAFora{Motivo: "a busca no e-NatJus está fora do ar; siga sem ela ou tente de novo"}
 	}
-	b := BuscaNatJus{Resumo: r.Texto, Resultados: []ResultadoFonte{}}
+	b := BuscaNatJus{Resumo: anon.devolver(r.Texto), Resultados: []ResultadoFonte{}}
 	vistos := map[string]bool{}
 	for _, c := range r.Citacoes {
 		if vistos[c.URL] {

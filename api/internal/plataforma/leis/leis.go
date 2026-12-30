@@ -26,6 +26,15 @@ const maxResposta = 4 << 20
 // ErrFerramenta é o erro que o próprio leis-mcp devolveu (isError), ex.: norma não achada.
 var ErrFerramenta = errors.New("leis-mcp: a ferramenta devolveu erro")
 
+// Recusa é o ErrFerramenta com o texto do servidor. O Motivo pode repetir o que foi consultado: serve ao modelo, para
+// corrigir a chamada, e fica fora do Error, que é o que vai ao log.
+type Recusa struct{ Motivo string }
+
+func (Recusa) Error() string { return ErrFerramenta.Error() }
+
+// Unwrap faz errors.Is(err, ErrFerramenta) valer para a recusa.
+func (Recusa) Unwrap() error { return ErrFerramenta }
+
 // errSessaoFechada é o 404 do servidor que encerrou a sessão, o que ele faz após 30 min sem uso; pede initialize de novo.
 var errSessaoFechada = errors.New("leis-mcp: sessão encerrada (404)")
 
@@ -89,7 +98,7 @@ func (c *Cliente) tentar(ctx context.Context, ferramenta string, args map[string
 		}
 	}
 	if r.IsError {
-		return "", fmt.Errorf("%w: %s", ErrFerramenta, b.String())
+		return "", Recusa{Motivo: b.String()}
 	}
 	return b.String(), nil
 }
@@ -118,15 +127,15 @@ func (c *Cliente) iniciar(ctx context.Context) error {
 func (c *Cliente) rpc(ctx context.Context, metodo string, params any, saida any) error {
 	var r struct {
 		Result json.RawMessage `json:"result"`
-		Error  *struct {
-			Message string `json:"message"`
+		Error  *struct {       // sem o message, que na validação do MCP repete os argumentos
+			Code int `json:"code"`
 		} `json:"error"`
 	}
 	if err := c.enviar(ctx, map[string]any{"jsonrpc": "2.0", "id": c.ultimo.Add(1), "method": metodo, "params": params}, &r); err != nil {
 		return err
 	}
 	if r.Error != nil {
-		return fmt.Errorf("leis-mcp %s: %s", metodo, r.Error.Message)
+		return fmt.Errorf("leis-mcp %s: erro %d", metodo, r.Error.Code)
 	}
 	if saida == nil {
 		return nil

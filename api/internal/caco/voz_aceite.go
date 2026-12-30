@@ -15,7 +15,7 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 )
 
-// O modelo chama confirmar_acao antes de a transcrição do "sim" chegar do navegador: a leitura espera até 3 s por ela.
+// O modelo chama confirmar_acao e lembrar antes de a transcrição da fala chegar do navegador: a leitura espera até 3 s por ela.
 const (
 	leiturasDaFala = 12
 	esperaDaFala   = 250 * time.Millisecond
@@ -31,12 +31,20 @@ func (v VozAoVivo) ouviuOSim(ctx context.Context, quem sessao.Identidade, p *pro
 	if err != nil {
 		return false, fmt.Errorf("conversa do agente para o aceite: %w", err)
 	}
-	for range leiturasDaFala {
-		falas, err := v.Falas(ctx, quem, conversa, p.expira.Add(-TTLProposta))
+	return v.esperarFala(ctx, quem, conversa, p.expira.Add(-TTLProposta), func(falas []fala.FalaDaSessao, _ bool) bool {
+		return aceitou(falas, p.resumo)
+	})
+}
+
+// esperarFala lê as falas gravadas da ligação até chegou dizer que a que falta está nelas, por até leiturasDaFala vezes; ultima
+// avisa que é a última leitura.
+func (v VozAoVivo) esperarFala(ctx context.Context, quem sessao.Identidade, conversa string, desde time.Time, chegou func(falas []fala.FalaDaSessao, ultima bool) bool) (bool, error) {
+	for i := range leiturasDaFala {
+		falas, err := v.Falas(ctx, quem, conversa, desde)
 		if err != nil {
-			return false, fmt.Errorf("falas depois da proposta: %w", err)
+			return false, fmt.Errorf("falas da ligação: %w", err)
 		}
-		if aceitou(falas, p.resumo) {
+		if chegou(falas, i == leiturasDaFala-1) {
 			return true, nil
 		}
 		select {

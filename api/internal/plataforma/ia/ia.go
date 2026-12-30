@@ -100,6 +100,8 @@ type Resposta struct {
 	Uso      Uso
 	Bruto    json.RawMessage // o raciocínio do modelo precisa voltar intacto entre as chamadas de ferramenta
 	Citacoes []Citacao       // url_citation, na ordem do texto
+	// TermosWeb são os que o provedor diz ter buscado na internet, na ordem; nem sempre ele diz.
+	TermosWeb []string
 	// Parada é end_turn, tool_use (pediu ferramenta) ou max_tokens (texto cortado): quem chama decide se o texto basta.
 	Parada string
 	// BuscaFalhou é alguma web_search_call com status failed: a resposta segue sem aquela busca.

@@ -3927,8 +3927,14 @@ WHERE tenant_id = @tenant_id AND id = ANY(@ids::uuid[]) AND apagado_em IS NULL;
 
 -- name: TarefasAbertasComResponsaveis :many
 -- Spec 096: as não concluídas e não arquivadas, com todos os responsáveis (o principal e os da tarefas_responsaveis)
--- e a pasta do cliente. usuario nulo traz todas (admin); senão só as em que a pessoa é responsável.
-SELECT t.id, t.descricao, t.prazo, t.criada_em, t.cliente_id, c.nome AS cliente_nome,
+-- e a pasta do cliente. usuario nulo traz todas (admin); senão só as em que a pessoa é responsável. movida_em (spec 115)
+-- é o último comentário ou mudança; o que a importação e o sistema gravam sozinhos (fonte sistema) não é movimento.
+SELECT t.id, t.descricao, t.prazo, t.criada_em, t.cliente_id, c.nome AS cliente_nome, t.prioridade,
+       GREATEST(t.criada_em,
+                (SELECT max(h.em) FROM tarefas_historico h
+                 WHERE h.tenant_id = t.tenant_id AND h.tarefa_id = t.id AND h.fonte <> 'sistema'),
+                (SELECT max(k.criado_em) FROM tarefas_comentarios k
+                 WHERE k.tenant_id = t.tenant_id AND k.tarefa_id = t.id))::timestamptz AS movida_em,
        ARRAY(SELECT x.u FROM (SELECT t.responsavel_id AS u
                               UNION SELECT r.usuario_id FROM tarefas_responsaveis r
                                     WHERE r.tenant_id = t.tenant_id AND r.tarefa_id = t.id) x
@@ -4107,16 +4113,19 @@ WHERE e.tenant_id = @tenant_id AND e.privado
 
 -- name: TarefasImportadasPorID :many
 -- A tarefa pelo ID do ClickUp, pelos dois caminhos que a gravam (spec 091): o mapa da importação do ClickNM (0138:44) e a
--- importação do Markdown na pasta do cliente, que grava chave_origem 'clickup:<id>' sem mapa.
+-- importação do Markdown na pasta do cliente, que grava chave_origem 'clickup:<id>' sem mapa; ou pelo ID dela no NM (spec
+-- 115, item 14c), que vale também para a que nasceu aqui.
 WITH alvo AS (
     SELECT m.id_interno AS id, 1 AS caminho FROM importacoes_mapa m
     WHERE m.tenant_id = @tenant_id AND m.fonte = 'clickup' AND m.tipo = 'tarefa' AND m.id_externo = @id_externo::text
     UNION ALL
     SELECT t.id, 2 FROM tarefas t
-    WHERE t.tenant_id = @tenant_id AND t.origem = 'importacao' AND t.chave_origem = 'clickup:' || @id_externo::text)
+    WHERE t.tenant_id = @tenant_id AND t.origem = 'importacao' AND t.chave_origem = 'clickup:' || @id_externo::text
+    UNION ALL
+    SELECT t.id, 3 FROM tarefas t WHERE t.tenant_id = @tenant_id AND t.id = sqlc.narg(id_no_nm)::uuid)
 SELECT t.id, a.caminho::integer AS caminho, t.descricao AS titulo, coalesce(s.nome, t.status)::text AS status, t.prioridade,
        t.prazo, coalesce(e.nome, '')::text AS espaco, coalesce(p.nome, '')::text AS pasta, coalesce(l.nome, '')::text AS lista,
-       t.descricao_rica,
+       t.descricao_rica, t.cliente_id,
        ARRAY(SELECT u.nome FROM tarefas_responsaveis r JOIN usuarios u ON u.tenant_id = r.tenant_id AND u.id = r.usuario_id
              WHERE r.tenant_id = t.tenant_id AND r.tarefa_id = t.id ORDER BY u.nome)::text[] AS responsaveis
 FROM alvo a
@@ -4143,13 +4152,10 @@ SELECT nome, criado_em, (count(*) OVER ())::integer AS total FROM tarefas_anexos
 WHERE tenant_id = @tenant_id AND tarefa_id = @tarefa_id ORDER BY criado_em DESC, id DESC LIMIT @limite;
 
 -- name: HistoricoRecente :many
--- O status sai com o nome, não com o id: é o modelo que lê. O id de status apagado e o nome que o ClickUp deu ficam como estão.
-SELECT h.campo, coalesce(to_jsonb(sa.nome)::text, h.antes::text, '')::text AS antes,
-       coalesce(to_jsonb(sd.nome)::text, h.depois::text, '')::text AS depois,
-       coalesce(u.nome, '')::text AS autor, h.fonte, h.em, (count(*) OVER ())::integer AS total
+-- A mudança de pessoa sem autor é a passagem de status importada (ImportarPassagens): a fonte dela sai como clickup, que não diz quem.
+SELECT h.campo, coalesce(h.antes::text, '')::text AS antes, coalesce(h.depois::text, '')::text AS depois, coalesce(u.nome, '')::text AS autor,
+       (CASE WHEN h.fonte = 'pessoa' AND h.autor_id IS NULL THEN 'clickup' ELSE h.fonte END)::text AS fonte, h.em, (count(*) OVER ())::integer AS total
 FROM tarefas_historico h LEFT JOIN usuarios u ON u.tenant_id = h.tenant_id AND u.id = h.autor_id
-LEFT JOIN status_tarefa sa ON sa.tenant_id = h.tenant_id AND h.campo = 'statusId' AND sa.id::text = h.antes #>> '{}'
-LEFT JOIN status_tarefa sd ON sd.tenant_id = h.tenant_id AND h.campo = 'statusId' AND sd.id::text = h.depois #>> '{}'
 WHERE h.tenant_id = @tenant_id AND h.tarefa_id = @tarefa_id ORDER BY h.em DESC, h.id DESC LIMIT @limite;
 
 -- name: TrechosDaTarefa :many
@@ -4240,3 +4246,112 @@ RETURNING id;
 SELECT EXISTS (SELECT 1 FROM tarefas_historico
                WHERE tenant_id = @tenant_id AND tarefa_id = ANY(@tarefas::uuid[]) AND campo = 'statusId'
                  AND fonte = 'pessoa' AND autor_id IS NULL)::boolean AS tem;
+
+-- Spec 115, item 14b: as tarefas no histórico de um cliente (tarefa/docliente).
+
+-- name: FeitosDoCliente :many
+-- A tarefa concluída e o comentário das tarefas de um cliente. A de espaço privado que a pessoa não vê (055-A1) não entra
+-- na linha nem no total. da_importacao é o que a importação do Markdown gravou com a hora dela, sem a data de verdade.
+-- providencia é o que pessoa, agente ou automação fez; até @teto de cada lado, para o último não sumir atrás da
+-- importação. total conta todos.
+WITH visiveis AS (
+    SELECT t.id, t.descricao, t.status, t.criada_em, t.concluida_em, t.concluida_por,
+           CASE WHEN t.origem = 'importacao' THEN regexp_replace(t.chave_origem, '^clickup:', '') ELSE '' END AS id_clickup,
+           (t.origem = 'importacao' AND t.chave_origem LIKE 'clickup:%') AS do_markdown
+    FROM tarefas t
+    WHERE t.tenant_id = @tenant_id AND t.cliente_id = @cliente_id
+      AND (t.lista_id IS NULL OR @ve_privado::boolean
+           OR NOT EXISTS (SELECT 1 FROM listas l
+                          JOIN espacos e ON e.tenant_id = l.tenant_id AND e.id = l.espaco_id
+                          WHERE l.tenant_id = t.tenant_id AND l.id = t.lista_id AND e.privado
+                            AND NOT EXISTS (SELECT 1 FROM espacos_membros m
+                                            WHERE m.tenant_id = e.tenant_id AND m.espaco_id = e.id
+                                              AND m.usuario_id = @usuario_id::uuid)))
+), fatos AS (
+    SELECT false AS comentario, v.id, v.id_clickup, v.descricao, ''::text AS texto, v.concluida_em AS em,
+           coalesce(v.concluida_por, h.autor_id) AS autor_id,
+           CASE WHEN v.concluida_por IS NOT NULL THEN 'pessoa' ELSE coalesce(h.fonte, 'sistema') END AS fonte,
+           (v.do_markdown AND v.concluida_em = v.criada_em) AS da_importacao
+    FROM visiveis v
+    LEFT JOIN LATERAL (SELECT x.autor_id, x.fonte FROM tarefas_historico x
+                       WHERE x.tenant_id = @tenant_id AND x.tarefa_id = v.id AND x.campo IN ('status', 'statusId')
+                       ORDER BY x.em DESC, x.id DESC LIMIT 1) h ON true
+    WHERE v.status = 'concluida' AND v.concluida_em IS NOT NULL
+    UNION ALL
+    SELECT true, v.id, v.id_clickup, v.descricao, c.texto, c.criado_em, c.autor_id, 'pessoa',
+           (v.do_markdown AND c.criado_em = v.criada_em)
+    FROM visiveis v
+    JOIN tarefas_comentarios c ON c.tenant_id = @tenant_id AND c.tarefa_id = v.id
+), marcados AS (
+    SELECT f.*, (f.fonte <> 'sistema' AND NOT f.da_importacao)::boolean AS providencia FROM fatos f
+)
+SELECT x.comentario::boolean AS comentario, x.id, x.id_clickup::text AS id_clickup, x.descricao, x.texto::text AS texto,
+       x.em::timestamptz AS em, x.fonte::text AS fonte, x.da_importacao::boolean AS da_importacao, x.providencia,
+       coalesce(u.nome, '')::text AS quem, x.total
+FROM (SELECT m.*, count(*) OVER ()::integer AS total,
+             row_number() OVER (PARTITION BY m.providencia ORDER BY m.em DESC) AS ordem
+      FROM marcados m) x
+LEFT JOIN usuarios u ON u.tenant_id = @tenant_id AND u.id = x.autor_id
+WHERE x.ordem <= @teto::integer
+ORDER BY x.em DESC;
+
+-- name: ComplementoDasAbertas :many
+-- O ID do ClickUp e o nome dos responsáveis (o principal e os outros) das tarefas pedidas.
+SELECT t.id,
+       (CASE WHEN t.origem = 'importacao' THEN regexp_replace(t.chave_origem, '^clickup:', '') ELSE '' END)::text AS id_clickup,
+       ARRAY(SELECT u.nome FROM usuarios u
+             WHERE u.tenant_id = t.tenant_id
+               AND (u.id = t.responsavel_id OR u.id IN (SELECT r.usuario_id FROM tarefas_responsaveis r
+                                                        WHERE r.tenant_id = t.tenant_id AND r.tarefa_id = t.id))
+             ORDER BY u.nome)::text[] AS responsaveis
+FROM tarefas t
+WHERE t.tenant_id = @tenant_id AND t.id = ANY(@ids::uuid[]);
+
+-- name: IDClickUpDaTarefa :one
+-- O ID do ClickUp da tarefa do NM, pelos dois caminhos da TarefasImportadasPorID; vazio na que nasceu no NM.
+SELECT coalesce(
+    (SELECT min(m.id_externo) FROM importacoes_mapa m
+     WHERE m.tenant_id = @tenant_id AND m.fonte = 'clickup' AND m.tipo = 'tarefa' AND m.id_interno = @id),
+    (SELECT substr(t.chave_origem, length('clickup:') + 1) FROM tarefas t
+     WHERE t.tenant_id = @tenant_id AND t.id = @id AND t.origem = 'importacao' AND t.chave_origem LIKE 'clickup:%'),
+    '')::text AS id_externo;
+
+-- name: NomesDoHistorico :many
+-- Spec 115, item 14c: o nome do que o histórico da tarefa guarda só pelo id (status, lista, tipo, tag, anexo, tarefa e
+-- campo personalizado), numa ida só. O que não volta foi apagado ou é de outro tenant. tipo e config só vêm no campo.
+SELECT s.id, s.nome, ''::text AS tipo, '{}'::jsonb AS config
+FROM status_tarefa s WHERE s.tenant_id = @tenant_id AND s.id = ANY(@ids::uuid[])
+UNION ALL
+SELECT l.id, l.nome, '', '{}' FROM listas l WHERE l.tenant_id = @tenant_id AND l.id = ANY(@ids::uuid[]) AND l.apagado_em IS NULL
+UNION ALL
+SELECT p.id, p.nome, '', '{}' FROM tipos_tarefa p WHERE p.tenant_id = @tenant_id AND p.id = ANY(@ids::uuid[])
+UNION ALL
+SELECT g.id, g.nome, '', '{}' FROM tags_tarefa g WHERE g.tenant_id = @tenant_id AND g.id = ANY(@ids::uuid[])
+UNION ALL
+SELECT a.id, a.nome, '', '{}' FROM tarefas_anexos a WHERE a.tenant_id = @tenant_id AND a.id = ANY(@ids::uuid[])
+UNION ALL
+SELECT t.id, t.descricao, '', '{}' FROM tarefas t WHERE t.tenant_id = @tenant_id AND t.id = ANY(@ids::uuid[])
+UNION ALL
+SELECT c.id, c.nome, c.tipo, c.config FROM campos c
+WHERE c.tenant_id = @tenant_id AND c.id = ANY(@ids::uuid[]) AND c.apagado_em IS NULL;
+
+-- name: TarefasConcluidasComResponsaveis :many
+-- Spec 115, seção C: as concluídas do escritório, a mais nova primeiro, com a pasta do cliente, quem concluiu (nulo na
+-- importada) e todos os responsáveis. A arquivada vem, porque foi feita; a de espaço privado, só para membros ou quem vê
+-- todos (055-A1).
+SELECT t.id, t.descricao, t.concluida_em, t.concluida_por, c.nome AS cliente_nome,
+       ARRAY(SELECT x.u FROM (SELECT t.responsavel_id AS u
+                              UNION SELECT r.usuario_id FROM tarefas_responsaveis r
+                                    WHERE r.tenant_id = t.tenant_id AND r.tarefa_id = t.id) x
+             WHERE x.u IS NOT NULL ORDER BY x.u)::uuid[] AS responsaveis
+FROM tarefas t
+LEFT JOIN clientes c ON c.tenant_id = t.tenant_id AND c.id = t.cliente_id
+WHERE t.tenant_id = @tenant_id AND t.status = 'concluida'
+  AND (t.lista_id IS NULL OR @ve_privado::boolean
+       OR NOT EXISTS (SELECT 1 FROM listas l
+                      JOIN espacos e ON e.tenant_id = l.tenant_id AND e.id = l.espaco_id
+                      WHERE l.tenant_id = t.tenant_id AND l.id = t.lista_id AND e.privado
+                        AND NOT EXISTS (SELECT 1 FROM espacos_membros m
+                                        WHERE m.tenant_id = e.tenant_id AND m.espaco_id = e.id
+                                          AND m.usuario_id = @usuario_id::uuid)))
+ORDER BY t.concluida_em DESC, t.id;
