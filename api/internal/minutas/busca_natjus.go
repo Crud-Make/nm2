@@ -56,7 +56,7 @@ func (m *Modulo) BuscarNatJus(ctx context.Context, q Quem, consulta string) (Bus
 	}
 	cctx, cancelar := context.WithTimeout(ctx, prazoNatJus)
 	defer cancelar()
-	r, err := m.modelo.Conversar(cctx, ia.Pedido{
+	r, err := m.modelo.Conversar(pesquisando(cctx, "e-NatJus", q.TenantID, q.UsuarioID), ia.Pedido{
 		Modelo: ia.ModeloConversa, Esforco: ia.EsforcoBaixo, Estavel: instrucoesNatJus, MaxTokens: 4000,
 		PesquisaWeb: true, DominiosWeb: dominiosNatJus,
 		Mensagens: []ia.Mensagem{{Papel: ia.PapelUsuario, Texto: "Tema: " + consulta}},

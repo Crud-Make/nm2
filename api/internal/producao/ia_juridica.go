@@ -97,7 +97,7 @@ func (s *IAJuridica) Perguntar(ctx context.Context, tenant pgtype.UUID, p Pergun
 	tarja := s.Tarja()
 	ctxIA, cancelar := context.WithTimeout(ctx, prazoIA)
 	defer cancelar()
-	c, err := conversarOficial(ctxIA, s.Modelo, "ia jurídica", pedidoIAJuridica(p, tarja))
+	c, err := conversarOficial(ctxIA, s.Modelo, tenant, "ia jurídica", pedidoIAJuridica(p, tarja))
 	s.Teto.Somar(context.WithoutCancel(ctx), tenant, c.Uso.CustoCentavos)
 	slog.InfoContext(ctx, "ia jurídica: pergunta", "tenant_id", tenant.String(), "entrada", c.Uso.Entrada,
 		"saida", c.Uso.Saida, "custo_centavos", c.Uso.CustoCentavos, "anexo", p.Anexo != "")

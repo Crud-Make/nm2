@@ -4,6 +4,12 @@ import { usePesquisasDoCaco, type CacoPesquisa } from "../../api/caco";
 import { prazoLegivel } from "../../formatacao";
 import { LinkDoCaco } from "./link-do-caco";
 
+const ORIGEM: Record<CacoPesquisa["origem"], string> = {
+  chat: "Chat",
+  producao: "Produção Jurídica",
+  minutonm: "MinutoNM",
+};
+
 const RESULTADO: Record<CacoPesquisa["resultado"], string> = {
   iniciada: "Sem resultado gravado",
   ok: "Achou resposta",
@@ -26,11 +32,18 @@ const DOLAR = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "USD
 const SEGUNDOS = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 1 });
 
 function detalhes(p: CacoPesquisa) {
-  const partes = [p.quem, prazoLegivel(p.criadaEm, true), RESULTADO[p.resultado]];
+  const partes = [p.quem, ORIGEM[p.origem], prazoLegivel(p.criadaEm, true), RESULTADO[p.resultado]];
   if (p.resultado === "recusada" || p.resultado === "iniciada") return partes.join(" · ");
   // passou do tempo: o provedor não devolveu o gasto, e o zero gravado não é o custo
   const custo = p.resultado === "demorou" ? "custo não informado" : DOLAR.format(p.custoCentavos / 100);
   return [...partes, `${SEGUNDOS.format(p.durMs / 1000)} s`, custo].join(" · ");
+}
+
+// no chat, o tema que saiu; nos documentos, o que o provedor disse ter buscado, que nem sempre vem
+function assunto(p: CacoPesquisa) {
+  if (p.resultado === "recusada") return p.motivo === undefined ? "Motivo não registrado" : MOTIVO[p.motivo];
+  if (p.origem === "chat") return p.tema ?? "Tema não registrado";
+  return p.termos === undefined || p.termos.length === 0 ? "Termos não informados" : p.termos.join("; ");
 }
 
 function Fontes({ fontes }: { fontes: string[] }) {
@@ -56,17 +69,16 @@ function Fontes({ fontes }: { fontes: string[] }) {
 }
 
 function Pesquisa({ p }: { p: CacoPesquisa }) {
-  const motivo = p.motivo === undefined ? "Motivo não registrado" : MOTIVO[p.motivo];
   return (
     <li className="py-2 text-sm">
-      <p className="break-words">{p.resultado === "recusada" ? motivo : (p.tema ?? "Tema não registrado")}</p>
+      <p className="break-words">{assunto(p)}</p>
       <p className="text-xs text-muted-foreground tabular-nums">{detalhes(p)}</p>
       <Fontes fontes={p.fontes} />
     </li>
   );
 }
 
-// spec 115, item 11: a direção confere o que saiu para a internet, e o que não saiu e por quê
+// spec 115, itens 11 e 12b: a direção confere o que saiu para a internet, de onde, e o que não saiu e por quê
 export function OQuePesquisou() {
   const q = usePesquisasDoCaco();
   if (q.isPending)

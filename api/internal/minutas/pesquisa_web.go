@@ -79,6 +79,12 @@ func respostaIncompleta(r ia.Resposta) (string, bool) {
 	return "", false
 }
 
+// pesquisando diz ao registro da direção onde a pesquisa na internet foi pedida e por quem (spec 115, item 12b); pessoa inválida é
+// o agente.
+func pesquisando(ctx context.Context, onde string, tenant, pessoa pgtype.UUID) context.Context {
+	return ia.ComOrigemWeb(ctx, ia.OrigemWeb{Origem: ia.OrigemMinutoNM, Onde: onde, TenantID: tenant, UsuarioID: pessoa})
+}
+
 // etapaWeb é a etapa de redação (ou do parecer) com a ferramenta web_search; sem pesquisa pedida, é a etapa comum.
 // A conta com a busca desligada (400) refaz sem a ferramenta; o erro de uma busca (200) segue sem ela; os dois marcam
 // a pesquisa como indisponível.

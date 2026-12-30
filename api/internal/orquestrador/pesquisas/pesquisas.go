@@ -1,4 +1,5 @@
-// Package pesquisas mostra à direção o que o Caco pesquisou na internet, ou recusou (spec 115, item 11).
+// Package pesquisas mostra à direção o que foi pesquisado na internet, ou recusado (spec 115, itens 11 e 12b), e registra as
+// pesquisas feitas fora do chat.
 package pesquisas
 
 import (
@@ -21,11 +22,16 @@ import (
 // Nomes é a porta do módulo usuario: o nome de cada pessoa pelo id.
 type Nomes = func(ctx context.Context, tenant pgtype.UUID, ids []pgtype.UUID) (map[pgtype.UUID]string, error)
 
-// Pesquisa é o CacoPesquisa do contrato; o id é o da pergunta, que tem uma pesquisa só.
+// semPessoa é o nome da pesquisa que ninguém da equipe pediu.
+const semPessoa = "Agente de IA"
+
+// Pesquisa é o CacoPesquisa do contrato; o id da do chat é o da pergunta, que tem uma pesquisa só.
 type Pesquisa struct {
 	ID            string    `json:"id"`
+	Origem        string    `json:"origem"`
 	Quem          string    `json:"quem"`
 	Tema          string    `json:"tema,omitempty"`
+	Termos        []string  `json:"termos,omitempty"`
 	Resultado     string    `json:"resultado"`
 	Motivo        string    `json:"motivo,omitempty"`
 	Buscas        int32     `json:"buscas"`
@@ -35,9 +41,9 @@ type Pesquisa struct {
 	CriadaEm      time.Time `json:"criadaEm"`
 }
 
-// Listar devolve as 100 mais novas do tenant com o nome de quem perguntou.
+// Listar devolve as 100 mais novas do tenant, as do chat e as dos documentos juntas, com o nome de quem pediu.
 func Listar(ctx context.Context, pool *pgxpool.Pool, nomes Nomes, tenant pgtype.UUID) ([]Pesquisa, error) {
-	linhas, err := db.New(pool).ListarPesquisasWebCaco(ctx, tenant)
+	linhas, err := db.New(pool).ListarPesquisasWeb(ctx, tenant)
 	if err != nil {
 		return nil, fmt.Errorf("listar pesquisas na internet: %w", err)
 	}
@@ -51,8 +57,12 @@ func Listar(ctx context.Context, pool *pgxpool.Pool, nomes Nomes, tenant pgtype.
 	}
 	out := make([]Pesquisa, len(linhas))
 	for i, l := range linhas {
-		out[i] = Pesquisa{ID: l.PedidoID.String(), Quem: quem[l.UsuarioID], Tema: l.Tema.String, Resultado: l.Resultado, Motivo: l.Motivo.String,
-			Buscas: l.Buscas, Fontes: l.Enderecos, DurMs: l.DurMs, CustoCentavos: l.CustoCentavos, CriadaEm: l.CriadaEm.Time}
+		out[i] = Pesquisa{ID: l.ID.String(), Origem: l.Origem, Quem: quem[l.UsuarioID], Tema: l.Tema.String, Termos: l.Termos,
+			Resultado: l.Resultado, Motivo: l.Motivo.String, Buscas: l.Buscas, Fontes: l.Enderecos, DurMs: l.DurMs,
+			CustoCentavos: l.CustoCentavos, CriadaEm: l.CriadaEm.Time}
+		if !l.UsuarioID.Valid {
+			out[i].Quem = semPessoa
+		}
 	}
 	return out, nil
 }

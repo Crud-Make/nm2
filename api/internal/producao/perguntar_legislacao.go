@@ -136,7 +136,7 @@ func (f *Fundamentador) responder(ctx context.Context, tenant pgtype.UUID, pergu
 	if f.tarja != nil {
 		tarja = f.tarja()
 	}
-	c, err := conversarOficial(ctxIA, f.modelo, "fundamentação", pedidoFundamentacao(tarja.Tarjar(pergunta), artigos))
+	c, err := conversarOficial(ctxIA, f.modelo, tenant, "fundamentação", pedidoFundamentacao(tarja.Tarjar(pergunta), artigos))
 	f.teto.Somar(context.WithoutCancel(ctx), tenant, c.Uso.CustoCentavos)
 	// Registro de uso sem texto (spec 034, "Dados"): só tokens e custo.
 	slog.InfoContext(ctx, "fundamentacao_uso_ia", "tenant_id", tenant.String(), "tokens_entrada", c.Uso.Entrada,

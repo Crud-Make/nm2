@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/Crud-Make/nm2/api/internal/plataforma/eventos"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
 	"github.com/Crud-Make/nm2/api/internal/producao/internal/db"
 )
 
@@ -91,7 +92,7 @@ func (s *IAJuridica) Redigir(ctx context.Context, tenant pgtype.UUID, p PedidoRe
 	}
 	tarja := s.Tarja()
 	ped := pedidoRedigir(p, valores, s.artigosDoPedido(ctx, p), tarja)
-	c, err := s.escrever(ctx, tenant, "redigir", prazoRedigir, tarja, ped)
+	c, err := s.escrever(ia.ComOrigemWeb(ctx, ia.OrigemWeb{UsuarioID: p.AutorID}), tenant, "redigir", prazoRedigir, tarja, ped)
 	if err != nil {
 		return Documento{}, err
 	}

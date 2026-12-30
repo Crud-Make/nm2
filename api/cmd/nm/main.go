@@ -163,14 +163,14 @@ func montarModulos(cfg config.Config, pool *pgxpool.Pool, e envio) (modulos, err
 	if m.chaves, err = montarChaves(cfg, pool); err != nil {
 		return modulos{}, err
 	}
-	m.modelo = montarModelo(m.chaves.Fonte())
+	m.modelo = montarModelo(pool, m.chaves.Fonte().De(chaves.OpenAI))
 	envGoogle = m.chaves.Fonte().Getenv(context.Background(), os.Getenv)
 	if m.arquivos, err = minutas.NovoArquivos(pool, cfg.MidiaDir); err != nil {
 		return modulos{}, err
 	}
 	// O MinutoNM gera com a chave dele (spec 019, item 19): custo medido e limitado à parte do agente.
 	// O MinutoNM gera com a chave dele, da Central de chaves (spec 019, item 19; spec 025).
-	m.minutas = minutas.New(pool, ia.NovoOpenAI(m.chaves.Fonte().De(chaves.MinutoNM), &http.Client{}), m.arquivos)
+	m.minutas = minutas.New(pool, montarModelo(pool, m.chaves.Fonte().De(chaves.MinutoNM)), m.arquivos)
 	if m.base, err = montarConhecimento(cfg, pool, m.chaves.Fonte(), m.modelo); err != nil {
 		return modulos{}, err
 	}

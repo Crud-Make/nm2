@@ -155,7 +155,7 @@ func (m *Modulo) Pesquisar(ctx context.Context, tenant, id pgtype.UUID) error {
 		}
 	}
 	a := apuracao{sigilosa: p.Sigilosa}
-	if err := m.buscarPlano(ctx, q, tenant, id, plano, &a, &uso); err != nil {
+	if err := m.buscarPlano(pesquisando(ctx, "pesquisa profunda", tenant, p.CriadoPor), q, tenant, id, plano, &a, &uso); err != nil {
 		return m.falharOuErro(ctx, tenant, id, err, uso)
 	}
 	relatorio, err := m.escreverRelatorio(ctx, pergunta, plano, a, &uso)

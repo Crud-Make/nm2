@@ -11,6 +11,7 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/agente"
 	"github.com/Crud-Make/nm2/api/internal/conhecimento"
 	"github.com/Crud-Make/nm2/api/internal/conversa"
+	"github.com/Crud-Make/nm2/api/internal/orquestrador/pesquisas"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/chaves"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/config"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
@@ -31,9 +32,10 @@ func nichoAdvocacia() agente.Nicho {
 
 // montarModelo liga o provedor de IA (decisão 010) com a chave da Central (spec 025). Sem chave o servidor sobe e cada
 // turno cai em "A chave da IA foi recusada": aviso na Central e a conversa passa à equipe (spec 018, cenário 12).
-func montarModelo(f *chaves.Fonte) ia.Modelo {
+// É o único lugar que cria o provedor: assim toda pesquisa na internet passa pelo registro da direção (spec 115, item 12b).
+func montarModelo(pool *pgxpool.Pool, chave ia.Chaveiro) ia.Modelo {
 	// Sem Client.Timeout: o prazo de 120 s é por chamada, pelo contexto (ia.PrazoChamada).
-	return ia.NovoOpenAI(f.De(chaves.OpenAI), &http.Client{})
+	return pesquisas.Registrar(ia.NovoOpenAI(chave, &http.Client{}), pool)
 }
 
 // montarAgentes monta o turno e a tela Agente com a mesma instância do turno: o teste da tela roda o motor real.
