@@ -102,16 +102,23 @@
 28. **Dada** a direção mudando uma regra que o Caco já aprendeu com outras palavras ("agora o retorno é em 24h", e ele já ensinava 48h para "qual o prazo de
     retorno?"), **quando** ela confirma, **então** a antiga sai do ar junto: nunca ficam as duas valendo. O cartão mostra a que sai, antes do aceite; se for
     outro assunto, a antiga fica. Vale também para a resposta certa que a direção escreve na avaliação.
+    A memória que uma avaliação deixou ("Resposta certa: 48h") sai junto, do escritório e de quem a sugeriu: quando a direção troca, recusa, ajusta ou apaga
+    a regra pela tela. O 👎 que vira 👍 devolve a regra de antes. A mesma resposta certa dada por várias pessoas é uma proposta só, e a memória de cada uma sai com
+    ela. O 👎 só tira do ar a regra que ele corrige: se o erro estava em outra frase da resposta, a regra fica. Quem corrigiu recebe o recado do que saiu ou do que
+    continua valendo. Correção que só acrescenta ("faltou dizer que aceitamos pix") não tira nada.
 29. **Dado** um escritório sem tarefa em espaço privado, **quando** a pessoa lê o histórico, a operação ou uma tarefa de um cliente e em seguida manda lembrar
     algo dele, ou corrige o que o Caco lembrava ("não, é às 15h"), **então** a memória é do cliente e a corrigida sai do lugar da antiga. Havendo algo que só
-    ela vê, a memória fica com ela, como hoje, e o Caco diz que a antiga continua valendo para os outros.
+    ela vê, a memória fica com ela, como hoje, e o Caco diz que a antiga continua valendo para os outros. Fonte de uma área ou só da direção conta como algo que só
+    ela vê, também no 👎 da equipe. O 👎 com a resposta certa troca a memória do cliente que a resposta repetiu, e o 👍 a devolve.
 30. **Dado** um tema de pesquisa com nome de lugar que também é nome de alguém citado na conversa ("em São Paulo", com o cliente João Paulo; "em Santos", com
-    Ana Santos), **então** o lugar fica no tema. O nome da pessoa continua saindo.
+    Ana Santos), **então** o lugar fica no tema. O nome da pessoa continua saindo, também quando é igual a estado ou capital ("a Bahia não recebeu", de Maria
+    Bahia): só o sinal claro ("na Bahia", "governo da Bahia") diz que é o lugar.
 
 **Operação**
 
 31. **Dado** "quem cuida do Ivo?" com a pasta dele arquivada, **então** o Caco diz que ela está arquivada e quem respondia por ela, em vez de "nada encontrado".
-    "Dona", "seu", "doutor" e "senhora" na frente do nome não atrapalham a procura.
+    "Dona", "seu", "doutor" e "senhora" na frente do nome não atrapalham a procura. No histórico e nas ações também: quem só tem "ivo" dentro do nome,
+    como a Ivonete, não entra no lugar dele.
 32. **Dado** "o que eu tenho amanhã?", ou outro período, **então** vêm também a reunião, a tarefa marcada na agenda e o retorno prometido naqueles dias, com a
     mesma visão do "hoje".
 33. **Dado** um nome que serve a mais de um cliente, **então** `ver_operacao` diz quantos são e quais, para a resposta separar um do outro e perguntar qual é.
@@ -122,6 +129,11 @@
 35. **Dado** "me dá o histórico completo" de um cliente com mais do que cabe numa resposta, **quando** a pessoa diz "continua", **então** o Caco segue de onde
     parou, uma parte por vez, até o fim, sem repetir nem pular; na voz também. O registro de uma tarefa já vai a 200 comentários e 60 mil letras, com a conta do resto.
 36. O anexo que alguém pôs numa tarefa do cliente entra no que foi feito e pode ser a última providência.
+
+**Acervo a vincular**
+
+37. **Dado** o arquivo da exportação do ClickUp, que mistura clientes, **quando** quem não é da direção procura nele pela pasta de outro cliente, ou abre o
+    histórico importado dela, **então** o que cita tarefa de cliente com o processamento travado não aparece, nem para confirmar que existe.
 
 **Falhas:** leitura fora do ar é dita e não vira "não há"; a lista que mudou entre uma página e outra segue pela posição, e o total diz o de agora;
 falha ao gravar o rastro não derruba a resposta e vai para o log sem dado pessoal.
@@ -141,7 +153,7 @@ histórico, da memória e do que está escrito, e sumir com um prazo seria pior.
 
 ## Dados
 
-Nenhuma tabela nova. `consultas_agente_interno.parametros` ganha `alvo` (`tipo` e `id`), `durMs` e `vazia`.
+Nenhuma tabela nova. `conhecimentos_propostos` ganha `outras_mensagens` (migration 0260, item 28). `consultas_agente_interno.parametros` ganha `alvo` (`tipo` e `id`), `durMs` e `vazia`.
 
 ## API
 

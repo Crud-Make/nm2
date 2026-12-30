@@ -78,6 +78,36 @@ func TestParaVoz_TodaParteCabe(t *testing.T) {
 	}
 }
 
+// Spec 116, item 35: o que não cabe na voz fica para o "continua", nunca pela metade: o comprido encurta a lista em vez de sumir no corte.
+func TestParaVoz_CompridoEncurtaALista(t *testing.T) {
+	fatos, pendencias := make([]Fato, 6), make([]Pendencia, 6)
+	for i := range fatos {
+		fatos[i], pendencias[i] = Fato{OQue: strings.Repeat("f", 700)}, Pendencia{Tipo: "documento", Texto: strings.Repeat("p", 300)}
+	}
+	h := Historico{Pendencias: lista(pendencias, 6), Feito: lista(fatos, 6)}.ParaVoz()
+	if n := len(h.Feito.Itens); !h.cabeNaVoz() || n == 0 || h.Feito.ContinuaEm != n+1 || h.Pendencias.ContinuaEm != len(h.Pendencias.Itens)+1 {
+		t.Errorf("na voz: %d fatos, continua em %d; %d pendências, continua em %d; cabe: %v", n, h.Feito.ContinuaEm,
+			len(h.Pendencias.Itens), h.Pendencias.ContinuaEm, h.cabeNaVoz())
+	}
+}
+
+// Com o texto no limite em toda parte, nem um item de cada cabe: as últimas ficam só com o total, e o "continua" começa pelo primeiro delas.
+func TestParaVoz_TextoNoLimiteEmTodaParte(t *testing.T) {
+	texto, link := strings.Repeat("x", textoMaximo), linkDaTarefa+strings.Repeat("0", 36)
+	fato := Fato{"29/12/2026 10:00", "comentário", "Ana Souza", texto, link, "86adx58y4"}
+	h := Historico{Pasta: &Pasta{Nome: "Jandira Umbuzeiro", Advogado: "Ana Souza", Link: link}, UltimaProvidencia: &fato,
+		TarefasAbertas:     lista([]Tarefa{{Titulo: texto, Link: link}, {Titulo: texto}}, 2),
+		Pendencias:         lista([]Pendencia{{Texto: texto, Link: link}, {}}, 2),
+		DocumentosFaltando: lista([]Documento{{texto, "Aposentadoria", "01/12/2026", link}, {}}, 2),
+		Prazos:             lista([]Prazo{{"0000000-00.2026.8.05.0001", "30/12/2026", 1, link}, {}}, 2),
+		ProximasAudiencias: lista([]Audiencia{{"30/12/2026 10:00", "Instrução", texto, "", texto, "Ana Souza", link}, {}}, 2),
+		Processos:          lista([]Processo{{Numero: "0000000-00.2026.8.05.0001", Link: link}, {}}, 2),
+		Feito:              lista([]Fato{fato, fato}, 2)}.ParaVoz()
+	if !h.cabeNaVoz() || len(h.TarefasAbertas.Itens) != 1 || len(h.Pendencias.Itens) != 1 || len(h.Feito.Itens) != 0 || h.Feito.ContinuaEm != 1 {
+		t.Errorf("cabe: %v; tarefas %+v; pendências %+v; feito %+v", h.cabeNaVoz(), h.TarefasAbertas, h.Pendencias, h.Feito)
+	}
+}
+
 func TestSeguro(t *testing.T) {
 	if s := seguro("Na tarefa “x”: ", strings.Repeat("a", 500)); len([]rune(s)) != 15+textoMaximo {
 		t.Errorf("cortou em %d", len([]rune(s)))

@@ -3200,7 +3200,7 @@ func (q *Queries) ComentariosRecentes(ctx context.Context, arg ComentariosRecent
 const complementoDasAbertas = `-- name: ComplementoDasAbertas :many
 SELECT t.id,
        (CASE WHEN t.origem = 'importacao' THEN regexp_replace(t.chave_origem, '^clickup:', '') ELSE '' END)::text AS id_clickup,
-       ARRAY(SELECT u.nome FROM usuarios u
+       ARRAY(SELECT u.nome || CASE WHEN u.ativo THEN '' ELSE ' (saiu do escritório)' END FROM usuarios u
              WHERE u.tenant_id = t.tenant_id
                AND (u.id = t.responsavel_id OR u.id IN (SELECT r.usuario_id FROM tarefas_responsaveis r
                                                         WHERE r.tenant_id = t.tenant_id AND r.tarefa_id = t.id))
@@ -3220,7 +3220,8 @@ type ComplementoDasAbertasRow struct {
 	Responsaveis []string
 }
 
-// O ID do ClickUp e o nome dos responsáveis (o principal e os outros) das tarefas pedidas.
+// O ID do ClickUp e o nome dos responsáveis (o principal e os outros) das tarefas pedidas; quem saiu do escritório vem marcado, como
+// na pasta (controladoria, PastaDoDossie; spec 116, item 34).
 func (q *Queries) ComplementoDasAbertas(ctx context.Context, arg ComplementoDasAbertasParams) ([]ComplementoDasAbertasRow, error) {
 	rows, err := q.db.Query(ctx, complementoDasAbertas, arg.TenantID, arg.Ids)
 	if err != nil {
@@ -6671,6 +6672,12 @@ WITH visiveis AS (
     JOIN checklist_itens i ON i.tenant_id = $1 AND i.checklist_id = k.id
     LEFT JOIN checklist_itens p ON p.tenant_id = $1 AND p.id = i.pai_id
     WHERE i.feito_em IS NOT NULL AND i.feito_por IS NOT NULL
+    UNION ALL
+    -- sem quem enviou, quem gravou foi a importação ou o formulário (a regra da TarefasAbertasComResponsaveis)
+    SELECT 'anexo', a.id, v.id, v.id_clickup, v.descricao, a.nome, a.criado_em, a.enviado_por,
+           CASE WHEN a.enviado_por IS NULL THEN 'sistema' ELSE 'pessoa' END, (a.enviado_por IS NULL AND v.id_clickup <> '')
+    FROM visiveis v
+    JOIN tarefas_anexos a ON a.tenant_id = $1 AND a.tarefa_id = v.id
 ), marcados AS (
     SELECT f.tipo, f.fato_id, f.id, f.id_clickup, f.descricao, f.texto, f.em, f.autor_id, f.fonte, f.da_importacao, (f.fonte <> 'sistema' AND NOT f.da_importacao)::boolean AS providencia FROM fatos f
 )
@@ -6708,8 +6715,8 @@ type FeitosDoClienteRow struct {
 }
 
 // Spec 115, item 14b: as tarefas no histórico de um cliente (tarefa/docliente).
-// A tarefa concluída, o comentário e, do que pessoa, agente ou automação fez (spec 116, item 24), a mudança de status e o item
-// de checklist marcado, nas tarefas de um cliente. A de espaço privado que a pessoa não vê (055-A1) não entra na linha nem
+// A tarefa concluída, o comentário, o anexo e, do que pessoa, agente ou automação fez (spec 116, item 24), a mudança de status e o
+// item de checklist marcado, nas tarefas de um cliente. A de espaço privado que a pessoa não vê (055-A1) não entra na linha nem
 // no total. da_importacao é o que a importação do Markdown gravou com a hora dela, sem a data de verdade. providencia é o
 // que pessoa, agente ou automação fez; até @teto de cada lado, para o último não sumir atrás da importação. total conta
 // todos. No empate de hora vale a ordem em que foi gravado: a tarefa que se repete fecha e reabre na mesma transação.
@@ -8711,7 +8718,8 @@ func (q *Queries) InserirHistorico(ctx context.Context, arg InserirHistoricoPara
 
 const itensAbertosDoCliente = `-- name: ItensAbertosDoCliente :many
 SELECT t.id AS tarefa_id, t.descricao AS tarefa, c.nome AS checklist, coalesce(p.texto, '')::text AS dentro_de, i.texto,
-       coalesce(u.nome, '')::text AS responsavel, (count(*) OVER ())::integer AS total,
+       coalesce(u.nome || CASE WHEN u.ativo THEN '' ELSE ' (saiu do escritório)' END, '')::text AS responsavel,
+       (count(*) OVER ())::integer AS total,
        t.criada_em, t.cliente_id, coalesce(cl.nome, '')::text AS cliente_nome,
        ARRAY(SELECT x.u FROM (SELECT t.responsavel_id AS u
                               UNION SELECT r.usuario_id FROM tarefas_responsaveis r
@@ -10889,6 +10897,53 @@ func (q *Queries) MetasPorIds(ctx context.Context, arg MetasPorIdsParams) ([]Met
 	return items, nil
 }
 
+const midiasDosAnexosDoCliente = `-- name: MidiasDosAnexosDoCliente :many
+SELECT a.midia_id
+FROM tarefas t
+JOIN tarefas_anexos a ON a.tenant_id = t.tenant_id AND a.tarefa_id = t.id
+WHERE t.tenant_id = $1 AND t.cliente_id = $2
+  AND (t.lista_id IS NULL OR $3::boolean
+       OR NOT EXISTS (SELECT 1 FROM listas l
+                      JOIN espacos e ON e.tenant_id = l.tenant_id AND e.id = l.espaco_id
+                      WHERE l.tenant_id = t.tenant_id AND l.id = t.lista_id AND e.privado
+                        AND NOT EXISTS (SELECT 1 FROM espacos_membros m
+                                        WHERE m.tenant_id = e.tenant_id AND m.espaco_id = e.id
+                                          AND m.usuario_id = $4::uuid)))
+`
+
+type MidiasDosAnexosDoClienteParams struct {
+	TenantID  pgtype.UUID
+	ClienteID pgtype.UUID
+	VePrivado bool
+	UsuarioID pgtype.UUID
+}
+
+// Spec 116, item 36: os arquivos que a FeitosDoCliente conta como anexo, para a pasta, que recebe os mesmos, não os contar de novo.
+func (q *Queries) MidiasDosAnexosDoCliente(ctx context.Context, arg MidiasDosAnexosDoClienteParams) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, midiasDosAnexosDoCliente,
+		arg.TenantID,
+		arg.ClienteID,
+		arg.VePrivado,
+		arg.UsuarioID,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var midia_id pgtype.UUID
+		if err := rows.Scan(&midia_id); err != nil {
+			return nil, err
+		}
+		items = append(items, midia_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const modeloEstruturaPorChave = `-- name: ModeloEstruturaPorChave :one
 SELECT id, nome, tipo, criado_em FROM modelos_estrutura WHERE tenant_id = $1 AND chave_idempotencia = $2
 `
@@ -12783,7 +12838,7 @@ WITH RECURSIVE arvore AS (
 SELECT t.id, a.nivel::integer AS nivel, t.descricao AS titulo, coalesce(s.nome, t.status)::text AS status, t.prazo,
        (t.status = 'concluida')::boolean AS concluida, (t.arquivada_em IS NOT NULL)::boolean AS arquivada,
        (CASE WHEN t.origem = 'importacao' AND t.concluida_em = t.criada_em THEN NULL ELSE t.concluida_em END)::timestamptz AS concluida_em,
-       ARRAY(SELECT u.nome FROM usuarios u
+       ARRAY(SELECT u.nome || CASE WHEN u.ativo THEN '' ELSE ' (saiu do escritório)' END FROM usuarios u
              WHERE u.tenant_id = t.tenant_id
                AND (u.id = t.responsavel_id OR u.id IN (SELECT r.usuario_id FROM tarefas_responsaveis r
                                                         WHERE r.tenant_id = t.tenant_id AND r.tarefa_id = t.id))
@@ -14008,7 +14063,7 @@ func (q *Queries) TarefasRaizDaLista(ctx context.Context, arg TarefasRaizDaLista
 const tarefasSemClienteQueCitam = `-- name: TarefasSemClienteQueCitam :many
 SELECT t.id, t.descricao AS titulo,
        (coalesce(s.nome, t.status) || CASE WHEN t.arquivada_em IS NULL THEN '' ELSE ' (arquivada)' END)::text AS status,
-       ARRAY(SELECT u.nome FROM usuarios u
+       ARRAY(SELECT u.nome || CASE WHEN u.ativo THEN '' ELSE ' (saiu do escritório)' END FROM usuarios u
              WHERE u.tenant_id = t.tenant_id
                AND (u.id = t.responsavel_id OR u.id IN (SELECT r.usuario_id FROM tarefas_responsaveis r
                                                         WHERE r.tenant_id = t.tenant_id AND r.tarefa_id = t.id))
@@ -14266,10 +14321,10 @@ func (q *Queries) TirarReacao(ctx context.Context, arg TirarReacaoParams) (int64
 }
 
 const titulosDeEspacoPrivado = `-- name: TitulosDeEspacoPrivado :many
-SELECT t.descricao
+SELECT coalesce(t.descricao, '')::text AS descricao
 FROM espacos e
-JOIN listas l ON l.tenant_id = e.tenant_id AND l.espaco_id = e.id
-JOIN tarefas t ON t.tenant_id = l.tenant_id AND t.lista_id = l.id
+LEFT JOIN listas l ON l.tenant_id = e.tenant_id AND l.espaco_id = e.id
+LEFT JOIN tarefas t ON t.tenant_id = l.tenant_id AND t.lista_id = l.id
 WHERE e.tenant_id = $1 AND e.privado
   AND NOT EXISTS (SELECT 1 FROM espacos_membros m
                   WHERE m.tenant_id = e.tenant_id AND m.espaco_id = e.id AND m.usuario_id = $2)
@@ -14281,7 +14336,8 @@ type TitulosDeEspacoPrivadoParams struct {
 }
 
 // Memória do Caco (078): o título de toda tarefa, aberta ou não, em espaço privado de que a pessoa não é membro. Sem
-// usuário, os de todos os espaços privados. Admin e gestor veem tudo e não chamam (decidido no Go).
+// usuário, os de todos os espaços privados. Admin e gestor veem tudo e não chamam (decidido no Go). O espaço ou a lista sem
+// tarefa vem com título vazio: o nome deles também é restrito (spec 116, item 29).
 func (q *Queries) TitulosDeEspacoPrivado(ctx context.Context, arg TitulosDeEspacoPrivadoParams) ([]string, error) {
 	rows, err := q.db.Query(ctx, titulosDeEspacoPrivado, arg.TenantID, arg.UsuarioID)
 	if err != nil {

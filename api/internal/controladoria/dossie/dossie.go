@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"log/slog"
+	"slices"
 	"sync"
 	"time"
 	"unicode/utf8"
@@ -12,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/Crud-Make/nm2/api/internal/agente/acervo"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 )
 
@@ -44,32 +46,41 @@ type Historico struct {
 	TarefasSemPasta    *Lista[TarefaSemPasta] `json:"tarefasSemPasta,omitempty"`
 	Feito              *Lista[Fato]           `json:"feito,omitempty"`
 	cliente            pgtype.UUID            // de quem é, para o registro da consulta; não vai ao modelo
-}
-
-// Lista é uma parte com teto: Total conta tudo e ForaDaLista, o que não coube.
-type Lista[T any] struct {
-	Total       int `json:"total"`
-	ForaDaLista int `json:"foraDaLista,omitempty"`
-	Itens       []T `json:"itens,omitempty"`
-}
-
-func lista[T any](itens []T, total int) *Lista[T] {
-	return &Lista[T]{Total: total, ForaDaLista: total - len(itens), Itens: itens}
+	pagina             pagina
 }
 
 // ParaVoz deixa só os primeiros itens de cada parte, para todas caberem no corte da voz; o total continua o de tudo. As tarefas
-// sem pasta e os itens de checklist só vão se couberem sem empurrar outra parte para fora do corte; senão, só o total deles.
+// sem pasta e os itens de checklist só vão se couberem sem empurrar outra parte para fora do corte; senão, só o total deles. As outras
+// encurtam juntas até um item e, com texto comprido, as últimas ficam só com o total: o que o corte da voz come, quem continua não ouve mais.
 func (h Historico) ParaVoz() Historico {
-	h.TarefasAbertas, h.Pendencias, h.DocumentosFaltando = primeiros(h.TarefasAbertas), primeiros(h.Pendencias), primeiros(h.DocumentosFaltando)
-	h.Prazos, h.ProximasAudiencias = primeiros(h.Prazos), primeiros(h.ProximasAudiencias)
-	h.Processos, h.Feito = primeiros(h.Processos), primeiros(h.Feito)
-	h.ItensDeChecklist, h.TarefasSemPasta = primeiros(h.ItensDeChecklist), primeiros(h.TarefasSemPasta)
-	if h.TarefasSemPasta != nil && !h.cabeNaVoz() {
-		h.TarefasSemPasta = lista[TarefaSemPasta](nil, h.TarefasSemPasta.Total)
+	h = h.cortar(tetoNaVoz)
+	if h.pagina.parte == "" && h.TarefasSemPasta != nil && !h.cabeNaVoz() {
+		h.TarefasSemPasta = h.TarefasSemPasta.cortar(0)
 	}
-	if h.ItensDeChecklist != nil && !h.cabeNaVoz() {
-		h.ItensDeChecklist = lista[ItemAberto](nil, h.ItensDeChecklist.Total)
+	if h.pagina.parte == "" && h.ItensDeChecklist != nil && !h.cabeNaVoz() {
+		h.ItensDeChecklist = h.ItensDeChecklist.cortar(0)
 	}
+	for n := tetoNaVoz - 1; n > 0 && !h.cabeNaVoz(); n-- {
+		h = h.cortar(n)
+	}
+	if h.pagina.parte != "" { // sozinha, a parte anda sempre um item
+		return h
+	}
+	for _, tirar := range []func(){func() { h.Feito = primeiros(h.Feito, 0) }, func() { h.Processos = primeiros(h.Processos, 0) },
+		func() { h.ProximasAudiencias = primeiros(h.ProximasAudiencias, 0) }, func() { h.Prazos = primeiros(h.Prazos, 0) },
+		func() { h.DocumentosFaltando = primeiros(h.DocumentosFaltando, 0) }} {
+		if !h.cabeNaVoz() {
+			tirar()
+		}
+	}
+	return h
+}
+
+func (h Historico) cortar(n int) Historico {
+	h.TarefasAbertas, h.Pendencias, h.DocumentosFaltando = primeiros(h.TarefasAbertas, n), primeiros(h.Pendencias, n), primeiros(h.DocumentosFaltando, n)
+	h.Prazos, h.ProximasAudiencias = primeiros(h.Prazos, n), primeiros(h.ProximasAudiencias, n)
+	h.Processos, h.Feito = primeiros(h.Processos, n), primeiros(h.Feito, n)
+	h.ItensDeChecklist, h.TarefasSemPasta = primeiros(h.ItensDeChecklist, n), primeiros(h.TarefasSemPasta, n)
 	return h
 }
 
@@ -78,20 +89,24 @@ func (h Historico) cabeNaVoz() bool {
 	return err == nil && utf8.RuneCount(b) <= runasNaVoz
 }
 
-func primeiros[T any](l *Lista[T]) *Lista[T] {
-	if l == nil || len(l.Itens) <= tetoNaVoz {
-		return l
+func primeiros[T any](l *Lista[T], n int) *Lista[T] {
+	if l == nil {
+		return nil
 	}
-	return lista(l.Itens[:tetoNaVoz], l.Total)
+	return l.cortar(n)
 }
 
 // Ler junta o histórico do cliente achado por nome, CPF, CNJ ou pelo link de um candidato. A leitura que falha vai em
 // NaoLido e não derruba as outras; nenhuma pasta é acervo.ErrClienteNaoEncontrado. Do cliente com processamento travado,
-// quem não é admin recebe só o nome e o aviso, sem mais nenhuma leitura.
-func Ler(ctx context.Context, pool *pgxpool.Pool, quem sessao.Identidade, termo string) (Historico, error) {
+// quem não é admin recebe só o nome e o aviso, sem mais nenhuma leitura. Com p.Parte, lê e devolve só ela e a ficha da pasta.
+func Ler(ctx context.Context, pool *pgxpool.Pool, quem sessao.Identidade, p acervo.PedidoDoHistorico) (Historico, error) {
+	pg, err := lerPagina(p)
+	if err != nil {
+		return Historico{}, err
+	}
 	ctx, cancelar := context.WithTimeout(ctx, prazoDaLeitura)
 	defer cancelar()
-	achadas, aviso, err := achar(ctx, pool, quem.TenantID, termo)
+	achadas, aviso, err := achar(ctx, pool, quem.TenantID, p.Cliente)
 	if err != nil {
 		return Historico{}, err
 	}
@@ -100,7 +115,7 @@ func Ler(ctx context.Context, pool *pgxpool.Pool, quem sessao.Identidade, termo 
 		h.Aviso = aviso
 		return h, err
 	}
-	l := leitor{pool: pool, quem: quem, cliente: achadas[0].ID, agora: time.Now(), h: Historico{Aviso: aviso, cliente: achadas[0].ID}}
+	l := leitor{pool: pool, quem: quem, cliente: achadas[0].ID, agora: time.Now(), h: Historico{Aviso: aviso, cliente: achadas[0].ID, pagina: pg}}
 	if err := l.pasta(ctx); err != nil {
 		return Historico{}, err
 	}
@@ -117,7 +132,7 @@ func Ler(ctx context.Context, pool *pgxpool.Pool, quem sessao.Identidade, termo 
 		{"tarefasSemPasta", "", l.tarefasSemPasta},
 		{"proximasAudiencias", "audiências", l.audiencias},
 		{"", "mudanças na pasta, pendências resolvidas e documentos", l.fatosDaPasta},
-		{"", "tarefas concluídas, comentários, mudanças de status e itens marcados", l.fatosDasTarefas},
+		{"", "tarefas concluídas, comentários, mudanças de status, itens marcados e anexos", l.fatosDasTarefas},
 		{"", "andamentos", l.fatosDosProcessos},
 	})
 	return l.h, nil
@@ -139,8 +154,12 @@ type parte struct {
 	ler          func(context.Context) error
 }
 
-// rodar lê as partes ao mesmo tempo, espera todas e diz as que falharam.
+// rodar lê ao mesmo tempo as partes de que o pedido precisa, espera todas e diz as que falharam.
 func (l *leitor) rodar(ctx context.Context, partes []parte) {
+	pg := l.h.pagina
+	partes = slices.DeleteFunc(partes, func(p parte) bool {
+		return !(p.campo != "" && pg.quer(p.campo)) && !(p.feito != "" && pg.quer(parteFeito))
+	})
 	erros := make([]error, len(partes))
 	var wg sync.WaitGroup
 	for i, p := range partes {
@@ -153,13 +172,15 @@ func (l *leitor) rodar(ctx context.Context, partes []parte) {
 			continue
 		}
 		slog.WarnContext(ctx, "dossie: parte não lida", "tenant_id", l.quem.TenantID.String(), "parte", p.campo+p.feito, "erro", erros[i])
-		if p.campo != "" {
+		if p.campo != "" && pg.quer(p.campo) {
 			l.h.NaoLido = append(l.h.NaoLido, p.campo)
 		}
-		if p.feito != "" {
+		if p.feito != "" && pg.quer(parteFeito) {
 			completo = false
 			l.h.NaoLido = append(l.h.NaoLido, "feito ("+p.feito+")")
 		}
 	}
-	l.juntarFatos(completo)
+	if pg.quer(parteFeito) {
+		l.juntarFatos(completo)
+	}
 }

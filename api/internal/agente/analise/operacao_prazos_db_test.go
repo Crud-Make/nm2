@@ -1,6 +1,7 @@
 package analise
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"slices"
@@ -9,7 +10,11 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/Crud-Make/nm2/api/internal/agenda"
 	"github.com/Crud-Make/nm2/api/internal/agente/equipe"
+	"github.com/Crud-Make/nm2/api/internal/conversa"
 	"github.com/Crud-Make/nm2/api/internal/painel"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/ia/iateste"
@@ -36,7 +41,11 @@ func comSetenta(t *testing.T) map[string]func(entrada string) ia.Resultado {
 		t.Fatal(err)
 	}
 	usuarios := usuario.New(pool)
-	a := New(pool, usuarios.Nomes, nil, nil, nil).ComOperacao(&painel.Operador{Banco: pool, Equipe: usuarios.Equipe})
+	a := New(pool, usuarios.Nomes, nil, nil, nil).ComOperacao(&painel.Operador{Banco: pool, Equipe: usuarios.Equipe,
+		Reunioes: func(context.Context, pgtype.UUID, time.Time, time.Time) ([]agenda.ReuniaoMarcada, error) {
+			return nil, nil
+		},
+		Retornos: func(context.Context, pgtype.UUID, time.Time) ([]conversa.Espera, error) { return nil, nil }})
 	return map[string]func(string) ia.Resultado{
 		"chat": func(entrada string) ia.Resultado {
 			return a.verOperacao(t.Context(), ia.Chamada{Nome: VerOperacao.Nome, Entrada: json.RawMessage(entrada)},
@@ -109,7 +118,7 @@ func TestVerOperacao_PrazosDaPessoaNoPeriodo(t *testing.T) {
 		r := ler(fmt.Sprintf(`{"assunto":"prazos","pessoa":"Ana","de":%q,"ate":%q}`,
 			amanha.Format(time.DateOnly), amanha.AddDate(0, 0, 1).Format(time.DateOnly)))
 		ps := partes(t, r)
-		if len(ps) != 3 || ps[1].Nome != "tarefas com prazo" || ps[1].Total != 20 || ps[1].ContinuaEm != len(ps[1].Itens)+1 {
+		if len(ps) != 6 || ps[1].Nome != "tarefas com prazo" || ps[1].Total != 20 || ps[1].ContinuaEm != len(ps[1].Itens)+1 {
 			t.Errorf("%s = %+v", onde, ps)
 		}
 		if quero := "de " + amanha.Format("02/01/2006") + " a "; !strings.Contains(r.Conteudo, quero) {

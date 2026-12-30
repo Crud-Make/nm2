@@ -184,7 +184,7 @@ func riscoSemDocumento(as []audiencia.Audiencia, ds []controladoria.DocumentoFal
 		it := itemDaAudiencia(a, donos)
 		it.tipos, it.donos = nil, append(it.donos, d.AdvogadoID, d.EstagiarioID)
 		it.Motivos = append(it.Motivos, tituloDocumentos(d.Rotulos))
-		it.Link = "/controladoria/" + a.Cliente.ID + "?aba=barema"
+		it.Link = linkDaPasta + a.Cliente.ID + "?aba=barema"
 		out = append(out, it)
 	}
 	return out

@@ -3,16 +3,20 @@ package orquestrador
 import (
 	"context"
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/Crud-Make/nm2/api/internal/agente/equipe"
+	"github.com/Crud-Make/nm2/api/internal/conhecimento"
 	"github.com/Crud-Make/nm2/api/internal/conhecimento/segredo"
 	"github.com/Crud-Make/nm2/api/internal/controladoria"
 	"github.com/Crud-Make/nm2/api/internal/orquestrador/internal/db"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
+	"github.com/Crud-Make/nm2/api/internal/tarefa"
 )
 
 // De que cliente é a conversa e a memória (spec 108): quem decide é o código, pelo nome citado ou pela pasta aberta;
@@ -58,6 +62,54 @@ func (n *Memorias) agoraDoCliente(ctx context.Context, tenant, cliente pgtype.UU
 	return cliente, nil
 }
 
+// antigaDoCliente acha a memória do cliente que a correção de uma resposta substitui (spec 116, item 29): a única que a resposta trouxe
+// inteira. Vazio = nenhuma, ou na dúvida: duas, uma palavra sozinha, ou a correção é de outra parte da resposta.
+func antigaDoCliente(ctx context.Context, b db.DBTX, quem sessao.Identidade, cliente pgtype.UUID, disse, certa string) (id pgtype.UUID, err error) {
+	ms, err := memoriasDoContexto(ctx, b, quem, cliente, "", memoriasNoContexto)
+	if err != nil {
+		return id, err
+	}
+	ms = slices.DeleteFunc(ms, func(m memoriaLida) bool {
+		dela := queContam(m.Texto, m.Cliente)
+		return m.ClienteID != cliente || !tiposDeMemoria[m.Tipo] || len(dela) == 0 || !contem(queContam(disse, m.Cliente), dela)
+	})
+	if len(ms) != 1 {
+		return id, nil
+	}
+	dela, correcao := queContam(ms[0].Texto, ms[0].Cliente), queContam(certa, ms[0].Cliente)
+	deOutraParte := temAlguma(correcao, queContam(disse, ms[0].Cliente)) && !temAlguma(correcao, dela) || !conhecimento.SobreARegra(disse, certa, ms[0].Texto)
+	if deOutraParte || len(dela) == 1 && !reNumeros.MatchString(dela[0]) {
+		return id, nil
+	}
+	return id, id.Scan(ms[0].ID)
+}
+
+var reNumeros = regexp.MustCompile(`\d+`)
+
+// queContam são os números do texto, sem a unidade ("14h" e "14 horas" dão 14), e as palavras de quatro letras ou mais, fora as do nome
+// do cliente.
+func queContam(texto, nome string) (ps []string) {
+	doNome, antes := tarefa.Palavras(nome), ""
+	for _, p := range tarefa.Palavras(texto) {
+		unidade := antes != "" && reNumeros.FindString(antes) == antes
+		if numeros := reNumeros.FindAllString(p, -1); numeros != nil {
+			ps = append(ps, numeros...)
+		} else if len(p) > 3 && !unidade && !slices.Contains(doNome, p) {
+			ps = append(ps, p)
+		}
+		antes = p
+	}
+	return ps
+}
+
+func temAlguma(ps, outras []string) bool {
+	return slices.ContainsFunc(ps, func(p string) bool { return slices.Contains(outras, p) })
+}
+
+func contem(ps, todas []string) bool {
+	return !slices.ContainsFunc(todas, func(p string) bool { return !slices.Contains(ps, p) })
+}
+
 // anotarCliente grava no pedido o cliente de que a pergunta fala, para a resposta, o job da memória e a avaliação usarem o
 // mesmo. A pergunta de continuação ("e o que decidimos com ela?") e o nome curto valem pela forma completa, que traz o nome
 // já dito. Falha não derruba a resposta: segue sem memória de cliente.
@@ -93,11 +145,17 @@ const avisoDaSenha = "; a senha dita não foi guardada: diga que senha não fica
 // avisoDoTravado acompanha o dono quando a memória é de cliente travado e quem pediu não a recebe de volta (spec 116, item 19).
 const avisoDoTravado = ", mas ele está com o processamento travado e só a direção recebe a memória dele: diga isso"
 
+// avisoDaAntiga acompanha a correção que ficou só com a pessoa: a memória do cliente ou do escritório não mudou (spec 116, item 29).
+const avisoDaAntiga = "a antiga, do cliente ou do escritório, continua valendo para os outros: diga isso"
+
 // dizerGuardada é o que a resposta diz da memória gravada: o texto, de quem ficou e o que a pessoa precisa saber.
 func dizerGuardada(o operacaoDeMemoria, lembradas []memoriaLida, travados []pgtype.UUID) equipe.MemoriaGuardada {
 	g := equipe.MemoriaGuardada{Texto: o.Texto, De: donoDaOperacao(o, lembradas)}
 	if slices.Contains(travados, o.clienteID) {
 		g.De += avisoDoTravado
+	}
+	if o.antigaFica {
+		g.Aviso = avisoDaAntiga
 	}
 	if strings.Contains(o.Texto, segredo.Marca) {
 		g.De += avisoDaSenha

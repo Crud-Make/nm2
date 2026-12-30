@@ -521,10 +521,34 @@ func (q *Queries) EsquecerCacoMemoria(ctx context.Context, arg EsquecerCacoMemor
 	return result.RowsAffected(), nil
 }
 
-const esquecerMemoriasDaAvaliacao = `-- name: EsquecerMemoriasDaAvaliacao :exec
+const esquecerCorrecoes = `-- name: EsquecerCorrecoes :exec
 UPDATE caco_memorias SET esquecida_em = now()
-WHERE tenant_id = $1 AND (usuario_id = $2 OR usuario_id IS NULL)
-  AND origem_mensagem_id = $3 AND tipo IN ('correcao', 'acerto') AND esquecida_em IS NULL
+WHERE tenant_id = $1 AND cliente_id IS NULL AND origem_mensagem_id = ANY ($2::uuid[])
+  AND tipo = 'correcao' AND strpos(texto, 'Resposta certa: ') > 0 AND esquecida_em IS NULL
+`
+
+type EsquecerCorrecoesParams struct {
+	TenantID  pgtype.UUID
+	Mensagens []pgtype.UUID
+}
+
+// A resposta certa que já não vale na base some também da memória do escritório e da de quem a sugeriu (spec 116, item 28); ficam a do
+// cliente e a que só diz o que errou.
+func (q *Queries) EsquecerCorrecoes(ctx context.Context, arg EsquecerCorrecoesParams) error {
+	_, err := q.db.Exec(ctx, esquecerCorrecoes, arg.TenantID, arg.Mensagens)
+	return err
+}
+
+const esquecerMemoriasDaAvaliacao = `-- name: EsquecerMemoriasDaAvaliacao :exec
+WITH anterior AS (
+    UPDATE caco_memorias c SET esquecida_em = now()
+    WHERE c.tenant_id = $1 AND (c.usuario_id = $2 OR c.usuario_id IS NULL)
+      AND c.origem_mensagem_id = $3 AND c.tipo IN ('correcao', 'acerto') AND c.esquecida_em IS NULL
+    RETURNING c.id
+)
+UPDATE caco_memorias m SET esquecida_em = NULL, substituida_por = NULL
+FROM anterior a
+WHERE m.tenant_id = $1 AND m.substituida_por = a.id
 `
 
 type EsquecerMemoriasDaAvaliacaoParams struct {
@@ -534,7 +558,7 @@ type EsquecerMemoriasDaAvaliacaoParams struct {
 }
 
 // Reavaliar troca o aprendizado: some a correção/acerto anterior da mesma resposta, da pessoa, do escritório ou do cliente
-// (na conversa com o Caco só há uma pessoa).
+// (na conversa com o Caco só há uma pessoa). A memória do cliente que a correção tinha trocado volta (spec 116, item 29).
 func (q *Queries) EsquecerMemoriasDaAvaliacao(ctx context.Context, arg EsquecerMemoriasDaAvaliacaoParams) error {
 	_, err := q.db.Exec(ctx, esquecerMemoriasDaAvaliacao, arg.TenantID, arg.UsuarioID, arg.MensagemID)
 	return err

@@ -14,10 +14,10 @@ type TarefaSemPasta struct {
 	Link         string   `json:"link"`
 }
 
-// tarefasSemPasta só preenche a parte quando acha: sem nenhuma, o histórico sai como sempre saiu.
+// tarefasSemPasta só preenche a parte quando acha ou quando a pediram: sem nenhuma, o histórico sai como sempre saiu.
 func (l *leitor) tarefasSemPasta(ctx context.Context) error {
-	ts, total, err := docliente.QueCitam(ctx, l.pool, l.quem, l.h.Pasta.Nome, tetoDaLista)
-	if err != nil || total == 0 {
+	ts, total, err := docliente.QueCitam(ctx, l.pool, l.quem, l.h.Pasta.Nome, l.h.pagina.teto(tetoDaLista))
+	if err != nil || (total == 0 && l.h.pagina.parte == "") {
 		return err
 	}
 	itens := make([]TarefaSemPasta, len(ts))
@@ -25,6 +25,6 @@ func (l *leitor) tarefasSemPasta(ctx context.Context) error {
 		itens[i] = TarefaSemPasta{Titulo: seguro("", t.Titulo), Status: legivel(t.Status), Responsaveis: t.Responsaveis,
 			Link: linkDaTarefa + t.TarefaID.String()}
 	}
-	l.h.TarefasSemPasta = lista(itens, total)
+	l.h.TarefasSemPasta = folha(l.h.pagina, itens, total, tetoDaLista)
 	return nil
 }

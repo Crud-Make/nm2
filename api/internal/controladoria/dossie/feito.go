@@ -38,7 +38,8 @@ const (
 	dasAudiencias
 )
 
-// juntarFatos ordena os fatos das fontes. Com alguma sem leitura, a última providência não pode ser afirmada.
+// juntarFatos ordena os fatos das fontes; no empate de hora vale a ordem delas e a de cada leitura, que é sempre a mesma. Com alguma sem
+// leitura, a última providência não pode ser afirmada, nem o que vem depois do que já foi dito.
 func (l *leitor) juntarFatos(completo bool) {
 	var fatos []fato
 	total := 0
@@ -46,23 +47,25 @@ func (l *leitor) juntarFatos(completo bool) {
 		fatos, total = append(fatos, f.fatos...), total+f.total
 	}
 	slices.SortStableFunc(fatos, func(a, b fato) int { return b.em.Compare(a.em) })
-	if !completo {
+	if !completo && l.h.pagina.parte == "" {
 		l.h.NaoLido = append(l.h.NaoLido, "ultimaProvidencia")
-	} else if i := slices.IndexFunc(fatos, func(f fato) bool { return f.providencia }); i >= 0 {
+	} else if i := slices.IndexFunc(fatos, func(f fato) bool { return f.providencia }); i >= 0 && l.h.pagina.parte == "" {
 		l.h.UltimaProvidencia = &fatos[i].Fato
 	}
-	if !completo && total == 0 {
+	if !completo && (total == 0 || l.h.pagina.antes > 0) {
 		return
 	}
-	itens := make([]Fato, min(len(fatos), tetoDeFatos))
+	itens := make([]Fato, len(fatos))
 	for i := range itens {
 		itens[i] = fatos[i].Fato
 	}
-	l.h.Feito = lista(itens, total)
+	feito := folha(l.h.pagina, itens, total, tetoDeFatos)
+	feito.incompleta = !completo
+	l.h.Feito = feito.cortar(tetoDeFatos)
 }
 
 func (l *leitor) fatosDasTarefas(ctx context.Context) error {
-	fs, total, err := docliente.Feitos(ctx, l.pool, l.quem, l.cliente, tetoDeFatos)
+	fs, total, err := docliente.Feitos(ctx, l.pool, l.quem, l.cliente, l.h.pagina.teto(tetoDeFatos))
 	if err != nil {
 		return err
 	}
@@ -76,6 +79,8 @@ func (l *leitor) fatosDasTarefas(ctx context.Context) error {
 			tipo, oQue = "mudança de status", seguro("Tarefa "+titulo+": passou para ", legivel(f.Texto))
 		case docliente.ItemMarcado:
 			tipo, oQue = "item de checklist", seguro("Na tarefa "+titulo+", item marcado como feito: ", f.Texto)
+		case docliente.Anexo:
+			tipo, oQue = "anexo", seguro("Na tarefa "+titulo+", anexo: ", f.Texto)
 		}
 		if f.DaImportacao {
 			oQue += " (a data é a da importação, não a do fato)"
@@ -87,18 +92,21 @@ func (l *leitor) fatosDasTarefas(ctx context.Context) error {
 }
 
 func (l *leitor) fatosDosProcessos(ctx context.Context) error {
-	as, total, err := andamentos.DoCliente(ctx, l.pool, l.quem.TenantID, l.cliente, tetoDeFatos)
+	as, total, err := andamentos.DoCliente(ctx, l.pool, l.quem.TenantID, l.cliente, l.h.pagina.teto(tetoDeFatos))
 	if err != nil {
 		return err
 	}
 	fatos := make([]fato, len(as))
 	for i, a := range as {
-		quando := a.Dia.Format(formatoDia)
-		em := time.Date(a.Dia.Year(), a.Dia.Month(), a.Dia.Day(), 0, 0, 0, 0, fusoSP)
-		if dia(a.RecebidoEm) == quando {
-			em = a.RecebidoEm // no mesmo dia, a hora do lançamento põe o andamento no lugar certo
+		// a hora do lançamento, sem sair do dia do andamento: é a ordem em que a leitura os traz, e fora dela a página pularia algum
+		comeco := time.Date(a.Dia.Year(), a.Dia.Month(), a.Dia.Day(), 0, 0, 0, 0, fusoSP)
+		fim, em := comeco.AddDate(0, 0, 1).Add(-time.Microsecond), a.RecebidoEm
+		if em.Before(comeco) {
+			em = comeco
+		} else if em.After(fim) {
+			em = fim
 		}
-		fatos[i] = fato{Fato{Quando: quando, Tipo: "andamento", Quem: a.Quem, OQue: seguro("Processo "+a.Numero+": ", a.Resumo),
+		fatos[i] = fato{Fato{Quando: a.Dia.Format(formatoDia), Tipo: "andamento", Quem: a.Quem, OQue: seguro("Processo "+a.Numero+": ", a.Resumo),
 			Link: linkDoProcesso + a.ProcessoID.String()}, em, a.Quem != ""}
 	}
 	l.fontes[dosProcessos] = fonte{fatos, total}

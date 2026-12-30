@@ -6,6 +6,7 @@ import (
 	"fmt"
 
 	"github.com/Crud-Make/nm2/api/internal/controladoria/internal/db"
+	"github.com/Crud-Make/nm2/api/internal/tarefa/docliente"
 )
 
 // mudancas são as ações do histórico da pasta que se explicam sem o antes e o depois.
@@ -21,7 +22,12 @@ var mudancas = map[string]string{
 var eventos = map[string]string{"status": "Situação da pasta", "responsavel": "Advogado da pasta", "urgencia": "Urgência da pasta"}
 
 func (l *leitor) fatosDaPasta(ctx context.Context) error {
-	linhas, err := db.New(l.pool).FatosDaPasta(ctx, db.FatosDaPastaParams{TenantID: l.quem.TenantID, ClienteID: l.cliente, Teto: tetoDeFatos})
+	nasTarefas, err := docliente.MidiasDosAnexos(ctx, l.pool, l.quem, l.cliente)
+	if err != nil {
+		return err
+	}
+	linhas, err := db.New(l.pool).FatosDaPasta(ctx, db.FatosDaPastaParams{TenantID: l.quem.TenantID, ClienteID: l.cliente,
+		NasTarefas: nasTarefas, Teto: l.h.pagina.teto(tetoDeFatos)})
 	if err != nil {
 		return fmt.Errorf("fatos da pasta: %w", err)
 	}

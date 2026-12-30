@@ -460,21 +460,33 @@ JOIN fontes_conhecimento f ON f.tenant_id = b.tenant_id AND f.id = b.fonte_id
 WHERE b.tenant_id = sqlc.arg(tenant_id) AND f.estado <> 'arquivada';
 
 -- name: SugerirConhecimento :one
--- A mesma correção de duas pessoas é uma proposta só (spec 112, item 9): a segunda entra em outros_autores.
+-- A mesma correção de duas pessoas é uma proposta só (spec 112, item 9): a segunda entra em outros_autores, e a mensagem dela, em
+-- outras_mensagens.
 INSERT INTO conhecimentos_propostos AS p (tenant_id, pergunta, pergunta_chave, resposta_dada, resposta_sugerida, resposta_chave, autor_id, mensagem_id)
 VALUES (sqlc.arg(tenant_id), sqlc.arg(pergunta), sqlc.arg(pergunta_chave), sqlc.arg(resposta_dada), sqlc.arg(resposta_sugerida),
         sqlc.arg(resposta_chave), sqlc.arg(autor_id), sqlc.narg(mensagem_id))
 ON CONFLICT (tenant_id, pergunta_chave, resposta_chave) WHERE estado = 'proposta' DO UPDATE
 SET outros_autores = CASE WHEN p.autor_id = excluded.autor_id OR excluded.autor_id = ANY (p.outros_autores) THEN p.outros_autores
-        ELSE array_append(p.outros_autores, excluded.autor_id) END, atualizado_em = now()
+        ELSE array_append(p.outros_autores, excluded.autor_id) END,
+    outras_mensagens = CASE WHEN excluded.mensagem_id IS NULL OR p.mensagem_id = excluded.mensagem_id OR excluded.mensagem_id = ANY (p.outras_mensagens)
+        THEN p.outras_mensagens ELSE array_append(p.outras_mensagens, excluded.mensagem_id) END, atualizado_em = now()
 RETURNING id, (xmax = 0)::boolean AS nova;
 
 -- name: RetirarSugestao :exec
 -- Reavaliar a mesma resposta do Caco troca a sugestão anterior da pessoa; a que outra pessoa também fez fica, e a que veio
--- igual de novo (@manter é a chave dela) também, para a direção não receber o mesmo recado.
-DELETE FROM conhecimentos_propostos
-WHERE tenant_id = @tenant_id AND autor_id = @autor_id AND mensagem_id = @mensagem_id AND estado = 'proposta' AND outros_autores = '{}'
-  AND resposta_chave <> @manter;
+-- igual de novo (@manter é a chave dela) também, para a direção não receber o mesmo recado. A que fica, por outra pessoa ou outra
+-- mensagem, solta esta; a que a direção aprovou para si não, que o 👍 ainda a desfaz (RetirarEnsinamento).
+WITH solta AS (
+    UPDATE conhecimentos_propostos o
+    SET mensagem_id = CASE WHEN o.mensagem_id = @mensagem_id::uuid THEN o.outras_mensagens[1] ELSE o.mensagem_id END,
+        outras_mensagens = CASE WHEN o.mensagem_id = @mensagem_id::uuid THEN o.outras_mensagens[2:] ELSE array_remove(o.outras_mensagens, @mensagem_id::uuid) END
+    WHERE o.tenant_id = @tenant_id AND o.resposta_chave <> @manter
+      AND (@mensagem_id::uuid = ANY (o.outras_mensagens) OR o.mensagem_id = @mensagem_id::uuid AND o.autor_id IS DISTINCT FROM o.decidido_por
+          AND NOT (o.estado = 'proposta' AND o.autor_id = @autor_id AND o.outros_autores = '{}' AND o.outras_mensagens = '{}'))
+)
+DELETE FROM conhecimentos_propostos p
+WHERE p.tenant_id = @tenant_id AND p.autor_id = @autor_id AND p.mensagem_id = @mensagem_id AND p.estado = 'proposta' AND p.outros_autores = '{}'
+  AND p.outras_mensagens = '{}' AND p.resposta_chave <> @manter;
 
 -- name: EnsinouPelaMensagem :one
 -- Antes da trava das correções: a avaliação comum, sem nada no ar para retirar, não mexe na FAQ.
@@ -488,6 +500,26 @@ UPDATE conhecimentos_propostos SET estado = 'substituida', atualizado_em = now()
 WHERE tenant_id = @tenant_id AND estado = 'aprovada' AND mensagem_id = @mensagem_id
   AND autor_id = @quem AND decidido_por = @quem AND outros_autores = '{}'
 RETURNING pergunta;
+
+-- name: DevolverSubstituido :exec
+-- Retirada a correção desta resposta, volta ao ar o que ela, ou a anterior da mesma resposta, tinha tirado: no prazo, sem outra que já
+-- responda à pergunta e uma só por pergunta (spec 116, item 28).
+UPDATE conhecimentos_propostos p SET estado = 'aprovada', substituido_por = NULL, atualizado_em = now()
+WHERE p.tenant_id = @tenant_id AND p.id IN (
+    SELECT DISTINCT ON (o.pergunta_chave) o.id FROM conhecimentos_propostos o
+    JOIN conhecimentos_propostos c ON c.tenant_id = o.tenant_id AND c.id = o.substituido_por
+    WHERE o.tenant_id = @tenant_id AND o.estado = 'substituida' AND o.mensagem_id IS DISTINCT FROM @mensagem_id
+      AND c.mensagem_id = @mensagem_id AND c.autor_id = @quem AND c.decidido_por = @quem
+      AND (o.vale_ate IS NULL OR o.vale_ate >= (now() AT TIME ZONE 'America/Sao_Paulo')::date)
+      AND NOT EXISTS (SELECT 1 FROM conhecimentos_propostos v
+          WHERE v.tenant_id = o.tenant_id AND v.estado = 'aprovada' AND v.pergunta_chave = o.pergunta_chave)
+    ORDER BY o.pergunta_chave, o.atualizado_em DESC, o.id DESC);
+
+-- name: MensagensSemEnsinamento :many
+-- As respostas do Caco cuja correção, com as palavras de quem corrigiu, não vale nem espera decisão; a reavaliada tem mais de uma.
+SELECT m.id::uuid AS mensagem_id FROM conhecimentos_propostos p CROSS JOIN LATERAL unnest(array_append(p.outras_mensagens, p.mensagem_id)) AS m (id)
+WHERE p.tenant_id = @tenant_id AND m.id IS NOT NULL
+GROUP BY m.id HAVING NOT bool_or(p.estado = 'proposta' OR (p.estado = 'aprovada' AND p.resposta = p.resposta_sugerida));
 
 -- name: ListarPropostas :many
 -- A fila é o que espera decisão (proposta e vencida); o histórico, o resto.
@@ -573,8 +605,15 @@ SELECT id FROM usuarios WHERE tenant_id = @tenant_id AND papel = 'admin' AND ati
 -- name: AdminsAtivos :many
 SELECT id FROM usuarios WHERE tenant_id = @tenant_id AND papel = 'admin' AND ativo ORDER BY criado_em;
 
--- name: TemFonteSoDaDirecao :one
-SELECT EXISTS (SELECT 1 FROM fontes_conhecimento WHERE tenant_id = @tenant_id AND nome = ANY(@nomes::text[]) AND restrita_direcao);
+-- name: TemFonteRestrita :one
+-- Só da direção ou de uma área: o que veio dela nem toda a equipe pode ler.
+SELECT EXISTS (SELECT 1 FROM fontes_conhecimento WHERE tenant_id = @tenant_id AND nome = ANY(@nomes::text[]) AND (restrita_direcao OR cardinality(areas) > 0));
+
+-- name: TemTarefaRestrita :one
+-- Diz se a base tem texto de tarefa do ClickUp numa fonte de área ou só da direção (spec 116, item 29).
+SELECT EXISTS (SELECT 1 FROM fontes_conhecimento f
+               JOIN trechos_conhecimento t ON t.tenant_id = f.tenant_id AND t.versao_id = f.versao_ativa_id AND t.tarefa_id IS NOT NULL
+               WHERE f.tenant_id = @tenant_id AND f.estado <> 'arquivada' AND (f.restrita_direcao OR cardinality(f.areas) > 0));
 
 -- name: PastaDoRemetente :one
 SELECT id FROM clientes WHERE tenant_id = @tenant_id AND arquivado_em IS NULL AND lower(email) = @email::text LIMIT 1;

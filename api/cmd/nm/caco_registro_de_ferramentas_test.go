@@ -96,8 +96,9 @@ var semDelimitador = map[string]string{
 	"confirmar_acao": "ação, não leitura",
 	"lembrar":        "ação, não leitura",
 
-	"ver_operacao":      "não chega ao fim aqui: DevolverConteudo em analise/operacao.go",
-	"ler_resumo_do_dia": "não chega ao fim aqui: DevolverConteudo em analise/paineis.go",
+	"ver_operacao":             "não chega ao fim aqui: DevolverConteudo em analise/operacao.go",
+	"ver_historico_do_cliente": "não chega ao fim aqui, a parte não existe: agente/acervo/ver_historico_test.go",
+	"ler_resumo_do_dia":        "não chega ao fim aqui: DevolverConteudo em analise/paineis.go",
 }
 
 // entradaDoEsquema preenche todo campo com um valor que o esquema aceita.

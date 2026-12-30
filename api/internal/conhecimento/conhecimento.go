@@ -70,6 +70,7 @@ type Servico struct {
 	midia    LeitorDeMidia
 	gasto    func(ctx context.Context, tenant pgtype.UUID, centavos float64)
 	nomes    chat.Nomes    // de quem sugeriu e de quem decidiu (spec 112)
+	esquecer esquecedor    // nil, a memória das avaliações fica como está
 	prazoPDF time.Duration // o teste encurta para provar o cenário 6 sem esperar 60 s
 }
 
@@ -112,6 +113,13 @@ func (s *Servico) gastarEmbedding(ctx context.Context, tenant pgtype.UUID, token
 
 // LigarNomes entrega os nomes da equipe (módulo usuario) para a fila das propostas e o recado a quem sugeriu.
 func (s *Servico) LigarNomes(n chat.Nomes) { s.nomes = n }
+
+// esquecedor tira da memória do Caco, na transação que mudou a FAQ, a resposta certa das avaliações destas mensagens.
+type esquecedor func(ctx context.Context, tx pgx.Tx, tenant pgtype.UUID, mensagens []pgtype.UUID) error
+
+// LigarMemoria entrega o esquecimento da memória do Caco (módulo orquestrador): a regra que sai da FAQ não pode continuar chegando por lá
+// (spec 116, item 28).
+func (s *Servico) LigarMemoria(e esquecedor) { s.esquecer = e }
 
 // LigarFila entrega o cliente do River depois de criado: a fila precisa do worker, e o worker do Servico.
 func (s *Servico) LigarFila(fila *river.Client[pgx.Tx]) { s.fila = fila }

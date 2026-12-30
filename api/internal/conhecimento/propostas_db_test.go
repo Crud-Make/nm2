@@ -223,7 +223,7 @@ func TestProposta_NaoCitaCaso(t *testing.T) {
 func TestProposta_SubstituiEOAntigoParaDeResponder(t *testing.T) {
 	b := novaBasePropostas(t)
 	membro := b.membro(t, "Bia Teste")
-	if err := b.s.AnotarCorrecao(t.Context(), b.a, perguntaAdmissao, "Só o RG."); err != nil {
+	if err := b.s.AnotarCorrecao(t.Context(), b.a, Sugestao{Pergunta: perguntaAdmissao, Resposta: "Só o RG."}); err != nil {
 		t.Fatal(err)
 	}
 	b.indexarFAQ(t)
@@ -255,7 +255,7 @@ func TestProposta_SubstituiEOAntigoParaDeResponder(t *testing.T) {
 func TestProposta_VenceAvisaUmaVezERenova(t *testing.T) {
 	b := novaBasePropostas(t)
 	for _, p := range []string{perguntaAdmissao, "Quem assina?"} {
-		if err := b.s.AnotarCorrecao(t.Context(), b.a, p, "Resposta de "+p); err != nil {
+		if err := b.s.AnotarCorrecao(t.Context(), b.a, Sugestao{Pergunta: p, Resposta: "Resposta de " + p}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -301,7 +301,7 @@ func TestProposta_PreservaOsParesAntigosDaFAQ(t *testing.T) {
 	if _, err := b.s.Editar(t.Context(), b.a.TenantID, id, nil, &editada); err != nil {
 		t.Fatal(err)
 	}
-	if err := b.s.AnotarCorrecao(t.Context(), b.a, "Tem estacionamento?", "Não."); err != nil {
+	if err := b.s.AnotarCorrecao(t.Context(), b.a, Sugestao{Pergunta: "Tem estacionamento?", Resposta: "Não."}); err != nil {
 		t.Fatal(err)
 	}
 	if texto = b.indexarFAQ(t); !strings.Contains(texto, "Das 8h às 17h.") || strings.Contains(texto, "18h") || len(paresDaFAQ(texto)) != 4 {
@@ -349,11 +349,11 @@ func TestAnotarCorrecao_FicaComAutorEHistorico(t *testing.T) {
 	membro := b.membro(t, "Bia Teste")
 	b.sugerir(t, membro, perguntaAdmissao, "RG e CPF.")
 	for _, r := range []string{"RG e CPF.", "RG, CPF e carteira."} {
-		if err := b.s.AnotarCorrecao(t.Context(), b.a, perguntaAdmissao, r); err != nil {
+		if err := b.s.AnotarCorrecao(t.Context(), b.a, Sugestao{Pergunta: perguntaAdmissao, Resposta: r}); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if err := b.s.AnotarCorrecao(t.Context(), b.a, " ", "Sem pergunta."); err != nil {
+	if err := b.s.AnotarCorrecao(t.Context(), b.a, Sugestao{Pergunta: " ", Resposta: "Sem pergunta."}); err != nil {
 		t.Fatal(err)
 	}
 	h := b.fila(t, true)
@@ -379,7 +379,7 @@ func TestEnsinado_SemSenha(t *testing.T) {
 			b.aprovar(t, Decisao{Resposta: "É " + senha + ", tudo minúsculo"})
 		},
 		"direção": func(b base) {
-			if err := b.s.AnotarCorrecao(t.Context(), b.a, pergunta, "É "+senha); err != nil {
+			if err := b.s.AnotarCorrecao(t.Context(), b.a, Sugestao{Pergunta: pergunta, Resposta: "É " + senha}); err != nil {
 				t.Fatal(err)
 			}
 		},

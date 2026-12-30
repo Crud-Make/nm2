@@ -175,12 +175,13 @@ func tirarNome(ps, ditas, nome []palavra) {
 	}
 	citada := len(trechosDoNome(ditas, nome, false)) > 0
 	for _, t := range trechosDoNome(ps, nome, citada) {
+		t = semLugar(ps, nome, t)
 		for i := t[0]; i <= t[1]; i++ {
 			ps[i].sai = true
 		}
 	}
 	for i := range ps {
-		if ps[i].sai || comum(ps[i].base) || !doNome(nome, ps[i].base) {
+		if ps[i].sai || comum(ps[i].base) || !daPessoa(ps, nome, i) {
 			continue
 		}
 		primeiro := ps[i].base == nome[0].base
@@ -216,7 +217,7 @@ func trechosDoNome(ps, nome []palavra, citada bool) [][2]int {
 	return out
 }
 
-func comTitulo(ps []palavra, i int) bool { return i > 0 && titulos[ps[i-1].base] }
+func comTitulo(ps []palavra, i int) bool { return i > 0 && ehTitulo(ps, i-1) }
 
 // ehPessoa decide o primeiro nome solto de alguém cadastrado, conhecido ou raro: sem prova de que é outra coisa, é a pessoa.
 func ehPessoa(ps, ditas []palavra, i int) bool {
@@ -250,7 +251,7 @@ func comoNome(ps []palavra, i int) bool {
 // juntar refaz o tema sem o que saiu, com a ligação, o título e o rótulo que vinham antes ("do cliente João", "CPF 1").
 func juntar(tema string, ps []palavra) string {
 	for i := len(ps) - 2; i >= 0; i-- {
-		if ps[i+1].sai && (ligacoes[ps[i].base] || titulos[ps[i].base] || rotulos[ps[i].base]) {
+		if ps[i+1].sai && (ligacoes[ps[i].base] || ehTitulo(ps, i) || rotulos[ps[i].base]) {
 			ps[i].sai = true
 		}
 	}

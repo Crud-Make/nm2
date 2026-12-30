@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/Crud-Make/nm2/api/internal/conhecimento/internal/db"
@@ -33,5 +34,30 @@ func (s *Servico) arquivarPelaTela(ctx context.Context, tenant, id pgtype.UUID) 
 	if atual.ClienteID.Valid || strings.HasPrefix(atual.Nome, "ClickUp · ") {
 		return errImportada
 	}
-	return s.Arquivar(ctx, tenant, id)
+	if err := s.Arquivar(ctx, tenant, id); err != nil || atual.Nome != FonteCorrecoes {
+		return err
+	}
+	return acertarComATela(ctx, s, tenant)
+}
+
+// acertarComATela leva à tabela das correções e à memória do Caco o que a direção mudou na FAQ pela tela, sem esperar a próxima
+// correção (spec 116, item 28).
+func acertarComATela(ctx context.Context, s *Servico, tenant pgtype.UUID) error {
+	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		if _, err := correcoesTravadas(ctx, tx, tenant); err != nil {
+			return err
+		}
+		return esquecerAsQueSairam(ctx, tx, s, tenant)
+	})
+}
+
+func esquecerAsQueSairam(ctx context.Context, tx pgx.Tx, s *Servico, tenant pgtype.UUID) error {
+	if s.esquecer == nil {
+		return nil
+	}
+	mensagens, err := db.New(tx).MensagensSemEnsinamento(ctx, tenant)
+	if err != nil {
+		return fmt.Errorf("correções que já não valem: %w", err)
+	}
+	return s.esquecer(ctx, tx, tenant, mensagens)
 }

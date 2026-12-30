@@ -23,8 +23,8 @@ func verTarefaClickUp(pool *pgxpool.Pool) acervo.TarefaPorIDBase {
 
 // historicoDoCliente liga ver_historico_do_cliente à leitura que junta pasta, tarefas, processos e audiências (spec 115, item 14b).
 func historicoDoCliente(pool *pgxpool.Pool) acervo.HistoricoDoClienteBase {
-	return func(ctx context.Context, quem sessao.Identidade, cliente string) (any, error) {
-		return dossie.Ler(ctx, pool, quem, cliente)
+	return func(ctx context.Context, quem sessao.Identidade, p acervo.PedidoDoHistorico) (any, error) {
+		return dossie.Ler(ctx, pool, quem, p)
 	}
 }
 

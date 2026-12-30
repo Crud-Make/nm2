@@ -38,8 +38,8 @@ type historicoFixo struct {
 	pediu []string
 }
 
-func (h *historicoFixo) ler(_ context.Context, quem sessao.Identidade, cliente string) (any, error) {
-	h.quem, h.pediu = quem, append(h.pediu, cliente)
+func (h *historicoFixo) ler(_ context.Context, quem sessao.Identidade, p PedidoDoHistorico) (any, error) {
+	h.quem, h.pediu = quem, append(h.pediu, p.Cliente)
 	if n := len(h.pediu); n <= len(h.erros) && h.erros[n-1] != nil {
 		return nil, h.erros[n-1]
 	}
@@ -282,7 +282,7 @@ func TestVerTarefa_ErroDaLeituraEDito(t *testing.T) {
 // Entrada fora de 2 a 200 caracteres é recusada sem ler o banco, e a leitura tem prazo próprio.
 func TestHistorico_EntradaRuimEPrazo(t *testing.T) {
 	leu, prazo := false, time.Duration(0)
-	base := func(ctx context.Context, _ sessao.Identidade, _ string) (any, error) {
+	base := func(ctx context.Context, _ sessao.Identidade, _ PedidoDoHistorico) (any, error) {
 		fim, _ := ctx.Deadline()
 		leu, prazo = true, time.Until(fim)
 		return map[string]string{}, nil
@@ -309,5 +309,28 @@ func TestHistorico_PelaVozSoLigado(t *testing.T) {
 	}
 	if _, tratada := New(nil, nil).ExecutarLeitura(t.Context(), quem, VerHistoricoDoCliente.Nome, entrada); tratada {
 		t.Error("desligada foi tratada")
+	}
+}
+
+// Spec 116, item 35: a parte e a posição chegam à leitura, e a recusa dela vai ao modelo com o que dá para pedir.
+func TestHistorico_ContinuaUmaParte(t *testing.T) {
+	var pedido PedidoDoHistorico
+	base := func(_ context.Context, _ sessao.Identidade, p PedidoDoHistorico) (any, error) {
+		if pedido = p; p.Parte == "outra" {
+			return nil, RecusaDoHistorico("parte é uma destas: feito.")
+		}
+		return map[string]string{}, nil
+	}
+	chamar := func(resto string) (ia.Resultado, bool) {
+		return chamarVerHistorico(t.Context(), base, ia.Chamada{ID: "1", Nome: VerHistoricoDoCliente.Nome, Entrada: []byte(`{"cliente":" Maria ",` + resto + `}`)}, perguntaSobreMaria())
+	}
+	if r, ok := chamar(`"parte":"feito","aPartirDe":31`); !ok || r.Erro || pedido != (PedidoDoHistorico{"Maria", "feito", 31}) {
+		t.Errorf("ok=%v %+v, pediu %+v", ok, r, pedido)
+	}
+	if r, ok := chamar(`"parte":"outra"`); ok || !r.Erro || !strings.Contains(r.Conteudo, "uma destas: feito") {
+		t.Errorf("recusa: ok=%v %+v", ok, r)
+	}
+	if r, ok := chamar(`"aPartirDe":"31"`); ok || !r.Erro || !strings.Contains(r.Conteudo, "aPartirDe é um número") {
+		t.Errorf("texto na posição: ok=%v %+v", ok, r)
 	}
 }
