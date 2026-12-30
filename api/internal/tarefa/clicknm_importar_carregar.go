@@ -65,7 +65,7 @@ func lerEstado(linha db.TravarImportacaoRow, e *execucao) error {
 		}
 	}
 	e.relatorio.impede, e.inteiras, e.aReler = e.cursor.Impede, e.cursor.Inteiras, e.cursor.Reler
-	e.relatorio.credenciaisAlem = e.cursor.Credenciais
+	e.relatorio.credenciaisAlem, e.travadas = e.cursor.Credenciais, e.cursor.Travadas
 	e.lugares, e.nomes, e.previa = e.cursor.Lugares, e.cursor.Nomes, e.cursor.Previa
 	return nil
 }

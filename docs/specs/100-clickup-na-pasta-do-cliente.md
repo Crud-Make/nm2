@@ -52,8 +52,8 @@
    - A tarefa em conflito pode ser ligada: o cliente não é campo comparado, e gravá-lo não conta como mudança no NM.
    - Enquanto a prévia espera a confirmação (`aguardando`), a fase não roda: nada é ligado, criado, anexado nem memorizado.
 
-   Para cada tarefa com `cliente_id` nulo, procura o cliente na ordem abaixo, entre os clientes não arquivados e com
-   `processamento_autorizado`:
+   Para cada tarefa com `cliente_id` nulo, procura o cliente na ordem abaixo, entre os clientes não arquivados; o que está
+   sem `processamento_autorizado` também é procurado, mas nunca ligado (item 19):
    1. **Documento:** um CPF (11 dígitos) ou CNPJ (14 dígitos), formatado ou não, no nome, na descrição ou num campo
       personalizado de texto da tarefa, igual ao `cpf_cnpj` de **exatamente um** cliente. CPF e CNPJ têm o dígito
       verificador conferido; número inválido é ignorado.
@@ -169,8 +169,10 @@ espaço. Por isso (padrão proposto em 28/12/2026):
     `token_invalido`) e retoma do cursor.
 18. **API v3 de Docs indisponível para o plano:** a fase registra uma falha `doc` com o motivo e termina. As outras fases
     não mudam.
-19. **Cliente arquivado ou sem `processamento_autorizado`:** não entra como candidato. A tarefa fica sem cliente, com o
-    motivo.
+19. **Cliente arquivado ou sem `processamento_autorizado`:** nunca é ligado. O arquivado não entra como candidato. O sem
+    `processamento_autorizado` (travado), arquivado ou não, entra: se é o achado, ou um dos candidatos em dúvida, a tarefa
+    fica sem cliente, com o motivo "cliente com o processamento travado", e o Doc do lugar dela não vai à memória do Caco
+    (spec 102, cenário 25).
 20. **Repetição:** nenhuma linha duplica em `anexos_cliente` (índice por hash), nem em `fontes_conhecimento` (nome
     repetido gera versão), nem no mapa.
 

@@ -32,7 +32,7 @@ func (p pastaDoCliente) Identificar(ctx context.Context, tenant pgtype.UUID, c t
 	id, err := controladoria.IdentificarCliente(ctx, p.pool, tenant, controladoria.CandidatoImportado{
 		NomeTarefa: c.NomeTarefa, NomeLista: c.NomeLista, Textos: c.Textos,
 	})
-	return tarefa.IdentificacaoPasta{ClienteID: id.ClienteID, Regra: id.Regra, Motivo: id.Motivo, Candidatos: id.Candidatos}, err
+	return tarefa.IdentificacaoPasta(id), err
 }
 
 func (p pastaDoCliente) CriarPastaImportada(ctx context.Context, tenant pgtype.UUID, a tarefa.AutorPasta, nome string) (pgtype.UUID, string, error) {

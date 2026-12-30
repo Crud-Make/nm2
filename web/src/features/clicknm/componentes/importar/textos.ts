@@ -55,6 +55,7 @@ const ROTULO_DO_ITEM: Record<string, string> = {
   status: "Status",
   campo: "Campos",
   opcao: "Opções de campo",
+  valor: "Valores de campo",
   tag: "Tags",
   tarefa: "Tarefas",
   outra_lista: "Em mais de uma lista",

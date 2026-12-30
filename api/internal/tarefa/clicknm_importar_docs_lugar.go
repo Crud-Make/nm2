@@ -170,10 +170,10 @@ func clientesDoLugar(ctx context.Context, q *db.Queries, p db.ClientesDoLugarImp
 }
 
 // docTravado diz se o Doc fica fora da memória do Caco, até como material interno, porque o lugar dele tem tarefa de cliente
-// com o processamento travado (spec 102, cenário 25). A subtarefa não herda o cliente travado, então as de cima contam; com
-// cliente na pasta, clienteDoLugar já leu a trava.
-func docTravado(ctx context.Context, e *execucao, d clickup.Doc, cliente pgtype.UUID) (bool, error) {
-	if !e.indexar || e.pasta == nil || (cliente.Valid && d.Pai.Tipo != clickup.PaiTarefa) {
+// com o processamento travado, ligada ou não (spec 102, cenário 25). A subtarefa não herda o cliente travado, então as de cima
+// contam.
+func docTravado(ctx context.Context, e *execucao, d clickup.Doc) (bool, error) {
+	if !e.indexar || e.pasta == nil {
 		return false, nil
 	}
 	q, tipo, pai := db.New(e.banco), paisDeDoc[d.Pai.Tipo].mapa, string(d.Pai.ID)
@@ -181,11 +181,14 @@ func docTravado(ctx context.Context, e *execucao, d clickup.Doc, cliente pgtype.
 	if err != nil {
 		return false, err
 	}
-	clientes, err := clientesDoLugar(ctx, q, db.ClientesDoLugarImportadoParams{TenantID: e.tenant, AsDeCima: true}, tipo, ja[pai])
+	clientes, err := clientesDoLugar(ctx, q, db.ClientesDoLugarImportadoParams{TenantID: e.tenant, AsDeCima: true, Travadas: e.travadas}, tipo, ja[pai])
 	if err != nil {
 		return false, err
 	}
 	for _, c := range clientes {
+		if !c.Valid {
+			return true, nil
+		}
 		if ok, err := e.pasta.Autorizado(ctx, e.tenant, c); err != nil || !ok {
 			return true, err
 		}

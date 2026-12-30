@@ -102,6 +102,9 @@ func (e *execucao) acharCliente(ctx context.Context, q *db.Queries, t db.Tarefas
 	if id.ClienteID.Valid {
 		return id.ClienteID, id.Regra, nil
 	}
+	if id.Travado && e.indexar {
+		e.travadas = append(e.travadas, t.ID) // a tarefa fica sem cliente: só daqui a fase docs sabe da trava
+	}
 	motivo := id.Motivo
 	if id.Candidatos == 0 {
 		var regra string

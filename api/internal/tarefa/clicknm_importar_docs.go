@@ -95,7 +95,7 @@ func (e *execucao) importarDoc(ctx context.Context, d clickup.Doc, proximo curso
 		return e.gravar(ctx, proximo, nil)
 	}
 	e.relatorio.anotarPaginas(d, paginas)
-	travado, err := docTravado(ctx, e, d, cliente)
+	travado, err := docTravado(ctx, e, d)
 	if err != nil {
 		return err
 	}

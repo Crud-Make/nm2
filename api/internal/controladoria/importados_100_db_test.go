@@ -78,6 +78,48 @@ func TestImportados100_Identificar(t *testing.T) {
 	}
 }
 
+// Item 19: o cliente travado é procurado e nunca ligado, sozinho ou em dúvida com outro; sem travado no meio, nada muda.
+func TestImportados100_ClienteTravadoNuncaLiga(t *testing.T) {
+	pool := testebanco.Pool(t)
+	tenant := novoTenant(t, pool)
+	ana := pasta100(t, pool, tenant, "Ana Maria Souza", "529.982.247-25", true)
+	pasta100(t, pool, tenant, "Carla Nunes", "111.444.777-35", false)
+	pasta100(t, pool, tenant, "José da Silva", "", true)
+	pasta100(t, pool, tenant, "Jose  da SILVA", "", false)
+	for range 11 {
+		pasta100(t, pool, tenant, "Paulo Reis", "", true)
+	}
+	pasta100(t, pool, tenant, "Paulo Reis", "", false)
+	arquivadas := []pgtype.UUID{pasta100(t, pool, tenant, "Rita Campos", "", true), pasta100(t, pool, tenant, "Lia Prado", "", false)}
+	if _, err := pool.Exec(t.Context(), `UPDATE clientes SET arquivado_em = now() WHERE id = ANY($1)`, arquivadas); err != nil {
+		t.Fatal(err)
+	}
+	travado := func(candidatos int) Identificacao {
+		return Identificacao{Motivo: "cliente com o processamento travado", Candidatos: candidatos, Travado: true}
+	}
+	for nome, c := range map[string]struct {
+		c    CandidatoImportado
+		quer Identificacao
+	}{
+		"pelo nome":                         {CandidatoImportado{NomeTarefa: "carla  NUNES"}, travado(1)},
+		"pelo CPF":                          {CandidatoImportado{NomeTarefa: "Revisão", Textos: []string{"CPF 11144477735"}}, travado(1)},
+		"pelo nome da lista":                {CandidatoImportado{NomeTarefa: "Petição", NomeLista: "Carla Nunes"}, travado(1)},
+		"homônimo de um autorizado":         {CandidatoImportado{NomeTarefa: "José da Silva"}, travado(2)},
+		"homônimo de mais de dez":           {CandidatoImportado{NomeTarefa: "Paulo Reis"}, travado(10)},
+		"CPF do autorizado, nome do outro":  {CandidatoImportado{NomeTarefa: "Carla Nunes", Textos: []string{"529.982.247-25"}}, travado(2)},
+		"CPF do travado, nome do outro":     {CandidatoImportado{NomeTarefa: "Ana Maria Souza", Textos: []string{"111.444.777-35"}}, travado(2)},
+		"CPF dos dois":                      {CandidatoImportado{NomeTarefa: "Acordo", Textos: []string{"529.982.247-25 e 111.444.777-35"}}, travado(2)},
+		"arquivado e travado":               {CandidatoImportado{NomeTarefa: "Lia Prado"}, travado(1)},
+		"arquivado e autorizado fica fora":  {CandidatoImportado{NomeTarefa: "Rita Campos"}, Identificacao{Motivo: "nenhum cliente"}},
+		"autorizado liga como antes":        {CandidatoImportado{NomeTarefa: "Ana Maria Souza"}, Identificacao{ClienteID: ana, Regra: "nomeTarefa", Candidatos: 1}},
+		"autorizado liga pelo CPF, sem par": {CandidatoImportado{NomeTarefa: "Acordo 529.982.247-25"}, Identificacao{ClienteID: ana, Regra: "documento", Candidatos: 1}},
+	} {
+		if r := identificar100(t, pool, tenant, c.c); r != c.quer {
+			t.Errorf("%s: %+v, quer %+v", nome, r, c.quer)
+		}
+	}
+}
+
 func TestImportados100_AnexarNaoDuplica(t *testing.T) {
 	pool := testebanco.Pool(t)
 	tenant := novoTenant(t, pool)
