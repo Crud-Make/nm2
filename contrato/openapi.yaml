@@ -60,7 +60,7 @@ components:
         resultado: { type: string, enum: [iniciada, ok, sem_fonte, falhou, demorou, desligada, recusada] }
         motivo: { type: string, enum: [dado_do_escritorio, sem_assunto, limite, falha], description: "só na recusada: por que não saiu; nunca o texto" }
         buscas: { type: integer, minimum: 0 }
-        fontes: { type: array, maxItems: 5, items: { type: string } }
+        fontes: { type: array, maxItems: 20, items: { type: string } }
         durMs: { type: integer, minimum: 0 }
         custoCentavos: { type: number, minimum: 0 }
         criadaEm: { type: string, format: date-time }
