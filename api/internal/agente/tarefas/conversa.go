@@ -59,7 +59,7 @@ func (c *Conversa) ResponderEquipe(ctx context.Context, p equipe.Pedido) (equipe
 	if pt := equipe.DoPortao(ctx); pt != nil {
 		pt.Conferir = v.conferirAlvo
 	}
-	ped, chamar := p.ComLeituras(pedir(p), v.chamar)
+	ped, chamar := p.ComLeituras(pedir(ctx, p), v.chamar)
 	r, err := equipe.Rodar(ctx, c.modelo, ped, chamar)
 	r.Proposta, r.TarefaCriada, r.Acao = v.proposta, v.criada, v.acao
 	return r, err
@@ -70,9 +70,9 @@ const maxTokensDaConversa = 3000
 
 // pedir oferece também a memória quando o pedido a traz, como no ensino: o que ela pediu para lembrar e chegou aqui por engano
 // não vira tarefa (spec 117, item 2).
-func pedir(p equipe.Pedido) ia.Pedido {
+func pedir(ctx context.Context, p equipe.Pedido) ia.Pedido {
 	instrucoes, ferramentas := promptConversa+promptPropostas+equipe.Regras, slices.Concat(FerramentasDaConversa, FerramentasDeProposta)
-	if p.Lembrar != nil {
+	if p.OfereceLembrar(ctx) {
 		instrucoes, ferramentas = instrucoes+equipe.InstrucoesDeLembrar, append(ferramentas, equipe.Lembrar)
 	}
 	ped := equipe.Pedir(instrucoes, ferramentas, p)
