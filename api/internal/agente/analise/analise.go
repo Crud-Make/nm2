@@ -135,7 +135,7 @@ func (a *Agente) ResponderEquipe(ctx context.Context, p equipe.Pedido) (equipe.R
 			if !p.Quem.Papel.Alcanca(sessao.Admin) {
 				return equipe.Recusar(ctx, c.Nome, t, "O Bom dia é só da administração.")
 			}
-			v, err := a.bomDia.Ver(ctx, p.Quem, p.Agora)
+			v, err := a.bomDiaComTarefas(ctx, p)
 			return equipe.DevolverConteudo(ctx, c.Nome, t, "Bom dia do escritório", v, err, "Não consegui ler o Bom dia agora.")
 		case VerOperacao.Nome:
 			if a.op != nil {

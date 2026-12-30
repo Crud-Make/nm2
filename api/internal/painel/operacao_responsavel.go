@@ -22,8 +22,8 @@ const nadaComOTermo = "Nada encontrado: toda palavra do termo precisa estar no n
 const nadaDoTermoNoAssunto = "Nada encontrado com esse termo neste assunto, o que não quer dizer que o escritório esteja sem pendência. Toda palavra " +
 	"do termo precisa estar no cliente, no processo ou no título; se foi outra junto, procure de novo só com o nome ou o número."
 
-// soArquivada é o vazio de quem só tem a pasta arquivada, que a visão diz.
-const soArquivada = "Nada além da pasta arquivada."
+// soArquivada é o vazio de quem só tem a pasta arquivada, que pastaArquivada diz.
+const soArquivada = "Nada além da pasta arquivada, que está em pastaArquivada com quem respondia por ela."
 
 const semTermo = RecusaDaOperacao("Diga o nome do cliente, o número do processo ou o assunto da tarefa.")
 
@@ -52,7 +52,7 @@ func nomeParecido(ctx context.Context, l *leituraDaOperacao, termo string) (avis
 		}
 		arquivada, err := avisoDaArquivada(ctx, l, termo)
 		if err != nil || arquivada != "" {
-			aviso = " " + arquivada
+			l.out.PastaArquivada = arquivada
 			return err
 		}
 		ps, err := controladoria.PastasParecidas(ctx, l.Banco, l.quem.TenantID, termo)
@@ -135,12 +135,12 @@ func procurarEmTudo(ctx context.Context, l *leituraDaOperacao, ps []string) (ach
 	return achados
 }
 
-// dizerArquivada põe na visão a pasta arquivada com o termo, que as partes não mostram (spec 116, item 31).
+// dizerArquivada põe na resposta a pasta arquivada com o termo, que as partes não mostram (spec 116, item 31).
 func dizerArquivada(ctx context.Context, l *leituraDaOperacao, termo string) {
 	l.tentar(ctx, "pastas arquivadas", func(ctx context.Context) error {
 		aviso, err := avisoDaArquivada(ctx, l, termo)
 		if aviso != "" {
-			l.out.Visao, l.out.Vazio = l.out.Visao+". "+aviso, soArquivada
+			l.out.PastaArquivada, l.out.Vazio = aviso, soArquivada
 		}
 		return err
 	})
@@ -222,7 +222,7 @@ func concluidasCom(ctx context.Context, l *leituraDaOperacao, ps []string) ([]It
 	itens := make([]ItemOperacao, len(ts))
 	for i, t := range ts {
 		itens[i] = ItemOperacao{Nome: t.Descricao, Cliente: t.ClienteNome, Motivos: []string{motivoDaConcluida(t, nomes)},
-			Quando: t.ConcluidaEm.In(fusoSP).Format(formatoHora), Tempo: haQuanto(l.agora, t.ConcluidaEm), Link: "/tarefas?aberto=" + t.ID.String(),
+			Quando: t.ConcluidaEm.In(fusoSP).Format(formatoHora), Tempo: haQuanto(l.agora, t.ConcluidaEm), Link: linkDaTarefa + t.ID.String(),
 			donos: t.Responsaveis, cliente: t.ClienteID, peso: -int(t.ConcluidaEm.Unix())} // a mais nova primeiro
 	}
 	return itens, err

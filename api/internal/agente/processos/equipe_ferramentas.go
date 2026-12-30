@@ -12,7 +12,7 @@ var (
 	BuscarProcessos = ia.Ferramenta{
 		Nivel:     1,
 		Nome:      "buscar_processos",
-		Descricao: "Acha processos do escritório pelo número (ou parte dele), pelo nome do cliente ou pela parte contrária, até 30; temMais diz que há outros; só leitura (spec 063, origem GET /v1/processos)",
+		Descricao: "Acha processos do escritório pelo número (ou parte dele), pelo nome do cliente ou pela parte contrária, até 30; temMais diz que há outros; sem processo com o nome, traz o cliente que existe e as próximas audiências dele, com tipo e local; só leitura (spec 063, origem GET /v1/processos)",
 		Esquema: json.RawMessage(`{"type":"object","additionalProperties":false,"required":["busca"],"properties":{
 			"busca":{"type":"string","minLength":2,"maxLength":100,"description":"só o número, o nome do cliente ou a parte contrária, sem o assunto"}}}`),
 	}

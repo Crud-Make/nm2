@@ -74,7 +74,7 @@ func verChecklists(ctx context.Context, l *leituraDaOperacao) {
 		itens := make([]ItemOperacao, len(ts))
 		for i, t := range ts {
 			itens[i] = ItemOperacao{Nome: t.Titulo, Cliente: t.Cliente, Quando: "desde " + t.CriadaEm.In(fusoSP).Format(formatoDia),
-				Tempo: haQuanto(l.agora, t.CriadaEm), Link: "/tarefas?aberto=" + t.ID.String(), donos: t.Responsaveis, ordem: t.CriadaEm, cliente: t.ClienteID}
+				Tempo: haQuanto(l.agora, t.CriadaEm), Link: linkDaTarefa + t.ID.String(), donos: t.Responsaveis, ordem: t.CriadaEm, cliente: t.ClienteID}
 			itens[i].Motivos, itens[i].achar = porFazer(t.Itens)
 		}
 		l.juntar("tarefas com item de checklist por fazer", "tarefa não concluída nem arquivada com item de checklist por fazer, contada uma vez, da mais "+
@@ -133,7 +133,7 @@ func avisoDaArquivada(ctx context.Context, l *leituraDaOperacao, termo string) (
 		mais = " e outras"
 	}
 	return "Está arquivada a pasta de " + strings.Join(linhas, "; ") + mais +
-		". Quem respondia por ela está entre parênteses; o que foi feito está no histórico do cliente.", nil
+		". Quem respondia por ela até arquivar está entre parênteses; o que foi feito está no histórico do cliente.", nil
 }
 
 // papeis diz quem é o advogado e quem é o estagiário, só os que a pasta tem.
@@ -203,7 +203,7 @@ func clientesDaCarteira(ctx context.Context, l *leituraDaOperacao) (itens []Item
 
 // tarefasDaCarteira lê todas as do admin, mesmo na visão de uma pessoa, para contar as que não são de ninguém.
 func tarefasDaCarteira(ctx context.Context, l *leituraDaOperacao) (itens []ItemOperacao, err error) {
-	ts, err := l.tarefas(ctx, pgtype.UUID{})
+	ts, err := l.tarefas(ctx)
 	for _, t := range ts {
 		it := naCarteira(l, itemDaTarefa(t, l.agora, ""))
 		if t.Prazo == nil {
@@ -226,4 +226,35 @@ func naCarteira(l *leituraDaOperacao, it ItemOperacao) ItemOperacao {
 	}
 	it.Motivos, it.tipos = []string{tipo}, []string{tipo}
 	return it
+}
+
+// oQueSepara segue o histórico do cliente: do travado, quem não é da administração só recebe o link.
+func oQueSepara(l *leituraDaOperacao, c controladoria.ClienteDaCarteira) string {
+	var out []string
+	if final := c.FinalDoDocumento(); final != "" {
+		out = append(out, "CPF ou CNPJ de final "+final)
+	}
+	if c.Advogado != nil && l.nomes[idDe(c.Advogado.ID)] != "" { // quem saiu do escritório não cuida de ninguém
+		out = append(out, "advogado "+c.Advogado.Nome)
+	}
+	if !c.ProcessamentoAutorizado && !l.admin() {
+		out = nil
+	}
+	return strings.Join(append(out, linkDaPasta+c.ID), ", ")
+}
+
+// marcarIguais põe a pasta no cliente do item quando dois têm o mesmo nome: só pelo nome não se sabe de qual é.
+func marcarIguais(l *leituraDaOperacao, nomes map[pgtype.UUID]string) {
+	iguais := map[string]int{}
+	for _, n := range nomes {
+		iguais[chaveDaParte(n)]++
+	}
+	for _, p := range l.out.Partes {
+		for i, it := range p.Itens {
+			id := clienteDoItem(l, it)
+			if iguais[chaveDaParte(nomes[id])] > 1 && !strings.HasPrefix(it.Link, linkDaPasta) {
+				p.Itens[i].Cliente = nomes[id] + " (" + linkDaPasta + id.String() + ")"
+			}
+		}
+	}
 }

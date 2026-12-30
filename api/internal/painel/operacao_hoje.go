@@ -36,7 +36,7 @@ func (l *leituraDaOperacao) verHoje(ctx context.Context) {
 
 	var tarefas []ItemOperacao
 	l.tentar(ctx, leituraTarefas, func(ctx context.Context) error {
-		ts, err := l.tarefas(ctx, l.pessoa)
+		ts, err := l.tarefas(ctx)
 		tarefas = tarefasAte(ts, l.agora, hoje.Fim)
 		return err
 	})
@@ -100,7 +100,7 @@ func (l *leituraDaOperacao) eventosDaAgenda(ctx context.Context, dias periodo.Di
 }
 
 func itemDoEvento(l *leituraDaOperacao, t tarefa.Tarefa, cliente string) ItemOperacao {
-	it := ItemOperacao{Nome: t.Descricao, Cliente: cliente, tipos: []string{"marcada na agenda"}, Link: "/tarefas?aberto=" + t.ID, cliente: idDe(t.ClienteID)}
+	it := ItemOperacao{Nome: t.Descricao, Cliente: cliente, tipos: []string{"marcada na agenda"}, Link: linkDaTarefa + t.ID, cliente: idDe(t.ClienteID)}
 	if t.Inicio != nil {
 		it.ordem, it.Quando, it.Motivos = *t.Inicio, t.Inicio.In(fusoSP).Format(formatoHora), []string{"marcada na agenda " + diaDe(l, *t.Inicio)}
 	}

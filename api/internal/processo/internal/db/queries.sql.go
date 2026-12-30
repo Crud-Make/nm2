@@ -1462,7 +1462,7 @@ WHERE p.tenant_id = $2
   AND ($7::uuid IS NULL OR EXISTS (
        SELECT 1 FROM clientes_contatos cc
        WHERE cc.tenant_id = p.tenant_id AND cc.cliente_id = $7::uuid AND cc.contato_id = p.contato_id))
-  AND ($8::text IS NULL OR p.parte_contraria ILIKE '%' || $8::text || '%'
+  AND ($8::text IS NULL OR nome_normalizado(p.parte_contraria) LIKE '%' || nome_normalizado($8::text) || '%'
        OR ($9::text IS NOT NULL AND p.numero_cnj LIKE '%' || $9::text || '%')
        OR (cardinality($10::text[]) > 0 AND EXISTS (
            SELECT 1 FROM contatos ct
