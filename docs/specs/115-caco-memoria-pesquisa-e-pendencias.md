@@ -97,7 +97,8 @@ tudo na mesma lista do item 11, com a origem. Falha ao registrar não derruba a 
       Data, processo, protocolo, telefone, chave Pix, link (também o que vem depois de "gov.br:"), ID de tarefa e código da sala de audiência ficam.
     - **18b.** A mesma regra (`conhecimento/segredo`) serve a base, o histórico e a importação do ClickUp, e a auditoria do acervo conta por ela.
     - **18c.** Limite conhecido: não se separam do texto comum, e ficam, a senha só de letras sem "senha:" nem "é" ("senha do anydesk bananaprata"), o
-      número sem nada ao lado que diga o que é, a senha contada por partes ("os 6 primeiros do CPF, no caso 000000") e a palavra de "foi com X que entrei".
+      número sem nada ao lado que diga o que é, a senha contada por partes ("os 6 primeiros do CPF, no caso 000000"), a palavra de "foi com X que entrei" e o nome com hífen e ano ao lado
+      do sistema ("PJe fulano-1980"), igual a "INSS reforma-2019".
     - **18d.** A medida é com textos que quem escreveu não viu a regra. Na última bateria assim (125 senhas, 240 textos comuns), saíram 111 senhas, contra
       100 na versão anterior, e 2 textos comuns mudaram. O que escapou virou regra ou está em 18c, e as cinco baterias rodam a cada mudança
       (`conhecimento/testdata/mascara_as_cegas.json`). Por isso a máscara reduz o risco, mas não substitui trocar a senha que já foi anotada.

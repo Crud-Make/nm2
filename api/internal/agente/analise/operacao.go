@@ -15,8 +15,8 @@ var VerOperacao = ia.Ferramenta{
 	Nivel: 1,
 	Nome:  "ver_operacao",
 	Descricao: "Lê a operação do escritório agora, com total exato, motivo, desde quando, responsável e link: aguardando (clientes esperando " +
-		"atendimento), atrasadas (tarefas), prioritarias (tarefas abertas de prioridade urgente ou alta), paradas (tarefas abertas sem comentário nem " +
-		"mudança há 15 dias ou mais), processos (que pedem atenção), responsavel (quem responde pelo termo, e a tarefa já concluída), hoje (o que " +
+		"atendimento), atrasadas (tarefas), prioritarias (tarefas abertas de prioridade urgente ou alta), paradas (tarefas abertas sem movimento " +
+		"nelas nem nas subtarefas há 15 dias ou mais), processos (que pedem atenção), responsavel (quem responde pelo termo, e a tarefa já concluída), hoje (o que " +
 		"resolver hoje), riscos, pendencias (as abertas nas pastas da Controladoria, a mais antiga primeiro), documentos (o que falta em cada " +
 		"pasta e nos checklists das tarefas abertas, o mais antigo primeiro), audiencias (todas as próximas, com tipo e local, sem limite de dias), carteira (quantos e quais clientes, " +
 		"processos ativos e tarefas abertas, com quem estão, os sem responsável primeiro) e prazos (o que vence entre de e ate: prazo de " +

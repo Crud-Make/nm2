@@ -99,7 +99,9 @@ falha ao gravar o rastro não derruba a resposta e vai para o log sem dado pesso
 ## Fora do escopo
 
 Importador do ClickUp (102). Autor de mudança de status no ClickUp, que a API não informa. De quem foi a consulta a uma conversa ou a um lead: é
-contato, não cliente. Item de checklist criado, desmarcado ou apagado não deixa rastro no NM e não conta como movimento.
+contato, não cliente. Item de checklist criado, desmarcado ou apagado não deixa rastro no NM e não conta como movimento. Prazo, audiência,
+pendência, processo e tarefa do cliente travado continuam nas listas do `ver_operacao`, como na tela (spec 115, itens 14c e 15): a trava é do
+histórico, da memória e do que está escrito, e sumir com um prazo seria pior.
 
 ## Onde mora
 

@@ -1,5 +1,8 @@
 {
   "comSenha": [
+    {"texto": "Senhas: INSS ficticia-123 e o e-mail dela", "some": ["ficticia-123"], "fica": ["INSS", "e-mail"]},
+    {"texto": "a senha do INSS ficticia-123 mudou", "some": ["ficticia-123"], "fica": ["INSS", "mudou"]},
+    {"texto": "Meu INSS ficticia-123", "some": ["ficticia-123"], "fica": ["INSS"]},
     {"texto": "Meu INSS da cliente Maria Exemplo - senha: Ficticia@12", "some": ["Ficticia@12"], "fica": ["INSS", "Maria Exemplo"]},
     {"texto": "A senha é Teste2030 pra entrar no CNIS", "some": ["Teste2030"], "fica": ["CNIS"]},
     {"texto": "Cliente mandou no zap a senha Modelo#45, já testei no gov", "some": ["Modelo#45"], "fica": ["zap", "gov"]},
@@ -80,6 +83,7 @@
     {"texto": "Senha do cartão benefício: 2468 (cliente pediu pra guardar)", "some": ["2468"], "fica": ["cartão benefício"]}
   ],
   "semSenha": [
+    "CTPS série-0012, INSS reforma-2019, e-Social nota-123 e PJe parte-2",
     "A senha tem 8 caracteres, com letra maiúscula e número.",
     "Trocar a senha em 12/03/2024.",
     "Senha do processo 0000000-00.2024.8.05.0001 está com a Dra. Sicrana.",
