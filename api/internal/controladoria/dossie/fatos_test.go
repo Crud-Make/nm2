@@ -60,6 +60,24 @@ func TestLer_QuemFez(t *testing.T) {
 	}
 }
 
+// A voz corta em 3.000 caracteres: com a carteira cheia, as pendências ainda cabem, e o total diz quantas ficaram de fora.
+func TestParaVoz_TodaParteCabe(t *testing.T) {
+	tarefas, pendencias := make([]Tarefa, 20), make([]Pendencia, 20)
+	for i := range tarefas {
+		tarefas[i] = Tarefa{Titulo: strings.Repeat("t", 80), Responsaveis: []string{"Ana Souza"}, Prioridade: "media", Link: linkDaTarefa + strings.Repeat("0", 36)}
+		pendencias[i] = Pendencia{Tipo: "documento", Texto: strings.Repeat("p", 80), Desde: "01/03/2026", Link: linkDaPasta + strings.Repeat("0", 36)}
+	}
+	h := Historico{TarefasAbertas: lista(tarefas, 35), Pendencias: lista(pendencias, 20)}
+	b, err := json.Marshal(h.ParaVoz())
+	if fim := bytes.Index(b, []byte(`"pendencias":{"total":20,"foraDaLista":17`)); err != nil || fim < 0 || len(b) > 3000 ||
+		!bytes.Contains(b, []byte(`"tarefasAbertas":{"total":35,"foraDaLista":32`)) {
+		t.Errorf("na voz, %d bytes: %s, %v", len(b), b, err)
+	}
+	if len(h.TarefasAbertas.Itens) != 20 {
+		t.Error("ParaVoz mexeu no histórico do chat")
+	}
+}
+
 func TestSeguro(t *testing.T) {
 	if s := seguro("Na tarefa “x”: ", strings.Repeat("a", 500)); len([]rune(s)) != 15+textoMaximo {
 		t.Errorf("cortou em %d", len([]rune(s)))

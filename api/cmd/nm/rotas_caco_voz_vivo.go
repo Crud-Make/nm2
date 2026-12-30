@@ -19,6 +19,7 @@ import (
 	cacoproativo "github.com/Crud-Make/nm2/api/internal/caco"
 	"github.com/Crud-Make/nm2/api/internal/chat"
 	"github.com/Crud-Make/nm2/api/internal/conhecimento"
+	"github.com/Crud-Make/nm2/api/internal/controladoria/dossie"
 	"github.com/Crud-Make/nm2/api/internal/orquestrador"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/chaves"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/fala"
@@ -143,7 +144,10 @@ func leiturasDaVoz(d dependencias) []cacoproativo.Leitura {
 	ls := []cacoproativo.Leitura{{Papel: sessao.Atendente, Ferramentas: analise.FerramentasDeLeitura, Executar: op.ExecutarLeitura},
 		{Papel: sessao.Atendente, Ferramentas: processos.FerramentasDeLeitura, Executar: processos.NovaEquipe(d.pool, nil).ComRelatorio(d.usuarios.Nomes).ExecutarLeitura},
 		{Papel: sessao.Atendente, Ferramentas: []ia.Ferramenta{acervo.VerHistoricoDoCliente},
-			Executar: acervo.New(nil, nil).ComHistoricoDoCliente(historicoDoCliente(d.pool)).ExecutarLeitura}}
+			Executar: acervo.New(nil, nil).ComHistoricoDoCliente(func(ctx context.Context, quem sessao.Identidade, cliente string) (any, error) {
+				h, err := dossie.Ler(ctx, d.pool, quem, cliente)
+				return h.ParaVoz(), err
+			}).ExecutarLeitura}}
 	if dr, err := moduloDrive(d.cfg, d.pool, d.m.base); err == nil {
 		ac := acervoDeQuem{acervo.New(nil, nil).ComDrive(dr).ComLeitura(leitorSemCorrecaoPrivada{dr, d.pool})}
 		ls = append(ls, cacoproativo.Leitura{Papel: sessao.Gestor, Ferramentas: acervo.FerramentasDeLeitura, Executar: ac.ExecutarLeitura})
