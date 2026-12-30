@@ -8,7 +8,7 @@ const ORIGEM: Record<CacoPesquisa["origem"], string> = {
   chat: "Chat",
   producao: "Produção Jurídica",
   minutonm: "MinutoNM",
-  tribunal: "Jurisprudência",
+  tribunal: "Tribunal ou leis",
 };
 
 const RESULTADO: Record<CacoPesquisa["resultado"], string> = {
@@ -21,6 +21,15 @@ const RESULTADO: Record<CacoPesquisa["resultado"], string> = {
   recusada: "Não saiu para a internet",
 };
 
+// a consulta a tribunal ou a leis vem na mesma lista: as palavras servem a julgado e a lei (spec 116, item 14)
+const RESULTADO_DA_CONSULTA: Record<CacoPesquisa["resultado"], string> = {
+  ...RESULTADO,
+  iniciada: "A resposta saiu antes de a consulta acabar",
+  ok: "Trouxe resultado",
+  sem_fonte: "Não achou nada",
+  recusada: "Não foi enviada",
+};
+
 const MOTIVO: Record<NonNullable<CacoPesquisa["motivo"]>, string> = {
   dado_do_escritorio: "O assunto trazia, ou podia trazer, dado do escritório ou de cliente",
   sem_assunto: "Sem os dados pessoais, não sobrou assunto para pesquisar",
@@ -30,20 +39,27 @@ const MOTIVO: Record<NonNullable<CacoPesquisa["motivo"]>, string> = {
 
 // o gasto é gravado em dólar; três casas porque uma pesquisa custa fração de centavo
 const DOLAR = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "USD", maximumFractionDigits: 3 });
-const SEGUNDOS = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 1 });
+// três algarismos, e não uma casa: a consulta a leis leva milésimos e viraria "0 s"
+const SEGUNDOS = new Intl.NumberFormat("pt-BR", { maximumSignificantDigits: 3 });
 
 function detalhes(p: CacoPesquisa) {
-  const partes = [p.quem, ORIGEM[p.origem], prazoLegivel(p.criadaEm, true), RESULTADO[p.resultado]];
+  const consulta = p.origem === "tribunal";
+  const resultado = (consulta ? RESULTADO_DA_CONSULTA : RESULTADO)[p.resultado];
+  const onde = p.onde === undefined ? ORIGEM[p.origem] : `Busca em ${p.onde}`;
+  const partes = [p.quem, onde, prazoLegivel(p.criadaEm, true), resultado];
+  const tempo = `${SEGUNDOS.format(p.durMs / 1000)} s`;
+  // de graça, não mostra custo; a de antes da spec 116 não tem o tempo
+  if (consulta) return (p.durMs > 0 ? [...partes, tempo] : partes).join(" · ");
   if (p.resultado === "recusada" || p.resultado === "iniciada") return partes.join(" · ");
   // passou do tempo: o provedor não devolveu o gasto, e o zero gravado não é o custo
   const custo = p.resultado === "demorou" ? "custo não informado" : DOLAR.format(p.custoCentavos / 100);
-  return [...partes, `${SEGUNDOS.format(p.durMs / 1000)} s`, custo].join(" · ");
+  return [...partes, tempo, custo].join(" · ");
 }
 
-// no chat, o tema que saiu; nos documentos, o que o provedor disse ter buscado, que nem sempre vem
+// no chat e na consulta a tribunal ou a leis, o tema que saiu; nos documentos, o que o provedor disse ter buscado, se disse
 function assunto(p: CacoPesquisa) {
   if (p.resultado === "recusada") return p.motivo === undefined ? "Motivo não registrado" : MOTIVO[p.motivo];
-  if (p.origem === "chat") return p.tema ?? "Tema não registrado";
+  if (p.origem === "chat" || p.origem === "tribunal") return p.tema ?? "Tema não registrado";
   return p.termos === undefined || p.termos.length === 0 ? "Termos não informados" : p.termos.join("; ");
 }
 
@@ -79,7 +95,7 @@ function Pesquisa({ p }: { p: CacoPesquisa }) {
   );
 }
 
-// spec 115, itens 11 e 12b: a direção confere o que saiu para a internet, de onde, e o que não saiu e por quê
+// specs 115 (itens 11 e 12b) e 116 (item 14): a direção confere o que saiu, para onde, e o que não saiu e por quê
 export function OQuePesquisou() {
   const q = usePesquisasDoCaco();
   if (q.isPending)
@@ -90,7 +106,7 @@ export function OQuePesquisou() {
     );
   if (q.isError)
     return <EstadoErro mensagem="Não foi possível ler as pesquisas." aoTentar={() => void q.refetch()} />;
-  if (q.data.length === 0) return <EstadoVazio titulo="O Caco ainda não pesquisou na internet." />;
+  if (q.data.length === 0) return <EstadoVazio titulo="O Caco ainda não pesquisou na internet, em tribunais nem em leis." />;
   return (
     <ul className="divide-y">
       {q.data.map((p) => (
