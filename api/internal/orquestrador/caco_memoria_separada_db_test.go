@@ -297,13 +297,14 @@ func TestMemoriaSeparada_Tela(t *testing.T) {
 
 func TestMemoriaSeparada_AvaliacaoSobreCliente(t *testing.T) {
 	for _, c := range []struct {
-		nome, certa, quero string
-		naPasta            bool
+		nome, motivo, certa, quero string
+		naPasta                    bool
 	}{
-		{"pasta aberta", "São 3 vezes", "maria", true},
-		{"nome citado", "Para Maria Souza são 3 vezes", "maria", false},
-		{"nome que serve a dois", "Para Otávio Prado são 3 vezes", "pessoa", false},
-		{"sem cliente", "São 3 vezes", "escritório", false},
+		{"pasta aberta", "", "São 3 vezes", "maria", true},
+		{"só o motivo", "trocou o número", "", "maria", true},
+		{"nome citado", "", "Para Maria Souza são 3 vezes", "maria", false},
+		{"nome que serve a dois", "", "Para Otávio Prado são 3 vezes", "pessoa", false},
+		{"sem cliente", "", "São 3 vezes", "escritório", false},
 	} {
 		t.Run(c.nome, func(t *testing.T) {
 			s := novaMemoriaPrivada(t)
@@ -317,13 +318,16 @@ func TestMemoriaSeparada_AvaliacaoSobreCliente(t *testing.T) {
 				s.scan(t, `UPDATE pedidos_agente_interno SET cliente_id = $2 WHERE mensagem_id = $1 RETURNING id`, new(pgtype.UUID), s.e.mensagem, maria)
 			}
 			admin := sessao.Identidade{TenantID: s.e.tenant, UsuarioID: s.e.usuario, Papel: sessao.Admin}
-			if _, err := av.AvaliarResposta(t.Context(), admin, msg, -1, "", c.certa); err != nil {
+			if _, err := av.AvaliarResposta(t.Context(), admin, msg, -1, c.motivo, c.certa); err != nil {
 				t.Fatal(err)
 			}
 			var texto string
 			s.scan(t, `SELECT texto FROM caco_memorias WHERE tenant_id = $1 AND tipo = 'correcao'`, &texto, s.e.tenant)
 			if got := s.dono(t, texto, map[pgtype.UUID]string{maria: "maria"}); got != c.quero || (anotadas == 1) != (c.quero == "escritório") {
 				t.Errorf("dono = %s, FAQ = %d", got, anotadas)
+			}
+			if strings.Contains(texto, "eu disse") != (c.quero == "pessoa") { // a resposta saiu de dado só da direção
+				t.Errorf("a memória de %s: %q", c.quero, texto)
 			}
 			if _, err := av.AvaliarResposta(t.Context(), admin, msg, 1, "", ""); err != nil {
 				t.Fatal(err)

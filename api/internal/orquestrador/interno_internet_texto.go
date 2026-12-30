@@ -10,6 +10,7 @@ import (
 	_ "time/tzdata" // a data da consulta não pode depender do fuso do contêiner
 
 	"github.com/Crud-Make/nm2/api/internal/agente/equipe"
+	"github.com/Crud-Make/nm2/api/internal/minutas"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
 )
 
@@ -25,8 +26,13 @@ const (
 	avisoSoEscritorio   = "Não pesquisei na internet: este tipo de pedido usa só os dados do escritório."
 	avisoTemaRecusado   = "Não pesquisei na internet: o assunto traz, ou pode trazer, dado do escritório (nome, documento ou número). Pergunte só pelo tema público."
 	avisoLimiteInternet = "Não pesquisei na internet: o limite de pesquisas do escritório foi atingido."
+	avisoSemAssunto     = "Não pesquisei na internet: não achei na pergunta um tema público para pesquisar. Diga em poucas palavras o que você quer que eu pesquise."
 	avisoInternetFalhou = "A pesquisa na internet não deu certo agora; nada abaixo foi conferido nela."
 )
+
+// avisoDaRecusa diz à pessoa a causa certa (spec 115, item 10).
+var avisoDaRecusa = map[string]string{minutas.TemaComDado: avisoTemaRecusado, minutas.TemaSemAssunto: avisoSemAssunto,
+	motivoLimite: avisoLimiteInternet, motivoFalha: avisoInternetFalhou}
 
 const tituloDaInternet = "\n\n## Pesquisa na internet para a última pergunta\n"
 

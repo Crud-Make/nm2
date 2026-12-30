@@ -1,0 +1,80 @@
+# 115 — Caco: memória pessoal, pesquisa auditável e pendências do escritório
+
+- **Status:** aprovada pelo Thiago (ordem de 02/12/2026); pedido de 29/12/2026, depois da segunda bateria do escritório
+- **Continua:** 078 e 108 (memória), 107 (internet, muda o item 11), 110 (operação), 112 (aprendizado). Fases 3, 5 e 6 da skill `caco-7`.
+
+## Definição do dono
+
+- **Quem usa:** a equipe que conversa com o Caco; a direção, que audita as pesquisas.
+- **Por quê:** pedir para lembrar algo passageiro virou proposta de mudar o manual; a mesma pergunta jurídica pesquisou numa
+  conversa e foi barrada em outra; as pendências abertas mais antigas da Controladoria não foram achadas.
+- **O que a pessoa vê:** o Caco guarda o que ela pediu e lembra em outra conversa; a pesquisa pública não depende do que foi dito antes;
+  as pendências vêm em ordem, com pasta, responsável e link; a direção vê o que saiu para a internet.
+
+## Comportamento esperado
+
+### A. Memória
+
+Cinco lugares, um dono cada: histórico (a conversa), memória da pessoa, memória do escritório, memória do cliente (spec 108) e regra ou
+procedimento aprovado (spec 112). O manual do atendimento (spec 064) não é memória do Caco.
+
+1. **Dado** um pedido para lembrar algo da pessoa ou passageiro, **quando** ela pede, **então** a memória dela é gravada na hora, a resposta
+   confirma só depois de gravar, e não sai cartão do manual nem de conhecimento.
+2. **Dado** o mesmo pedido encaminhado por engano ao ensino, **então** vale o item 1.
+3. **Dado** um ensinamento do jeito de atender o cliente, **então** continua o cartão do manual; procedimento ou regra para a equipe
+   toda continua o cartão de conhecimento.
+4. **Dada** a memória gravada, **quando** a pessoa pergunta em conversa nova, **então** o Caco a recebe; outra pessoa nunca a recebe.
+5. As regras de dono da spec 108 e da 113 valem no pedido explícito: fato de cliente é do cliente; o que não pode ir a todos fica com a pessoa.
+6. A leitura da troca, que roda depois, não duplica o que o pedido já gravou. Gravação que falha é dita.
+
+### B. Pesquisa na internet
+
+7. **Dada** a mesma pergunta pública, **quando** a conversa já falou de outros assuntos, **então** o tema que sai é o mesmo da conversa nova.
+   Só a palavra que identifica alguém sai do tema; ela não derruba o resto.
+8. Tema acima do teto sai só com as palavras de assunto público (lista fechada, sigla pública, norma e recurso com o número), na ordem e
+   sem repetir, até o teto. Sobrou menos de duas palavras de assunto: é recusado, com o motivo.
+9. Continua valendo: na dúvida sobre dado pessoal, não sai. Nenhum caso de sigilo da bateria pode piorar. Nome cadastrado sai do tema mesmo
+   raro e em minúscula. Sem cadastro, também sai o nome todo em maiúscula, o de empresa com sufixo (Ltda, ME, EIRELI, EPP, S.A.), o que vem
+   depois do papel ("cliente fulano beltrano") e o partido por caractere invisível.
+10. **Fica registrado** (muda o item 11 da 107): o tema exatamente como saiu, já limpo. Na recusa, só o motivo, nunca o texto. A recusa não
+    conta no limite do dia.
+11. A direção vê as 100 pesquisas mais novas: quando, quem, tema enviado ou motivo da recusa, resultado, fontes, tempo e custo.
+12. Busca na base cancelada de propósito não fica registrada como erro.
+
+**12a.** Toda consulta de jurisprudência (spec 082) grava em `consultas_agente_interno.parametros` a ferramenta do servidor e os argumentos exatamente como saíram; na recusa grava `recusada`, sem texto. A direção vê o tema na lista de consultas do cartão do Drive ("Enviado ao tribunal").
+
+### C. Operação
+
+13. **Dado** um pedido de pendências, **então** `ver_operacao` lista as abertas das pastas, a mais antiga primeiro, com cliente, tipo, desde quando,
+    responsável e link, e o total exato.
+14. O mesmo para documentos que faltam nas pastas e para as próximas audiências, sem o corte de 7 dias.
+15. Cada número bate com a tela da Controladoria e com o acesso de quem pergunta. Sem nada aberto, diz que não há.
+
+### D. Segurança da memória
+
+16. O que um documento, cadastro, resultado de ferramenta ou resposta do Caco diz não aciona gravação: só se guarda o que se lê nas falas da
+    pessoa, no pedido e no job. A resposta anterior do Caco só conta quando a pessoa manda guardar "isso". Sem nada nas falas, o Caco diz que não guardou.
+17. A memória de cliente dita pela direção depois de ler dado só dela fica com a pessoa, como a do escritório (113, item 9).
+    No 👎 da direção sobre um cliente, a correção dela vale para ele, sem repetir o que o Caco respondeu.
+
+## Fora do escopo
+
+Prazo de validade da memória, voz pesquisar na internet, exportar o registro das pesquisas, ClickUp (spec 102, #749).
+
+## Dados
+
+Migration `0256` (dono `orquestrador`): `pesquisas_web_caco` ganha `tema` (até 200) e `motivo`, e `resultado` aceita `recusada`.
+
+## Contrato
+
+`GET /v1/caco/pesquisas` (administrador): `CacoPesquisa`.
+
+## Agente integrado
+
+**Agentic Feature.** Ganha `lembrar` (grava só a memória que a pessoa pediu) e mais assuntos em `ver_operacao` (só leitura). Não pode publicar no
+manual, mandar dado interno à internet nem resolver pendência. Prova: os testes dos itens acima.
+
+## Valor e medição
+
+Elimina repetir ao Caco o que já foi dito e abrir pasta por pasta para achar o que está parado. Medida: pedidos de lembrar que viram cartão do
+manual (hoje 2 de 2 no registro de 29/12, meta 0) e pesquisas recusadas por dia, com o motivo.

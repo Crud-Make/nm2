@@ -14,6 +14,7 @@ import (
 
 	"github.com/Crud-Make/nm2/api/internal/agente/acervo"
 	"github.com/Crud-Make/nm2/api/internal/agente/equipe"
+	"github.com/Crud-Make/nm2/api/internal/minutas"
 	"github.com/Crud-Make/nm2/api/internal/orquestrador/internal/db"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/ia/iateste"
@@ -46,6 +47,7 @@ func (a ambienteInterno) comInternet(leituras *int, nomes ...string) ambienteInt
 
 type linhaDaPesquisa struct {
 	resultado, linha string
+	tema, motivo     string
 	buscas           int
 	enderecos        []string
 	custo            float64
@@ -54,7 +56,8 @@ type linhaDaPesquisa struct {
 
 func (a ambienteInterno) pesquisas(t *testing.T, e equipeInterna) []linhaDaPesquisa {
 	t.Helper()
-	rs, err := a.pool.Query(t.Context(), `SELECT resultado, buscas, enderecos, custo_centavos::float8, usuario_id, p::text
+	rs, err := a.pool.Query(t.Context(), `SELECT resultado, buscas, enderecos, custo_centavos::float8, usuario_id, p::text,
+		coalesce(tema, ''), coalesce(motivo, '')
 		FROM pesquisas_web_caco p WHERE tenant_id = $1`, e.tenant)
 	if err != nil {
 		t.Fatal(err)
@@ -63,7 +66,7 @@ func (a ambienteInterno) pesquisas(t *testing.T, e equipeInterna) []linhaDaPesqu
 	var out []linhaDaPesquisa
 	for rs.Next() {
 		var l linhaDaPesquisa
-		if err := rs.Scan(&l.resultado, &l.buscas, &l.enderecos, &l.custo, &l.usuario, &l.linha); err != nil {
+		if err := rs.Scan(&l.resultado, &l.buscas, &l.enderecos, &l.custo, &l.usuario, &l.linha, &l.tema, &l.motivo); err != nil {
 			t.Fatal(err)
 		}
 		out = append(out, l)
@@ -79,7 +82,7 @@ func (a ambienteInterno) trocarPergunta(t *testing.T, e equipeInterna, texto str
 }
 
 // Itens 2, 3, 5, 6, 7, 11: só o tema limpo sai; quem responde recebe os dois materiais, sem busca; os links são os da
-// API; o registro não tem o tema nem a pergunta.
+// API; o registro tem o tema exatamente como saiu e nada da pergunta (spec 115, item 10).
 func TestInternet_SoOTemaSaiEAsFontesSaoDaAPI(t *testing.T) {
 	a := novoInterno(t, comTema("nenhum", "teto do INSS 2026 para a cliente Marta Quixabeira Teles", "false"),
 		achouNaWeb(fatoDaWeb+" Veja https://golpe.example/pagina.", fonteTeto, ia.Citacao{URL: "https://fulano@golpe.example"}),
@@ -135,8 +138,8 @@ func conferirRegistro(t *testing.T, ls []linhaDaPesquisa, e equipeInterna) {
 	if l.resultado != internetOK || l.buscas != 2 || l.custo != 2.5 || !slices.Equal(l.enderecos, []string{paginaTeto}) || l.usuario != e.usuario {
 		t.Errorf("registro = %+v", l)
 	}
-	if strings.Contains(l.linha, "INSS 2026") || strings.Contains(l.linha, "FRASE") {
-		t.Errorf("o registro guarda o tema ou a pergunta: %s", l.linha)
+	if l.tema != "teto do INSS 2026" || l.motivo != "" || strings.Contains(l.linha, "FRASE") || strings.Contains(l.linha, "Marta") {
+		t.Errorf("o registro não guarda só o tema que saiu: %s", l.linha)
 	}
 }
 
@@ -195,15 +198,17 @@ func TestInternet_FalhaERecusaSaoDitas(t *testing.T) {
 		busca         *iateste.Passo
 		nomes         NomesComPalavra
 		aviso, linha  string
+		motivo        string
 	}{
-		"desligada na conta": {"nenhum", "cotação do dólar", &iateste.Passo{Erro: ia.ErrPesquisaWebDesligada}, nil, avisoInternetFalhou, internetDesligada},
-		"fora do ar":         {"nenhum", "cotação do dólar", &iateste.Passo{Erro: ia.ErrIndisponivel}, nil, avisoInternetFalhou, internetFalhou},
-		"sem citação":        {"financeiro", "cotação do dólar", &iateste.Passo{Resposta: ia.Resposta{Texto: "R$ 5"}}, nil, avisoInternetFalhou, internetSemFonte},
+		"desligada na conta": {"nenhum", "cotação do dólar", &iateste.Passo{Erro: ia.ErrPesquisaWebDesligada}, nil, avisoInternetFalhou, internetDesligada, ""},
+		"fora do ar":         {"nenhum", "cotação do dólar", &iateste.Passo{Erro: ia.ErrIndisponivel}, nil, avisoInternetFalhou, internetFalhou, ""},
+		"sem citação":        {"financeiro", "cotação do dólar", &iateste.Passo{Resposta: ia.Resposta{Texto: "R$ 5"}}, nil, avisoInternetFalhou, internetSemFonte, ""},
 		"busca falhou": {"nenhum", "cotação do dólar", &iateste.Passo{Resposta: ia.Resposta{Texto: "R$ 5", BuscaFalhou: true}}, nil,
-			avisoInternetFalhou, internetFalhou},
-		"tema é de cliente":            {"nenhum", "situação da cliente Marta Teles", nil, nil, avisoTemaRecusado, ""},
-		"sem os nomes":                 {"nenhum", "cotação do dólar", nil, foraDoAr, avisoInternetFalhou, ""},
-		"área que só usa o escritório": {"ensino", "cotação do dólar", nil, nil, avisoSoEscritorio, ""},
+			avisoInternetFalhou, internetFalhou, ""},
+		"tema é de cliente":            {"nenhum", "situação da cliente Marta Teles", nil, nil, avisoTemaRecusado, internetRecusada, minutas.TemaComDado},
+		"sem assunto":                  {"nenhum", "sobre o caso", nil, nil, avisoSemAssunto, internetRecusada, minutas.TemaSemAssunto},
+		"sem os nomes":                 {"nenhum", "cotação do dólar", nil, foraDoAr, avisoInternetFalhou, internetRecusada, motivoFalha},
+		"área que só usa o escritório": {"ensino", "cotação do dólar", nil, nil, avisoSoEscritorio, "", ""},
 	} {
 		roteiro := []iateste.Passo{comTema(c.dominio, c.tema, "false")}
 		if c.busca != nil {
@@ -231,8 +236,11 @@ func TestInternet_FalhaERecusaSaoDitas(t *testing.T) {
 			t.Errorf("%s: material = %q", nome, material)
 		}
 		ls := a.pesquisas(t, e)
-		if c.linha == "" && len(ls) != 0 || c.linha != "" && (len(ls) != 1 || ls[0].resultado != c.linha) {
+		if c.linha == "" && len(ls) != 0 || c.linha != "" && (len(ls) != 1 || ls[0].resultado != c.linha || ls[0].motivo != c.motivo) {
 			t.Errorf("%s: registro = %+v", nome, ls)
+		}
+		if c.motivo != "" && len(ls) == 1 && (ls[0].tema != "" || strings.Contains(ls[0].linha, "Marta")) {
+			t.Errorf("%s: a recusa guarda o texto: %s", nome, ls[0].linha)
 		}
 	}
 }
@@ -283,7 +291,7 @@ func TestInternet_LimitesComPerguntasAoMesmoTempo(t *testing.T) {
 	var sairam []db.PedidosAgenteInterno
 	for _, p := range novos {
 		wg.Go(func() {
-			ok, err := a.n.navegador().reservarPesquisa(t.Context(), p)
+			ok, err := a.n.navegador().reservarPesquisa(t.Context(), p, "teto do INSS")
 			mu.Lock()
 			defer mu.Unlock()
 			if err != nil {
@@ -299,16 +307,46 @@ func TestInternet_LimitesComPerguntasAoMesmoTempo(t *testing.T) {
 		t.Fatalf("saíram %d pesquisas com uma vaga", len(sairam))
 	}
 	p := a.pedidosNovos(t, outro, 1)[0]
-	if ok, err := a.n.navegador().reservarPesquisa(t.Context(), p); !ok || err != nil {
+	if ok, err := a.n.navegador().reservarPesquisa(t.Context(), p, "teto do INSS"); !ok || err != nil {
 		t.Errorf("o limite de um escritório barrou o outro: %v", err)
 	}
-	if ok, err := a.n.navegador().reservarPesquisa(t.Context(), p); ok || err != nil {
+	if ok, err := a.n.navegador().reservarPesquisa(t.Context(), p, "teto do INSS"); ok || err != nil {
 		t.Errorf("a mesma pergunta pesquisou duas vezes: %v", err)
 	}
 	leituras := 0
 	a = a.comInternet(&leituras)
 	if pq := a.n.navegador().pesquisar(t.Context(), a.pedidosNovos(t, e, 1)[0], dominioNenhum, escolha{tema: "cotação do dólar"}, nil); pq.aviso != avisoLimiteInternet || pq.saiu || len(a.modelo.Pedidos()) != 0 {
 		t.Errorf("acima do limite: %+v", pq)
+	}
+}
+
+// Spec 115, item 10: a recusa não gasta o dia, a pergunta fica com uma linha só e o job repetido ainda pode pesquisar.
+func TestInternet_RecusaNaoContaNoLimite(t *testing.T) {
+	a := novoInterno(t)
+	e := a.equipe(t)
+	n := a.n.navegador()
+	a.encher(t, e, pesquisasPorDia-1, "now()")
+	ps := a.pedidosNovos(t, e, 4)
+	for _, p := range ps[:3] {
+		n.recusar(t.Context(), p, motivoFalha, nil)
+	}
+	if ok, err := n.reservarPesquisa(t.Context(), ps[0], "teto do INSS"); !ok || err != nil {
+		t.Fatalf("a recusada contou no dia ou travou a pergunta: %v, %v", ok, err)
+	}
+	if ls := a.pesquisas(t, e); len(ls) != pesquisasPorDia+2 {
+		t.Errorf("%d linhas, quer uma por pergunta", len(ls))
+	}
+	if pq := n.recusar(t.Context(), ps[0], motivoLimite, nil); pq.aviso != avisoInternetFalhou {
+		t.Errorf("a pergunta que já saiu disse %q", pq.aviso)
+	}
+	if pq := n.recusar(t.Context(), ps[3], motivoLimite, nil); pq.aviso != avisoLimiteInternet {
+		t.Errorf("no limite do dia disse %q", pq.aviso)
+	}
+	var tema, resultado string
+	a.scan(t, `SELECT tema FROM pesquisas_web_caco WHERE tenant_id = $1 AND pedido_id = $2`, &tema, e.tenant, ps[0].ID)
+	a.scan(t, `SELECT resultado FROM pesquisas_web_caco WHERE tenant_id = $1 AND pedido_id = $2`, &resultado, e.tenant, ps[0].ID)
+	if tema != "teto do INSS" || resultado != "iniciada" {
+		t.Errorf("a pesquisa que saiu virou %q, %q", resultado, tema)
 	}
 }
 

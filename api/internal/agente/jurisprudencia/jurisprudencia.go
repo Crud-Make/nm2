@@ -18,11 +18,12 @@ const prompt = `Você é o agente de jurisprudência do escritório. Responde pe
 Sempre use as ferramentas antes de responder: buscar_jurisprudencia no tribunal certo (stf, stj ou tst; trabalhista é tst),
 buscar_sumulas, buscar_repercussao_geral (pelo número do tema ou texto) e buscar_informativos.
 Cite sempre o tribunal, o número do processo ou da súmula/tema, a data e o link que a ferramenta ou a pesquisa na internet
-trouxe. Separe o que o tribunal decidiu da sua interpretação. Sem nada nas duas, diga que não conseguiu confirmar no
+trouxe. A ementa vem cortada: diga só o que está nela e mande abrir o link para o resto. No STJ a busca só lê os meses que
+a resposta informa: diga quais. Separe o que o tribunal decidiu da sua interpretação. Sem nada nas duas, diga que não conseguiu confirmar no
 tribunal, nunca que não existe; nunca cite julgado ou súmula de memória.
 ` + equipe.Regras
 
-const consulta = `"query":{"type":"string","minLength":1,"maxLength":200,"description":"só o tema jurídico, até 200 caracteres: sem nome, documento, número de processo nem dado do caso"}`
+const consulta = `"query":{"type":"string","minLength":1,"maxLength":200,"description":"só o tema jurídico, em 2 a 5 palavras, porque todas precisam aparecer no julgado: sem nome, documento, número de processo nem dado do caso"}`
 
 var (
 	buscarJuris = ia.Ferramenta{Nivel: 1, Nome: "buscar_jurisprudencia", Descricao: "Busca acórdãos e decisões no STF, STJ ou TST (ementa, processo, data e link); só leitura",

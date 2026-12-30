@@ -290,6 +290,13 @@ func TestVozDoCaco_VerOperacao(t *testing.T) {
 	if _, texto := ligar(t, pool, eu).operacao(t, "atrasadas", "Carla"); !strings.Contains(texto, "só a administração vê") || strings.Contains(texto, "do-colega-") {
 		t.Errorf("atendente pediu as do colega: %s", texto)
 	}
+	gravarTeste(t, pool, `WITH c AS (INSERT INTO clientes (tenant_id, nome) VALUES ($1, 'Cliente de Teste') RETURNING tenant_id, id)
+		INSERT INTO pendencias_cliente (tenant_id, cliente_id, tipo, descricao, criado_em)
+		SELECT tenant_id, id, 'outro', 'pendência ' || g || repeat(' texto comprido', 9), now() - g * interval '1 day' FROM c, generate_series(1, 40) g`, tenant)
+	if o, texto := ligar(t, pool, eu).operacao(t, "pendencias", ""); len(o.Partes) != 1 || o.Partes[0].Total != 40 || len(o.Partes[0].Itens) == 0 ||
+		!strings.HasPrefix(o.Partes[0].Itens[0].Nome, "pendência 40 ") {
+		t.Errorf("pendências por voz: %s", texto)
+	}
 	if o, texto := ligar(t, pool, admin).operacao(t, "hoje", "todos"); len(o.Partes) < 4 {
 		t.Errorf("hoje com %d partes: %s", len(o.Partes), texto)
 	}

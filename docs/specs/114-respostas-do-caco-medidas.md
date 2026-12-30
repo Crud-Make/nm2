@@ -65,8 +65,8 @@ Da varredura (Thiago, 29/12/2026: "vasculhe"), o que fazia o Caco errar sem ning
 28. Dada a pergunta de quem cuida de um caso ou cliente, então ela vai à área que lê o responsável; o acervo fica com quem cuida de cada
     tipo de serviço.
 29. Dada a pasta citada na resposta da controladoria, então ela vem como link que abre, e não como endereço solto.
-30. Dada a busca de julgado que volta vazia, então o Caco diz que não conseguiu consultar o tribunal, e nunca que o julgado não existe: o
-    servidor devolve "nenhum encontrado" também quando o tribunal recusa a consulta. Súmula, julgado e entendimento de tribunal vão sempre
+30. Dada a busca de julgado que volta vazia, então o Caco diz que não achou nesta busca, e nunca que o julgado não existe: ela exige todas
+    as palavras e, no STJ, só lê o último mês (servidor 0.16.0, decisão 033). Súmula, julgado e entendimento de tribunal vão sempre
     à pesquisa na internet, nos sites oficiais.
 
 ## Agente integrado

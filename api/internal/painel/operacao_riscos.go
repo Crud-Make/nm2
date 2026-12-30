@@ -52,7 +52,7 @@ func (l *leituraDaOperacao) verRiscos(ctx context.Context) {
 		return nil
 	})
 	l.juntar("processo parado", "processo ativo sem movimentação há 30 dias ou mais", riscoParado(l.lerAtivos(ctx), p.donos, l.hoje), maxItensPorParte, leituraAtivos)
-	l.tentar(ctx, "documentos das pastas", func(ctx context.Context) error {
+	l.tentar(ctx, leituraDocumentos, func(ctx context.Context) error {
 		ds, err := controladoria.DocumentosFaltando(ctx, l.Banco, l.quem.TenantID, pgtype.UUID{})
 		if err != nil {
 			return err

@@ -12,7 +12,7 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 )
 
-// agenteQueConsulta executa uma ferramenta que devolve dois trechos e uma que falha, como um agente de domínio.
+// agenteQueConsulta executa uma ferramenta que devolve dois trechos, uma que falha e uma que saiu ao tribunal, como um agente de domínio.
 type agenteQueConsulta struct{}
 
 type trechoDeTeste struct{ Fonte string }
@@ -22,6 +22,8 @@ func (t trechoDeTeste) NomeDaFonte() string { return t.Fonte }
 func (agenteQueConsulta) ResponderEquipe(ctx context.Context, p equipe.Pedido) (equipe.Resposta, error) {
 	equipe.Devolver(ctx, "consultar_acervo", p.Quem.TenantID, []trechoDeTeste{{"a.md"}, {"b.md"}}, nil, "")
 	equipe.Devolver(ctx, "estado_drive", p.Quem.TenantID, nil, errors.New("fora"), "frase")
+	equipe.Anotar(ctx, equipe.Registro{Ferramenta: "buscar_jurisprudencia", Resultado: equipe.ResultadoOk, Itens: 1,
+		Parametros: json.RawMessage(`{"ferramenta": "stf", "argumentos": {"query": "revisão da vida toda", "tamanho": 5}}`)})
 	return equipe.Resposta{Texto: "ok"}, nil
 }
 
@@ -85,16 +87,22 @@ func TestInterno_RegistraConsultasESoAdminDoTenantVe(t *testing.T) {
 func conferirConsultas(t *testing.T, h http.HandlerFunc) {
 	t.Helper()
 	c, itens := listarConsultas(t, h, "admin", "")
-	if c != http.StatusOK || len(itens) != 2 {
-		t.Fatalf("admin: %d %+v, quer 2 consultas", c, itens)
+	if c != http.StatusOK || len(itens) != 3 {
+		t.Fatalf("admin: %d %+v, quer 3 consultas", c, itens)
 	}
-	porFerramenta := map[string]ConsultaAgenteInterno{itens[0].Ferramenta: itens[0], itens[1].Ferramenta: itens[1]}
+	porFerramenta := map[string]ConsultaAgenteInterno{}
+	for _, i := range itens {
+		porFerramenta[i.Ferramenta] = i
+	}
 	ok, falha := porFerramenta["consultar_acervo"], porFerramenta["estado_drive"]
-	if ok.Resultado != "ok" || ok.Itens != 2 || len(ok.Fontes) != 2 || ok.Usuario != "Bia" {
+	if ok.Resultado != "ok" || ok.Itens != 2 || len(ok.Fontes) != 2 || ok.Usuario != "Bia" || ok.Enviado != "" {
 		t.Fatalf("consulta ok gravada errada: %+v", ok)
 	}
 	if falha.Resultado != "erro" || falha.Itens != 0 || falha.Fontes == nil {
 		t.Fatalf("consulta com erro gravada errada: %+v", falha)
+	}
+	if e := porFerramenta["buscar_jurisprudencia"].Enviado; e != "revisão da vida toda" { // spec 115, item 12a
+		t.Fatalf("enviado ao tribunal: %q", e)
 	}
 	if c, itens := listarConsultas(t, h, "admin", "?limite=1"); c != http.StatusOK || len(itens) != 1 {
 		t.Fatalf("limite 1: %d %d itens", c, len(itens))

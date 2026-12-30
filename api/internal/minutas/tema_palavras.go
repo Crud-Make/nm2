@@ -1,0 +1,141 @@
+package minutas
+
+import (
+	"regexp"
+	"slices"
+	"strings"
+	"unicode"
+	"unicode/utf8"
+
+	"golang.org/x/text/unicode/norm"
+)
+
+// As palavras que a limpeza do tema conhece, sem acento e em minúscula.
+var (
+	ligacoes = conjunto("a as o os e de da do das dos em no na nos nas para pra pro por pela pelo com sem sobre ao aos um uma que qual quais como contra entre")
+	titulos  = conjunto("sr sra dr dra dona seu doutor doutora cliente clienta autor autora reu requerente requerida requerido testemunha paciente segurado segurada lead")
+	rotulos  = conjunto("cpf cnpj rg cep telefone celular fone email endereco id")
+	// antesDeLugar: "em Salvador", "São Paulo", "Lei Maria da Penha" não falam da pessoa cadastrada.
+	antesDeLugar = conjunto("em no na nos nas sao santa santo lei")
+	artigos      = conjunto("o a do da ao para pra pro pela pelo com")
+	// nomeQueEPalavra são primeiros nomes que o tema público usa como palavra: só contam com sinal de que é gente.
+	nomeQueEPalavra = conjunto("rosa vitoria gloria graca aparecida conceicao cruz luz flor salvador natal jesus augusto socorro")
+	// soComSinal começam nome de contato ("Saúde Total") e são assunto: solta, só a maiúscula no meio da frase diz que é nome.
+	soComSinal = conjunto("saude seguro seguranca vida amor terra novo nova novos guarda fonte paz brasil brasileiro brasileira bahia internet")
+	// antesDoNome abre o nome salvo na agenda: em "Vizinha Quitéria", quem dá o nome é Quitéria.
+	antesDoNome = conjunto("mae pai filho filha irmao irma esposa esposo marido tio tia vizinho vizinha amigo amiga")
+	// tratamentos só vêm antes de nome; depois dos outros titulos também vem qualidade ("segurado facultativo").
+	tratamentos = conjunto("sr sra dr dra dona doutor doutora")
+	sufixos     = conjunto("ltda eireli epp")
+	// naoENome e reNaoENome são o que vem depois de "cliente", "réu" ou "segurado" e não é nome: qualidade ou verbo.
+	// shortcut: pelo fim da palavra, então o nome raro em minúscula com o mesmo fim ("cliente januário quixaba") ainda sai;
+	// trocar por lista de nomes se aparecer no registro das pesquisas.
+	naoENome = conjunto(`confesso revel recluso preso solto incapaz menor maior terminal cronico renal cardiaco hipertenso ocular estrangeiro
+		vip final oculto rico pobre civil nao ja ainda tambem se quer pode podem tem ter teve foi era ser esta estava deve precisa
+		vai fez faz recebe recebeu sofre perdeu morreu faleceu mora trabalha ganha pede perde`)
+	reNaoENome  = regexp.MustCompile(`(?:[aiu]d|iv|ari|gic|tic|tric)[oa]$|(?:mente|vel|ual|ista|ente|dora?|ou|iu)$`)
+	ligaNome    = conjunto("de da do das dos e")
+	santos      = conjunto("sao santa santo")
+	normas      = conjunto("lei sumula tema codigo")
+	logradouros = conjunto("rua av avenida travessa alameda praca estrada")
+	// nomesPublicos têm primeiro nome de gente e são lugar ou campanha.
+	nomesPublicos = regexp.MustCompile(`\b(?:joao pessoa|jose bonifacio|vitoria da conquista|gloria do goita|outubro rosa|nossa senhora aparecida)\b`)
+	// siglasPublicas: "LC-123", "CID-10", "BR-324", "COVID-19" são norma, tributo, tribunal, estrada ou doença.
+	siglasPublicas = conjunto("lc ec lei dl mp pl pec cpc cp cpp clt ctn re resp aresp eresp earesp adi adc ado adpf hc rhc ms rms rr airr rcl puil tema sumula nbr nr iso cid rdc in cofins pis icms br covid")
+	// classeDeRecurso em maiúscula quando a sigla também é palavra: "RE", nunca "ré".
+	classeDeRecurso = regexp.MustCompile(`^(?:(?i:a?resp|ea?resp|rhc|rms|airr|adpf|puil)|RE|ARE|HC|MS|RR|ADI|ADC|ADO|Rcl)$`)
+)
+
+// comuns são palavras de assunto público que não são nome de gente: a conversa que as escreve com maiúscula ("o segurado
+// Especial", a tarefa "Ana Pedir Prazo de Horas Extras") não as tira do tema (spec 115, item 7). No singular e sem acento;
+// a que também é nome ou sobrenome ("saúde", "seguro", "morais", "dias") fica de fora.
+// shortcut: lista fechada, e a palavra fora dela que a conversa cita num nome ainda sai; crescer se a recusa por
+// dado_do_escritorio aparecer em pergunta pública.
+var comuns = conjunto(`acao acoes acidente acordo adicional administrativo administrativa agravo alimento aliquota aluguel ambiental
+	ano aplicacao aposentado aposentada aposentadoria apelacao atividade atraso atrasado atual audiencia autonomo auxilio aviso banco
+	bancario bancaria beneficio calculo cancelamento carencia carteira cartorio certidao citacao civel cobranca coletivo coletiva
+	compra concessao concurso condominio conjuge consulta consumidor contestacao contrato contribuicao contribuicoes credito crime
+	criminal crianca cumprimento custa dano data decadencia decisao decisoes defesa deficiencia deficiente demissao demitido demitida
+	dependente desconto despejo despesa direito divida divorcio documento doenca domestico domestica eletronico eletronica embargo
+	emprego empregado empregada empregador empresa emprestimo especial estabilidade estadual execucao extra extrajudicial falta
+	familia familiar federal feriado ferias financiamento fiscal funcionario garantia gestante gratuidade heranca honorario hora idade
+	idoso idosa imovel imoveis imposto incapacidade indenizacao indenizacoes indevido indevida insalubridade intimacao inventario
+	isencao jornada judicial juizado juro justica legal legislacao licenca licitacao limite liminar locacao maternidade medicamento
+	medico medica medida mensalidade minimo moral morte multa municipal nacional negativacao noturno obrigacao pagamento pagar parcela
+	parcelamento partilha paternidade pedido pedir pensao pensionista percentual periculosidade pericia periodo permanente prazo
+	prescricao prestacao previdencia previdenciario previdenciaria prisao procedimento processo processual professor professora prova
+	publico publica receber reclamacao reconhecimento recuperacao recurso recursal reducao registro regra reintegracao requerimento
+	requisito rescisao rescisoria responsabilidade restituicao retroativo revisao rural salario sentenca servico servidor servidora
+	sindicato social sucessao suspensao tabela taxa tempo temporario temporaria teto trabalhador trabalhadora trabalhista trabalho
+	tributo tributario tributaria tutela usucapiao valor veiculo verba vinculo voo
+	inss stf stj tst trt trf tse tre tjba sus fgts bpc loas clt cpc ctn cdc lgpd irpf irpj itcmd itbi iptu ipva iss iof csll dpvat ctps cnis
+	ppp procon anvisa anatel aneel ibama incra inpc ipca igpm selic serasa spc pix mei oab cnh cat simples
+	administrador advogado advogada agricultor agricultora auxiliar caminhoneiro cooperativa cozinheiro cuidador cuidadora diarista
+	enfermeiro enfermeira faxineira motorista pedreiro pescador pescadora porteiro tecnico vigilante socio sociedade
+	academia agua associacao caixa clinica colegio comercio companhia construtora correio distribuidora edificio energia escola
+	estabelecimento estacionamento faculdade farmacia fazenda financeira fundacao grupo hospital hotel imobiliaria industria instituto
+	laboratorio loja mercado oficina operadora padaria plano policia posto rede residencial restaurante seguradora shopping supermercado
+	telefonia transportadora transporte universidade
+	bolsa casa constitucional estado governo minha ministerio municipio prefeitura programa secretaria superior tribunal uniao
+	aplicativo fornecimento whatsapp abertura abrir abusiva abusivo acumulo adocao alimentar assedio atestado autismo autista bem bens cancer capital causa cirurgia
+	clausula cobertura companheira companheiro compensacao consignado cota curatela defeito desvio devolucao dissolucao encerramento
+	encerrar entrega esposa esposo estavel falencia fraude funcao furto geral golpe grave inadimplente internacao interdicao invalidez laudo lucro mae
+	marido molestia mulher multiplo negativa nulidade online pai parcial penhora perito pontos portabilidade produto protesto quota
+	reajuste regime renda roubo saque separacao sexual testamento transformacao transicao tratamento urbana urbano venda vicio vitima viuva
+	viuvo vizinha vizinho`)
+
+func comum(base string) bool { return comuns[base] || comuns[strings.TrimSuffix(base, "s")] }
+
+// conhecida é a palavra comum e a sigla ou classe que o mundo todo usa: "BPC", "ICMS", "REsp".
+func conhecida(p palavra) bool {
+	return comum(p.base) || p.texto == strings.ToUpper(p.texto) && siglasPublicas[p.base] || classeDeRecurso.MatchString(p.texto)
+}
+
+func conjunto(s string) map[string]bool {
+	m := map[string]bool{}
+	for _, p := range strings.Fields(s) {
+		m[p] = true
+	}
+	return m
+}
+
+func ehPrimeiroNome(p palavra) bool {
+	return primeirosNomes[p.base] || primeirosNomes[strings.ToLower(p.texto)]
+}
+
+func maiuscula(p palavra) bool {
+	r, _ := utf8.DecodeRuneInString(p.texto)
+	return !p.sai && unicode.IsUpper(r) && !ligacoes[p.base]
+}
+
+// grita é a palavra toda em maiúscula: "QUIXABA".
+func grita(p palavra) bool {
+	return maiuscula(p) && p.texto == strings.ToUpper(p.texto) && utf8.RuneCountInString(p.texto) > 1
+}
+
+// ehSigla é a palavra curta toda em maiúscula que não é primeiro nome: "INSS", "STJ".
+func ehSigla(p palavra) bool {
+	return utf8.RuneCountInString(p.texto) <= 4 && p.texto == strings.ToUpper(p.texto) && !ehPrimeiroNome(p)
+}
+
+// publico diz se a palavra i está num dos nomesPublicos.
+func publico(ps []palavra, i int) bool {
+	var b strings.Builder
+	onde := 0
+	for j := max(0, i-3); j < min(len(ps), i+4); j++ {
+		if j == i {
+			onde = b.Len()
+		}
+		b.WriteString(ps[j].base + " ")
+	}
+	return slices.ContainsFunc(nomesPublicos.FindAllStringIndex(b.String(), -1), func(l []int) bool { return l[0] <= onde && onde < l[1] })
+}
+
+func semAcento(s string) string {
+	return strings.Map(func(r rune) rune {
+		if unicode.Is(unicode.Mn, r) {
+			return -1
+		}
+		return r
+	}, norm.NFD.String(strings.ToLower(s)))
+}

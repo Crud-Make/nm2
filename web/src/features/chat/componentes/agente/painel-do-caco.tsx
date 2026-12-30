@@ -18,6 +18,7 @@ import {
 import { useSouAdmin } from "../../api/conectores";
 import { horaDaMensagem } from "../../formatacao";
 import { OQueLembra } from "./memorias-do-caco";
+import { OQuePesquisou } from "./pesquisas-do-caco";
 
 export function DesfazerAcao({ acao }: { acao: CacoAcao }) {
   const desfazer = useDesfazerAcao();
@@ -197,7 +198,7 @@ function Emergencia() {
   );
 }
 
-// spec 078: o que o Caco lembra, o que fez sozinho e (admin) a rodada
+// spec 078: o que o Caco lembra, o que fez sozinho e (admin) a rodada; spec 115: (admin) o que pesquisou na internet
 export function PainelDoCaco() {
   const admin = useSouAdmin();
   return (
@@ -220,6 +221,13 @@ export function PainelDoCaco() {
         <section aria-labelledby="caco-rodada">
           <h3 id="caco-rodada" className="font-semibold">Rodada</h3>
           <Rodada />
+        </section>
+      )}
+      {/* por último: são até 100 linhas, e a interrupção de emergência não pode ficar embaixo delas */}
+      {admin.data === true && (
+        <section aria-labelledby="caco-pesquisou">
+          <h3 id="caco-pesquisou" className="font-semibold">O que o Caco pesquisou na internet</h3>
+          <OQuePesquisou />
         </section>
       )}
     </div>

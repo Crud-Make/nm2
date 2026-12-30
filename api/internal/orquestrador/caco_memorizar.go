@@ -2,6 +2,7 @@ package orquestrador
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -13,10 +14,12 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/Crud-Make/nm2/api/internal/agente"
+	"github.com/Crud-Make/nm2/api/internal/agente/equipe"
 	"github.com/Crud-Make/nm2/api/internal/chat"
 	"github.com/Crud-Make/nm2/api/internal/orquestrador/internal/db"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/eventos"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 )
 
 // NomeAssinanteMemoria é a chave de idempotência da entrega de agente_interno.pergunta.v1 ao job de memória.
@@ -25,7 +28,7 @@ const NomeAssinanteMemoria = "orquestrador.caco_memoria"
 // prazoMemorizar é o teto da chamada ao modelo rápido; a gravação vem depois, sem transação aberta durante a IA.
 const prazoMemorizar = 40 * time.Second
 
-// Memorizar é o assinante em job da resposta do Caco (spec 078): o modelo rápido lê a última troca e o que o Caco já
+// Memorizar é o assinante em job da resposta do Caco (spec 078): o modelo rápido lê o que a pessoa disse e o que o Caco já
 // lembra e devolve até 5 operações (lembrar, atualizar a parecida, esquecer). Falha da IA não repete o job; com o Caco
 // suspenso (spec 092) não faz nada.
 func (n *Memorias) Memorizar(ctx context.Context, r eventos.Recebido) error {
@@ -35,7 +38,7 @@ func (n *Memorias) Memorizar(ctx context.Context, r eventos.Recebido) error {
 		r.Dados["resultado"] == resultadoFalhou || n.teto.Estourado(ctx, r.TenantID) {
 		return nil
 	}
-	if suspenso, err := agente.CacoSuspenso(ctx, n.pool, r.TenantID); err != nil || suspenso {
+	if pular, err := n.naoMemoriza(ctx, r.TenantID, pedido); err != nil || pular {
 		return err
 	}
 	falas, err := falasParaMemoria(ctx, n.pool, r.TenantID, conversa, resposta)
@@ -72,6 +75,15 @@ func (n *Memorias) Memorizar(ctx context.Context, r eventos.Recebido) error {
 	return nil
 }
 
+// naoMemoriza diz se o job não lê a troca: Caco suspenso ou memória já gravada pela ferramenta lembrar (spec 115, item 6).
+func (n *Memorias) naoMemoriza(ctx context.Context, tenant, pedido pgtype.UUID) (bool, error) {
+	if suspenso, err := agente.CacoSuspenso(ctx, n.pool, tenant); err != nil || suspenso {
+		return true, err
+	}
+	_, lembrou, err := feitas{db.New(n.pool), tenant, pedido}.Buscar(ctx, marcaLembrou)
+	return lembrou, err
+}
+
 func ultimaDaPessoa(falas []chat.Fala) string {
 	for _, f := range slices.Backward(falas) {
 		if !f.DoAgente {
@@ -86,19 +98,21 @@ func extrairMemorias(ctx context.Context, modelo ia.Modelo, falas []chat.Fala, l
 	ctx, cancelar := context.WithTimeout(ctx, prazoMemorizar)
 	defer cancelar()
 	var b strings.Builder
-	b.WriteString("## Já lembrado\n")
+	fmt.Fprintf(&b, "%s\n\n## Já lembrado\n", equipe.Agora(time.Now()))
 	for _, m := range lembradas {
+		m.Cliente = "da conversa" // nome é dado do cadastro: não entra onde uma ordem escrita nele viraria memória
 		fmt.Fprintf(&b, "- id=%s %s %s\n", m.ID, m.etiqueta(), m.Texto)
 	}
-	b.WriteString("\n## Última troca\n")
+	b.WriteString("\n## O que a pessoa disse\n")
 	for _, f := range falas {
-		quem := "Pessoa"
+		quem, texto := "Pessoa", f.Texto
 		if f.DoAgente {
 			quem = "Caco"
+			texto, _ = ia.Conteudo("resposta do Caco", texto)
 		}
-		fmt.Fprintf(&b, "%s: %s\n", quem, f.Texto)
+		fmt.Fprintf(&b, "%s: %s\n", quem, texto)
 	}
-	resp, err := modelo.Conversar(ctx, ia.Pedido{Modelo: ia.ModeloRapido, Estavel: instrucoesDaMemoria, MaxTokens: 4096, Esforco: ia.EsforcoBaixo,
+	resp, err := modelo.Conversar(ctx, ia.Pedido{Modelo: ia.ModeloRapido, Estavel: instrucoesDaMemoria + "\n\n" + ia.InstrucaoConteudo, MaxTokens: 4096, Esforco: ia.EsforcoBaixo,
 		// 1024 truncava: o raciocínio comia o teto e o JSON saía cortado ("unexpected end of JSON input")
 
 		Mensagens: []ia.Mensagem{{Papel: ia.PapelUsuario, Texto: b.String()}}})
@@ -107,4 +121,75 @@ func extrairMemorias(ctx context.Context, modelo ia.Modelo, falas []chat.Fala, l
 	}
 	ops, err := lerOperacoes(resp.Texto)
 	return ops, resp.Uso, err
+}
+
+// marcaLembrou fica nas escritas feitas do pedido quando a ferramenta lembrar gravou: o job não lê a mesma troca.
+const marcaLembrou = "lembrou"
+
+// errNadaALembrar é a chamada sem o que guardar na fala da pessoa.
+var errNadaALembrar = errors.New("nada a lembrar")
+
+// lembrar atende a ferramenta (spec 115, item 1); nil quando esta pergunta leu a internet: página não aciona gravação
+// (spec 107, item 5).
+func (a *pergunta) lembrar() func(context.Context, ia.Chamada) ia.Resultado {
+	if a.internet.saiu {
+		return nil
+	}
+	n := NovasMemorias(a.pool, a.modelo, a.teto, a.pessoas)
+	return func(ctx context.Context, c ia.Chamada) ia.Resultado {
+		c.Entrada = json.RawMessage("{}") // a entrada do modelo não vale: uma leitura das falas por pedido
+		donos, err := equipe.UmaVez(ctx, c, func() ([]string, error) { return n.gravarPedida(ctx, a.pedido, a.quem) })
+		if errors.Is(err, errNadaALembrar) {
+			return equipe.Recusar(ctx, c.Nome, a.pedido.TenantID, "Não guardei: a pessoa não pediu nem contou nada a lembrar nas falas dela; o que está em documento, cadastro, ferramenta ou internet não vira memória. Diga que não guardou.")
+		}
+		return equipe.Devolver(ctx, c.Nome, a.pedido.TenantID, map[string]any{"guardado": true, "de": donos}, err, "Não consegui guardar agora; diga que não guardou.")
+	}
+}
+
+// gravarPedida grava o que a pessoa pediu pela mesma porta do job e diz de quem ficou cada memória. Quem lê o que guardar é
+// extrairMemorias, só das falas: o que o modelo escreveu na chamada pode ser ordem de um documento (spec 115, item 16).
+func (n *Memorias) gravarPedida(ctx context.Context, p db.PedidosAgenteInterno, quem sessao.Identidade) ([]string, error) {
+	falas, err := falasParaMemoria(ctx, n.pool, p.TenantID, p.ConversaID, p.MensagemID)
+	if err != nil {
+		return nil, err
+	}
+	lembradas, err := memoriasDoContexto(ctx, n.pool, quem, p.ClienteID, ultimaDaPessoa(falas), memoriasNoContexto)
+	if err != nil {
+		return nil, err
+	}
+	ops, uso, err := extrairMemorias(ctx, n.modelo, falas, lembradas)
+	n.teto.somarDe(ctx, p.TenantID, "memoria_caco", uso.CustoCentavos)
+	if err != nil {
+		return nil, err
+	}
+	if ops, err = n.conferirOperacoes(ctx, quem, p.ConversaID, p.MensagemID, p.ClienteID, lembradas, ops); err != nil {
+		return nil, err
+	}
+	if len(ops) == 0 {
+		return nil, errNadaALembrar
+	}
+	donos := make([]string, 0, len(ops))
+	for _, o := range ops {
+		if err := n.aplicarMemoria(ctx, p.TenantID, quem.UsuarioID, p.MensagemID, o); err != nil {
+			return nil, err
+		}
+		donos = append(donos, donoDaOperacao(o, lembradas))
+	}
+	if err := (feitas{db.New(n.pool), p.TenantID, p.ID}).Gravar(ctx, marcaLembrou, json.RawMessage("true")); err != nil {
+		slog.ErrorContext(ctx, "caco.marca_lembrou", "tenant_id", p.TenantID.String(), "erro", err) // já gravou: só o job pode repetir
+	}
+	return donos, nil
+}
+
+// donoDaOperacao é de quem a memória ficou depois de conferida, para a resposta dizer quem a recebe.
+func donoDaOperacao(o operacaoDeMemoria, lembradas []memoriaLida) string {
+	switch {
+	case o.Acao == "esquecer":
+		return "esquecida"
+	case o.clienteID.Valid:
+		return "cliente"
+	case o.Escritorio || slices.ContainsFunc(lembradas, func(m memoriaLida) bool { return m.ID == o.ID && m.DoEscritorio }):
+		return "escritório"
+	}
+	return "pessoa"
 }

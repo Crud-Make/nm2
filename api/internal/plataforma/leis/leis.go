@@ -26,6 +26,9 @@ const maxResposta = 4 << 20
 // ErrFerramenta é o erro que o próprio leis-mcp devolveu (isError), ex.: norma não achada.
 var ErrFerramenta = errors.New("leis-mcp: a ferramenta devolveu erro")
 
+// errSessaoFechada é o 404 do servidor que encerrou a sessão, o que ele faz após 30 min sem uso; pede initialize de novo.
+var errSessaoFechada = errors.New("leis-mcp: sessão encerrada (404)")
+
 // Cliente fala com um leis-mcp; seguro para uso concorrente.
 type Cliente struct {
 	url    string
@@ -53,9 +56,18 @@ func Novo(url string, c *http.Client) *Cliente {
 func (c *Cliente) Chamar(ctx context.Context, ferramenta string, args map[string]any) (string, error) {
 	ctx, cancelar := context.WithTimeout(ctx, Prazo)
 	defer cancelar()
+	texto, err := c.tentar(ctx, ferramenta, args)
+	if errors.Is(err, errSessaoFechada) { // o servidor não chegou a rodar a ferramenta: repetir uma vez é seguro
+		return c.tentar(ctx, ferramenta, args)
+	}
+	return texto, err
+}
+
+func (c *Cliente) tentar(ctx context.Context, ferramenta string, args map[string]any) (string, error) {
 	if err := c.iniciar(ctx); err != nil {
 		return "", err
 	}
+	usada := c.sessao.Load()
 	var r struct {
 		Content []struct {
 			Type, Text string
@@ -64,7 +76,9 @@ func (c *Cliente) Chamar(ctx context.Context, ferramenta string, args map[string
 	}
 	if err := c.rpc(ctx, "tools/call", map[string]any{"name": ferramenta, "arguments": args}, &r); err != nil {
 		c.mu.Lock()
-		c.pronto = false // sessão pode ter expirado: a próxima chamada inicia de novo
+		if atual := c.sessao.Load(); usada == nil || atual == nil || *usada == *atual { // outra consulta pode já ter reaberto
+			c.pronto = false
+		}
 		c.mu.Unlock()
 		return "", err
 	}
@@ -145,6 +159,9 @@ func (c *Cliente) enviar(ctx context.Context, msg any, saida any) error {
 	defer func() { _ = resp.Body.Close() }()
 	if s := resp.Header.Get("Mcp-Session-Id"); s != "" {
 		c.sessao.Store(&s)
+	}
+	if resp.StatusCode == http.StatusNotFound && req.Header.Get("Mcp-Session-Id") != "" {
+		return errSessaoFechada
 	}
 	if resp.StatusCode >= 300 {
 		return fmt.Errorf("leis-mcp: status %d", resp.StatusCode)

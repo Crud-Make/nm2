@@ -114,7 +114,7 @@ func TestOperacao_EspacoPrivado(t *testing.T) {
 // Regra 10: a leitura que falha é dita e as outras aparecem; sem nada, diz que não há nada pendente.
 func TestOperacao_FalhaENadaPendente(t *testing.T) {
 	m := novaMesaOperacao(t)
-	for _, assunto := range []string{OperacaoAguardando, OperacaoAtrasadas, OperacaoProcessos, OperacaoHoje, OperacaoRiscos} {
+	for _, assunto := range []string{OperacaoAguardando, OperacaoAtrasadas, OperacaoProcessos, OperacaoHoje, OperacaoRiscos, OperacaoPendencias, OperacaoDocumentos} {
 		if v := m.ver(t, "admin", assunto, "", ""); v.Vazio != "Nada pendente." || len(v.NaoResponderam) != 0 || v.LidoEm != m.agora.Format(formatoHora) {
 			t.Errorf("%s vazio = %+v", assunto, v)
 		}

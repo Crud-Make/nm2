@@ -47,3 +47,64 @@ func TestChamar_ConsultasJuntasNaoTrocamAResposta(t *testing.T) {
 	}
 	wg.Wait()
 }
+
+// O servidor encerra a sessão parada há 30 min e responde 404: as consultas reabrem e repetem, e ninguém fica sem a lei.
+func TestChamar_SessaoEncerradaReabreERepete(t *testing.T) {
+	var (
+		mu       sync.Mutex
+		abertas  int
+		valida   string
+		chamadas int
+	)
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var p struct{ Method string }
+		_ = json.NewDecoder(r.Body).Decode(&p)
+		mu.Lock()
+		defer mu.Unlock()
+		if p.Method == "initialize" {
+			abertas++
+			valida = fmt.Sprintf("s%d", abertas)
+			w.Header().Set("Mcp-Session-Id", valida)
+		} else if r.Header.Get("Mcp-Session-Id") != valida {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		if p.Method == "tools/call" {
+			chamadas++
+		}
+		_, _ = w.Write([]byte(`{"jsonrpc":"2.0","id":1,"result":{"content":[{"type":"text","text":"art. 300"}]}}`))
+	}))
+	t.Cleanup(s.Close)
+	c := Novo(s.URL, s.Client())
+	for _, vez := range []string{"primeira", "depois de encerrada"} {
+		if texto, err := c.Chamar(t.Context(), "ler_artigo", nil); err != nil || texto != "art. 300" {
+			t.Fatalf("%s: %q (%v)", vez, texto, err)
+		}
+		mu.Lock()
+		valida = "encerrada"
+		mu.Unlock()
+	}
+	if abertas != 2 || chamadas != 2 {
+		t.Errorf("abriu %d sessões e rodou %d vezes, quero 2 e 2", abertas, chamadas)
+	}
+}
+
+// Servidor que só responde 404 não pode virar repetição sem fim.
+func TestChamar_404SempreDesiste(t *testing.T) {
+	var chamadas int
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var p struct{ Method string }
+		_ = json.NewDecoder(r.Body).Decode(&p)
+		if p.Method == "tools/call" {
+			chamadas++
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		w.Header().Set("Mcp-Session-Id", "s1")
+		_, _ = w.Write([]byte(`{"jsonrpc":"2.0","id":1,"result":{}}`))
+	}))
+	t.Cleanup(s.Close)
+	if _, err := Novo(s.URL, s.Client()).Chamar(t.Context(), "ler_artigo", nil); err == nil || chamadas != 2 {
+		t.Errorf("err = %v, chamadas = %d, quero erro depois de 2", err, chamadas)
+	}
+}

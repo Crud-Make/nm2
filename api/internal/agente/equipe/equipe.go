@@ -33,6 +33,8 @@ type Pedido struct {
 	Base string
 	// Conta é o nome da conta que pergunta, só para o modelo saber quem é "eu": não dá acesso; vazio, o pedido não o diz.
 	Conta string
+	// Lembrar grava na hora a memória que a pessoa pediu (spec 115); nil, a ferramenta não é oferecida.
+	Lembrar func(context.Context, ia.Chamada) ia.Resultado
 }
 
 // Rascunho é a tarefa que o modelo entendeu da conversa.
