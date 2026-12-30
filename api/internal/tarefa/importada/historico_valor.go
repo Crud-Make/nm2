@@ -52,14 +52,15 @@ func (n nomesDoHistorico) valor(c campoMudado, v any) string {
 	return semLeitura
 }
 
+// texto escreve o valor. O UUID digitado num campo de texto sai como está: só o campo que guarda id tem nome a pôr no lugar, e o
+// nome pode ser o de tarefa que quem pede não vê.
 func (n nomesDoHistorico) texto(c campoMudado, s string) string {
 	var id pgtype.UUID
-	ehID := id.Scan(s) == nil
-	if c.tipo == "statusId" && !ehID {
+	if c.tipo == "statusId" && id.Scan(s) != nil {
 		return s // a passagem importada traz o nome que o ClickUp deu quando a lista não tem mais o status
 	}
-	if removido := removidos[c.tipo]; removido != "" || ehID {
-		return cmp.Or(n.nome(c, s), removido, "item removido")
+	if removido := removidos[c.tipo]; removido != "" {
+		return cmp.Or(n.nome(c, s), removido)
 	}
 	if em, err := time.Parse(time.RFC3339, s); err == nil {
 		return em.In(tarefa.FusoSP).Format("02/01/2006 15:04")

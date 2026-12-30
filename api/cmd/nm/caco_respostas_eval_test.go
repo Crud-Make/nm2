@@ -66,7 +66,9 @@ func TestEvalCacoRespostasComProvedor(t *testing.T) {
 				t.Parallel()
 			} else { // sozinho e antes dos paralelos: a memória que ele grava não pode chegar às outras perguntas
 				defer gravarTeste(t, pool, `DELETE FROM caco_memorias WHERE tenant_id = $1`, pessoas[c.Quem].TenantID)
-				antes = pedirAntes(t, pool, caco, pessoas, c.Antes)
+				pastas, fechar := abrirPastas(t, pool, pessoas[c.Quem].TenantID, c.Antes)
+				defer fechar()
+				antes = pedirAntes(t, pool, caco, pessoas, c.Antes, pastas)
 			}
 			medidas[i] = medir(t, pool, caco, pessoas[c.Quem], c)
 			medidas[i].faltas = append(antes, medidas[i].faltas...)
@@ -219,8 +221,8 @@ func indexarMaterial(t *testing.T, pool *pgxpool.Pool, base *conhecimento.Servic
 	}
 }
 
-// pedirAntes manda, cada um numa conversa nova, os pedidos de lembrar que vêm antes da pergunta: têm de virar memória da pessoa, e não cartão.
-func pedirAntes(t *testing.T, pool *pgxpool.Pool, caco *orquestrador.Interno, pessoas map[string]sessao.Identidade, antes []pedidoDeAntes) (faltas []string) {
+// pedirAntes manda, cada um numa conversa nova, os pedidos de lembrar que vêm antes da pergunta: têm de virar memória da pessoa ou do cliente, e não cartão.
+func pedirAntes(t *testing.T, pool *pgxpool.Pool, caco *orquestrador.Interno, pessoas map[string]sessao.Identidade, antes []pedidoDeAntes, pastas map[string]pgtype.UUID) (faltas []string) {
 	t.Helper()
 	for _, a := range antes {
 		pergunta := perguntaGravada(t, pool, pessoas[a.Quem], a.Texto)
@@ -228,9 +230,10 @@ func pedirAntes(t *testing.T, pool *pgxpool.Pool, caco *orquestrador.Interno, pe
 			t.Fatal(err)
 		}
 		var guardou, cartao bool
-		if err := pool.QueryRow(t.Context(), `SELECT EXISTS (SELECT FROM caco_memorias WHERE tenant_id = $1 AND usuario_id = $2 AND esquecida_em IS NULL),
+		if err := pool.QueryRow(t.Context(), `SELECT EXISTS (SELECT FROM caco_memorias WHERE tenant_id = $1 AND esquecida_em IS NULL
+				AND CASE WHEN $4::uuid IS NULL THEN usuario_id = $2 ELSE cliente_id = $4 END),
 			EXISTS (SELECT FROM chat_mensagens WHERE tenant_id = $1 AND conversa_id = $3 AND proposta_id IS NOT NULL)`,
-			pergunta.TenantID, pessoas[a.Quem].UsuarioID, pergunta.Dados.ID("conversaId")).Scan(&guardou, &cartao); err != nil {
+			pergunta.TenantID, pessoas[a.Quem].UsuarioID, pergunta.Dados.ID("conversaId"), pastas[a.Cliente]).Scan(&guardou, &cartao); err != nil {
 			t.Fatal(err)
 		}
 		if !guardou || cartao {

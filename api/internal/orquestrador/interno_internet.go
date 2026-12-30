@@ -1,6 +1,7 @@
 package orquestrador
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"log/slog"
@@ -51,12 +52,22 @@ type NomesComPalavra func(ctx context.Context, tenant pgtype.UUID, palavras []st
 // TemaLimpo devolve só o assunto público do texto (spec 107, item 2), para ele poder sair do escritório; a conversa diz de
 // quem se fala. ok falso ou erro é não sair.
 func (n NomesComPalavra) TemaLimpo(ctx context.Context, tenant pgtype.UUID, texto, conversa string) (tema string, ok bool, err error) {
+	tema, recusa, err := n.TemaOuRecusa(ctx, tenant, texto, conversa)
+	return tema, err == nil && recusa == "", err
+}
+
+// TemaOuRecusa é o TemaLimpo que diz por que o texto não sai (spec 116, item 14): minutas.TemaComDado ou TemaSemAssunto.
+func (n NomesComPalavra) TemaOuRecusa(ctx context.Context, tenant pgtype.UUID, texto, conversa string) (tema, recusa string, err error) {
 	nomes, err := n(ctx, tenant, minutas.PalavrasDoTema(texto))
 	if err != nil {
-		return "", false, fmt.Errorf("nomes do escritório: %w", err)
+		return "", "", fmt.Errorf("nomes do escritório: %w", err)
 	}
-	tema, ok = minutas.TemaPublico(texto, conversa, nomes)
-	return tema, ok, nil
+	tema, ok := minutas.TemaPublico(texto, conversa, nomes)
+	if ok {
+		return tema, "", nil
+	}
+	_, recusa = minutas.LimparTema(texto, conversa, nomes)
+	return "", cmp.Or(recusa, minutas.TemaComDado), nil // barrado só pelo tamanho: o texto comprido conta o caso
 }
 
 // ComInternet liga a pesquisa na internet (spec 107); sem ela, o tema do classificador é ignorado.
@@ -82,14 +93,14 @@ type pesquisa struct {
 	fontes []ia.Citacao
 	links  []string // os do material do escritório e da conversa: ficam no corpo da resposta
 	custo  float64
-	pediu  bool // houve tema: vale a regra dos links
+	pediu  bool // houve tema ou pedido claro: vale a regra dos links
 	saiu   bool // o tema foi ao provedor
 }
 
 // pesquisarInternet começa a pesquisa em paralelo com a busca na base; a função devolvida, chamada uma vez, espera por
-// ela, que acaba sozinha no prazo. Sem tema não há banco nem modelo.
+// ela, que acaba sozinha no prazo. Sem tema nem pedido claro da pessoa não há banco nem modelo.
 func (n navegador) pesquisarInternet(ctx context.Context, p db.PedidosAgenteInterno, dominio string, e escolha, conversa []ia.Mensagem) func() pesquisa {
-	if n.nomes == nil || e.tema == "" {
+	if n.nomes == nil || e.tema == "" && !pesquisas.PedeInternet(ultimaFala(conversa)) {
 		return func() pesquisa { return pesquisa{} }
 	}
 	if dominio == dominioRegistros || dominio == dominioEnsino { // um só responde pela fotografia, o outro grava no manual
@@ -106,6 +117,9 @@ func (n navegador) pesquisarInternet(ctx context.Context, p db.PedidosAgenteInte
 
 // pesquisar limpa o tema, reserva a vez e pesquisa; tema recusado, limite ou falha voltam com o porquê.
 func (n navegador) pesquisar(ctx context.Context, p db.PedidosAgenteInterno, dominio string, e escolha, conversa []ia.Mensagem) pesquisa {
+	if e.tema == "" { // a pessoa pediu, e o classificador não achou o quê (spec 116, item 15)
+		return n.recusar(ctx, p, minutas.TemaSemAssunto, nil)
+	}
 	nomes, err := n.nomes(ctx, p.TenantID, minutas.PalavrasDoTema(e.tema))
 	if err != nil {
 		return n.recusar(ctx, p, motivoFalha, fmt.Errorf("nomes do escritório: %w", err))

@@ -47,6 +47,21 @@ type itemDeCalculo struct {
 	CriadoEm string   `json:"criadoEm"`
 	Destaque []string `json:"destaque,omitempty"`
 	Links    links    `json:"links"`
+	deQuem
+}
+
+// calculosAchados são os da lista; o alvo é o de todos, quando são de um só.
+type calculosAchados []itemDeCalculo
+
+func (cs calculosAchados) AlvoDaConsulta() (tipo, id string) {
+	for i, c := range cs {
+		t, d := c.AlvoDaConsulta()
+		if i > 0 && d != id {
+			return "", ""
+		}
+		tipo, id = t, d
+	}
+	return tipo, id
 }
 
 func (v *vez) listarCalculos(ctx context.Context, ch ia.Chamada) ia.Resultado {
@@ -70,7 +85,7 @@ func (v *vez) listarCalculos(ctx context.Context, ch ia.Chamada) ia.Resultado {
 	if err != nil {
 		return v.falhou(ctx, ch.Nome, err)
 	}
-	itens := make([]itemDeCalculo, len(cs))
+	itens := make(calculosAchados, len(cs))
 	for i, c := range cs {
 		itens[i] = v.itemDe(c)
 	}
@@ -81,7 +96,7 @@ func (v *vez) listarCalculos(ctx context.Context, ch ia.Chamada) ia.Resultado {
 func (v *vez) itemDe(c motor.Calculo) itemDeCalculo {
 	id := c.ID.String()
 	it := itemDeCalculo{ID: id, Titulo: c.Resultado.Titulo, Tipo: c.Tipo, CriadoEm: c.CriadoEm.In(fusoBrasilia).Format("02/01/2006"),
-		Links: links{linkDoArquivo(id, "pdf"), linkDoArquivo(id, "docx"), linkDoArquivo(id, "xlsx")}}
+		Links: links{linkDoArquivo(id, "pdf"), linkDoArquivo(id, "docx"), linkDoArquivo(id, "xlsx")}, deQuem: deQuem{c.ClienteID, c.ProcessoID}}
 	for _, r := range c.Resultado.Resumo {
 		if r.Destaque {
 			it.Destaque = append(it.Destaque, r.Rotulo+": "+formatar(r.Valor, r.Tipo))

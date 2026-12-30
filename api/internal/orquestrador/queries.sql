@@ -99,8 +99,8 @@ WHERE tenant_id = sqlc.arg(tenant_id) AND id = sqlc.arg(id) AND esquecida_em IS 
 RETURNING *;
 
 -- name: SubstituirCacoMemoria :execrows
--- A decisão nova (spec 108, item 7): nasce com o mesmo dono e a antiga sai das respostas, ligada a ela. Mesma regra de
--- dono da AtualizarCacoMemoria; 0 linhas = nada mudou.
+-- A decisão nova (spec 108, item 7): nasce com o mesmo dono e a antiga sai das respostas, ligada a ela; a da pessoa que agora
+-- traz cliente_id nasce dele (spec 116, item 8). Mesma regra de dono da AtualizarCacoMemoria; 0 linhas = nada mudou.
 WITH nova AS (SELECT uuidv7() AS id), antiga AS (
     UPDATE caco_memorias m SET esquecida_em = now(), substituida_por = nova.id FROM nova
     WHERE m.tenant_id = sqlc.arg(tenant_id) AND m.id = sqlc.arg(id) AND m.esquecida_em IS NULL
@@ -109,7 +109,8 @@ WITH nova AS (SELECT uuidv7() AS id), antiga AS (
     RETURNING m.tenant_id, m.substituida_por, m.usuario_id, m.cliente_id
 )
 INSERT INTO caco_memorias (tenant_id, id, usuario_id, cliente_id, tipo, texto, origem_mensagem_id)
-SELECT a.tenant_id, a.substituida_por, a.usuario_id, a.cliente_id, sqlc.arg(tipo), sqlc.arg(texto), sqlc.narg(origem_mensagem_id)
+SELECT a.tenant_id, a.substituida_por, CASE WHEN sqlc.narg(cliente_id)::uuid IS NULL THEN a.usuario_id END,
+       CASE WHEN a.usuario_id IS NULL THEN a.cliente_id ELSE sqlc.narg(cliente_id) END, sqlc.arg(tipo), sqlc.arg(texto), sqlc.narg(origem_mensagem_id)
 FROM antiga a;
 
 -- name: EsquecerCacoMemoria :execrows
@@ -243,7 +244,7 @@ VALUES (sqlc.arg(tenant_id), sqlc.narg(usuario_id), sqlc.arg(ferramenta), sqlc.a
 
 -- name: ListarConsultasAgenteInterno :many
 SELECT c.criada_em, COALESCE(u.nome, '')::text AS usuario, c.ferramenta, c.resultado, c.itens, c.fontes,
-       COALESCE(c.motivo, '')::text AS motivo, COALESCE(c.parametros #>> '{argumentos,query}', '')::text AS enviado
+       (CASE WHEN c.resultado = 'negada' THEN COALESCE(c.motivo, '') ELSE '' END)::text AS motivo, c.parametros
 FROM consultas_agente_interno c
 LEFT JOIN usuarios u ON u.tenant_id = c.tenant_id AND u.id = c.usuario_id
 WHERE c.tenant_id = sqlc.arg(tenant_id)
@@ -314,19 +315,28 @@ ON CONFLICT (tenant_id, pedido_id) DO UPDATE SET motivo = EXCLUDED.motivo
 WHERE pesquisas_web_caco.resultado = 'recusada';
 
 -- name: ListarPesquisasWeb :many
--- Spec 115, itens 11 e 12b: as mais novas do tenant, as do chat e as dos documentos juntas, para a direção. O corte em cada
--- uma é pelo índice (tenant_id, criada_em).
+-- Spec 115, itens 11 e 12b, e spec 116, item 14: as mais novas do tenant, as do chat, as dos documentos e as consultas a julgado e a
+-- lei (@ferramentas) juntas, para a direção. O corte em cada uma é pelo índice (tenant_id, criada_em). A consulta volta como o
+-- registro a guarda; quem a traduz é o pacote pesquisas.
 (SELECT 'chat'::text AS origem, c.pedido_id AS id, c.usuario_id, c.tema, '{}'::text[] AS termos, c.resultado, c.motivo, c.buscas,
-        c.enderecos, c.dur_ms, c.custo_centavos::float8 AS custo_centavos, c.criada_em
+        c.enderecos, c.dur_ms, c.custo_centavos::float8 AS custo_centavos, c.criada_em, ''::text AS ferramenta, 0::integer AS itens,
+        NULL::jsonb AS parametros
  FROM pesquisas_web_caco c
  WHERE c.tenant_id = @tenant_id
  ORDER BY c.criada_em DESC, c.pedido_id DESC
  LIMIT 100)
 UNION ALL
-(SELECT d.origem, d.id, d.usuario_id, NULL, d.termos, d.resultado, NULL, d.buscas, d.enderecos, d.dur_ms, d.custo_centavos::float8, d.criada_em
+(SELECT d.origem, d.id, d.usuario_id, NULL, d.termos, d.resultado, NULL, d.buscas, d.enderecos, d.dur_ms, d.custo_centavos::float8, d.criada_em,
+        '', 0, NULL
  FROM pesquisas_web_documentos d
  WHERE d.tenant_id = @tenant_id
  ORDER BY d.criada_em DESC, d.id DESC
+ LIMIT 100)
+UNION ALL
+(SELECT 'tribunal', t.id, t.usuario_id, NULL, '{}', t.resultado, t.motivo, 0, '{}', 0, 0, t.criada_em, t.ferramenta, t.itens, t.parametros
+ FROM consultas_agente_interno t
+ WHERE t.tenant_id = @tenant_id AND t.ferramenta = ANY(@ferramentas::text[]) AND t.resultado <> 'negada'
+ ORDER BY t.criada_em DESC, t.id DESC
  LIMIT 100)
 ORDER BY criada_em DESC, id DESC
 LIMIT 100;

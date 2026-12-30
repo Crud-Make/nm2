@@ -10,7 +10,9 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/Crud-Make/nm2/api/internal/agente/equipe"
 	"github.com/Crud-Make/nm2/api/internal/orquestrador/internal/db"
+	"github.com/Crud-Make/nm2/api/internal/orquestrador/pesquisas"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/limite"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/rota"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
@@ -28,7 +30,10 @@ type ConsultaAgenteInterno struct {
 	Itens      int32     `json:"itens"`
 	Fontes     []string  `json:"fontes"`
 	Motivo     string    `json:"motivo,omitempty"`
-	Enviado    string    `json:"enviado,omitempty"` // o tema que saiu para o tribunal (spec 115, item 12a)
+	// Só na consulta a julgado e a lei (spec 115, item 12a, e spec 116, item 14).
+	Enviado string       `json:"enviado,omitempty"`
+	DurMs   *int64       `json:"durMs,omitempty"`
+	Alvo    *equipe.Alvo `json:"alvo,omitempty"` // de quem foi, só pelo ID (spec 116, item 13)
 }
 
 // resultadosConsulta são os valores aceitos no filtro resultado.
@@ -44,8 +49,10 @@ func ListarConsultas(ctx context.Context, pool *pgxpool.Pool, tenant pgtype.UUID
 	}
 	cs := make([]ConsultaAgenteInterno, 0, len(rs))
 	for _, r := range rs {
-		cs = append(cs, ConsultaAgenteInterno{CriadaEm: r.CriadaEm.Time, Usuario: r.Usuario, Ferramenta: r.Ferramenta,
-			Resultado: r.Resultado, Itens: r.Itens, Fontes: r.Fontes, Motivo: r.Motivo, Enviado: r.Enviado})
+		envio, alvo := equipe.LerParametros(r.Parametros)
+		_, enviado := pesquisas.OQueSaiu(r.Ferramenta, envio)
+		cs = append(cs, ConsultaAgenteInterno{CriadaEm: r.CriadaEm.Time, Usuario: r.Usuario, Ferramenta: r.Ferramenta, Resultado: r.Resultado,
+			Itens: r.Itens, Fontes: r.Fontes, Motivo: r.Motivo, Enviado: enviado, DurMs: envio.DurMs, Alvo: alvo})
 	}
 	return cs, nil
 }

@@ -1,6 +1,7 @@
 package jurisprudencia
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -10,6 +11,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
 
@@ -23,6 +25,8 @@ type chamada struct {
 	nome string
 	args map[string]any
 }
+
+const demoraDaVazia = 20 * time.Millisecond
 
 // falso é o servidor do mcp-brasil que guarda o que recebeu, atrás da limpeza de verdade com uma cliente cadastrada.
 func falso(t *testing.T, chamadas *[]chamada) *Consulta {
@@ -43,6 +47,7 @@ func falso(t *testing.T, chamadas *[]chamada) *Consulta {
 			*chamadas = append(*chamadas, chamada{m.Params.Name, m.Params.Arguments})
 			texto := "REsp 1 - ementa"
 			if q, _ := m.Params.Arguments["query"].(string); strings.Contains(q, "tema vazio") {
+				time.Sleep(demoraDaVazia)
 				texto = "Nenhum acórdão do STJ encontrado para '" + q + "'."
 			}
 			_, _ = fmt.Fprintf(w, `{"jsonrpc":"2.0","id":1,"result":{"content":[{"type":"text","text":%q}]}}`, texto)
@@ -51,9 +56,13 @@ func falso(t *testing.T, chamadas *[]chamada) *Consulta {
 		}
 	}))
 	t.Cleanup(s.Close)
-	return NovaConsulta(mcp.Novo(s.URL, s.Client()), func(_ context.Context, _ pgtype.UUID, texto, conversa string) (string, bool, error) {
-		tema, ok := minutas.TemaPublico(texto, conversa, []string{"Marta Quixabeira Teles"})
-		return tema, ok, nil
+	return NovaConsulta(mcp.Novo(s.URL, s.Client()), func(_ context.Context, _ pgtype.UUID, texto, conversa string) (string, string, error) {
+		nomes := []string{"Marta Quixabeira Teles"}
+		if tema, ok := minutas.TemaPublico(texto, conversa, nomes); ok {
+			return tema, "", nil
+		}
+		_, recusa := minutas.LimparTema(texto, conversa, nomes)
+		return "", cmp.Or(recusa, minutas.TemaComDado), nil
 	})
 }
 
@@ -100,7 +109,8 @@ func TestConsulta_SoOTemaSai(t *testing.T) {
 	}
 }
 
-// Spec 115, item 12a: o registro guarda o que saiu, igual ao que o servidor recebeu, uma linha por consulta; na recusa, nenhum texto.
+// Spec 115, item 12a, e spec 116, item 14: o registro guarda o que saiu, igual ao que o servidor recebeu, e quanto levou, uma linha por
+// consulta; a que voltou vazia não é erro, e a recusada diz só o motivo.
 func TestConsulta_RegistraOQueSaiu(t *testing.T) {
 	var ch []chamada
 	var regs []equipe.Registro
@@ -117,28 +127,56 @@ func TestConsulta_RegistraOQueSaiu(t *testing.T) {
 		t.Fatalf("registros = %+v, chamadas = %v", regs, ch)
 	}
 	for i, r := range regs {
-		var saiu struct {
-			Ferramenta string
-			Argumentos map[string]any
+		saiu, _ := equipe.LerParametros(r.Parametros)
+		if saiu.Ferramenta != ch[i].nome || !maps.Equal(saiu.Argumentos, ch[i].args) || saiu.DurMs == nil {
+			t.Errorf("registro %d = %s, o servidor recebeu %v", i, r.Parametros, ch[i])
 		}
-		if err := json.Unmarshal(r.Parametros, &saiu); err != nil || saiu.Ferramenta != ch[i].nome || !maps.Equal(saiu.Argumentos, ch[i].args) {
-			t.Errorf("registro %d = %s (%v), o servidor recebeu %v", i, r.Parametros, err, ch[i])
+		vazia, itens := i == 2, 1
+		if vazia {
+			itens = 0
+		}
+		if r.Resultado != equipe.ResultadoOk || r.Itens != itens || saiu.Vazia != vazia || vazia && *saiu.DurMs < demoraDaVazia.Milliseconds() {
+			t.Errorf("registro %d = %+v, %s", i, r, r.Parametros)
 		}
 	}
-	if regs[0].Resultado != equipe.ResultadoOk || regs[0].Itens != 1 || regs[2].Resultado != equipe.ResultadoErro || ch[1].args["query"] != "horas extras" {
-		t.Errorf("registros = %+v, chamadas = %v", regs, ch)
+	if ch[1].args["query"] != "horas extras" {
+		t.Errorf("chamadas = %v", ch)
 	}
 
 	regs = nil
 	_, _ = c.Trechos(ctx, pgtype.UUID{}, "precedente da Marta Quixabeira Teles", "")
 	ferramenta("Marta Quixabeira Teles")
-	if len(regs) != 2 || len(ch) != 3 {
+	ferramenta("sobre o caso")
+	motivos := []string{minutas.TemaComDado, minutas.TemaComDado, minutas.TemaSemAssunto}
+	if len(regs) != len(motivos) || len(ch) != 3 {
 		t.Fatalf("recusas = %+v, chamadas = %v", regs, ch)
 	}
-	for _, r := range regs {
-		if r.Resultado != equipe.ResultadoRecusada || r.Parametros != nil || r.Itens != 0 || strings.Contains(fmt.Sprintf("%+v", r), "Quixabeira") {
-			t.Errorf("recusa registrada = %+v", r)
+	for i, r := range regs {
+		if r.Resultado != equipe.ResultadoRecusada || r.Motivo != motivos[i] || r.Parametros != nil || r.Itens != 0 || strings.Contains(fmt.Sprintf("%+v", r), "Quixabeira") {
+			t.Errorf("recusa registrada = %+v, quer o motivo %s", r, motivos[i])
 		}
+	}
+}
+
+// Onde e o quê a direção lê de cada consulta, com os nomes que as ferramentas têm no servidor.
+func TestParaADirecao(t *testing.T) {
+	for _, c := range []struct{ nome, entrada, onde, tema string }{
+		{buscarJuris.Nome, `{"tribunal":"stj","query":"atraso voo","tamanho":5}`, "acórdãos do STJ", "atraso voo"},
+		{buscarJuris.Nome, `{"tribunal":"stf","query":"direito esquecimento"}`, "acórdãos do STF", "direito esquecimento"},
+		{buscarJuris.Nome, `{"tribunal":"tst","query":"horas extras"}`, "acórdãos do TST", "horas extras"},
+		{buscarSumulas.Nome, `{"query":"horas itinere"}`, "súmulas", "horas itinere"},
+		{buscarRG.Nome, `{"tema":1234}`, "repercussão geral do STF", "tema 1234"},
+		{buscarInfo.Nome, `{"tribunal":"stf","query":"icms"}`, "informativos", "icms"},
+	} {
+		var args map[string]any
+		_ = json.Unmarshal([]byte(c.entrada), &args)
+		noServidor, ok := noServidor(c.nome, args)
+		if onde, tema := ParaADirecao(c.nome, equipe.Envio{Ferramenta: noServidor, Argumentos: args}); !ok || onde != c.onde || tema != c.tema {
+			t.Errorf("%s %s: %q, %q", c.nome, c.entrada, onde, tema)
+		}
+	}
+	if onde, tema := ParaADirecao(buscarJuris.Nome, equipe.Envio{}); onde != "acórdãos" || tema != "" { // a recusada não tem o que saiu
+		t.Errorf("recusada: %q, %q", onde, tema)
 	}
 }
 
@@ -152,16 +190,16 @@ func TestConsulta_RegistraAFalhaEAEncerrada(t *testing.T) {
 	_, _ = c.Trechos(ctx, pgtype.UUID{}, "jurisprudência sobre atraso de voo", "")
 	cancelar()
 	_, _ = c.Trechos(ctx, pgtype.UUID{}, "jurisprudência sobre atraso de voo", "")
-	c.limpar = func(ctx context.Context, _ pgtype.UUID, _, _ string) (string, bool, error) {
-		return "", false, ctx.Err()
+	c.limpar = func(ctx context.Context, _ pgtype.UUID, _, _ string) (string, string, error) {
+		return "", "", ctx.Err()
 	}
 	_, _ = c.Trechos(ctx, pgtype.UUID{}, "jurisprudência sobre atraso de voo", "") // encerrada antes de sair: nada a registrar
 	if len(regs) != 2 || regs[0].Resultado != equipe.ResultadoErro || regs[1].Resultado != equipe.ResultadoOk || regs[1].Itens != 0 {
 		t.Fatalf("registros = %+v", regs)
 	}
 	for _, r := range regs {
-		if !strings.Contains(string(r.Parametros), `"query":"atraso voo"`) {
-			t.Errorf("registro sem o tema: %+v", r)
+		if saiu, _ := equipe.LerParametros(r.Parametros); saiu.Argumentos["query"] != "atraso voo" || saiu.DurMs == nil || saiu.Vazia {
+			t.Errorf("registro sem o tema ou o tempo, ou dado como vazia: %s", r.Parametros)
 		}
 	}
 }
@@ -170,8 +208,8 @@ func TestConsulta_RegistraAFalhaEAEncerrada(t *testing.T) {
 func TestConsulta_SemOsNomesNaoSai(t *testing.T) {
 	var ch []chamada
 	c := falso(t, &ch)
-	c.limpar = func(context.Context, pgtype.UUID, string, string) (string, bool, error) {
-		return "", false, errors.New("fora")
+	c.limpar = func(context.Context, pgtype.UUID, string, string) (string, string, error) {
+		return "", "", errors.New("fora")
 	}
 	_, err := c.Trechos(t.Context(), pgtype.UUID{}, "jurisprudência sobre atraso de voo", "")
 	r := c.executar(t.Context(), equipe.Pedido{}, ia.Chamada{Nome: buscarSumulas.Nome, Entrada: json.RawMessage(`{"query":"atraso de voo"}`)})

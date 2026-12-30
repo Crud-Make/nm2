@@ -143,7 +143,7 @@ func TestExecutar_NormaCompostaETentadaMaisUmaVez(t *testing.T) {
 	for _, c := range casos {
 		t.Run(c.enviada, func(t *testing.T) {
 			var chamadas []string
-			r := Executar(t.Context(), queEntende(t, &chamadas, aceitas...), equipe.Pedido{},
+			r := New(queEntende(t, &chamadas, aceitas...), nil).executar(t.Context(), equipe.Pedido{},
 				ia.Chamada{Nome: c.ferramenta, Entrada: json.RawMessage(fmt.Sprintf(`{%q:%q}`, c.campo, c.enviada))})
 			if r.Erro != c.erro || !slices.Equal(chamadas, c.chamadas) {
 				t.Errorf("resultado = %+v, chamadas = %q, quero %q", r, chamadas, c.chamadas)
@@ -158,13 +158,13 @@ func TestExecutar_NormaCompostaETentadaMaisUmaVez(t *testing.T) {
 func TestExecutar_MotivoDoServidorChegaAoModeloERedeNao(t *testing.T) {
 	var chamadas []string
 	artigo := ia.Chamada{Nome: "ler_artigo", Entrada: json.RawMessage(`{"norma":"CPC","artigo":"9999"}`)}
-	r := Executar(t.Context(), queEntende(t, &chamadas, "CPC"), equipe.Pedido{}, artigo)
+	r := New(queEntende(t, &chamadas, "CPC"), nil).executar(t.Context(), equipe.Pedido{}, artigo)
 	if !r.Erro || !strings.Contains(r.Conteudo, "Art. 9999 não encontrado. Sugestões: Art. 999.") || len(chamadas) != 1 {
 		t.Errorf("artigo que não existe = %+v, chamadas = %q", r, chamadas)
 	}
 	fora := httptest.NewServer(http.NotFoundHandler())
 	fora.Close()
-	if r = Executar(t.Context(), mcp.Novo(fora.URL, nil), equipe.Pedido{}, artigo); !r.Erro || r.Conteudo != "Não consegui consultar a legislação agora; diga isso à pessoa." {
+	if r = New(mcp.Novo(fora.URL, nil), nil).executar(t.Context(), equipe.Pedido{}, artigo); !r.Erro || r.Conteudo != "Não consegui consultar a legislação agora; diga isso à pessoa." {
 		t.Errorf("servidor fora = %+v", r)
 	}
 }
@@ -175,7 +175,7 @@ func TestExecutar_ConsultadoNaoVaiAoLog(t *testing.T) {
 	antes := slog.Default()
 	slog.SetDefault(slog.New(slog.NewTextHandler(&log, nil)))
 	t.Cleanup(func() { slog.SetDefault(antes) })
-	r := Executar(t.Context(), queEntende(t, new([]string)), equipe.Pedido{},
+	r := New(queEntende(t, new([]string)), nil).executar(t.Context(), equipe.Pedido{},
 		ia.Chamada{Nome: "buscar_lei", Entrada: json.RawMessage(`{"referencia":"pensão de Fulana Fictícia"}`)})
 	if !r.Erro || !strings.Contains(r.Conteudo, "Não entendi a referência 'pensão de Fulana Fictícia'") {
 		t.Errorf("o motivo não chegou ao modelo: %+v", r)

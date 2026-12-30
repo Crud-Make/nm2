@@ -5,7 +5,9 @@ package jurisprudencia
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"regexp"
+	"strings"
 
 	"github.com/Crud-Make/nm2/api/internal/agente/equipe"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
@@ -61,6 +63,9 @@ func (a *Agente) ResponderEquipe(ctx context.Context, p equipe.Pedido) (equipe.R
 	})
 }
 
+// doTribunal mais "stf", "stj" ou "tst" é a ferramenta dos acórdãos no mcp-brasil.
+const doTribunal = "jurisprudencia_buscar_jurisprudencia_"
+
 // noServidor dá o nome da ferramenta no mcp-brasil (as ferramentas da feature vêm com o prefixo "jurisprudencia_").
 func noServidor(nome string, args map[string]any) (string, bool) {
 	switch nome {
@@ -70,11 +75,37 @@ func noServidor(nome string, args map[string]any) (string, bool) {
 		if t != "stf" && t != "stj" && t != "tst" {
 			return "", false
 		}
-		return "jurisprudencia_buscar_jurisprudencia_" + t, true
+		return doTribunal + t, true
 	case buscarSumulas.Nome, buscarRG.Nome, buscarInfo.Nome:
 		return "jurisprudencia_" + nome, true
 	}
 	return "", false
+}
+
+// ParaADirecao diz onde a consulta registrada procurou e o quê, como saiu (spec 116, item 14); ferramenta é a do Caco e e, vazio na
+// que não saiu.
+func ParaADirecao(ferramenta string, e equipe.Envio) (onde, tema string) {
+	onde = "acórdãos"
+	switch ferramenta {
+	case buscarSumulas.Nome:
+		onde = "súmulas"
+	case buscarRG.Nome:
+		onde = "repercussão geral do STF"
+	case buscarInfo.Nome:
+		onde = "informativos"
+	default:
+		if _, t, ok := strings.Cut(e.Ferramenta, doTribunal); ok {
+			onde += " do " + strings.ToUpper(t)
+		}
+	}
+	var saiu []string
+	if q, _ := e.Argumentos["query"].(string); q != "" {
+		saiu = append(saiu, q)
+	}
+	if n, ok := e.Argumentos["tema"].(float64); ok { // a busca pelo número
+		saiu = append(saiu, fmt.Sprintf("tema %.0f", n))
+	}
+	return onde, strings.Join(saiu, ", ")
 }
 
 // PedePrecedente diz se a pergunta pede como os tribunais decidem (gatilho do RAG híbrido).

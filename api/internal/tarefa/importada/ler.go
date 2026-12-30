@@ -66,7 +66,8 @@ type tarefaNoNM struct {
 	AnexosAntigosDeFora       int              `json:"anexosAntigosDeFora,omitempty"`
 	Historico                 []mudancaNoNM    `json:"historico"`
 	HistoricoAntigoDeFora     int              `json:"historicoAntigoDeFora,omitempty"`
-	id                        pgtype.UUID
+	demandaNoNM
+	id pgtype.UUID
 }
 
 // Ler junta a tarefa do NM e o texto do acervo pelo ID do ClickUp ou, se for UUID, pelo da tarefa no NM; sem nenhum dos
@@ -156,7 +157,7 @@ func tarefasNoNM(ctx context.Context, pool *pgxpool.Pool, quem sessao.Identidade
 		t := tarefaNoNM{Origem: origensNoNM[l.Caminho], Titulo: l.Titulo, Status: l.Status, Prioridade: l.Prioridade,
 			Prazo: tarefa.Instante(l.Prazo), Espaco: l.Espaco, Pasta: l.Pasta, Lista: l.Lista, Responsaveis: l.Responsaveis,
 			Descricao: textoDaDescricao(l.DescricaoRica), id: l.ID}
-		if err := completarTarefaNoNM(ctx, pool, quem, &t); err != nil {
+		if err := completarTarefaNoNM(ctx, &leitor{pool, quem, travados, cotaDeTexto{cotaPorParte}}, &t); err != nil {
 			return nil, err
 		}
 		visiveis = append(visiveis, t)
@@ -164,14 +165,13 @@ func tarefasNoNM(ctx context.Context, pool *pgxpool.Pool, quem sessao.Identidade
 	return visiveis, nil
 }
 
-// completarTarefaNoNM mascara o texto e põe o link, os comentários, os anexos e o histórico, nessa prioridade na cota.
-func completarTarefaNoNM(ctx context.Context, pool *pgxpool.Pool, quem sessao.Identidade, t *tarefaNoNM) error {
+// completarTarefaNoNM mascara o texto e põe o link, a descrição e o resto da demanda, nessa prioridade na cota.
+func completarTarefaNoNM(ctx context.Context, l *leitor, t *tarefaNoNM) error {
 	m := conhecimento.MascararCredenciais
 	t.Link = linkDaTarefa(t.id.String())
 	t.Titulo, t.Status, t.Espaco, t.Pasta, t.Lista = m(t.Titulo), m(t.Status), m(t.Espaco), m(t.Pasta), m(t.Lista)
-	cota := cotaDeTexto{resta: cotaPorParte}
-	t.Descricao, t.DescricaoCaracteresDeFora = cota.caber(m(t.Descricao))
-	return lerItens(ctx, pool, quem, t, &cota)
+	t.Descricao, t.DescricaoCaracteresDeFora = l.cota.caber(m(t.Descricao))
+	return l.demanda(ctx, t)
 }
 
 // textoDaDescricao lê descricao_rica: os blocos da 055-B ({"blocos":[{"texto":...}]}) ou um texto JSON; outro formato

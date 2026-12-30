@@ -70,7 +70,7 @@ func (r *rodada) chamarNaPasta(ctx context.Context, c ia.Chamada, id pgtype.UUID
 		return r.editarCampo(ctx, c, id, e)
 	case BuscarAcervoParaPasta.Nome:
 		fontes, temMais, err := r.porta.BuscarAcervo(ctx, r.quem, id, e.Q)
-		return r.devolverLido(ctx, c, "acervo", map[string]any{"arquivos": fontes, "temMais": temMais}, err, "Não consegui buscar no acervo agora.")
+		return r.devolverLido(ctx, c, "acervo", acervoDaPasta{fontes, temMais, id}, err, "Não consegui buscar no acervo agora.")
 	case VincularAcervoAPasta.Nome:
 		return r.vincularAcervo(ctx, c, id, e)
 	case RegistrarPendencia.Nome:

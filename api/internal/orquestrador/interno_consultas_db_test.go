@@ -9,11 +9,20 @@ import (
 	"testing"
 
 	"github.com/Crud-Make/nm2/api/internal/agente/equipe"
+	"github.com/Crud-Make/nm2/api/internal/minutas"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 )
 
-// agenteQueConsulta executa uma ferramenta que devolve dois trechos, uma que falha e uma que saiu ao tribunal, como um agente de domínio.
+// agenteQueConsulta executa, como um agente de domínio, uma ferramenta que devolve dois trechos, uma que falha, a leitura de um cliente,
+// a tarefa que a pessoa não vê e as consultas a tribunal: a gravada antes da spec 116, a do tema pelo número e a recusada.
 type agenteQueConsulta struct{}
+
+// historicoDaRosa é o resultado que sabe de qual cliente é.
+type historicoDaRosa struct{ Nome, Conta string }
+
+const idDaRosa = "0190f000-0000-7000-8000-0000000000a7"
+
+func (historicoDaRosa) AlvoDaConsulta() (tipo, id string) { return equipe.AlvoCliente, idDaRosa }
 
 type trechoDeTeste struct{ Fonte string }
 
@@ -24,6 +33,11 @@ func (agenteQueConsulta) ResponderEquipe(ctx context.Context, p equipe.Pedido) (
 	equipe.Devolver(ctx, "estado_drive", p.Quem.TenantID, nil, errors.New("fora"), "frase")
 	equipe.Anotar(ctx, equipe.Registro{Ferramenta: "buscar_jurisprudencia", Resultado: equipe.ResultadoOk, Itens: 1,
 		Parametros: json.RawMessage(`{"ferramenta": "stf", "argumentos": {"query": "revisão da vida toda", "tamanho": 5}}`)})
+	equipe.Devolver(ctx, "ver_historico_do_cliente", p.Quem.TenantID, historicoDaRosa{"Rosa Quixaba", p.Mensagens[0].Texto}, nil, "")
+	equipe.NegarAlvo(ctx, "ver_tarefa_clickup", equipe.AlvoTarefa, "86adx58y4")
+	equipe.AnotarEnvio(ctx, "buscar_repercussao_geral", equipe.Envio{Ferramenta: "jurisprudencia_buscar_repercussao_geral",
+		Argumentos: map[string]any{"tema": 1234}, DurMs: new(int64(820))}, nil)
+	equipe.Anotar(ctx, equipe.Registro{Ferramenta: "buscar_sumulas", Resultado: equipe.ResultadoRecusada, Motivo: minutas.TemaComDado})
 	return equipe.Resposta{Texto: "ok"}, nil
 }
 
@@ -82,13 +96,17 @@ func TestInterno_RegistraConsultasESoAdminDoTenantVe(t *testing.T) {
 		t.Fatalf("outro tenant: %d %+v, quer 200 vazio", c, itens)
 	}
 	conferirConsultas(t, h)
+	// só o ID: nem o nome de quem foi consultado nem a pergunta chegam à linha gravada (spec 116, item 13)
+	if n := a.contar(t, `SELECT count(*) FROM consultas_agente_interno c WHERE tenant_id = $1 AND (c::text ILIKE '%quixaba%' OR c::text ILIKE '%recebi%')`, e.tenant); n != 0 {
+		t.Errorf("%d consultas com o nome ou a pergunta", n)
+	}
 }
 
 func conferirConsultas(t *testing.T, h http.HandlerFunc) {
 	t.Helper()
 	c, itens := listarConsultas(t, h, "admin", "")
-	if c != http.StatusOK || len(itens) != 3 {
-		t.Fatalf("admin: %d %+v, quer 3 consultas", c, itens)
+	if c != http.StatusOK || len(itens) != 7 {
+		t.Fatalf("admin: %d %+v, quer 7 consultas", c, itens)
 	}
 	porFerramenta := map[string]ConsultaAgenteInterno{}
 	for _, i := range itens {
@@ -101,10 +119,31 @@ func conferirConsultas(t *testing.T, h http.HandlerFunc) {
 	if falha.Resultado != "erro" || falha.Itens != 0 || falha.Fontes == nil {
 		t.Fatalf("consulta com erro gravada errada: %+v", falha)
 	}
-	if e := porFerramenta["buscar_jurisprudencia"].Enviado; e != "revisão da vida toda" { // spec 115, item 12a
-		t.Fatalf("enviado ao tribunal: %q", e)
+	if j := porFerramenta["buscar_jurisprudencia"]; j.Enviado != "revisão da vida toda" || j.DurMs != nil || j.Alvo != nil { // spec 115, item 12a
+		t.Errorf("enviado ao tribunal: %+v", j)
 	}
+	conferirAlvoETempo(t, porFerramenta)
 	if c, itens := listarConsultas(t, h, "admin", "?limite=1"); c != http.StatusOK || len(itens) != 1 {
 		t.Fatalf("limite 1: %d %d itens", c, len(itens))
+	}
+}
+
+// Spec 116, itens 13 e 14: de quem foi a consulta, também a negada, e o tempo e o número do tema na que foi ao tribunal.
+func conferirAlvoETempo(t *testing.T, porFerramenta map[string]ConsultaAgenteInterno) {
+	t.Helper()
+	for ferramenta, quer := range map[string]equipe.Alvo{"ver_historico_do_cliente": {Tipo: "cliente", ID: idDaRosa}, "ver_tarefa_clickup": {Tipo: "tarefa", ID: "86adx58y4"}} {
+		if c := porFerramenta[ferramenta]; c.Alvo == nil || *c.Alvo != quer || c.DurMs != nil || c.Enviado != "" {
+			t.Errorf("%s: %+v, quer o alvo %+v", ferramenta, c, quer)
+		}
+	}
+	if n := porFerramenta["ver_tarefa_clickup"]; n.Resultado != equipe.ResultadoNegada || n.Motivo != equipe.MotivoSemAcesso {
+		t.Errorf("negada = %+v", n)
+	}
+	if rg := porFerramenta["buscar_repercussao_geral"]; rg.Enviado != "tema 1234" || rg.DurMs == nil || *rg.DurMs != 820 || rg.Itens != 1 {
+		t.Errorf("a busca pelo número = %+v", rg)
+	}
+	// o motivo daqui é só o da negada; o porquê da recusa está na lista de pesquisas da direção
+	if r := porFerramenta["buscar_sumulas"]; r.Resultado != equipe.ResultadoRecusada || r.Motivo != "" || r.Enviado != "" {
+		t.Errorf("recusada = %+v", r)
 	}
 }

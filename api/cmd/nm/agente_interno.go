@@ -57,7 +57,12 @@ func montarInterno(cfg config.Config, pool *pgxpool.Pool, m modulos) *orquestrad
 
 func pessoasDoCaco(pool *pgxpool.Pool) orquestrador.Pessoas {
 	usuarios := usuario.New(pool)
-	return orquestrador.Pessoas{Identidade: usuarios.Identidade, Donos: tarefa.Donos{Nomes: usuarios.Nomes}}
+	return orquestrador.Pessoas{Identidade: usuarios.Identidade, Donos: tarefa.Donos{Nomes: usuarios.Nomes}, Equipe: nomesDaEquipe}
+}
+
+// nomesDaEquipe é o módulo usuario dizendo quem é da equipe, para o nome dela não passar por cliente (spec 116, item 6).
+func nomesDaEquipe(ctx context.Context, b controladoria.Banco, tenant pgtype.UUID, palavras []string) ([]string, error) {
+	return usuario.NomesDeUsuariosComPalavra(ctx, b, tenant, palavras)
 }
 
 // agentesDoCaco monta os agentes de cada área; os de leis e de jurisprudência só entram com o servidor deles ligado.
@@ -82,9 +87,9 @@ func agentesDoCaco(cfg config.Config, pool *pgxpool.Pool, m modulos) orquestrado
 		Controladoria: agctl.New(portaControladoria{pool, midiasDoCaco(cfg, pool), m.base}, m.modelo).ComDatajud(novoDatajud(cfg)),
 	}
 	if a := leis.New(leisMCP, m.modelo); a != nil {
-		agentes.Leis = a
+		agentes.Leis = a.ComTarja(semDadoNoRegistro(pool))
 	}
-	if a := jurisprudencia.New(jurisprudencia.NovaConsulta(jurisMCP, nomesDoEscritorio(pool).TemaLimpo), m.modelo); a != nil {
+	if a := jurisprudencia.New(jurisprudencia.NovaConsulta(jurisMCP, nomesDoEscritorio(pool).TemaOuRecusa), m.modelo); a != nil {
 		agentes.Jurisprudencia = a
 	}
 	if h, err := moduloHistorico(cfg, pool, m.base); err == nil { // spec 094: só responde com a chave ligada
@@ -183,7 +188,7 @@ func abrirGmail(cfg config.Config, pool *pgxpool.Pool) email.Abrir {
 // buscaHibrida é o RAG do acervo (spec 080): a base do escritório e, em paralelo, a lei oficial do leis-mcp e a
 // jurisprudência do mcp-brasil quando a pergunta pede precedente (spec 082).
 func buscaHibrida(pool *pgxpool.Pool, m modulos, leisMCP, jurisMCP *mcpleis.Cliente, naBase buscarNaBase) acervo.Buscar {
-	consulta := jurisprudencia.NovaConsulta(jurisMCP, nomesDoEscritorio(pool).TemaLimpo)
+	consulta := jurisprudencia.NovaConsulta(jurisMCP, nomesDoEscritorio(pool).TemaOuRecusa)
 	return func(ctx context.Context, t, pasta pgtype.UUID, cliente, pergunta string) ([]acervo.Trecho, error) {
 		citado := acharCitado(ctx, pool, t, pasta, cliente, pergunta)
 		lei := make(chan []string, 1) // RAG híbrido (spec 080): a lei oficial em paralelo com o acervo

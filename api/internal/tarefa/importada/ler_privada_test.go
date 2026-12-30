@@ -16,7 +16,7 @@ import (
 func TestVerTarefa_EspacoPrivado(t *testing.T) {
 	pool := testebanco.Pool(t)
 	tenant, ana := importadateste.EscritorioDoClickUp(t, pool)
-	importadateste.TarefaImportada(t, pool, tenant, ana, "86adx58y4")
+	id := importadateste.TarefaImportada(t, pool, tenant, ana, "86adx58y4")
 	membro, fora := importadateste.Atendente(t, pool, tenant), importadateste.Atendente(t, pool, tenant)
 	outro, _ := importadateste.EscritorioDoClickUp(t, pool)
 	if v, err := Ler(t.Context(), pool, fora, "86adx58y4"); err != nil || len(v.NoNM) != 1 {
@@ -38,15 +38,21 @@ func TestVerTarefa_EspacoPrivado(t *testing.T) {
 	}
 	for _, c := range casos {
 		v, err := Ler(t.Context(), pool, c.quem, "86adx58y4")
-		if c.ve && (err != nil || len(v.NoNM) != 1) || !c.ve && !errors.Is(err, acervo.ErrTarefaNaoEncontrada) {
+		if c.ve && (err != nil || len(v.NoNM) != 1 || alvoDe(v) != "tarefa "+id.String()) || !c.ve && !errors.Is(err, acervo.ErrTarefaNaoEncontrada) {
 			t.Errorf("%s: %+v, %v", c.nome, v, err)
 		}
 	}
 	importadateste.FonteComTrechos(t, pool, tenant, ana, "Drive · 006.md", "", "86adx58y4", "[Tarefa 86adx58y4] CNIS\n#### CNIS\nPedir.")
 	v, err := Ler(t.Context(), pool, fora, "86adx58y4")
-	if err != nil || len(v.NoNM) != 0 || len(v.NoAcervo) != 1 || v.NoAcervo[0].Registro == nil || len(v.Avisos) != 1 {
+	if err != nil || len(v.NoNM) != 0 || len(v.NoAcervo) != 1 || v.NoAcervo[0].Registro == nil || len(v.Avisos) != 1 || alvoDe(v) != "tarefa 86adx58y4" {
 		t.Errorf("com texto no acervo, o de fora leu %+v, %v; quer só o acervo", v, err)
 	}
+}
+
+// alvoDe é o que o registro do Caco guarda da leitura (spec 116, item 13): o ID do NM ou, sem a tarefa nele, o do ClickUp.
+func alvoDe(v PorID) string {
+	tipo, id := v.AlvoDaConsulta()
+	return tipo + " " + id
 }
 
 // A tarefa sem lista (importada pelo Markdown, sem mapa) não tem espaço e continua à vista de todo o escritório.

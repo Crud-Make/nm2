@@ -11,6 +11,7 @@ import (
 
 	"github.com/Crud-Make/nm2/api/internal/agente/acervo"
 	"github.com/Crud-Make/nm2/api/internal/agente/jurisprudencia"
+	"github.com/Crud-Make/nm2/api/internal/agente/leis"
 	"github.com/Crud-Make/nm2/api/internal/contato"
 	"github.com/Crud-Make/nm2/api/internal/controladoria"
 	"github.com/Crud-Make/nm2/api/internal/minutas"
@@ -51,6 +52,20 @@ func tarjaDaPergunta(pool *pgxpool.Pool) producao.TarjaDaPergunta {
 	nomes := minutas.NomesComPalavra(nomesDoEscritorio(pool))
 	return func(ctx context.Context, tenant pgtype.UUID, textos ...string) producao.Tarjador {
 		return minutas.TarjaDaPergunta(ctx, nomes, tenant, textos...)
+	}
+}
+
+// semDadoNoRegistro é o que o modelo escreveu na consulta à lei como a direção o lê, com "[nome]" onde havia alguém do escritório (spec
+// 116, item 14). Sem conseguir ler os nomes, o texto não fica.
+func semDadoNoRegistro(pool *pgxpool.Pool) leis.Tarjar {
+	nomes := nomesDoEscritorio(pool)
+	return func(ctx context.Context, tenant pgtype.UUID, texto string) string {
+		achados, err := nomes(ctx, tenant, minutas.PalavrasDoTema(texto))
+		if err != nil {
+			slog.WarnContext(ctx, "consulta à lei: texto fora do registro, nomes do escritório não lidos", "tenant_id", tenant.String(), "erro", err)
+			return minutas.TermoComDado
+		}
+		return minutas.TermoDoRegistro(texto, achados)
 	}
 }
 

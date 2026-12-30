@@ -28,7 +28,7 @@ type Registro struct {
 	// Rastreio da consulta estruturada (spec 094, cenário 29); vazio em quem não preenche.
 	Origem       string          // "caco" ou "http"; vazio grava "caco"
 	FotografiaID pgtype.UUID     // fotografia consultada
-	Parametros   json.RawMessage // filtros normalizados, só ids e valores do arquivo; na jurisprudência, o que saiu (spec 115, item 12a)
+	Parametros   json.RawMessage // filtros normalizados, só ids e valores do arquivo; fora da consulta estruturada, os de parametros.go
 	Base         string          // historico ou atual
 	Total        *int            // total devolvido pela ferramenta
 	Assinatura   string          // sha256 hex da resposta
@@ -49,8 +49,8 @@ func ComRegistro(ctx context.Context, r Registrador) context.Context {
 	return context.WithValue(ctx, chaveRegistro{}, r)
 }
 
-// Registrar anota a ferramenta executada com o que voltou: itens é o tamanho da lista (1 para um valor só) e fontes
-// os nomes distintos dos itens com fonte.
+// Registrar anota a ferramenta executada com o que voltou: itens é o tamanho da lista (1 para um valor só), fontes
+// os nomes distintos dos itens com fonte e, no resultado de um só, o alvo.
 func Registrar(ctx context.Context, ferramenta string, v any, err error) {
 	if err != nil {
 		anotar(ctx, Registro{Ferramenta: ferramenta, Resultado: ResultadoErro})
@@ -75,6 +75,9 @@ func anotar(ctx context.Context, r Registro) {
 
 func registroOk(ferramenta string, v any) Registro {
 	r := Registro{Ferramenta: ferramenta, Resultado: ResultadoOk, Itens: 1, Fontes: []string{}}
+	if a, ok := v.(ComAlvo); ok {
+		r.Parametros = soOAlvo(a.AlvoDaConsulta())
+	}
 	lista := reflect.ValueOf(v)
 	if lista.Kind() != reflect.Slice {
 		return r
@@ -104,6 +107,11 @@ func Negar(ctx context.Context, ferramenta, motivo string, fontes []string) {
 		fontes = []string{}
 	}
 	anotar(ctx, Registro{Ferramenta: ferramenta, Resultado: ResultadoNegada, Motivo: motivo, Fontes: fontes})
+}
+
+// NegarAlvo é o Negar por falta de acesso a um cliente, processo ou tarefa que se sabe qual é.
+func NegarAlvo(ctx context.Context, ferramenta, tipo, id string) {
+	anotar(ctx, Registro{Ferramenta: ferramenta, Resultado: ResultadoNegada, Motivo: MotivoSemAcesso, Fontes: []string{}, Parametros: soOAlvo(tipo, id)})
 }
 
 // NegarOrdem anota a ordem para a IA achada no texto que a ferramenta leu e deixa o resto da pergunta só para ler: o modelo

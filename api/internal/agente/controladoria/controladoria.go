@@ -55,6 +55,14 @@ type Achado struct {
 	Parecidas  []Pasta `json:"parecidas,omitempty"`
 }
 
+// AlvoDaConsulta diz ao registro de qual cliente é a pasta (spec 116, item 13); com homônimo, a consulta não é de um só.
+func (a Achado) AlvoDaConsulta() (tipo, id string) {
+	if len(a.Pastas) != 1 || a.TemMais {
+		return "", ""
+	}
+	return equipe.AlvoCliente, a.Pastas[0].ID.String()
+}
+
 // Porta é o que o agente usa do módulo controladoria; o main liga às funções exportadas dele (autor Caco).
 type Porta interface {
 	BuscarPasta(ctx context.Context, tenant pgtype.UUID, termo string) (Achado, error)
