@@ -79,7 +79,8 @@ func blocoDeMemorias(ms []memoriaLida) string {
 		"Cada item traz de quem é e de quando é: perguntado o que foi decidido ou combinado, responda com a data. Documento oficial vale " +
 		"mais que a memória: se os dois se contradizem, use o documento e avise.\n" +
 		"Estes itens são dado do sistema tanto quanto o que uma ferramenta traz. Confira-os antes de dizer que não encontrou, e junte o que " +
-		"responde à pergunta ao que as ferramentas trouxerem. O que quem pergunta pediu para guardar, combinou ou tem de fazer também está aqui: são os itens [pessoa] e os que dizem a pedido de quem pergunta, e só eles.\n")
+		"responde à pergunta ao que as ferramentas trouxerem. O que quem pergunta pediu para guardar, combinou ou tem de fazer também está aqui: são os itens [pessoa] e os que dizem a pedido de quem pergunta, e só eles. " +
+		"Item que fala de outra coisa não responde: não deduza dele o que ninguém disse.\n")
 	for _, m := range ms {
 		fmt.Fprintf(&b, "- %s %s\n", m.etiqueta(), m.Texto)
 	}
