@@ -263,7 +263,6 @@ describe("sprints na árvore", () => {
         podeConfigurar={podeConfigurar}
         aoAbrir={vi.fn()}
         aoAgir={aoAgir}
-        aoImportar={undefined}
         aoAbrirFolha={undefined}
         folhaAberta={false}
         aoAbrirMetas={undefined}

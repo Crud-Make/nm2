@@ -14,7 +14,6 @@ import { GerenciadorDeCampos } from "./config-campos/gerenciador-de-campos";
 import { EditorDoNo } from "./editor-do-no";
 import { FormularioDoNo } from "./formulario-do-no";
 import { FormulariosDaLista } from "./formularios/formularios-da-lista";
-import { ImportarDoClickUp } from "./importar/importar-do-clickup";
 import { Lixeira } from "./lixeira";
 import { TelaDeMetas } from "./metas/tela-de-metas";
 import { NoAberto, type Aberto } from "./no-aberto";
@@ -34,8 +33,6 @@ interface Props {
   aoTrocarVis: (visId: string | undefined) => void;
   // undefined fecha o painel da tarefa
   aoAbrirTarefa: (id: string | undefined) => void;
-  // a tela de importação mora na rota /clicknm/importar (o link do aviso importacao_falhou)
-  importacao?: { aberta: boolean; aoAbrir: () => void; aoFechar: () => void };
   // a Folha de horas mora na rota /clicknm/folha (055-G)
   folha?: {
     aberta: boolean;
@@ -64,16 +61,6 @@ function CarregandoArvore() {
   );
 }
 
-// o botão da árvore leva à rota /clicknm/importar, só para quem configura
-function aoImportarDe(p: Props, fecharAcao: () => void) {
-  const { importacao } = p;
-  if (!p.podeConfigurar || importacao === undefined) return undefined;
-  return () => {
-    fecharAcao();
-    importacao.aoAbrir();
-  };
-}
-
 // Folha de horas e Metas: fecha o painel do gestor antes de ir para a rota
 function fechandoAntes(abrir: (() => void) | undefined, fecharAcao: () => void) {
   if (abrir === undefined) return undefined;
@@ -83,10 +70,9 @@ function fechandoAntes(abrir: (() => void) | undefined, fecharAcao: () => void) 
   };
 }
 
-// importar, Folha de horas e Metas: o item da barra fica marcado só sem painel do gestor aberto
+// Folha de horas e Metas: o item da barra fica marcado só sem painel do gestor aberto
 function atalhosDaBarra(p: Props, acao: Acao | undefined, fecharAcao: () => void) {
   return {
-    aoImportar: aoImportarDe(p, fecharAcao),
     folhaAberta: p.folha?.aberta === true && acao === undefined,
     aoAbrirFolha: fechandoAntes(p.folha?.aoAbrir, fecharAcao),
     metasAbertas: p.metas?.aberta === true && acao === undefined,
@@ -165,9 +151,6 @@ function Principal(
         aoFechar={() => p.aoAgir(undefined)}
       />
     );
-  }
-  if (p.podeConfigurar && p.importacao?.aberta === true) {
-    return <ImportarDoClickUp aoFechar={p.importacao.aoFechar} />;
   }
   if (p.folha?.aberta === true) {
     return (

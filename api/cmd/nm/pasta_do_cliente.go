@@ -12,6 +12,7 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/midia"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 	"github.com/Crud-Make/nm2/api/internal/tarefa"
+	"github.com/Crud-Make/nm2/api/internal/tarefa/clickup"
 )
 
 // pastaDoCliente liga a porta tarefa.PastaDoCliente (spec 100) à controladoria, e a memória do Caco ao conhecimento.
@@ -71,6 +72,9 @@ func (p pastaDoCliente) Memorizar(ctx context.Context, tenant pgtype.UUID, a tar
 	_, err := p.base.Enviar(ctx, quem, m.Nome, m.Nome, dados)
 	return err
 }
+
+// clienteClickUp fala com a API oficial do ClickUp com o token da importação (spec 055-K).
+func clienteClickUp(token string) *clickup.Cliente { return clickup.Novo(clickup.BaseOficial, token) }
 
 // importadorClickUp é o worker tarefa.importar_clickup com a porta da pasta do cliente ligada (spec 055-K e 100).
 func importadorClickUp(pool *pgxpool.Pool, e envio, m modulos) *tarefa.ImportadorClickUp {

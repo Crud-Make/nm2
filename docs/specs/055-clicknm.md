@@ -234,6 +234,9 @@ conversa funcionando igual (testes da 018 rodam de novo). O `switch` de ações 
 
 ### 055-K. Importar do ClickUp
 
+**Retirado do ar em 30/12/2026 (Thiago):** sem tela, sem rota e sem contrato. O worker `tarefa.importar_clickup` ficou no
+código, sem nada que o acione. O que já existe no ClickNM não muda.
+
 60. Tela "Importar do ClickUp": a pessoa cola o **token pessoal da API do ClickUp** (fica na Central de chaves, spec
     025, cifrado) e escolhe o workspace.
 61. Importa: espaços, pastas, listas, status (com grupos), campos e valores, tarefas e subtarefas, responsáveis

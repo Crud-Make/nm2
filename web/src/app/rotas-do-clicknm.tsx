@@ -10,13 +10,6 @@ const clicknm = createRoute({
   component: lazyRouteComponent(() => import("./telas/clicknm/clicknm"), "RotaInicial"),
 });
 
-// a tela Importar do ClickUp (055-K) e o link do aviso importacao_falhou; só para quem pode configurar
-const importarDoClicknm = createRoute({
-  getParentRoute: () => autenticada,
-  path: "/clicknm/importar",
-  component: lazyRouteComponent(() => import("./telas/clicknm/clicknm"), "RotaDeImportar"),
-});
-
 const folhaDoClicknm = createRoute({
   getParentRoute: () => autenticada,
   path: "/clicknm/folha",
@@ -75,7 +68,6 @@ const tarefaDoClicknm = createRoute({
 
 export const rotasDoClickNM = [
   clicknm,
-  importarDoClicknm,
   folhaDoClicknm,
   metasDoClicknm,
   listaDoClicknm,
