@@ -94,8 +94,17 @@ func TestOperacao_EspacoPrivado(t *testing.T) {
 	p := novaMesaPrivada(t)
 	m := novaMesaOperacao(t)
 	m.mesaLembretes, m.a, m.agora = p.mesaLembretes, p.sessoes["admin"].TenantID, time.Now()
+	if _, err := m.pool.Exec(t.Context(), `UPDATE tarefas SET prioridade = 'urgente', criada_em = now() - interval '30 days' WHERE tenant_id = $1`, m.a); err != nil {
+		t.Fatal(err)
+	}
+	for assunto, parte := range map[string]string{OperacaoPrioritarias: "tarefas prioritárias", OperacaoParadas: "tarefas paradas"} {
+		r := m.ver(t, "responsavel", assunto, "", "").parte(t, parte)
+		if r.Total != 3 || !slices.ContainsFunc(r.Itens, func(it ItemOperacao) bool { return it.Nome == tituloQueroOculto && it.Cliente == "" && it.Tempo != "" }) {
+			t.Errorf("%s do responsável sem acesso = %+v", assunto, r)
+		}
+	}
 	for _, quem := range []string{"responsavel", "fora"} {
-		for _, pedido := range []PedidoDaOperacao{{OperacaoAtrasadas, "", ""}, {OperacaoHoje, "", ""}, {OperacaoRiscos, "", ""}, {OperacaoResponsavel, "", "sigilo titulo"}} {
+		for _, pedido := range []PedidoDaOperacao{{OperacaoAtrasadas, "", ""}, {OperacaoPrioritarias, "", ""}, {OperacaoParadas, "", ""}, {OperacaoHoje, "", ""}, {OperacaoRiscos, "", ""}, {OperacaoResponsavel, "", "sigilo titulo"}} {
 			v := m.ver(t, quem, pedido.Assunto, pedido.Pessoa, pedido.Termo)
 			for _, parte := range v.Partes {
 				for _, it := range parte.Itens {

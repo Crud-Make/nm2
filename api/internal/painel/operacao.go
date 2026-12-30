@@ -17,27 +17,31 @@ import (
 
 // Assuntos da operação (specs 110 e 115), um por pergunta.
 const (
-	OperacaoAguardando  = "aguardando"
-	OperacaoAtrasadas   = "atrasadas"
-	OperacaoProcessos   = "processos"
-	OperacaoResponsavel = "responsavel"
-	OperacaoHoje        = "hoje"
-	OperacaoRiscos      = "riscos"
-	OperacaoPendencias  = "pendencias"
-	OperacaoDocumentos  = "documentos"
-	OperacaoAudiencias  = "audiencias"
+	OperacaoAguardando   = "aguardando"
+	OperacaoAtrasadas    = "atrasadas"
+	OperacaoPrioritarias = "prioritarias"
+	OperacaoParadas      = "paradas"
+	OperacaoProcessos    = "processos"
+	OperacaoResponsavel  = "responsavel"
+	OperacaoHoje         = "hoje"
+	OperacaoRiscos       = "riscos"
+	OperacaoPendencias   = "pendencias"
+	OperacaoDocumentos   = "documentos"
+	OperacaoAudiencias   = "audiencias"
 )
 
 // leituras são os assuntos sem termo; o responsavel fica fora porque pode recusar o que recebeu.
 var leituras = map[string]func(*leituraDaOperacao, context.Context){
-	OperacaoAguardando: (*leituraDaOperacao).verAguardando,
-	OperacaoAtrasadas:  (*leituraDaOperacao).verAtrasadas,
-	OperacaoProcessos:  (*leituraDaOperacao).verProcessos,
-	OperacaoHoje:       (*leituraDaOperacao).verHoje,
-	OperacaoRiscos:     (*leituraDaOperacao).verRiscos,
-	OperacaoPendencias: (*leituraDaOperacao).verPendencias,
-	OperacaoDocumentos: (*leituraDaOperacao).verDocumentos,
-	OperacaoAudiencias: (*leituraDaOperacao).verAudiencias,
+	OperacaoAguardando:   (*leituraDaOperacao).verAguardando,
+	OperacaoAtrasadas:    (*leituraDaOperacao).verAtrasadas,
+	OperacaoPrioritarias: (*leituraDaOperacao).verPrioritarias,
+	OperacaoParadas:      (*leituraDaOperacao).verParadas,
+	OperacaoProcessos:    (*leituraDaOperacao).verProcessos,
+	OperacaoHoje:         (*leituraDaOperacao).verHoje,
+	OperacaoRiscos:       (*leituraDaOperacao).verRiscos,
+	OperacaoPendencias:   (*leituraDaOperacao).verPendencias,
+	OperacaoDocumentos:   (*leituraDaOperacao).verDocumentos,
+	OperacaoAudiencias:   (*leituraDaOperacao).verAudiencias,
 }
 
 // Leituras que alimentam mais de uma parte; a que falha sai em NaoResponderam com este nome.
@@ -166,7 +170,7 @@ func (o *Operador) Ver(ctx context.Context, quem sessao.Identidade, agora time.T
 	case p.Assunto == OperacaoResponsavel:
 		err = l.verResponsavel(ctx, p.Termo)
 	default:
-		err = RecusaDaOperacao("Assunto inválido: aguardando, atrasadas, processos, responsavel, hoje, riscos, pendencias, documentos ou audiencias.")
+		err = RecusaDaOperacao("Assunto inválido: aguardando, atrasadas, prioritarias, paradas, processos, responsavel, hoje, riscos, pendencias, documentos ou audiencias.")
 	}
 	if len(l.out.NaoResponderam) > 0 || slices.ContainsFunc(l.out.Partes, func(p ParteDaOperacao) bool { return p.Total+p.SemResponsavel > 0 }) {
 		l.out.Vazio = ""

@@ -50,7 +50,7 @@ func TestVozAoVivo_SessaoLevaPersonaEMemoriasDoTenant(t *testing.T) {
 	if err != nil || s.ClientSecret != "ek_x" || s.ConversaID != "c1" || s.Modelo != fala.ModeloAoVivo {
 		t.Fatalf("sessão = %+v, %v", s, err)
 	}
-	for _, quer := range []string{"PERSONA", "não chame pelo nome da conta", "combinado: ligar " + quem.TenantID.String()} {
+	for _, quer := range []string{"PERSONA", "não chame pelo nome da conta", "tarefas atrasadas, prioritárias ou paradas", "combinado: ligar " + quem.TenantID.String()} {
 		if !strings.Contains(instr, quer) {
 			t.Errorf("instruções sem %q", quer)
 		}

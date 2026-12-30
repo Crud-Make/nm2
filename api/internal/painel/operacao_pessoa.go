@@ -12,7 +12,7 @@ import (
 // escolherPessoa decide de quem é a lista. Conversa, processo e audiência todo papel vê inteiros na tela; tarefa de
 // colega, só o admin (spec 097), então o atendente recebe as próprias.
 func (l *leituraDaOperacao) escolherPessoa(assunto, dita string) error {
-	pessoal := assunto == OperacaoAtrasadas || assunto == OperacaoHoje
+	pessoal := slices.Contains([]string{OperacaoAtrasadas, OperacaoPrioritarias, OperacaoParadas, OperacaoHoje}, assunto)
 	eu := l.quem.UsuarioID
 	switch dita = strings.ToLower(strings.TrimSpace(dita)); {
 	case assunto == OperacaoResponsavel: // quem responde é a resposta, não o filtro
