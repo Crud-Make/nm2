@@ -81,7 +81,7 @@ Os agentes de atendimento, o Caco (`orquestrador`), as propostas ao cliente (`pr
 | Módulo | Arquivos Go | Tabelas que escreve | Só lê | Jobs |
 |---|---|---|---|---|
 | `agente` | 115 | `agentes`, `agentes_numeros`, `consultas`, `consumo_ia`, `escolhas_de_agente`, `eventos_consulta`, `identidades_escritorio`, `respostas_pendentes`, `retornos`, `tetos_ia`, `travas_turno`, `turnos_agente`, `versoes_agente` | `canais_whatsapp`, `usuarios` | `agente.avisar_rascunhos`, `agente.cobrar_consultas`, `agente.consulta_respondida`, `agente.fechamento`, `agente.retorno`, `agente.turno` |
-| `orquestrador` | 38 | `caco_avaliacoes`, `caco_ferramentas_feitas`, `caco_memorias`, `consultas_agente_interno`, `pedidos_agente_interno`, `pesquisas_web_caco`, `propostas_agente_interno` | `chat_mensagens`, `chat_participantes`, `clientes`, `usuarios` | `orquestrador.limpar` |
+| `orquestrador` | 38 | `caco_avaliacoes`, `caco_ferramentas_feitas`, `caco_memorias`, `consultas_agente_interno`, `pedidos_agente_interno`, `pesquisas_web_caco`, `pesquisas_web_documentos`, `propostas_agente_interno` | `chat_mensagens`, `chat_participantes`, `clientes`, `usuarios` | `orquestrador.limpar` |
 | `proposta` | 9 | `decisoes_orquestrador`, `propostas` | `usuarios` | `proposta.limpar` |
 | `conhecimento` | 26 | `consultas_conhecimento`, `fontes_agente`, `fontes_conhecimento`, `trechos_conhecimento`, `versoes_conhecimento` | — | `conhecimento.indexar` |
 | `automacao` | 48 | `disparos_tempo`, `execucoes_automacao`, `regras_automacao`, `ultimo_envio_automacao` | — | `automacao.disparar`, `automacao.executar`, `automacao.limpar_execucoes`, `automacao.retomar_aguardando`, `automacao.varrer_sem_resposta` |

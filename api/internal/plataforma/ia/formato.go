@@ -185,16 +185,14 @@ type corpoResposta struct {
 
 // itemLido é um item do output: message, function_call, web_search_call ou reasoning.
 type itemLido struct {
-	Type      string `json:"type"`
-	Status    string `json:"status"`
-	Phase     string `json:"phase"`
-	CallID    string `json:"call_id"`
-	Name      string `json:"name"`
-	Arguments string `json:"arguments"`
-	Action    struct {
-		Type string `json:"type"`
-	} `json:"action"`
-	Content []parteLida `json:"content"`
+	Type      string      `json:"type"`
+	Status    string      `json:"status"`
+	Phase     string      `json:"phase"`
+	CallID    string      `json:"call_id"`
+	Name      string      `json:"name"`
+	Arguments string      `json:"arguments"`
+	Action    acaoWeb     `json:"action"`
+	Content   []parteLida `json:"content"`
 }
 
 // parteLida é um output_text ou refusal.
@@ -247,6 +245,7 @@ func (r *Resposta) somar(i itemLido) {
 	case "web_search_call":
 		if i.Action.Type == "search" {
 			r.Uso.BuscasWeb++
+			r.TermosWeb = append(r.TermosWeb, i.Action.termos()...)
 		}
 		r.BuscaFalhou = r.BuscaFalhou || i.Status == "failed"
 	}

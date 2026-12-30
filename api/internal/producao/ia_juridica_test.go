@@ -45,7 +45,7 @@ func novoCenarioIA(t *testing.T, estourado bool, roteiro ...iateste.Passo) *cena
 			Estourado: func(context.Context, pgtype.UUID) bool { return estourado },
 			Somar:     func(_ context.Context, t pgtype.UUID, v float64) { c.gastos[t] += v },
 		},
-		Tarja: func() Tarjador { return minutas.NovaTarja() },
+		TarjaPergunta: comNomes("Quitéria Quixaba", "Maria da Penha", "INSS", "Vida"),
 	}
 	mux := http.NewServeMux()
 	for _, r := range ij.Rotas(s) {
@@ -53,6 +53,43 @@ func novoCenarioIA(t *testing.T, estourado bool, roteiro ...iateste.Passo) *cena
 	}
 	c.h = mux
 	return c
+}
+
+// comNomes é a tarja da pergunta ligada a um cadastro fictício: o escritório b não tem ninguém.
+func comNomes(nomes ...string) TarjaDaPergunta {
+	return func(ctx context.Context, tenant pgtype.UUID, textos ...string) Tarjador {
+		return minutas.TarjaDaPergunta(ctx, func(_ context.Context, de pgtype.UUID, _ []string) ([]string, error) {
+			if de.Bytes[15] == 2 {
+				return nil, nil
+			}
+			return nomes, nil
+		}, tenant, textos...)
+	}
+}
+
+// Spec 115, item 12b: o nome cadastrado digitado em minúscula não sai na pergunta, na conversa nem no anexo, e volta na resposta;
+// no escritório em que ninguém tem esse nome, é palavra como outra qualquer.
+func TestIAJuridica_NomeCadastradoEmMinusculaNaoSai(t *testing.T) {
+	corpo := `{"pergunta":"e a quiteria quixaba tem direito? cabe a lei maria da penha?","anexo":"laudo de quiteria quixaba","anexoNome":"laudo_quiteria_quixaba.pdf",
+		"historico":[{"papel":"usuario","texto":"quitéria quixaba quer bpc do inss"},{"papel":"assistente","texto":"QUITERIA QUIXABA pode pedir"}]}`
+	for token, sai := range map[string]bool{"a": false, "b": true} {
+		c := novoCenarioIA(t, false, iateste.Texto("[NOME_0001] tem direito."))
+		status, m := c.perguntar(t, token, corpo)
+		if status != http.StatusOK {
+			t.Fatal(token, status, m)
+		}
+		p := c.modelo.Pedidos()[0]
+		saiu := strings.ToLower(p.Volatil)
+		for _, msg := range p.Mensagens {
+			saiu += strings.ToLower(msg.Texto)
+		}
+		if strings.Contains(saiu, "quixaba") != sai || !strings.Contains(saiu, "cabe a lei maria da penha?") || !strings.Contains(saiu, "quer bpc do inss") {
+			t.Errorf("escritório %s: saiu %s", token, saiu)
+		}
+		if voltou := strings.Contains(fmt.Sprint(m["resposta"]), "uixaba tem direito."); voltou == sai {
+			t.Errorf("escritório %s: resposta %v", token, m["resposta"])
+		}
+	}
 }
 
 func (c *cenarioIA) perguntar(t *testing.T, token, corpo string) (int, map[string]any) {

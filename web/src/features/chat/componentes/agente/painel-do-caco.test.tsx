@@ -87,6 +87,7 @@ describe("PainelDoCaco", () => {
 
 const pesquisa = (id: number, resto: object) => ({
   id: `0193a5c0-0000-7000-8000-00000000001${id}`,
+  origem: "chat",
   quem: "Bia",
   resultado: "ok",
   buscas: 1,
@@ -121,7 +122,7 @@ describe("O que o Caco pesquisou na internet", () => {
     montar();
     const l = await linha("carência do salário-maternidade");
     expect(l.getByText(/Bia/).textContent?.replaceAll("\u00a0", " ")).toBe(
-      "Bia · 12/03/2026 09:00 · Achou resposta · 8,4 s · US$ 0,025",
+      "Bia · Chat · 12/03/2026 09:00 · Achou resposta · 8,4 s · US$ 0,025",
     );
     fireEvent.click(l.getByText("Fontes (2)"));
     const links = l.getAllByRole("link");
@@ -144,9 +145,26 @@ describe("O que o Caco pesquisou na internet", () => {
     );
     montar();
     const recusada = await linha("O limite de pesquisas do escritório foi atingido");
-    expect(recusada.getByText("Bia · 12/03/2026 09:00 · Não saiu para a internet")).toBeTruthy();
+    expect(recusada.getByText("Bia · Chat · 12/03/2026 09:00 · Não saiu para a internet")).toBeTruthy();
     expect(screen.getByText("Tema não registrado")).toBeTruthy();
     expect((await linha("teto do INSS")).getByText(/Passou do tempo · 25 s · custo não informado$/)).toBeTruthy();
+  });
+
+  it("a dos documentos diz de onde veio e os termos buscados, ou que eles não foram informados", async () => {
+    comoAdmin(() =>
+      HttpResponse.json({
+        itens: [
+          pesquisa(1, { origem: "producao", termos: ["prazo da ação de [PESSOA_0001]", "prescrição stj"] }),
+          pesquisa(2, { origem: "minutonm", quem: "Agente de IA", resultado: "falhou" }),
+        ],
+      }),
+    );
+    montar();
+    const daProducao = await linha("prazo da ação de [PESSOA_0001]; prescrição stj");
+    expect(daProducao.getByText(/^Bia · Produção Jurídica · 12\/03\/2026 09:00 · Achou resposta/)).toBeTruthy();
+    const doMinutoNM = await linha("Termos não informados");
+    expect(doMinutoNM.getByText(/^Agente de IA · MinutoNM · 12\/03\/2026 09:00 · Não deu certo/)).toBeTruthy();
+    expect(screen.queryByText("Tema não registrado")).toBeNull();
   });
 
   it("vazio e erro têm texto próprio", async () => {

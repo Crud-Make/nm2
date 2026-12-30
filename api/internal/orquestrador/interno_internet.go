@@ -2,10 +2,8 @@ package orquestrador
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"log/slog"
-	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -15,6 +13,7 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/agente/leis"
 	"github.com/Crud-Make/nm2/api/internal/minutas"
 	"github.com/Crud-Make/nm2/api/internal/orquestrador/internal/db"
+	"github.com/Crud-Make/nm2/api/internal/orquestrador/pesquisas"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
 )
 
@@ -29,11 +28,11 @@ const (
 
 // Resultados da pesquisa e, na recusada, o motivo que não vem do minutas.LimparTema (CHECKs da 0256).
 const (
-	internetOK        = "ok"
-	internetSemFonte  = "sem_fonte"
-	internetFalhou    = "falhou"
-	internetDemorou   = "demorou"
-	internetDesligada = "desligada"
+	internetOK        = pesquisas.OK
+	internetSemFonte  = pesquisas.SemFonte
+	internetFalhou    = pesquisas.Falhou
+	internetDemorou   = pesquisas.Demorou
+	internetDesligada = pesquisas.Desligada
 	internetRecusada  = "recusada"
 	motivoLimite      = "limite"
 	motivoFalha       = "falha"
@@ -158,9 +157,9 @@ func (n navegador) chamarInternet(ctx context.Context, p db.PedidosAgenteInterno
 	if soOficial {
 		pedido.DominiosWeb = ia.DominiosOficiais
 	}
-	r, err := n.modelo.Conversar(ctx, pedido)
+	r, err := n.modelo.Conversar(ia.ComOrigemWeb(ctx, ia.OrigemWeb{Origem: ia.OrigemChat}), pedido) // o registro dela é o daqui
 	fontes := ia.Fontes(r.Citacoes, maxFontesDaInternet)
-	resultado := resultadoDaInternet(ctx, r, fontes, err)
+	resultado := pesquisas.ResultadoDe(ctx, r, fontes, err)
 	n.concluirPesquisa(ctx, p, resultado, r.Uso, fontes, time.Since(inicio))
 	pq := pesquisa{pediu: true, saiu: true, custo: r.Uso.CustoCentavos, aviso: avisoInternetFalhou, bloco: blocoSemInternet}
 	if err != nil {
@@ -170,22 +169,6 @@ func (n navegador) chamarInternet(ctx context.Context, p db.PedidosAgenteInterno
 		pq.aviso, pq.fontes, pq.bloco = "", fontes, blocoDaInternet(ctx, r.Texto, fontes, time.Now())
 	}
 	return pq
-}
-
-func resultadoDaInternet(ctx context.Context, r ia.Resposta, fontes []ia.Citacao, err error) string {
-	switch {
-	case errors.Is(err, ia.ErrPesquisaWebDesligada):
-		return internetDesligada
-	case err != nil && errors.Is(ctx.Err(), context.DeadlineExceeded): // o provedor embrulha o prazo como indisponível
-		return internetDemorou
-	case err != nil:
-		return internetFalhou
-	case len(fontes) == 0 && r.BuscaFalhou:
-		return internetFalhou
-	case len(fontes) == 0 || strings.TrimSpace(r.Texto) == "":
-		return internetSemFonte
-	}
-	return internetOK
 }
 
 // reservarPesquisa grava a pesquisa e o tema como vai sair, antes de ele sair: até pesquisasPorDia no escritório e uma por pergunta, também com

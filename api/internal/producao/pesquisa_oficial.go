@@ -6,7 +6,10 @@ import (
 	"log/slog"
 	"strings"
 
+	"github.com/jackc/pgx/v5/pgtype"
+
 	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 )
 
 // Limites do schema FonteWeb e da lista de fontes do contrato (spec 093, item 11).
@@ -39,7 +42,8 @@ func comPesquisaOficial(p ia.Pedido) ia.Pedido {
 
 // conversarOficial chama o modelo; com a busca desligada na conta refaz uma vez sem ela, e busca que falhou sem
 // nenhuma citação também marca a pesquisa como indisponível (spec 093, cenários de falha).
-func conversarOficial(ctx context.Context, m ia.Modelo, onde string, p ia.Pedido) (consultaOficial, error) {
+func conversarOficial(ctx context.Context, m ia.Modelo, tenant pgtype.UUID, onde string, p ia.Pedido) (consultaOficial, error) {
+	ctx = pesquisando(ctx, tenant, onde)
 	r, err := m.Conversar(ctx, p)
 	c := consultaOficial{Uso: r.Uso}
 	if p.PesquisaWeb && errors.Is(err, ia.ErrPesquisaWebDesligada) {
@@ -53,6 +57,18 @@ func conversarOficial(ctx context.Context, m ia.Modelo, onde string, p ia.Pedido
 	slog.InfoContext(ctx, "producao: pesquisa oficial", "onde", onde, "fontes", len(c.Fontes),
 		"buscas_web", c.Uso.BuscasWeb, "indisponivel", c.Indisponivel, "ok", err == nil)
 	return c, err
+}
+
+// pesquisando diz ao registro da direção onde a busca foi pedida e por quem (spec 115, item 12b): a pessoa da sessão, ou a que
+// já veio no ctx, porque o job não tem sessão.
+func pesquisando(ctx context.Context, tenant pgtype.UUID, onde string) context.Context {
+	o := ia.OrigemWebDe(ctx)
+	if !o.UsuarioID.Valid {
+		quem, _ := sessao.Ler(ctx)
+		o.UsuarioID = quem.UsuarioID
+	}
+	o.Origem, o.Onde, o.TenantID = ia.OrigemProducao, onde, tenant
+	return ia.ComOrigemWeb(ctx, o)
 }
 
 func somarUso(a, b ia.Uso) ia.Uso {

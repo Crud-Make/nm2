@@ -59,7 +59,7 @@ type Fundamentador struct {
 	modelo ia.Modelo
 	teto   Teto
 	emb    Embedder
-	tarja  func() Tarjador
+	tarja  TarjaDaPergunta
 }
 
 // NovoFundamentador monta o caso de uso; o modelo usa a chave da plataforma (spec 025).
@@ -68,7 +68,7 @@ func NovoFundamentador(b Banco, modelo ia.Modelo, teto Teto) *Fundamentador {
 }
 
 // Tarjando esconde o dado pessoal da pergunta antes da IA e da busca na web (spec 093, item 9).
-func (f *Fundamentador) Tarjando(t func() Tarjador) *Fundamentador {
+func (f *Fundamentador) Tarjando(t TarjaDaPergunta) *Fundamentador {
 	f.tarja = t
 	return f
 }
@@ -134,9 +134,9 @@ func (f *Fundamentador) responder(ctx context.Context, tenant pgtype.UUID, pergu
 	defer cancelar()
 	tarja := Tarjador(semTarja{})
 	if f.tarja != nil {
-		tarja = f.tarja()
+		tarja = f.tarja(ctx, tenant, pergunta)
 	}
-	c, err := conversarOficial(ctxIA, f.modelo, "fundamentação", pedidoFundamentacao(tarja.Tarjar(pergunta), artigos))
+	c, err := conversarOficial(ctxIA, f.modelo, tenant, "fundamentação", pedidoFundamentacao(tarja.Tarjar(pergunta), artigos))
 	f.teto.Somar(context.WithoutCancel(ctx), tenant, c.Uso.CustoCentavos)
 	// Registro de uso sem texto (spec 034, "Dados"): só tokens e custo.
 	slog.InfoContext(ctx, "fundamentacao_uso_ia", "tenant_id", tenant.String(), "tokens_entrada", c.Uso.Entrada,
