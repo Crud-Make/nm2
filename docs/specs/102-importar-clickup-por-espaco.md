@@ -71,8 +71,15 @@
     os 4 últimos caracteres, quem cadastrou e quando. Trocar ou remover também é só do administrador; remover apaga os tokens guardados nas
     importações. Gestor usa sem ver.
 
+13. **Senha e chave não entram** (auditoria do escritório de 29/12/2026, item 4: "detecção e exclusão de credenciais e segredos"). Dado um texto do ClickUp
+    com o valor de uma senha, token ou chave (nome e descrição da tarefa, checklist, campo de texto, comentário, resposta, página de Doc, meta e
+    descrição do tempo), quando ele é lido, então o valor é trocado pelo mesmo marcador da base do Caco **antes** de contar, comparar ou gravar: não vai para o
+    banco, a mídia, a prévia, o conflito, o histórico nem o log. O resto do texto fica igual. O relatório diz em que item havia e o link dele no
+    ClickUp, sem o valor. Rodar de novo não conta como mudança nem como conflito. O arquivo anexado não é aberto: quem o indexa já esconde a senha.
+
 ## Limites conhecidos
 
+- A senha escrita sem "senha:", "chave:" e afins não é reconhecida. Às vezes sai algo que não é segredo ("chave: do portão"); o original segue no ClickUp.
 - Tarefa que ficou privada no ClickUp sem mudar de data só é notada quando a lista é lida inteira ("Reler tudo"). Pasta e lista são
   conferidas em toda rodada.
 - A prévia faz três pedidos por tarefa (privacidade, comentários e anexos, que o ClickUp só devolve em `GET /task/{id}`): com o limite de

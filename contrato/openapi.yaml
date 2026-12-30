@@ -2217,6 +2217,19 @@ components:
           description: "campos do ClickUp de tipo sem par no NM (botão, IA…): não criados"
           items: { type: object, required: [nome, tipo], properties: { nome: { type: string }, tipo: { type: string } } }
         automacoes: { type: array, maxItems: 500, items: { type: string }, description: "nomes das automações para recriar (055-E)" }
+        credenciais:
+          type: array
+          maxItems: 500
+          description: "onde havia senha ou chave: o valor foi trocado antes de gravar no NM e nunca aparece aqui; o original segue só no ClickUp (spec 102, cenário 13)"
+          items:
+            type: object
+            required: [tipo, idExterno]
+            properties:
+              tipo: { type: string, enum: [tarefa, comentario, pagina_doc, meta, tempo] }
+              idExterno: { type: string }
+              nome: { type: string, description: "nome da tarefa, do Doc ou da meta, já sem a credencial" }
+              tarefaIdExterno: { type: string, description: "tarefa que se abre no ClickUp para conferir" }
+        credenciaisTotal: { type: integer, minimum: 0, description: "todas, também as que passaram de 500" }
         vinculos: { $ref: "#/components/schemas/VinculosImportacao" }
     Importacao:
       type: object
