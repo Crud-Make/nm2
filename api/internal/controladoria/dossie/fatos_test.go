@@ -1,7 +1,9 @@
 package dossie
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"slices"
 	"strings"
@@ -64,5 +66,33 @@ func TestSeguro(t *testing.T) {
 	}
 	if s := seguro("", "senha: Segredo@123 "+strings.Repeat("b", 400)); strings.Contains(s, "Segredo") {
 		t.Errorf("a senha saiu: %s", s)
+	}
+}
+
+// A voz corta a resposta em 3.000 caracteres: o feito, o campo mais longo, é o último do JSON.
+func TestHistorico_FeitoPorUltimo(t *testing.T) {
+	bruto, err := json.Marshal(Historico{Candidatos: []Candidato{{}}, MaisCandidatos: true, Pasta: &Pasta{}, NaoLido: []string{"prazos"},
+		UltimaProvidencia: &Fato{}, TarefasAbertas: &Lista[Tarefa]{}, Pendencias: &Lista[Pendencia]{}, DocumentosFaltando: &Lista[Documento]{},
+		Prazos: &Lista[Prazo]{}, ProximasAudiencias: &Lista[Audiencia]{}, Processos: &Lista[Processo]{}, Feito: &Lista[Fato]{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	dec := json.NewDecoder(bytes.NewReader(bruto))
+	if _, err := dec.Token(); err != nil { // a chave que abre o objeto
+		t.Fatal(err)
+	}
+	var campos []string
+	for dec.More() {
+		campo, err := dec.Token()
+		var valor json.RawMessage
+		if err = errors.Join(err, dec.Decode(&valor)); err != nil {
+			t.Fatal(err)
+		}
+		campos = append(campos, campo.(string))
+	}
+	quer := []string{"candidatos", "maisCandidatos", "pasta", "naoLido", "ultimaProvidencia", "tarefasAbertas", "pendencias",
+		"documentosFaltando", "prazos", "proximasAudiencias", "processos", "feito"}
+	if !slices.Equal(campos, quer) {
+		t.Errorf("campos na ordem %v", campos)
 	}
 }
