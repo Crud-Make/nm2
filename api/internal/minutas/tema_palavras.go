@@ -1,6 +1,7 @@
 package minutas
 
 import (
+	_ "embed" // palavras_da_lei.txt
 	"regexp"
 	"slices"
 	"strings"
@@ -49,8 +50,7 @@ var (
 // comuns são palavras de assunto público que não são nome de gente: a conversa que as escreve com maiúscula ("o segurado
 // Especial", a tarefa "Ana Pedir Prazo de Horas Extras") não as tira do tema (spec 115, item 7). No singular e sem acento;
 // a que também é nome ou sobrenome ("saúde", "seguro", "morais", "dias") fica de fora.
-// shortcut: lista fechada, e a palavra fora dela que a conversa cita num nome ainda sai; crescer se a recusa por
-// dado_do_escritorio aparecer em pergunta pública.
+// É a única que vale no tema longo; ao lado de um nome citado, vale também a daLei.
 var comuns = conjunto(`acao acoes acidente acordo adicional administrativo administrativa agravo alimento aliquota aluguel ambiental
 	ano aplicacao aposentado aposentada aposentadoria apelacao atividade atraso atrasado atual audiencia autonomo auxilio aviso banco
 	bancario bancaria beneficio calculo cancelamento carencia carteira cartorio certidao citacao civel cobranca coletivo coletiva
@@ -83,6 +83,65 @@ var comuns = conjunto(`acao acoes acidente acordo adicional administrativo admin
 	marido molestia mulher multiplo negativa nulidade online pai parcial penhora perito pontos portabilidade produto protesto quota
 	reajuste regime renda roubo saque separacao sexual testamento transformacao transicao tratamento urbana urbano venda vicio vitima viuva
 	viuvo vizinha vizinho`)
+
+//go:embed palavras_da_lei.txt
+var palavrasDaLei string
+
+// daLei é o que a norma federal escreve em minúscula e o Censo não tem como nome de gente, uma palavra por linha; a linha de
+// duas é a expressão com uma que também é sobrenome ("plano saude"). Sai de scripts/gera-palavras-da-lei.py e só serve ao
+// semAssunto: o tema longo segue pela lista fechada, e o nome cadastrado sai mesmo sendo palavra da lei.
+var daLei = func() map[string]bool {
+	m := map[string]bool{}
+	for linha := range strings.SplitSeq(strings.TrimSpace(palavrasDaLei), "\n") {
+		m[linha] = true
+	}
+	return m
+}()
+
+func semPlural(base string) string { return strings.TrimSuffix(base, "s") }
+
+// expressoes diz de que expressões da lei cada palavra faz parte com a vizinha, sem contar a ligação do meio.
+func expressoes(ps []palavra) map[int][]string {
+	out, antes := map[int][]string{}, -1
+	for i, p := range ps {
+		if i > 0 && !p.junto {
+			antes = -1
+		}
+		if ligacoes[p.base] {
+			continue
+		}
+		if antes >= 0 {
+			if e := semPlural(ps[antes].base) + " " + semPlural(p.base); daLei[e] {
+				out[antes], out[i] = append(out[antes], e), append(out[i], e)
+			}
+		}
+		antes = i
+	}
+	return out
+}
+
+// semAssunto tira do nome citado o que é assunto (spec 115, item 7): a palavra da lei e, da que também é sobrenome, só a que
+// forma no nome citado e em todo lugar do tema a mesma expressão da lei. Em "Caio Lima Guarda Compartilhada", fica Caio Lima.
+func semAssunto(ps, citado []palavra) []palavra {
+	noTema, nele := expressoes(ps), expressoes(citado)
+	var nome []palavra
+	for k, c := range citado {
+		vezes, naExpressao := 0, 0
+		for i, p := range ps {
+			if p.base != c.base {
+				continue
+			}
+			vezes++
+			if slices.ContainsFunc(noTema[i], func(e string) bool { return slices.Contains(nele[k], e) }) {
+				naExpressao++
+			}
+		}
+		if !daLei[c.base] && (vezes == 0 || naExpressao < vezes) {
+			nome = append(nome, c)
+		}
+	}
+	return nome
+}
 
 func comum(base string) bool { return comuns[base] || comuns[strings.TrimSuffix(base, "s")] }
 
