@@ -220,11 +220,16 @@ func TestMascaradoCampoComNomeDeSenha(t *testing.T) {
 		{"Nº do processo", "0001234-56.2026.8.26.0100", "0001234-56.2026.8.26.0100"},
 		{"Senha do PJe", "", ""},
 		{"Senha do PJe", fora, fora},
+		{"Senha do PJe", "Pendente", "Pendente"},
+		{"Senha do PJe", "aguardando o cliente mandar", "aguardando o cliente mandar"},
+		{"Senha do PJe", "com espaço Ficticia-123", fora},
+		{"Senha do PJe", "usar Flor#Azul", fora},
 		{"Observação", "token: Ficticia-123 ok", "token: " + fora + " ok"},
 		{"PIN do token", "0000", fora},
 		{"Acesso gov.br", "000.000.000-00 / Ficticia-123", "000.000.000-00 / " + fora},
 		{"Acesso gov.br:", "ficticia2030", fora},
 		{"Acesso gov.br", "pendente desde 2024", "pendente desde 2024"},
+		{"Acesso gov.br", "https://exemplo.com/meuinss", "https://exemplo.com/meuinss"},
 	} {
 		if v, tinha := m.MascararValor(c.campo, c.valor); v != c.quer || tinha != (c.valor != c.quer) {
 			t.Errorf("MascararValor(%q, %q) = %q, %v; quer %q", c.campo, c.valor, v, tinha, c.quer)

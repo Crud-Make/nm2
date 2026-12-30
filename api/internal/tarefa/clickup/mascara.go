@@ -54,9 +54,10 @@ func (m *Mascarado) Mascarar(texto string) (limpo string, tinha bool) {
 	return limpo, limpo != texto
 }
 
-// MascararValor limpa o valor de um campo; quando o nome do campo já é o rótulo ("Senha do portal"), sai o valor inteiro.
+// MascararValor limpa o valor de um campo; quando o nome do campo já é o rótulo ("Senha do portal"), sai o valor inteiro,
+// menos quando ele só diz que a senha falta ("Pendente"); com número ou símbolo de senha no meio, na dúvida, sai.
 func (m *Mascarado) MascararValor(campo, valor string) (limpo string, tinha bool) {
-	if strings.TrimSpace(valor) != "" && segredo.NomeDeCredencial(campo) {
+	if segredo.NomeDeCredencial(campo) && (!segredo.DizQueFalta(valor) || strings.ContainsAny(valor, "0123456789@#$*")) {
 		return m.marcador, valor != m.marcador
 	}
 	return m.mascararCom(strings.TrimRight(campo, ": "), ": ", valor)
@@ -70,9 +71,6 @@ func (m *Mascarado) MascararCorpo(titulo, corpo string) (limpo string, tinha boo
 
 // mascararCom limpa o texto com o que diz de que ele é na frente ("Acesso gov.br: login / senha") e devolve só o texto.
 func (m *Mascarado) mascararCom(contexto, separador, texto string) (limpo string, tinha bool) {
-	if strings.HasPrefix(texto, "http") { // "gov.br: https://..." a máscara lê como "login / senha" e corta o link
-		return m.Mascarar(texto)
-	}
 	junto := m.mascara(contexto + separador + texto)
 	// a máscara troca por ": " o que separa o rótulo da senha; se mudou o próprio contexto, o texto é limpo sozinho
 	for _, prefixo := range []string{contexto + separador, strings.TrimRight(contexto, ": ") + ": "} {
