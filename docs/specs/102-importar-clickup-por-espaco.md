@@ -111,6 +111,12 @@ Os cenários 15 a 20 fecham o que a conferência independente de 30/12/2026 acho
 25. **Doc de cliente travado.** Dado o Doc cujo lugar tem tarefa de cliente com processamento travado, então ele não vai à memória do Caco, nem como material interno; o
     relatório diz quantos ficaram de fora por isso. Vale também para a tarefa que o NM não ligou a ninguém porque o nome, o CPF/CNPJ ou a lista dela apontam um
     cliente travado, sozinho ou em dúvida com outro (spec 100, item 19).
+26. **Pasta ou lista que mudou de espaço.** Dada a pasta ou a lista que foi para outro espaço no ClickUp, quando se traz o que mudou, então ela nasce no espaço novo do NM e as
+    tarefas dela vão junto, com status, etiquetas e campos do lugar novo; nada do lugar fechado entra no aberto, nem o comentário da tarefa que ficou em conflito. A antiga fica
+    no NM só com o que não veio do ClickUp, e o relatório aponta, com o link. A prévia a conta como nova. Repetir não muda nada.
+27. **Arquivado no ClickUp.** Dado o espaço, a pasta, a lista ou a tarefa arquivada no ClickUp, então entra arquivada no NM: fora da árvore, das listas e da cobrança, mas no
+    histórico do cliente, na busca do topo e na contagem. Tarefa dentro de espaço, pasta ou lista arquivada entra arquivada também. Desarquivou no ClickUp, a rodada
+    seguinte desarquiva aqui; a tarefa que alguém arquivou no NM fica como está (cenário 10). Na escolha, o espaço arquivado vem com "(arquivado)" no nome.
 
 ## Material já exportado e importação direta (auditoria de 29/12/2026, item 4)
 
@@ -135,7 +141,9 @@ na resposta e diz de qual veio cada coisa.
 - Nome de espaço, pasta e lista mudado no NM volta ao do ClickUp na rodada seguinte.
 - O histórico de status só vem com o recurso "Total time in Status" ligado no workspace, sem o autor, e com uma data por status: a tarefa que voltou a um
   status fica com a última entrada nele. Mudança de responsável, prazo e descrição no ClickUp não vem: a API não a entrega.
-- Arquivados e apagados no ClickUp não entram, menos o Doc arquivado (spec 100); apagar no ClickUp não apaga no NM. Automações e painéis não entram.
+- Apagados no ClickUp não entram, e apagar no ClickUp não apaga no NM. Automações e painéis não entram.
+- Lista que mudou de pasta dentro do mesmo espaço continua onde está no NM: não dá para saber se quem a mudou foi o ClickUp ou o escritório.
+- A documentação não diz se `archived=true` devolve só os arquivados, nem se arquivar muda a data de atualização. Conferir no piloto; na dúvida, "Reler tudo".
 - **O Doc que é privado sozinho, dentro de um lugar aberto, entra.** A API pública não diz que ele é privado: a consulta de privacidade não
   aceita Doc e o Doc só traz `public`, que é estar publicado na web (`UserAclObjectType` e `PublicDocsDocCoreDto` em
   developer.clickup.com/openapi/ClickUp_PUBLIC_API_V3.yaml, lida em 28/12/2026). Só não vem o que a pessoa do token não abre. Antes de abrir o

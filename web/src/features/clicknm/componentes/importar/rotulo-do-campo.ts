@@ -18,4 +18,5 @@ export const ROTULO_DO_CAMPO: Record<Conflito["campos"][number]["campo"], string
   checklists: "Checklists",
   camposPersonalizados: "Campos personalizados",
   concluidaEm: "Concluída em",
+  arquivada: "Arquivada",
 };
