@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -141,6 +142,37 @@ func acervoVazio(s saida, dominio string) string {
 		return blocoBaseFalhou
 	}
 	return ""
+}
+
+const soPelaMemoria = `
+Se algo do que você lembra responde à pergunta, responda com isso e diga de quando é, com a data do item, dia/mês/ano. Se nada
+responde, diga só que não encontrou.`
+
+// semTrecho responde no lugar do acervo que não trouxe nada: com a internet, quando ela trouxe, ou com o que o Caco lembra da
+// pergunta (spec 116, item 9). Da memória só vale a resposta com a data de uma delas; sem isso fica o "não encontrei".
+func (a *pergunta) semTrecho(ctx context.Context, s saida, vazio, aviso string) saida {
+	var lembradas []db.ListarCacoMemoriasContextoRow
+	if len(a.internet.fontes) > 0 {
+		ctx = a.comParcial(ctx, a.pedido, a.internet.parcial)
+	} else {
+		var err error
+		if lembradas, err = memoriasDaFala(ctx, a.pool, a.quem, a.pedido.ClienteID, ultimaFala(a.conversa), memoriasDaPergunta); err != nil {
+			logFalha(ctx, a.pedido, "memorias da pergunta", err)
+		}
+		if len(lembradas) == 0 {
+			return s
+		}
+		vazio += soPelaMemoria
+	}
+	r := a.conversaLivre(ctx, a.pedido, a.quem, a.conversa, equipe.QuemPergunta(a.conta)+vazio+a.internet.bloco, s.custo, nil)
+	if lembradas != nil && !slices.ContainsFunc(lembradas, func(m db.ListarCacoMemoriasContextoRow) bool {
+		return strings.Contains(r.texto, diaDaMemoria(m.CacoMemoria.CriadaEm.Time)) || strings.Contains(r.texto, diaDaMemoria(m.CacoMemoria.AtualizadaEm.Time))
+	}) {
+		s.custo = r.custo
+		return s
+	}
+	r.dominio, r.ferramentas, r.texto = s.dominio, s.ferramentas, comAviso(aviso, r.texto)
+	return r
 }
 
 // antecipador é o agente do acervo que começa a busca antes de saber o domínio.

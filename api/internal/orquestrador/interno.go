@@ -9,6 +9,7 @@ import (
 
 	"github.com/Crud-Make/nm2/api/internal/agente/ensino"
 	"github.com/Crud-Make/nm2/api/internal/agente/equipe"
+	"github.com/Crud-Make/nm2/api/internal/controladoria"
 	"github.com/Crud-Make/nm2/api/internal/orquestrador/internal/db"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/eventos"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
@@ -166,6 +167,7 @@ func (t Teto) somarDe(ctx context.Context, tenant pgtype.UUID, funcao string, ce
 type Pessoas struct {
 	Identidade func(ctx context.Context, tenant, usuario pgtype.UUID) (sessao.Identidade, error)
 	Donos      tarefa.Donos
+	Equipe     controladoria.NomesDaEquipe // para o nome da equipe não passar por cliente (spec 116); nil = só o nome inteiro vale
 }
 
 // nomeDaConta é o nome de quem perguntou, para o modelo saber quem é "eu"; falha de leitura não derruba a resposta.

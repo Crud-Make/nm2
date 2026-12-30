@@ -138,7 +138,7 @@ func (d donoDaAvaliacao) destino(foi bool) string {
 // de tarefa privada; sem cliente, do escritório quando é resposta certa da direção que não cita um caso; no resto, da pessoa.
 func donoDaCorrecao(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, mensagem pgtype.UUID, m db.MensagemDoCacoParaAvaliarRow, motivo, certa string) (donoDaAvaliacao, error) {
 	pessoa := donoDaAvaliacao{usuario: quem.UsuarioID}
-	cliente, citou, err := clienteDe(ctx, tx, quem.TenantID, m.ClienteID, m.Pergunta+"\n"+motivo+"\n"+certa)
+	cliente, citou, err := clienteDe(ctx, tx, quem.TenantID, m.ClienteID, m.Pergunta+"\n"+motivo+"\n"+certa, nil) // o nome curto o chat já anotou
 	if err != nil {
 		return pessoa, err
 	}

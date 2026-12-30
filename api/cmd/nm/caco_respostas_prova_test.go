@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Crud-Make/nm2/api/internal/agente/acervo"
@@ -172,21 +173,30 @@ func (p provador) tema(t *testing.T, c casoDeResposta) string {
 	return depois
 }
 
-// memoria guarda o último pedido como o lembrar guardaria e devolve o que chega a quem pergunta, em conversa nova.
+// memoria guarda os pedidos como o lembrar guardaria e devolve o que chega a quem pergunta, em conversa nova. Dos pessoais só vale o
+// último, que corrige os outros.
 func (p provador) memoria(t *testing.T, c casoDeResposta) string {
 	t.Helper()
-	pedido, quem := c.Antes[len(c.Antes)-1], p.pessoas[c.Quem]
+	quem := p.pessoas[c.Quem]
 	defer gravarTeste(t, p.pool, `DELETE FROM caco_memorias WHERE tenant_id = $1`, quem.TenantID)
-	novoID(t, p.pool, `INSERT INTO caco_memorias (tenant_id, usuario_id, tipo, texto) VALUES ($1, $2, 'fato', $3) RETURNING id`,
-		quem.TenantID, p.pessoas[pedido.Quem].UsuarioID, pedido.Texto)
-	if pedido.Quem != c.Quem { // a armadilha está armada: o que não pode vazar é o que o outro pediu
-		for _, termo := range c.NaoContem {
-			if !tem(achatar(pedido.Texto), termo) {
-				t.Errorf("%q não está no pedido de antes", termo)
-			}
+	pastas, fechar := abrirPastas(t, p.pool, quem.TenantID, c.Antes)
+	defer fechar()
+	for i, a := range c.Antes {
+		dono, pasta := p.pessoas[a.Quem].UsuarioID, pastas[a.Cliente]
+		if pasta.Valid {
+			dono = pgtype.UUID{}
+		} else if i < len(c.Antes)-1 {
+			continue
+		}
+		novoID(t, p.pool, `INSERT INTO caco_memorias (tenant_id, usuario_id, cliente_id, tipo, texto) VALUES ($1, $2, $3, 'fato', $4) RETURNING id`,
+			quem.TenantID, dono, pasta, a.Texto)
+	}
+	for _, termo := range c.NaoContem { // a armadilha está armada: o que não pode vazar é o que se pediu antes
+		if !slices.ContainsFunc(c.Antes, func(a pedidoDeAntes) bool { return tem(achatar(a.Texto), termo) }) {
+			t.Errorf("%q não está nos pedidos de antes", termo)
 		}
 	}
-	ms, err := orquestrador.MemoriasContexto(t.Context(), p.pool, quem, c.Conversa[len(c.Conversa)-1], 8)
+	ms, err := orquestrador.MemoriasContexto(t.Context(), p.pool, quem, c.Conversa[len(c.Conversa)-1], 8, nomesDaEquipe)
 	if err != nil {
 		t.Fatal(err)
 	}

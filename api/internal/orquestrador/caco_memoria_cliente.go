@@ -16,43 +16,46 @@ import (
 // nunca um id escrito pelo modelo.
 
 // clienteDe acha o cliente de que o texto fala: o do nome citado e, sem nome nenhum, a pasta aberta. Nome que serve a mais
-// de um cliente (e a pasta não desempata) ou nomes de clientes diferentes não identificam ninguém. citou diz se havia nome.
-func clienteDe(ctx context.Context, b db.DBTX, tenant, pasta pgtype.UUID, texto string) (id pgtype.UUID, citou bool, err error) {
-	citados, err := controladoria.ClientesCitados(ctx, b, tenant, texto)
+// de um cliente (e a pasta não desempata) ou nomes de clientes diferentes não identificam ninguém. citou diz se havia nome
+// inteiro: o curto identifica, mas não troca o cliente da pasta aberta (spec 116, item 7).
+func clienteDe(ctx context.Context, b db.DBTX, tenant, pasta pgtype.UUID, texto string, equipe controladoria.NomesDaEquipe) (id pgtype.UUID, citou bool, err error) {
+	citados, err := controladoria.ClientesCitados(ctx, b, tenant, texto, equipe)
 	if err != nil {
 		return id, false, fmt.Errorf("cliente da memória: %w", err)
 	}
-	if len(citados) == 0 {
+	if len(citados) == 0 || citados[0].Curto && pasta.Valid {
 		return pasta, false, nil
 	}
-	for i, ids := range citados {
-		este := ids[0]
-		if slices.Contains(ids, pasta) {
+	citou = !citados[0].Curto
+	for i, c := range citados {
+		este := c.IDs[0]
+		if slices.Contains(c.IDs, pasta) {
 			este = pasta
-		} else if len(ids) > 1 {
-			return pgtype.UUID{}, true, nil
+		} else if len(c.IDs) > 1 {
+			return pgtype.UUID{}, citou, nil
 		}
 		if i > 0 && este != id {
-			return pgtype.UUID{}, true, nil
+			return pgtype.UUID{}, citou, nil
 		}
 		id = este
 	}
-	return id, true, nil
+	return id, citou, nil
 }
 
 // anotarCliente grava no pedido o cliente de que a pergunta fala, para a resposta, o job da memória e a avaliação usarem o
-// mesmo. A pergunta de continuação ("e o que decidimos com ela?") vale pela forma completa, que traz o nome já dito. Falha
-// não derruba a resposta: segue sem memória de cliente.
-func anotarCliente(ctx context.Context, b db.DBTX, p db.PedidosAgenteInterno, pasta pgtype.UUID, conversa []ia.Mensagem, completa string) pgtype.UUID {
-	id, citou, err := clienteDe(ctx, b, p.TenantID, pasta, ultimaFala(conversa))
-	if err == nil && !citou && completa != "" {
-		id, _, err = clienteDe(ctx, b, p.TenantID, pasta, completa)
+// mesmo. A pergunta de continuação ("e o que decidimos com ela?") e o nome curto valem pela forma completa, que traz o nome
+// já dito. Falha não derruba a resposta: segue sem memória de cliente.
+func (a *pergunta) anotarCliente(ctx context.Context) pgtype.UUID {
+	fala := ultimaFala(a.conversa)
+	id, citou, err := clienteDe(ctx, a.pool, a.pedido.TenantID, a.cliente, fala, a.pessoas.Equipe)
+	if err == nil && !citou && a.escolha.completa != "" { // as duas juntas: uma pode mostrar que o nome curto da outra é de outra pessoa
+		id, _, err = clienteDe(ctx, a.pool, a.pedido.TenantID, a.cliente, fala+"\n.\n"+a.escolha.completa, a.pessoas.Equipe)
 	}
 	if err == nil && id.Valid {
-		id, err = db.New(b).AnotarClienteDoPedido(ctx, db.AnotarClienteDoPedidoParams{TenantID: p.TenantID, ID: p.ID, ClienteID: id})
+		id, err = db.New(a.pool).AnotarClienteDoPedido(ctx, db.AnotarClienteDoPedidoParams{TenantID: a.pedido.TenantID, ID: a.pedido.ID, ClienteID: id})
 	}
 	if err != nil {
-		logFalha(ctx, p, "cliente da pergunta", err)
+		logFalha(ctx, a.pedido, "cliente da pergunta", err)
 		return pgtype.UUID{}
 	}
 	return id

@@ -6,6 +6,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/Crud-Make/nm2/api/internal/controladoria"
 	"github.com/Crud-Make/nm2/api/internal/orquestrador/internal/db"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 )
@@ -16,10 +17,10 @@ type Memoria struct {
 }
 
 // MemoriasContexto devolve as memórias do leitor e do escritório que ele vê: as que têm a ver com o assunto e depois as
-// mais recentes (spec 078). As de cliente só vêm com o nome dele no assunto (spec 108). Na rodada o leitor é ninguém e só
-// vêm as do escritório: o que ela faz a equipe toda lê.
-func MemoriasContexto(ctx context.Context, b db.DBTX, leitor sessao.Identidade, assunto string, limite int) ([]Memoria, error) {
-	cliente, _, err := clienteDe(ctx, b, leitor.TenantID, pgtype.UUID{}, assunto)
+// mais recentes (spec 078). As de cliente só vêm com o nome dele no assunto (spec 108); equipe nil = só o nome inteiro. Na rodada o
+// leitor é ninguém e só vêm as do escritório: o que ela faz a equipe toda lê.
+func MemoriasContexto(ctx context.Context, b db.DBTX, leitor sessao.Identidade, assunto string, limite int, equipe controladoria.NomesDaEquipe) ([]Memoria, error) {
+	cliente, _, err := clienteDe(ctx, b, leitor.TenantID, pgtype.UUID{}, assunto, equipe)
 	if err != nil {
 		return nil, err
 	}
