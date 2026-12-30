@@ -2,6 +2,7 @@ package tarefa
 
 import (
 	"net/http"
+	"slices"
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgtype"
@@ -110,7 +111,8 @@ func TestDocsDeEspacoPrivadoNaoEntram(t *testing.T) {
 	}
 }
 
-// O Doc de um lugar que não está no NM não entra: não se sabe se o lugar é privado.
+// O Doc de um lugar que não está no NM não entra: não se sabe se o lugar é privado. Sem o espaço, nem o da lista que está no NM,
+// que pode ter vindo de outro (cenário 26).
 func TestDocDeLugarNaoImportadoNaoEntra(t *testing.T) {
 	pool := testebanco.Pool(t)
 	c, e, p := cenarioDocs(t, pool, clickupteste.Novo(t))
@@ -119,7 +121,8 @@ func TestDocDeLugarNaoImportadoNaoEntra(t *testing.T) {
 	}
 	e.indexar = true
 	rodarFase(t, e, faseDocs, importarDocs)
-	if fs := e.relatorio.Falhas; len(fs) != 1 || fs[0].Tipo != tipoMapaDoc || fs[0].Nome != "" || len(p.memorias) != 3 {
-		t.Fatalf("falhas %+v e %d memórias, quer 1 sem o nome e as 3 páginas da lista", fs, len(p.memorias))
+	if fs := e.relatorio.Falhas; len(fs) != 3 || len(p.memorias) != 0 ||
+		slices.ContainsFunc(fs, func(f falhaImportacao) bool { return f.Tipo != tipoMapaDoc || f.Nome != "" }) {
+		t.Fatalf("falhas %+v e %d memórias, quer os 3 Docs sem o nome e nenhuma memória", fs, len(p.memorias))
 	}
 }

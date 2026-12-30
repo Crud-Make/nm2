@@ -2106,6 +2106,18 @@ JOIN importacoes_mapa e ON e.tenant_id = l.tenant_id AND e.fonte = m.fonte AND e
     AND e.id_interno = l.espaco_id AND e.id_externo = ANY(@espaco_ids::text[])
 WHERE m.tenant_id = @tenant_id AND m.fonte = @fonte AND m.tipo = 'tarefa' AND m.id_externo = ANY(@ids_externos::text[]);
 
+-- name: TarefasPresasEmOutroEspaco :many
+-- Das tarefas dadas, com o espaço de cada uma no ClickUp, as que o NM tem fora dele quando ele é fechado aqui ou ainda não
+-- entrou: nada novo pode ir para elas (spec 102, cenário 26).
+SELECT m.id_externo, t.descricao AS nome
+FROM (SELECT unnest(@ids_externos::text[]) AS id, unnest(@espacos_externos::text[]) AS espaco) AS x
+JOIN importacoes_mapa m ON m.tenant_id = @tenant_id AND m.fonte = @fonte AND m.tipo = 'tarefa' AND m.id_externo = x.id
+JOIN tarefas t ON t.tenant_id = m.tenant_id AND t.id = m.id_interno
+LEFT JOIN listas l ON l.tenant_id = t.tenant_id AND l.id = t.lista_id
+LEFT JOIN importacoes_mapa d ON d.tenant_id = m.tenant_id AND d.fonte = m.fonte AND d.tipo = 'espaco' AND d.id_externo = x.espaco
+LEFT JOIN espacos e ON e.tenant_id = d.tenant_id AND e.id = d.id_interno
+WHERE e.id IS NULL OR (e.privado AND l.espaco_id IS DISTINCT FROM e.id);
+
 -- name: ConcluirPrevia :execrows
 -- Fim da prévia (spec 102, cenário 11): para em aguardando, sem gravar tarefa nem mexer no marco.
 UPDATE importacoes SET estado = 'aguardando', previa = @previa, atualizada_em = now()
@@ -2196,14 +2208,17 @@ WHERE tenant_id = @tenant_id AND ativo AND papel IN ('gestor', 'admin')
 ORDER BY nome, id;
 
 -- name: NomesImportados :many
--- O nome no NM dos espaços, pastas e listas já importados; o apagado no NM não volta (a importação o recria).
+-- O nome no NM dos espaços, pastas e listas já importados; o apagado no NM não volta, nem a pasta ou lista que está em
+-- espaço que não é o @espaco_externo (a importação os recria).
 SELECT m.id_externo, coalesce(e.nome, p.nome, l.nome)::text AS nome
 FROM importacoes_mapa m
 LEFT JOIN espacos e ON m.tipo = 'espaco' AND e.tenant_id = m.tenant_id AND e.id = m.id_interno
 LEFT JOIN pastas p ON m.tipo = 'pasta' AND p.tenant_id = m.tenant_id AND p.id = m.id_interno
 LEFT JOIN listas l ON m.tipo = 'lista' AND l.tenant_id = m.tenant_id AND l.id = m.id_interno
 WHERE m.tenant_id = @tenant_id AND m.fonte = @fonte AND m.tipo = @tipo AND m.id_externo = ANY(@ids_externos::text[])
-  AND coalesce(e.nome, p.nome, l.nome) IS NOT NULL;
+  AND coalesce(e.nome, p.nome, l.nome) IS NOT NULL
+  AND (m.tipo = 'espaco' OR coalesce(p.espaco_id, l.espaco_id) = (SELECT x.id_interno FROM importacoes_mapa x
+      WHERE x.tenant_id = m.tenant_id AND x.fonte = m.fonte AND x.tipo = 'espaco' AND x.id_externo = @espaco_externo::text));
 
 -- name: FecharEspacoImportado :many
 -- O espaço já importado que ficou privado no ClickUp e está bloqueado: fecha no NM, sem atualizar mais nada (cenário 6).
@@ -2275,14 +2290,15 @@ ON CONFLICT (tenant_id, fonte, tipo, id_externo) DO UPDATE
     SET importacao_id = excluded.importacao_id, atualizado_em = now();
 
 -- name: ImportarPasta :one
--- Espaço de outro tenant falha na FK composta (23503).
+-- Espaço de outro tenant falha na FK composta (23503). A que mudou de espaço nasce de novo no lugar certo, e a antiga fica
+-- (mudou; spec 102, cenário 26).
 WITH mapa AS (
     SELECT id_interno FROM importacoes_mapa
     WHERE tenant_id = @tenant_id::uuid AND fonte = @fonte::text AND tipo = 'pasta' AND id_externo = @id_externo::text
 ), atualizado AS (
     UPDATE pastas SET nome = @nome::text, cor = @cor::text, status_proprios = @status_proprios::boolean,
         atualizado_em = now()
-    WHERE tenant_id = @tenant_id::uuid AND id = (SELECT id_interno FROM mapa)
+    WHERE tenant_id = @tenant_id::uuid AND id = (SELECT id_interno FROM mapa) AND espaco_id = @espaco_id::uuid
     RETURNING id
 ), novo AS (
     INSERT INTO pastas (tenant_id, espaco_id, nome, cor, status_proprios, ordem)
@@ -2297,17 +2313,19 @@ WITH mapa AS (
     ON CONFLICT (tenant_id, fonte, tipo, id_externo) DO UPDATE
         SET id_interno = excluded.id_interno, importacao_id = excluded.importacao_id, atualizado_em = now()
 )
-SELECT id, criado::boolean AS criado FROM linha;
+SELECT id, criado::boolean AS criado, (criado AND EXISTS (SELECT 1 FROM pastas x WHERE x.tenant_id = @tenant_id::uuid
+    AND x.id = (SELECT id_interno FROM mapa)))::boolean AS mudou FROM linha;
 
 -- name: ImportarLista :one
--- Pasta de outro espaço ou tenant falha na FK composta (23503). Não move a lista de lugar ao atualizar.
+-- Pasta de outro espaço ou tenant falha na FK composta (23503). Não move a lista de pasta ao atualizar; a que
+-- mudou de espaço é como a pasta.
 WITH mapa AS (
     SELECT id_interno FROM importacoes_mapa
     WHERE tenant_id = @tenant_id::uuid AND fonte = @fonte::text AND tipo = 'lista' AND id_externo = @id_externo::text
 ), atualizado AS (
     UPDATE listas SET nome = @nome::text, cor = @cor::text, status_proprios = @status_proprios::boolean,
         atualizado_em = now()
-    WHERE tenant_id = @tenant_id::uuid AND id = (SELECT id_interno FROM mapa)
+    WHERE tenant_id = @tenant_id::uuid AND id = (SELECT id_interno FROM mapa) AND espaco_id = @espaco_id::uuid
     RETURNING id
 ), novo AS (
     INSERT INTO listas (tenant_id, espaco_id, pasta_id, nome, cor, status_proprios, ordem)
@@ -2323,7 +2341,8 @@ WITH mapa AS (
     ON CONFLICT (tenant_id, fonte, tipo, id_externo) DO UPDATE
         SET id_interno = excluded.id_interno, importacao_id = excluded.importacao_id, atualizado_em = now()
 )
-SELECT id, criado::boolean AS criado FROM linha;
+SELECT id, criado::boolean AS criado, (criado AND EXISTS (SELECT 1 FROM listas x WHERE x.tenant_id = @tenant_id::uuid
+    AND x.id = (SELECT id_interno FROM mapa)))::boolean AS mudou FROM linha;
 
 -- name: ImportarCampo :one
 -- O tipo e o dono não mudam ao atualizar. Nome repetido no dono: 23505 em uq_campos_nome (vai para o relatório).

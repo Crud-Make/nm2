@@ -2,6 +2,7 @@ package tarefa
 
 import (
 	"context"
+	"slices"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -63,13 +64,19 @@ func (e *execucao) previaDaPagina(ctx context.Context, onde lugarClickUp) error 
 	})
 }
 
-// contarPagina conta as tarefas e o que vem com elas; da apagada no NM a gravação não traz comentário nem anexo.
+// contarPagina conta as tarefas e o que vem com elas; da apagada no NM e da presa em outro espaço, que a gravação não vai levar
+// para o novo, não vem comentário nem anexo.
 func (e *execucao) contarPagina(ctx context.Context, onde lugarClickUp, ts []clickup.Tarefa) ([]conflitoLido, error) {
 	noNM, err := e.doMapa(ctx, db.New(e.banco), tipoMapaTarefa, idsExternos(ts))
 	if err != nil {
 		return nil, err
 	}
 	mudancas, err := e.conferirConflitos(ctx, ts)
+	if err != nil {
+		return nil, err
+	}
+	ficam := slices.DeleteFunc(idsExternos(ts), func(id string) bool { return len(mudancas[id].ClickUp) > 0 && !mudancas[id].conflito() })
+	presas, err := tarefasPresas(ctx, e, db.New(e.banco), ficam)
 	if err != nil {
 		return nil, err
 	}
@@ -80,7 +87,7 @@ func (e *execucao) contarPagina(ctx context.Context, onde lugarClickUp, ts []cli
 		if e.contarTarefa(t, ja, m); m.conflito() {
 			conflitos = append(conflitos, conflitoLido{t, append(m.NM, m.ClickUp...)})
 		}
-		if contemTexto(m.NM, apagadaNoNM) {
+		if contemTexto(m.NM, apagadaNoNM) || slices.Contains(presas, t.ID) {
 			continue
 		}
 		if err := e.contarComentarios(ctx, t); err != nil {

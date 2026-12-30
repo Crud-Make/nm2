@@ -8442,7 +8442,7 @@ WITH mapa AS (
 ), atualizado AS (
     UPDATE listas SET nome = $4::text, cor = $5::text, status_proprios = $6::boolean,
         atualizado_em = now()
-    WHERE tenant_id = $1::uuid AND id = (SELECT id_interno FROM mapa)
+    WHERE tenant_id = $1::uuid AND id = (SELECT id_interno FROM mapa) AND espaco_id = $7::uuid
     RETURNING id
 ), novo AS (
     INSERT INTO listas (tenant_id, espaco_id, pasta_id, nome, cor, status_proprios, ordem)
@@ -8458,7 +8458,8 @@ WITH mapa AS (
     ON CONFLICT (tenant_id, fonte, tipo, id_externo) DO UPDATE
         SET id_interno = excluded.id_interno, importacao_id = excluded.importacao_id, atualizado_em = now()
 )
-SELECT id, criado::boolean AS criado FROM linha
+SELECT id, criado::boolean AS criado, (criado AND EXISTS (SELECT 1 FROM listas x WHERE x.tenant_id = $1::uuid
+    AND x.id = (SELECT id_interno FROM mapa)))::boolean AS mudou FROM linha
 `
 
 type ImportarListaParams struct {
@@ -8477,9 +8478,11 @@ type ImportarListaParams struct {
 type ImportarListaRow struct {
 	ID     pgtype.UUID
 	Criado bool
+	Mudou  bool
 }
 
-// Pasta de outro espaço ou tenant falha na FK composta (23503). Não move a lista de lugar ao atualizar.
+// Pasta de outro espaço ou tenant falha na FK composta (23503). Não move a lista de pasta ao atualizar; a que
+// mudou de espaço é como a pasta.
 func (q *Queries) ImportarLista(ctx context.Context, arg ImportarListaParams) (ImportarListaRow, error) {
 	row := q.db.QueryRow(ctx, importarLista,
 		arg.TenantID,
@@ -8494,7 +8497,7 @@ func (q *Queries) ImportarLista(ctx context.Context, arg ImportarListaParams) (I
 		arg.ImportacaoID,
 	)
 	var i ImportarListaRow
-	err := row.Scan(&i.ID, &i.Criado)
+	err := row.Scan(&i.ID, &i.Criado, &i.Mudou)
 	return i, err
 }
 
@@ -8775,7 +8778,7 @@ WITH mapa AS (
 ), atualizado AS (
     UPDATE pastas SET nome = $4::text, cor = $5::text, status_proprios = $6::boolean,
         atualizado_em = now()
-    WHERE tenant_id = $1::uuid AND id = (SELECT id_interno FROM mapa)
+    WHERE tenant_id = $1::uuid AND id = (SELECT id_interno FROM mapa) AND espaco_id = $7::uuid
     RETURNING id
 ), novo AS (
     INSERT INTO pastas (tenant_id, espaco_id, nome, cor, status_proprios, ordem)
@@ -8790,7 +8793,8 @@ WITH mapa AS (
     ON CONFLICT (tenant_id, fonte, tipo, id_externo) DO UPDATE
         SET id_interno = excluded.id_interno, importacao_id = excluded.importacao_id, atualizado_em = now()
 )
-SELECT id, criado::boolean AS criado FROM linha
+SELECT id, criado::boolean AS criado, (criado AND EXISTS (SELECT 1 FROM pastas x WHERE x.tenant_id = $1::uuid
+    AND x.id = (SELECT id_interno FROM mapa)))::boolean AS mudou FROM linha
 `
 
 type ImportarPastaParams struct {
@@ -8808,9 +8812,11 @@ type ImportarPastaParams struct {
 type ImportarPastaRow struct {
 	ID     pgtype.UUID
 	Criado bool
+	Mudou  bool
 }
 
-// Espaço de outro tenant falha na FK composta (23503).
+// Espaço de outro tenant falha na FK composta (23503). A que mudou de espaço nasce de novo no lugar certo, e a antiga fica
+// (mudou; spec 102, cenário 26).
 func (q *Queries) ImportarPasta(ctx context.Context, arg ImportarPastaParams) (ImportarPastaRow, error) {
 	row := q.db.QueryRow(ctx, importarPasta,
 		arg.TenantID,
@@ -8824,7 +8830,7 @@ func (q *Queries) ImportarPasta(ctx context.Context, arg ImportarPastaParams) (I
 		arg.ImportacaoID,
 	)
 	var i ImportarPastaRow
-	err := row.Scan(&i.ID, &i.Criado)
+	err := row.Scan(&i.ID, &i.Criado, &i.Mudou)
 	return i, err
 }
 
@@ -11995,13 +12001,16 @@ LEFT JOIN pastas p ON m.tipo = 'pasta' AND p.tenant_id = m.tenant_id AND p.id = 
 LEFT JOIN listas l ON m.tipo = 'lista' AND l.tenant_id = m.tenant_id AND l.id = m.id_interno
 WHERE m.tenant_id = $1 AND m.fonte = $2 AND m.tipo = $3 AND m.id_externo = ANY($4::text[])
   AND coalesce(e.nome, p.nome, l.nome) IS NOT NULL
+  AND (m.tipo = 'espaco' OR coalesce(p.espaco_id, l.espaco_id) = (SELECT x.id_interno FROM importacoes_mapa x
+      WHERE x.tenant_id = m.tenant_id AND x.fonte = m.fonte AND x.tipo = 'espaco' AND x.id_externo = $5::text))
 `
 
 type NomesImportadosParams struct {
-	TenantID    pgtype.UUID
-	Fonte       string
-	Tipo        string
-	IdsExternos []string
+	TenantID      pgtype.UUID
+	Fonte         string
+	Tipo          string
+	IdsExternos   []string
+	EspacoExterno string
 }
 
 type NomesImportadosRow struct {
@@ -12009,13 +12018,15 @@ type NomesImportadosRow struct {
 	Nome      string
 }
 
-// O nome no NM dos espaços, pastas e listas já importados; o apagado no NM não volta (a importação o recria).
+// O nome no NM dos espaços, pastas e listas já importados; o apagado no NM não volta, nem a pasta ou lista que está em
+// espaço que não é o @espaco_externo (a importação os recria).
 func (q *Queries) NomesImportados(ctx context.Context, arg NomesImportadosParams) ([]NomesImportadosRow, error) {
 	rows, err := q.db.Query(ctx, nomesImportados,
 		arg.TenantID,
 		arg.Fonte,
 		arg.Tipo,
 		arg.IdsExternos,
+		arg.EspacoExterno,
 	)
 	if err != nil {
 		return nil, err
@@ -15081,6 +15092,56 @@ func (q *Queries) TarefasParaVincular(ctx context.Context, arg TarefasParaVincul
 			&i.Texto,
 			&i.Campos,
 		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const tarefasPresasEmOutroEspaco = `-- name: TarefasPresasEmOutroEspaco :many
+SELECT m.id_externo, t.descricao AS nome
+FROM (SELECT unnest($1::text[]) AS id, unnest($2::text[]) AS espaco) AS x
+JOIN importacoes_mapa m ON m.tenant_id = $3 AND m.fonte = $4 AND m.tipo = 'tarefa' AND m.id_externo = x.id
+JOIN tarefas t ON t.tenant_id = m.tenant_id AND t.id = m.id_interno
+LEFT JOIN listas l ON l.tenant_id = t.tenant_id AND l.id = t.lista_id
+LEFT JOIN importacoes_mapa d ON d.tenant_id = m.tenant_id AND d.fonte = m.fonte AND d.tipo = 'espaco' AND d.id_externo = x.espaco
+LEFT JOIN espacos e ON e.tenant_id = d.tenant_id AND e.id = d.id_interno
+WHERE e.id IS NULL OR (e.privado AND l.espaco_id IS DISTINCT FROM e.id)
+`
+
+type TarefasPresasEmOutroEspacoParams struct {
+	IdsExternos     []string
+	EspacosExternos []string
+	TenantID        pgtype.UUID
+	Fonte           string
+}
+
+type TarefasPresasEmOutroEspacoRow struct {
+	IDExterno string
+	Nome      string
+}
+
+// Das tarefas dadas, com o espaço de cada uma no ClickUp, as que o NM tem fora dele quando ele é fechado aqui ou ainda não
+// entrou: nada novo pode ir para elas (spec 102, cenário 26).
+func (q *Queries) TarefasPresasEmOutroEspaco(ctx context.Context, arg TarefasPresasEmOutroEspacoParams) ([]TarefasPresasEmOutroEspacoRow, error) {
+	rows, err := q.db.Query(ctx, tarefasPresasEmOutroEspaco,
+		arg.IdsExternos,
+		arg.EspacosExternos,
+		arg.TenantID,
+		arg.Fonte,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []TarefasPresasEmOutroEspacoRow
+	for rows.Next() {
+		var i TarefasPresasEmOutroEspacoRow
+		if err := rows.Scan(&i.IDExterno, &i.Nome); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

@@ -46,7 +46,7 @@ func (e *execucao) docEntra(ctx context.Context, d clickup.Doc) (cliente pgtype.
 		return pgtype.UUID{}, false, err
 	}
 	if motivo == "" {
-		return e.docNoNM(ctx, d)
+		return e.docNoNM(ctx, d, onde.Espaco)
 	}
 	if motivo, err = e.motivoComMapa(ctx, tipoMapaDoc, string(d.ID), motivo); err != nil {
 		return pgtype.UUID{}, false, err
@@ -113,22 +113,30 @@ func (e *execucao) motivoDoPai(ctx context.Context, pai clickup.PaiDoDoc, onde l
 }
 
 // docNoNM confere o lugar no NM: o que não está nele é falha; o de espaço fechado fica retido, porque a pasta do cliente e
-// a memória do Caco são de toda a equipe. O cliente é o do pai, quando é um só e autorizado.
-func (e *execucao) docNoNM(ctx context.Context, d clickup.Doc) (cliente pgtype.UUID, entra bool, err error) {
+// a memória do Caco são de toda a equipe. O pai pode ter ficado no espaço de antes: vale também o de agora no ClickUp
+// (cenário 26). O cliente é o do pai, quando é um só e autorizado.
+func (e *execucao) docNoNM(ctx context.Context, d clickup.Doc, espaco string) (cliente pgtype.UUID, entra bool, err error) {
 	q := db.New(e.banco)
 	tipo, pai := paisDeDoc[d.Pai.Tipo].mapa, string(d.Pai.ID)
 	ja, err := e.doMapa(ctx, q, tipo, []string{pai})
 	if err != nil {
 		return pgtype.UUID{}, false, err
 	}
-	refs, err := q.AcessoDasRefs(ctx, db.AcessoDasRefsParams{TenantID: e.tenant, Ids: []pgtype.UUID{ja[pai]}})
+	agora, err := e.doMapa(ctx, q, tipoMapaEspaco, []string{espaco})
+	if err != nil {
+		return pgtype.UUID{}, false, err
+	}
+	refs, err := q.AcessoDasRefs(ctx, db.AcessoDasRefsParams{TenantID: e.tenant, Ids: []pgtype.UUID{ja[pai], agora[espaco]}})
+	tem := func(id pgtype.UUID) bool {
+		return slices.ContainsFunc(refs, func(r db.AcessoDasRefsRow) bool { return r.ID == id })
+	}
 	switch {
 	case err != nil:
 		return pgtype.UUID{}, false, fmt.Errorf("espaço do pai do Doc: %w", err)
-	case len(refs) == 0:
+	case !tem(ja[pai]) || !tem(agora[espaco]):
 		e.relatorio.falhou(falhaImportacao{Tipo: tipoMapaDoc, IDExterno: string(d.ID), Motivo: "o lugar do Doc no ClickUp não foi importado"})
 		return pgtype.UUID{}, false, nil
-	case refs[0].EspacoPrivado:
+	case slices.ContainsFunc(refs, func(r db.AcessoDasRefsRow) bool { return r.EspacoPrivado }):
 		e.relatorio.somarDocsRetidos(1)
 		return pgtype.UUID{}, false, nil
 	case e.pasta == nil || tipo == tipoMapaEspaco:

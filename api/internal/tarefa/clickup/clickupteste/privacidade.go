@@ -1,6 +1,7 @@
 package clickupteste
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"io/fs"
@@ -85,6 +86,16 @@ func (s *Servidor) acls(w http.ResponseWriter, r *http.Request) {
 var lugarDasListas = map[string][2]string{ListaID: {PastaID, EspacoID}, ListaSemPasta: {"", EspacoID},
 	ListaDoEspacoDois: {"", EspacoDois}, "9103": {"", EspacoID}}
 
+// MudarDeEspaco troca o espaço da pasta ou lista nos GET de um item só; nas listagens, quem muda é Trocar.
+func (s *Servidor) MudarDeEspaco(id, espaco string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.espacos == nil {
+		s.espacos = map[string]string{}
+	}
+	s.espacos[id] = espaco
+}
+
 // tarefa responde GET /api/v2/task/{id}, com o lugar.
 func (s *Servidor) tarefa(w http.ResponseWriter, r *http.Request) {
 	if s.recusou(w, r) {
@@ -143,6 +154,9 @@ func (s *Servidor) lugar(w http.ResponseWriter, r *http.Request) {
 
 // responderNoLugar escreve o item com a pasta (oculta, se está direto no espaço) e o espaço.
 func (s *Servidor) responderNoLugar(w http.ResponseWriter, item map[string]any, id string, onde [2]string) {
+	s.mu.Lock()
+	onde[1] = cmp.Or(s.espacos[id], onde[1])
+	s.mu.Unlock()
 	item["space"], item["folder"] = map[string]any{"id": onde[1]}, map[string]any{"id": "hidden-" + id, "hidden": true}
 	if onde[0] != "" {
 		item["folder"] = map[string]any{"id": onde[0], "hidden": false}

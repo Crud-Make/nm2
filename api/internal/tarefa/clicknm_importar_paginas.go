@@ -51,6 +51,13 @@ func (e *execucao) proximaPagina(ctx context.Context) (paginaImportacao, bool, e
 		if p.tarefas, ultima, err = e.lerPagina(ctx, onde, pagina, e.mudadasDesde(lista)); err != nil {
 			return p, false, err
 		}
+		if e.cursor.Fase != faseTarefas { // é ela que leva a tarefa para o lugar novo
+			presas, err := tarefasPresas(ctx, e, db.New(e.banco), idsExternos(p.tarefas))
+			if err != nil {
+				return p, false, err
+			}
+			p.tarefas = slices.DeleteFunc(p.tarefas, func(t clickup.Tarefa) bool { return slices.Contains(presas, t.ID) })
+		}
 	}
 	if ultima {
 		p.proximo.Pagina = listaAcabou

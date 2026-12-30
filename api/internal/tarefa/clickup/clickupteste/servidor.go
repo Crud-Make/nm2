@@ -62,6 +62,8 @@ type Servidor struct {
 	mudadasDesde []string
 	// acessos são as respostas de /acls por "tipo/id" (Privar, SemCampoPrivado...); sem uma, o item não é privado
 	acessos map[string]acesso
+	// espacos são os das pastas e listas que mudaram de lugar (MudarDeEspaco)
+	espacos map[string]string
 	historicoDeStatus
 }
 

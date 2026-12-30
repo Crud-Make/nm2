@@ -148,6 +148,30 @@ func (e *execucao) tarefasLivres(ctx context.Context, onde lugarClickUp, ts []cl
 	return livres, nil
 }
 
+const motivoPresa = "entrou e ficou em outro espaço no NM, mas o dela no ClickUp é fechado aqui: nada novo entra até o conflito ser resolvido com ela " +
+	"na lista nova"
+
+// tarefasPresas são as que o NM tem fora do espaço delas no ClickUp, que aqui é fechado: a em conflito não é movida. Nada novo
+// pode ir para elas, e cada uma sai no relatório (spec 102, cenário 26).
+func tarefasPresas(ctx context.Context, e *execucao, q *db.Queries, ids []string) ([]string, error) {
+	p := db.TarefasPresasEmOutroEspacoParams{TenantID: e.tenant, Fonte: FonteClickUp}
+	for _, id := range ids {
+		if espaco := e.conferido.tarefas[id].onde.Espaco; espaco != "" {
+			p.IdsExternos, p.EspacosExternos = append(p.IdsExternos, id), append(p.EspacosExternos, espaco)
+		}
+	}
+	linhas, err := q.TarefasPresasEmOutroEspaco(ctx, p)
+	if err != nil {
+		return nil, fmt.Errorf("tarefas em outro espaço: %w", err)
+	}
+	presas := make([]string, 0, len(linhas))
+	for _, l := range linhas {
+		presas = append(presas, l.IDExterno)
+		apontarEntrou(e, falhaImportacao{Tipo: tipoMapaTarefa, IDExterno: l.IDExterno, Nome: e.limpo(l.Nome), TarefaIDExterno: l.IDExterno, Motivo: motivoPresa})
+	}
+	return presas, nil
+}
+
 // fecharEspaco fecha no NM o espaço já importado que ficou privado no ClickUp e está bloqueado, e tira quem perdeu o
 // acesso lá (cenário 6: a permissão nunca fica mais aberta); o conteúdo não é atualizado.
 func (e *execucao) fecharEspaco(ctx context.Context, tx pgx.Tx, esp clickup.Espaco) error {
