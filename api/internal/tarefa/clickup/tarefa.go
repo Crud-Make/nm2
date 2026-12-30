@@ -1,6 +1,10 @@
 package clickup
 
-import "encoding/json"
+import (
+	"cmp"
+	"encoding/json"
+	"slices"
+)
 
 // Prioridade da tarefa; Nome é urgent, high, normal ou low.
 type Prioridade struct {
@@ -35,12 +39,98 @@ type ItemChecklist struct {
 	Pai         string   `json:"parent"`
 }
 
-// Checklist é uma checklist da tarefa.
+// Checklist é uma checklist da tarefa; Itens vem em ordem de leitura, cada um logo antes dos de dentro dele.
 type Checklist struct {
 	ID    string          `json:"id"`
 	Nome  string          `json:"name"`
 	Ordem Numero          `json:"orderindex"`
 	Itens []ItemChecklist `json:"items"`
+}
+
+// UnmarshalJSON lê o item dos dois jeitos em que o ClickUp o manda: solto, com parent, ou em children do de cima.
+func (c *Checklist) UnmarshalJSON(b []byte) error {
+	type checklist Checklist
+	var lida struct {
+		checklist
+		Itens []itemLido `json:"items"`
+	}
+	if err := json.Unmarshal(b, &lida); err != nil {
+		return err
+	}
+	*c = Checklist(lida.checklist)
+	c.Itens = emOrdemDeLeitura(semRepetir(lida.Itens))
+	return nil
+}
+
+// itemLido é o item com os de dentro dele; soID é o de children que veio só com o id, porque o item vem solto.
+type itemLido struct {
+	ItemChecklist
+	Filhos []itemLido `json:"children"`
+	soID   bool
+}
+
+func (i *itemLido) UnmarshalJSON(b []byte) error {
+	var id ID
+	if json.Unmarshal(b, &id) == nil {
+		i.ID, i.soID = string(id), true
+		return nil
+	}
+	type lido itemLido
+	return json.Unmarshal(b, (*lido)(i))
+}
+
+// semRepetir junta os itens de todos os níveis, uma vez cada, com o de cima em Pai.
+func semRepetir(lidos []itemLido) []ItemChecklist {
+	var itens []ItemChecklist
+	vistos, acima := map[string]bool{}, map[string]string{}
+	var juntar func(ls []itemLido)
+	juntar = func(ls []itemLido) {
+		for _, l := range ls {
+			if !l.soID && !vistos[l.ID] {
+				vistos[l.ID] = true
+				itens = append(itens, l.ItemChecklist)
+			}
+			for _, f := range l.Filhos {
+				acima[f.ID] = l.ID
+			}
+			juntar(l.Filhos)
+		}
+	}
+	juntar(lidos)
+	for i := range itens {
+		itens[i].Pai = cmp.Or(itens[i].Pai, acima[itens[i].ID])
+	}
+	return itens
+}
+
+func emOrdemDeLeitura(itens []ItemChecklist) []ItemChecklist {
+	slices.SortStableFunc(itens, func(a, b ItemChecklist) int { return cmp.Compare(a.Ordem, b.Ordem) })
+	naLista, dentro := map[string]bool{}, map[string][]ItemChecklist{}
+	for _, i := range itens {
+		naLista[i.ID] = true
+		dentro[i.Pai] = append(dentro[i.Pai], i)
+	}
+	saida, posto := make([]ItemChecklist, 0, len(itens)), map[string]bool{}
+	var por func(i ItemChecklist)
+	por = func(i ItemChecklist) {
+		if posto[i.ID] {
+			return
+		}
+		posto[i.ID] = true
+		saida = append(saida, i)
+		for _, f := range dentro[i.ID] {
+			por(f)
+		}
+	}
+	for _, i := range itens {
+		if !naLista[i.Pai] {
+			por(i)
+		}
+	}
+	for _, i := range itens { // um dentro do outro, em laço: nenhum é de cima, e nenhum se perde
+		por(i)
+	}
+	return saida
 }
 
 // Tipos de Dependencia.Tipo na API do ClickUp.

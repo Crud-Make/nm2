@@ -187,10 +187,10 @@ func (e *execucao) textosDosChecklists(ctx context.Context, tx pgx.Tx, id pgtype
 		}
 	}
 	for _, c := range t.Checklists {
-		nome := textoCabido(c.Nome, 200, "Checklist")
+		nome := textoCabido(c.Nome, maxNomeChecklist, "Checklist")
 		noClickUp = append(noClickUp, nome)
 		for _, i := range c.Itens {
-			noClickUp = append(noClickUp, linha(nome, textoCabido(i.Nome, 500, "Item"), i.Feito))
+			noClickUp = append(noClickUp, linha(nome, textoCabido(i.Nome, maxTextoItem, "Item"), i.Feito))
 		}
 	}
 	a, b := soDiferentes(noNM, noClickUp)

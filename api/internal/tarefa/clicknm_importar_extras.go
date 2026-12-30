@@ -132,15 +132,13 @@ func (l *loteTarefas) gravarChecklists(ctx context.Context, tx pgx.Tx, tarefa pg
 	return nil
 }
 
-// gravarItens importa os itens com o feito e o pai; o NM tem um nível só, então o neto pende do item de cima.
+// gravarItens importa os itens, já em ordem de leitura, com o feito e o pai; o NM tem um nível só, então o neto pende do item
+// de cima.
 func (l *loteTarefas) gravarItens(ctx context.Context, q *db.Queries, checklist pgtype.UUID, itens []clickup.ItemChecklist) error {
 	pais := map[string]string{}
 	for _, it := range itens {
 		pais[it.ID] = it.Pai
 	}
-	itens = slices.SortedStableFunc(slices.Values(itens), func(a, b clickup.ItemChecklist) int {
-		return cmp.Or(cmp.Compare(nivel(pais, a.ID), nivel(pais, b.ID)), cmp.Compare(a.Ordem, b.Ordem))
-	})
 	feitos, chave := map[string]pgtype.UUID{}, ""
 	for i, it := range itens {
 		if i == maxItensPorLista {
@@ -180,14 +178,6 @@ func raizDoItem(pais map[string]string, id string) string {
 		id = pai
 	}
 	return id
-}
-
-// nivel põe os itens de cima antes dos filhos, para o pai já ter id quando o filho entra.
-func nivel(pais map[string]string, id string) int {
-	if raizDoItem(pais, id) == id {
-		return 0
-	}
-	return 1
 }
 
 // textoLimpo tira o NUL, que o Postgres não guarda, e o espaço das pontas.
