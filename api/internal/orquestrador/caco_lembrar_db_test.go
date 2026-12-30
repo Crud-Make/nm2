@@ -18,8 +18,19 @@ import (
 
 const passageiro = "Em 29/12 atende na sala dos fundos"
 
+// pedeParaLembrar é o modelo escrevendo na ferramenta um texto que ela não aceita mais.
 func pedeParaLembrar(texto, resto string) ia.Chamada {
 	return chama(ensino.Lembrar.Nome, `{"tipo":"fato","texto":"`+texto+`"`+resto+`}`)
+}
+
+// leuDasFalas é o que a leitura das falas da pessoa devolve depois da chamada da ferramenta.
+func leuDasFalas(acao, texto, resto string) iateste.Passo {
+	return iateste.Texto(`{"operacoes":[{"acao":"` + acao + `","tipo":"fato","texto":"` + texto + `"` + resto + `}]}`)
+}
+
+// lembrando é o pedido atendido: o modelo chama a ferramenta com outro texto, e vale o que se leu das falas.
+func lembrando(texto, resto string) []iateste.Passo {
+	return []iateste.Passo{iateste.Chamadas(pedeParaLembrar("o texto do modelo não vale", "")), leuDasFalas("lembrar", texto, resto)}
 }
 
 // pedirParaLembrar manda uma fala nova na conversa e devolve o que a ferramenta disse ao modelo.
@@ -64,7 +75,7 @@ func (s memoriaPrivada) vivas(t *testing.T) int {
 func TestLembrar_GravaNaHoraSemCartaoEUmaVez(t *testing.T) {
 	for _, dominio := range []string{dominioNenhum, dominioEnsino} {
 		s := novaMemoriaPrivada(t)
-		r := s.pedirParaLembrar(t, dominio, iateste.Chamadas(pedeParaLembrar(passageiro, "")))
+		r := s.pedirParaLembrar(t, dominio, lembrando(passageiro, "")...)
 		if r.Erro || !strings.Contains(r.Conteudo, `"guardado":true`) || s.dono(t, passageiro, nil) != "pessoa" {
 			t.Fatalf("%s: resultado = %+v", dominio, r)
 		}
@@ -79,9 +90,10 @@ func TestLembrar_GravaNaHoraSemCartaoEUmaVez(t *testing.T) {
 
 // Item 6: a gravação que falha é dita ao modelo, e o job ainda pode guardar.
 func TestLembrar_FalhaEDitaEOJobAindaGuarda(t *testing.T) {
-	for nome, c := range map[string]ia.Chamada{"banco recusa": pedeParaLembrar(`a\u0000b`, ""), "sem texto": pedeParaLembrar(" ", "")} {
+	for nome, leitura := range map[string]iateste.Passo{"banco recusa": leuDasFalas("lembrar", `a\u0000b`, ""), "nada nas falas": leuDasFalas("lembrar", " ", ""),
+		"modelo fora do ar": iateste.Falha(ia.ErrIndisponivel)} {
 		s := novaMemoriaPrivada(t)
-		if r := s.pedirParaLembrar(t, dominioNenhum, iateste.Chamadas(c)); !r.Erro || strings.Contains(r.Conteudo, "guardado") || s.vivas(t) != 0 {
+		if r := s.pedirParaLembrar(t, dominioNenhum, iateste.Chamadas(pedeParaLembrar(passageiro, "")), leitura); !r.Erro || strings.Contains(r.Conteudo, "guardado") || s.vivas(t) != 0 {
 			t.Fatalf("%s: resultado = %+v", nome, r)
 		}
 		if chamou := s.memorizarDepois(t, passageiro); chamou != 1 || s.vivas(t) != 1 {
@@ -113,7 +125,7 @@ func TestLembrar_DonoDasSpecs108E113(t *testing.T) {
 		} else {
 			s.respostaDoCaco(t, s.e, []string{ensino.Lembrar.Nome}) // a própria ferramenta não conta como leitura de dado restrito
 		}
-		r := s.pedirParaLembrar(t, dominioNenhum, iateste.Chamadas(pedeParaLembrar(c.texto, c.resto)))
+		r := s.pedirParaLembrar(t, dominioNenhum, lembrando(c.texto, c.resto)...)
 		if dono := s.dono(t, c.texto, nomes); dono != c.quero || !strings.Contains(r.Conteudo, `"de":["`+c.quero+`"]`) {
 			t.Errorf("%s: ficou com %s, resultado = %+v", c.nome, dono, r)
 		}
@@ -124,8 +136,8 @@ func TestLembrar_DonoDasSpecs108E113(t *testing.T) {
 func TestLembrar_CorrigeERepeteSemDuplicar(t *testing.T) {
 	s := novaMemoriaPrivada(t)
 	antiga := s.guardar(t, s.e.usuario, "Atende na sala da frente")
-	s.pedirParaLembrar(t, dominioNenhum, iateste.Chamadas(pedeParaLembrar(passageiro, `,"substitui":"Atende na sala da frente"`)))
-	s.pedirParaLembrar(t, dominioNenhum, iateste.Chamadas(pedeParaLembrar(passageiro, "")))
+	s.pedirParaLembrar(t, dominioNenhum, iateste.Chamadas(pedeParaLembrar("x", "")), leuDasFalas("atualizar", passageiro, `,"id":"`+antiga.String()+`"`))
+	s.pedirParaLembrar(t, dominioNenhum, lembrando(passageiro, "")...)
 	if s.vivas(t) != 1 || s.dono(t, passageiro, nil) != "pessoa" || s.contar(t, `SELECT count(*) FROM caco_memorias WHERE id = $1 AND esquecida_em IS NOT NULL`, antiga) != 1 {
 		t.Fatalf("ficaram %d memórias", s.vivas(t))
 	}
@@ -135,8 +147,7 @@ func TestLembrar_CorrigeERepeteSemDuplicar(t *testing.T) {
 func TestLembrar_ConversaDaInternetSoGuardaAFalaDaPessoa(t *testing.T) {
 	s := novaMemoriaPrivada(t)
 	s.respostaDoCaco(t, s.e, []string{ferramentaDaInternet})
-	s.pedirParaLembrar(t, dominioNenhum, iateste.Chamadas(pedeParaLembrar("Texto da página", "")),
-		iateste.Texto(`{"operacoes":[{"acao":"lembrar","tipo":"fato","texto":"`+passageiro+`"}]}`))
+	s.pedirParaLembrar(t, dominioNenhum, lembrando(passageiro, "")...)
 	if lido := s.modelo.Pedidos()[2].Mensagens[0].Texto; strings.Contains(lido, "Você recebeu R$ 10") || !strings.Contains(lido, "lembra disso") {
 		t.Fatalf("a leitura recebeu a fala do Caco: %s", lido)
 	}
@@ -148,7 +159,7 @@ func TestLembrar_ConversaDaInternetSoGuardaAFalaDaPessoa(t *testing.T) {
 // Item 4: gravada numa conversa, chega em conversa nova a qualquer área e à conversa livre; outra pessoa nunca a recebe.
 func TestLembrar_ChegaEmConversaNovaSoAoDono(t *testing.T) {
 	s := novaMemoriaPrivada(t)
-	s.pedirParaLembrar(t, dominioNenhum, iateste.Chamadas(pedeParaLembrar(passageiro, "")))
+	s.pedirParaLembrar(t, dominioNenhum, lembrando(passageiro, "")...)
 	f := &agenteFalso{resposta: equipe.Resposta{Texto: "ok"}}
 	s.n.agentes = Agentes{Financeiro: f, Analise: f, Tarefas: f, Agenda: f, Processos: f, Comercial: f, Atendimento: f, Ensino: f, Acervo: f,
 		Email: f, Controladoria: f, Leis: f, Jurisprudencia: f, Registros: f}
