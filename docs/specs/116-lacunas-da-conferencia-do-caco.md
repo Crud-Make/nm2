@@ -60,12 +60,46 @@
     resultado; a que voltou vazia não conta como erro. O servidor de julgados é nosso, sem custo por consulta. A busca pelo número do tema mostra o número.
 15. **Dado** um pedido claro para pesquisar na internet, **quando** o classificador não achou tema público, **então** a pessoa é avisada e a recusa fica registrada.
 
+### F. O que a segunda rodada da conferência achou (30/12/2026)
+
+**Memória**
+
+16. **Dado** um lembrete, uma tarefa ou uma opinião de quem falou ("lembra que eu tenho que ligar pra Jandira Umbuzeiro amanhã") ou um pedido só para
+    ela ("só pra mim: …"), **quando** o texto cita um cliente, **então** a memória fica com a pessoa e só ela a vê. O "só pra mim" quem garante é o
+    código, não o modelo. O fato sobre o cliente continua do cliente (item 8).
+17. **Dado** o que a pessoa mandou lembrar e ficou na memória de um cliente, **quando** ela pergunta em conversa nova o que pediu para lembrar, **então** o
+    Caco traz isso também, com o nome do cliente. A memória que é do cliente da conversa continua vindo primeiro.
+18. **Dada** uma senha dita no pedido de lembrar, no resumo da ligação, na avaliação ou na edição pela tela, **então** ela não é gravada: fica a marca no
+    lugar, e o Caco diz que não guarda senha. A que já estava gravada sai com a marca em toda leitura.
+19. **Dada** a memória de um cliente com processamento travado, **então** só a direção a recebe no chat, na voz e na tela "O que o Caco lembra", e só ela a
+    edita ou apaga.
+20. **Dado** "lembra que essa semana…", **então** vai para a memória e não sai cartão de ajuste do manual, também quando a pergunta caiu no ensino.
+
+**Operação**
+
+21. **Dado** "quais documentos faltam?", de todos ou de um cliente, **então** `ver_operacao`, assunto `documentos`, traz as pastas com item do barema pendente
+    e, em outra parte, as tarefas abertas com item de checklist por fazer, cada uma uma vez, com os itens, o cliente e o responsável. Valem o termo, a
+    continuação da lista e o espaço privado; a tarefa de cliente travado, só para a direção.
+22. **Dada** a pergunta à operação cujo resultado é todo de um cliente, **então** o registro da consulta diz de quem foi, como no item 13.
+23. Na tarefa parada também conta como movimento o item de checklist que alguém marcou, o anexo que alguém pôs e o que andou nas subtarefas de todos os
+    níveis. O que a importação grava sozinha continua sem contar.
+24. A última providência e o que já foi feito incluem a mudança de status e o item de checklist marcado, com quem e quando.
+25. **Dadas** tarefas sem cliente ligado que citam o nome completo do cliente no título ou na descrição, **então** o histórico dele as traz à parte, dizendo que
+    ninguém as ligou à pasta; e a resposta nunca é "não há nada" quando elas existem. Valem o espaço privado e o teto da lista.
+
+**Pesquisa**
+
+26. **Dada** uma pergunta jurídica hipotética com mais de 200 caracteres, **quando** ela pede precedente, **então** vai ao tribunal o tema curto que o
+    classificador tirou dela, limpo como o da internet. Sem esse tema a consulta não sai, e o registro diz "sem assunto", não "dado do escritório".
+27. A pergunta hipotética feita depois de uma conversa que cita cliente entra na bateria do classificador, e um teste sem o modelo prova que o tema dela sai.
+
 **Falhas:** leitura fora do ar é dita e não vira "não há"; a lista que mudou entre uma página e outra segue pela posição, e o total diz o de agora;
 falha ao gravar o rastro não derruba a resposta e vai para o log sem dado pessoal.
 
 ## Fora do escopo
 
-Importador do ClickUp (102). Autor de mudança de status no ClickUp, que a API não informa.
+Importador do ClickUp (102). Autor de mudança de status no ClickUp, que a API não informa. De quem foi a consulta a uma conversa ou a um lead: é
+contato, não cliente. Item de checklist criado, desmarcado ou apagado não deixa rastro no NM e não conta como movimento.
 
 ## Onde mora
 
