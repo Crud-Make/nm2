@@ -7358,6 +7358,28 @@ func (q *Queries) HistoricoRecente(ctx context.Context, arg HistoricoRecentePara
 	return items, nil
 }
 
+const iDClickUpDaTarefa = `-- name: IDClickUpDaTarefa :one
+SELECT coalesce(
+    (SELECT min(m.id_externo) FROM importacoes_mapa m
+     WHERE m.tenant_id = $1 AND m.fonte = 'clickup' AND m.tipo = 'tarefa' AND m.id_interno = $2),
+    (SELECT substr(t.chave_origem, length('clickup:') + 1) FROM tarefas t
+     WHERE t.tenant_id = $1 AND t.id = $2 AND t.origem = 'importacao' AND t.chave_origem LIKE 'clickup:%'),
+    '')::text AS id_externo
+`
+
+type IDClickUpDaTarefaParams struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+// O ID do ClickUp da tarefa do NM, pelos dois caminhos da TarefasImportadasPorID; vazio na que nasceu no NM.
+func (q *Queries) IDClickUpDaTarefa(ctx context.Context, arg IDClickUpDaTarefaParams) (string, error) {
+	row := q.db.QueryRow(ctx, iDClickUpDaTarefa, arg.TenantID, arg.ID)
+	var id_externo string
+	err := row.Scan(&id_externo)
+	return id_externo, err
+}
+
 const importacaoAtiva = `-- name: ImportacaoAtiva :one
 SELECT id FROM importacoes WHERE tenant_id = $1 AND estado IN ('na_fila', 'rodando')
 `
@@ -13054,7 +13076,9 @@ WITH alvo AS (
     WHERE m.tenant_id = $1 AND m.fonte = 'clickup' AND m.tipo = 'tarefa' AND m.id_externo = $2::text
     UNION ALL
     SELECT t.id, 2 FROM tarefas t
-    WHERE t.tenant_id = $1 AND t.origem = 'importacao' AND t.chave_origem = 'clickup:' || $2::text)
+    WHERE t.tenant_id = $1 AND t.origem = 'importacao' AND t.chave_origem = 'clickup:' || $2::text
+    UNION ALL
+    SELECT t.id, 3 FROM tarefas t WHERE t.tenant_id = $1 AND t.id = $3::uuid)
 SELECT t.id, a.caminho::integer AS caminho, t.descricao AS titulo, coalesce(s.nome, t.status)::text AS status, t.prioridade,
        t.prazo, coalesce(e.nome, '')::text AS espaco, coalesce(p.nome, '')::text AS pasta, coalesce(l.nome, '')::text AS lista,
        t.descricao_rica,
@@ -13072,6 +13096,7 @@ ORDER BY a.caminho
 type TarefasImportadasPorIDParams struct {
 	TenantID  pgtype.UUID
 	IDExterno string
+	IDNoNm    pgtype.UUID
 }
 
 type TarefasImportadasPorIDRow struct {
@@ -13089,9 +13114,10 @@ type TarefasImportadasPorIDRow struct {
 }
 
 // A tarefa pelo ID do ClickUp, pelos dois caminhos que a gravam (spec 091): o mapa da importação do ClickNM (0138:44) e a
-// importação do Markdown na pasta do cliente, que grava chave_origem 'clickup:<id>' sem mapa.
+// importação do Markdown na pasta do cliente, que grava chave_origem 'clickup:<id>' sem mapa; ou pelo ID dela no NM (spec
+// 115, item 14c), que vale também para a que nasceu aqui.
 func (q *Queries) TarefasImportadasPorID(ctx context.Context, arg TarefasImportadasPorIDParams) ([]TarefasImportadasPorIDRow, error) {
-	rows, err := q.db.Query(ctx, tarefasImportadasPorID, arg.TenantID, arg.IDExterno)
+	rows, err := q.db.Query(ctx, tarefasImportadasPorID, arg.TenantID, arg.IDExterno, arg.IDNoNm)
 	if err != nil {
 		return nil, err
 	}

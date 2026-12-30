@@ -13,10 +13,11 @@ import (
 )
 
 // previa é o que as buscas trouxeram, a primeira feita antes do modelo; falhou separa a busca que não rodou da que não achou
-// nada, e aviso diz o que ela deixou de consultar.
+// nada, naoLeu é a leitura do cliente ou da tarefa no NM que falhou, e aviso diz o que a busca deixou de consultar.
 type previa struct {
 	trechos []Trecho
 	falhou  bool
+	naoLeu  bool
 	aviso   string
 }
 
@@ -95,12 +96,20 @@ func (pv previa) notaDoAviso() string {
 	return "\n\n" + pv.aviso + " O sistema já diz isso à pessoa: não repita, e não cite julgado que não esteja nos trechos."
 }
 
+// semLeitura diz se, depois da chamada c, a leitura do NM segue sem resposta: sem nada achado, "não encontrei" seria falso.
+func (pv previa) semLeitura(c ia.Chamada, r ia.Resultado) bool {
+	if c.Nome != VerHistoricoDoCliente.Nome && c.Nome != VerTarefaClickUp.Nome {
+		return pv.naoLeu
+	}
+	return r.Conteudo == naoLeuCliente || r.Conteudo == naoLeuTarefa
+}
+
 // fechar é o texto que vai à pessoa: sem material achado, o texto fixo, seja o que for que o modelo escreveu; com ele, as
 // fontes no fim. O aviso vai junto nos dois.
 func (pv previa) fechar(texto string, achou bool, conversa []ia.Mensagem) string {
 	comFonte := achou && texto != SemAcervo
 	switch {
-	case !achou && pv.falhou:
+	case !achou && (pv.falhou || pv.naoLeu):
 		texto = SemBusca
 	case !achou:
 		texto = semAcervo(conversa)
