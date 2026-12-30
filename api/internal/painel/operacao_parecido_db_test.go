@@ -28,7 +28,8 @@ func TestOperacao_NomeParecido(t *testing.T) {
 		visao                      string
 	}{
 		{"Umbuseiro", 1, 0, 0, `Não achei "Umbuseiro"; o nome mais parecido é Maria Umbuzeiro Fictícia.`},
-		{"Zé Umbuseiro", 1, 0, 0, `Não achei "Zé Umbuseiro"; o nome mais parecido é Maria Umbuzeiro Fictícia.`},
+		{"a Umbuseiro", 1, 0, 0, `Não achei "a Umbuseiro"; o nome mais parecido é Maria Umbuzeiro Fictícia.`},
+		{"Zé Umbuseiro", 0, 0, 0, ""}, // o nome curto também é nome: Zé não é a Maria
 		{"Luis", 2, 0, 0, `os nomes mais parecidos são Luiz Facheiro e Luiz Quixaba. Qual deles é o certo?`},
 		{"Mandakaru", 0, 1, 0, `Não achei "Mandakaru"; o nome mais parecido é Banco Mandacaru.`},
 		{"Queirós", 0, 0, 1, `Não achei "Queirós"; o nome mais parecido é Queiroz.`},

@@ -307,6 +307,41 @@ func TestOperacao_TermoSemNada(t *testing.T) {
 	}
 }
 
+// Nome escrito de ouvido, em qualquer assunto, diz qual é o cliente parecido; o que existe como foi escrito, ativo ou arquivado, e só
+// não tem nada no assunto, não vira outro.
+func TestOperacao_NomeParecidoNoAssunto(t *testing.T) {
+	m := montarHoje(t)
+	m.pendenciaDe(t, m.a, m.pasta(t, m.a, "Quitéria Umbuzeiro", nil, nil, false), "outro", "Assinar", 3, false)
+	m.pasta(t, m.a, "Bras Fictício", nil, nil, false)
+	m.pendenciaDe(t, m.a, m.pasta(t, m.a, "Braz Fictício", nil, nil, false), "outro", "Assinar", 3, false)
+	m.pasta(t, m.a, "Luiz Arquivado", nil, nil, true)
+	m.pendenciaDe(t, m.a, m.pasta(t, m.a, "Luis Arquivado", nil, nil, false), "outro", "Assinar", 3, false)
+	m.pasta(t, novoTenant(t, m.pool), "Teodora Catingueira", nil, nil, false)
+	for termo, parecido := range map[string]string{
+		"Quiteria Umbuseiro": "Quitéria Umbuzeiro", "Bras Fictício": "", "Luiz Arquivado": "",
+		"Teodora Catinguera": "", // o parecido é de outro escritório
+	} {
+		v := m.ver(t, "admin", OperacaoPendencias, "todos", termo)
+		aviso, tem := strings.CutPrefix(v.Vazio, nadaDoTermoNoAssunto)
+		if !tem || (aviso != "") != (parecido != "") || !strings.Contains(aviso, parecido) || len(v.NaoResponderam) > 0 {
+			t.Errorf("%q: vazio = %q, não responderam %v", termo, v.Vazio, v.NaoResponderam)
+		}
+	}
+}
+
+// O sobrenome curto também separa as pessoas: sem ele, a pendência de qualquer Maria sairia como se fosse da Maria Sá.
+func TestOperacao_SobrenomeCurto(t *testing.T) {
+	m := montarHoje(t)
+	for _, nome := range []string{"Maria Sá", "Maria Fictícia"} {
+		m.pendenciaDe(t, m.a, m.pasta(t, m.a, nome, nil, nil, false), "outro", "Pendência de "+nome, 3, false)
+	}
+	for termo, quer := range map[string]int{"Maria Sá": 1, "a dra. Maria": 2, "Maria de Sá": 1} {
+		if v := m.ver(t, "admin", OperacaoPendencias, "todos", termo); len(v.Partes) != 1 || v.Partes[0].Total != quer {
+			t.Errorf("%q = %+v", termo, v.Partes)
+		}
+	}
+}
+
 // O processo é achado como na tela: pelo contato, pelo nome da pasta, pela parte contrária e pelo número, com ou sem pontos.
 func TestOperacao_TermoNosProcessos(t *testing.T) {
 	m := montarHoje(t) // a pasta tem prazo hoje no 1111111 e amanhã no 2222222, e audiência hoje e amanhã

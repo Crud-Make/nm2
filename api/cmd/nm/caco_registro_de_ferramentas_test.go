@@ -94,12 +94,7 @@ var semDelimitador = map[string]string{
 	"propor_acao":    "ação, não leitura",
 	"confirmar_acao": "ação, não leitura",
 
-	"ler_bom_dia":            "FALTA: painel, agente/analise",
-	"ler_resumo_do_dia":      "FALTA: painel, agente/analise",
-	"ver_operacao":           "não chega ao fim aqui: DevolverConteudo em analise/operacao.go",
-	"ver_painel_empresarial": "FALTA: painel, agente/analise",
-	"ver_painel_juridico":    "FALTA: painel, agente/analise",
-	"ver_painel_semana":      "FALTA: painel, agente/analise",
+	"ver_operacao": "não chega ao fim aqui: DevolverConteudo em analise/operacao.go",
 }
 
 // entradaDoEsquema preenche todo campo com um valor que o esquema aceita.

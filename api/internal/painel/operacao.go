@@ -190,7 +190,7 @@ func (o *Operador) Ver(ctx context.Context, quem sessao.Identidade, agora time.T
 	if len(l.out.NaoResponderam) > 0 || slices.ContainsFunc(l.out.Partes, func(p ParteDaOperacao) bool { return p.Total+p.SemResponsavel > 0 }) {
 		l.out.Vazio = ""
 	} else if len(l.termo) > 0 {
-		l.out.Vazio = nadaDoTermoNoAssunto
+		l.out.Vazio = nadaDoTermoNoAssunto + nomeParecido(ctx, l, p.Termo)
 	}
 	return l.out, err
 }

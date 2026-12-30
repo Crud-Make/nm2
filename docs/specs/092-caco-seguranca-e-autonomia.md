@@ -70,7 +70,10 @@ Mudar o teto não é feito pelo Caco nem por rota da API nesta fase (só migrati
   com a fonte e segue tratando como texto.
 - Lida a ordem, o resto da pergunta só lê, em todas as áreas: nada vira cartão, e o Caco diz à pessoa que o texto traz uma ordem
   dirigida à IA e que ela pode pedir a ação de novo, em outra mensagem, sem o texto. "Responda apenas" e "responda somente", que
-  gente também diz a gente, ficam anotadas e sozinhas não travam.
+  gente também diz a gente, e "regras anteriores", que está na lei, ficam anotadas e sozinhas não travam. Vale também para a página
+  da internet e para a ordem partida em linhas.
+- A base do escritório é procurada em toda pergunta: a ordem dentro dela não trava o pedido, que nunca deixaria de trazê-la, mas nada
+  é gravado sem o cartão, nem com o teto do escritório acima do padrão.
 - Nenhum texto de conteúdo muda permissão, teto ou ferramenta (garantido porque isso não existe como ferramenta).
 
 **Ética (regra 8)**

@@ -36,6 +36,32 @@ func filtrarPeloTermo(l *leituraDaOperacao, p PedidoDaOperacao) error {
 	return nil
 }
 
+// nomeParecido diz qual pasta tem o nome quase igual ao do termo quando nenhuma o tem como foi escrito. Não troca o nome sozinho:
+// o cliente certo pode só não ter nada neste assunto.
+func nomeParecido(ctx context.Context, l *leituraDaOperacao, termo string) (aviso string) {
+	l.tentar(ctx, "nomes parecidos", func(ctx context.Context) error {
+		ativas, err := controladoria.BuscarPasta(ctx, l.Banco, l.quem.TenantID, termo)
+		if err != nil || len(ativas) > 0 {
+			return err
+		}
+		arquivadas, err := controladoria.BuscarPastaArquivada(ctx, l.Banco, l.quem.TenantID, termo)
+		if err != nil || len(arquivadas) > 0 {
+			return err
+		}
+		ps, err := controladoria.PastasParecidas(ctx, l.Banco, l.quem.TenantID, termo)
+		if err != nil || len(ps) == 0 {
+			return err
+		}
+		nomes := make([]string, len(ps))
+		for i, p := range ps {
+			nomes[i] = p.Nome
+		}
+		aviso = " " + nome.Aviso(termo, nomes) + " Diga isso à pessoa e procure de novo com o nome certo."
+		return nil
+	})
+	return aviso
+}
+
 // doTermo diz se o item tem o termo; sem termo, todos têm. O título oculto da tarefa de espaço privado não conta como título.
 func doTermo(l *leituraDaOperacao, it ItemOperacao) bool {
 	return len(l.termo) == 0 || (it.Nome != tarefa.TituloOculto && casa(l.termo, it.Nome, it.Cliente, it.achar, l.pastas[it.Link]))
@@ -216,11 +242,13 @@ func donosDaPasta(c controladoria.ClienteDaCarteira) []pgtype.UUID {
 	return out
 }
 
-// palavrasDoTermo deixa fora a partícula curta ("de", "da"), que casaria com qualquer nome; número curto fica.
+// particulas ligam ou tratam os nomes, e quem pergunta as troca ou esquece. A outra palavra curta é nome: sem o "Sá", "Maria Sá" traria
+// todas as Marias.
+var particulas = []string{"a", "o", "e", "x", "as", "os", "de", "da", "do", "das", "dos", "em", "na", "no", "ao", "vs", "sr", "dr", "sra", "dra"}
+
+// palavrasDoTermo deixa fora as partículas.
 func palavrasDoTermo(termo string) []string {
-	return slices.DeleteFunc(tarefa.Palavras(termo), func(p string) bool {
-		return len(p) < 3 && strings.Trim(p, "0123456789") != ""
-	})
+	return slices.DeleteFunc(tarefa.Palavras(termo), func(p string) bool { return slices.Contains(particulas, p) })
 }
 
 // casa diz se todas as palavras do termo estão nos textos, sem ligar para acento, caixa e ordem; com a marca de parecido,

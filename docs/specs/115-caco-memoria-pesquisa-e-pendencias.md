@@ -56,7 +56,8 @@ tudo na mesma lista do item 11, com a origem. Falha ao registrar não derruba a 
     responsável e link, e o total exato.
     - **13a.** Com o nome do cliente, o processo ou o título, qualquer assunto é filtrado antes do corte, e o total é o do filtro.
     - **13b.** Nome escrito de ouvido ou com uma letra errada acha o cliente só quando nada bate exatamente, e a resposta diz qual nome usou. Mais de um
-      parecido vira pergunta. Ação nunca usa o parecido sem a pessoa confirmar.
+      parecido vira pergunta. Ação nunca usa o parecido sem a pessoa confirmar. Nos assuntos filtrados (13a), a leitura vazia diz qual é o nome
+      parecido, e o Caco procura de novo com ele. Sobrenome curto ("Maria Sá") também separa as pessoas.
 14. O mesmo para documentos que faltam nas pastas e para as próximas audiências, com tipo e local, sem o corte de 7 dias.
     - **14a.** Demandas prioritárias: as tarefas abertas marcadas como urgente ou alta, a urgente primeiro e, entre iguais, a de prazo mais perto.
       Tarefas paradas: as abertas sem comentário nem mudança há 15 dias ou mais, a mais parada primeiro, com há quantos dias. O que a importação

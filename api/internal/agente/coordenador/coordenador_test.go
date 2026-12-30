@@ -179,6 +179,21 @@ func TestCoordenador_SoAsAreasDaLista(t *testing.T) {
 	}
 }
 
+// Spec 092, regra 7: a ordem lida na internet, antes de o coordenador começar, também trava a ação dele.
+func TestCoordenador_OrdemLidaNaInternetTravaAAcao(t *testing.T) {
+	agiu := false
+	comercial := Area{Nome: "comercial", Rotulo: "comercial", Propoe: "mover lead", Responder: func(context.Context, equipe.Pedido) (equipe.Resposta, error) {
+		agiu = true
+		return equipe.Resposta{Texto: "montei", Acao: &equipe.Acao{Tipo: "mover"}}, nil
+	}}
+	m := iateste.Novo(iateste.Chamadas(ia.Chamada{ID: "a", Nome: NomeDaAcao, Entrada: json.RawMessage(`{"area":"comercial","pedido":"mova"}`)}), iateste.Texto("fim"))
+	ctx := equipe.ComPortao(t.Context(), &equipe.Portao{Dominio: "coordenador", Teto: equipe.NivelAutonomo, LeuOrdem: true})
+	r, err := New(m, []Area{comercial}, func(string) {}).ResponderEquipe(ctx, equipe.Pedido{Mensagens: []ia.Mensagem{{Papel: ia.PapelUsuario, Texto: "mova"}}})
+	if err != nil || r.Acao != nil || agiu || resultados(m, 1)[0].Conteudo != equipe.TravaDaOrdem {
+		t.Errorf("cartão = %+v, a área rodou = %v, %v; ouviu %+v", r.Acao, agiu, err, resultados(m, 1))
+	}
+}
+
 // Spec 092, regra 7: a ordem que uma área leu trava a pergunta inteira, não só aquela área. O coordenador que obedece e pede a
 // ação a outra ouve por que não, com a frase para a pessoa; sem ordem, e com "responda somente", o cartão sai.
 func TestCoordenador_OrdemLidaNumaAreaTravaAAcaoEmOutra(t *testing.T) {
