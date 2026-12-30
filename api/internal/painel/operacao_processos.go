@@ -1,6 +1,7 @@
 package painel
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"slices"
@@ -153,8 +154,8 @@ func (it *ItemOperacao) somarMotivo(o ItemOperacao) {
 	if it.Cliente == "" {
 		it.Cliente = o.Cliente
 	}
-	if it.cliente != o.cliente { // o processo com audiência de dois clientes não é de um só
-		it.cliente = pgtype.UUID{}
+	if it.cliente = cmp.Or(it.cliente, o.cliente); o.cliente.Valid && it.cliente != o.cliente {
+		it.cliente.Valid = false // audiências de dois clientes; não volta a ser o nulo, que ganharia o do processo
 	}
 	if o.peso < it.peso || (o.peso == it.peso && o.ordem.Before(it.ordem)) {
 		it.peso, it.ordem, it.Quando, it.Tempo = o.peso, o.ordem, o.Quando, o.Tempo

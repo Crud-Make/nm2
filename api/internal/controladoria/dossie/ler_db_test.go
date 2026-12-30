@@ -137,7 +137,7 @@ func TestLer_Homonimos(t *testing.T) {
 	h := c.ler(t, c.admin, "Maria Souza")
 	bruto, _ := json.Marshal(h)
 	i := slices.IndexFunc(h.Candidatos, func(k Candidato) bool { return k.Link == "/controladoria/"+outra.String() })
-	if len(h.Candidatos) != 2 || h.Pasta != nil || h.MaisCandidatos || i < 0 || strings.Contains(string(bruto), "111") {
+	if len(h.Candidatos) != 2 || h.Pasta != nil || h.MaisCandidatos || i < 0 || strings.Contains(string(bruto), "111.444") || strings.Contains(string(bruto), "11144477735") {
 		t.Fatalf("homônimos: %s", bruto)
 	}
 	if k := h.Candidatos[i]; k.CPFFinal != "7735" || k.Advogado == "" || k.ClienteDesde != "02/03/2026" || k == h.Candidatos[1-i] {

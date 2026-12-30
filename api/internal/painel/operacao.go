@@ -126,7 +126,7 @@ type ItemOperacao struct {
 	Link        string   `json:"link"`
 
 	donos   []pgtype.UUID
-	cliente pgtype.UUID // nulo quando a leitura não sabe: no processo só vem o contato
+	cliente pgtype.UUID // nulo quando a leitura não sabe; no processo só o da audiência vem aqui (clienteDoItem)
 	tipos   []string    // o motivo sem a data, para o PorMotivo
 	achar   string      // o que o termo também encontra e a linha não mostra: o número do processo, a parte contrária
 	peso    int         // menor vem primeiro; empate, o mais antigo
@@ -165,7 +165,8 @@ type leituraDaOperacao struct {
 	nomes       map[pgtype.UUID]string // só gente ativa
 	pessoa      pgtype.UUID            // zero = todos
 	termo       []string               // vazio = tudo; no responsavel cada leitura já procura
-	pastas      map[string]string      // com termo: do link do processo ao nome das pastas do cliente dele
+	pastas      map[string]string      // do link do processo ao nome da pasta do cliente dele
+	clientes    map[string]pgtype.UUID // do link do processo ao cliente dele
 	semDonos    bool                   // a leitura dos responsáveis falhou: não dá para dizer que falta um
 	out         Operacao
 }
@@ -210,7 +211,7 @@ func (o *Operador) Ver(ctx context.Context, quem sessao.Identidade, agora time.T
 		err = conferirPagina(l)
 	}
 	dizerVazio(ctx, l, p.Termo)
-	l.out.cliente = clienteDeTudo(l.out.Partes)
+	l.out.cliente = clienteDeTudo(l)
 	return l.out, err
 }
 
