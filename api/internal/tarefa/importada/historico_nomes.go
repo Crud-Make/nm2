@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Crud-Make/nm2/api/internal/conhecimento"
+	"github.com/Crud-Make/nm2/api/internal/conhecimento/segredo"
 	"github.com/Crud-Make/nm2/api/internal/tarefa"
 	"github.com/Crud-Make/nm2/api/internal/tarefa/internal/db"
 	"github.com/Crud-Make/nm2/api/internal/usuario"
@@ -109,7 +110,7 @@ func (n nomesDoHistorico) campo(nome string) campoMudado {
 		return campoMudado{rotulo: "campo removido", semValor: true}
 	}
 	// "Senha do INSS": é o nome que diz que o valor inteiro é segredo
-	c.semValor = conhecimento.TemCredencial(l.Nome + ": x")
+	c.semValor = segredo.NomeDeCredencial(l.Nome)
 	return c
 }
 

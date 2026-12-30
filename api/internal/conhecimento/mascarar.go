@@ -9,39 +9,12 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/Crud-Make/nm2/api/internal/conhecimento/segredo"
 )
 
-// senhaAnotada acha "senha: valor" (e password, pwd, login/senha, "senha do PJe = valor"): só o valor depois do ":" ou
-// "=" vira [protegida], até o espaço ou o fim da linha. Sem ":"/"=" não mexe, para "senha incorreta" ficar intacta.
-var senhaAnotada = regexp.MustCompile(`(?i)(\b(?:senha|password|passwd|pwd)\b[^\n:=]{0,30}?[ \t]*[:=][ \t]*)` + valorAnotado)
-
-// valorAnotado é o valor depois do rótulo; a marca solta no meio ("- x", "> x", a cerca do bloco de código) sai junto, senão
-// ela seria tomada pelo valor.
-const valorAnotado = `(?:[^\s\wÀ-ú]+\s+)*\S+`
-
-const protegida = "[protegida]"
-
-// mascararSenhas troca o valor de cada senha anotada no texto por [protegida]; é idempotente.
-func mascararSenhas(texto string) string {
-	return senhaAnotada.ReplaceAllString(texto, "${1}"+protegida)
-}
-
-// credencial é o mesmo padrão da sanitização do acervo (agente/acervo, semCredencial): "senha: valor", "token=valor",
-// "chave do PJe - valor" e afins. Copiado, não importado: o conhecimento não depende do agente (spec 091, item 8).
-// pass, pin e chave valem só como palavra inteira ou com número ou "_": "polo passivo: Banco" e "Pinheiro - Recurso" não
-// são credencial. "Chaves" é também sobrenome: só com ":" ou "=".
-var credencial = regexp.MustCompile(`(?i)\b(?:(senha|password|token|login\s*/\s*senha|(?:pass(?:code|key|phrase)?|pin|chave)(?:[\d_]|\b))` +
-	`(\s*(?:do|da|de)?\s*[\wÀ-ú.]{0,20})?\s*[:=–-]|(chaves)\s*[:=])\s*` + valorAnotado)
-
-// loginESenha pega os dois valores de "login / senha: usuário / senha"; credencial, sozinha, tiraria só o usuário.
-var loginESenha = regexp.MustCompile(`(?i)(\blogin\s*(?:/|e)\s*senha\b[^\n:=–-]{0,30}[:=–-]\s*)[^\s/]+\s*/\s*\S+`)
-
-// senhaGov pega as anotações do escritório sem ":" depois de "senha": "gov.br: <cpf> / <senha>" (o CPF fica, o acervo
-// busca por ele) e "senha gov <valor>". O "[" de fora deixa a máscara idempotente.
-var senhaGov = regexp.MustCompile(`(?i)(\bgov\.?br\s*[:=–-]\s*[^\s/]+\s*/\s*|\bsenha\s+(?:d[oa]\s+)?gov(?:\.br)?\s+)[^\s\[]\S*`)
-
 // CredencialRemovida é o marcador que fica no lugar do valor; a auditoria conta o que ainda não foi trocado.
-const CredencialRemovida = "[CREDENCIAL_REMOVIDA]" //nolint:gosec // marcador que substitui o valor, não é credencial
+const CredencialRemovida = segredo.Marca
 
 // mascararCredenciais troca o valor de senhas e credenciais antes de gravar e de embedar; é idempotente. A fonte
 // original (texto ou arquivo) não muda. O marcador registro-clickup fica intacto: o ID "pinx8k2a" ou "PIN-123" não é
@@ -61,16 +34,10 @@ func mascararCredenciais(texto string) string {
 // mascararTexto aplica as máscaras a um texto sem marcador; sem credencial ele volta como veio.
 func mascararTexto(texto string) string {
 	simples := semEnfase(texto)
-	if limpo := trocarValores(simples); limpo != simples {
+	if limpo := segredo.Trocar(simples); limpo != simples {
 		return limpo
 	}
 	return texto
-}
-
-func trocarValores(texto string) string {
-	t := loginESenha.ReplaceAllString(texto, "${1}"+CredencialRemovida)
-	t = credencial.ReplaceAllString(mascararSenhas(t), "$1$2$3: "+CredencialRemovida)
-	return senhaGov.ReplaceAllString(t, "${1}"+CredencialRemovida)
 }
 
 // enfase é a marcação do markdown dentro da linha; o asterisco de lista do começo (grupo 1) fica.
@@ -82,7 +49,7 @@ func semEnfase(texto string) string {
 	linhas := strings.Split(texto, "\n")
 	for i, linha := range linhas {
 		simples := enfase.ReplaceAllString(linha, "${1}")
-		if simples != linha && trocarValores(simples+" x") != simples+" x" {
+		if simples != linha && segredo.Trocar(simples+" x") != simples+" x" {
 			linhas[i] = simples
 		}
 	}
@@ -94,10 +61,10 @@ func TemCredencial(texto string) bool {
 	return mascararCredenciais(texto) != texto
 }
 
-// MascararSenhasExistentes aplica a máscara da indexação (mascararCredenciais) nos trechos já gravados de todos os escritórios e refaz o embedding só dos
-// que mudaram, um por vez (VPS de 2 GB). Devolve quantos mudaram. Uso único pelo comando nm mascarar-senhas.
+// MascararSenhasExistentes aplica a máscara da indexação nos trechos já gravados de todos os escritórios e refaz o
+// embedding só dos que mudaram, um por vez (VPS de 2 GB). Devolve quantos mudaram. Uso do comando nm mascarar-senhas.
 func (s *Servico) MascararSenhasExistentes(ctx context.Context) (int, error) {
-	rows, err := s.pool.Query(ctx, `SELECT id, conteudo FROM trechos_conhecimento WHERE conteudo ~* '(senha|password|passwd|pwd|pass|token|chave|pin|gov\.?br)'`)
+	rows, err := s.pool.Query(ctx, `SELECT id, conteudo FROM trechos_conhecimento`)
 	if err != nil {
 		return 0, fmt.Errorf("listar trechos com senha: %w", err)
 	}

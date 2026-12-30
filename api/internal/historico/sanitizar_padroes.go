@@ -15,25 +15,9 @@ type troca struct {
 // gatilho são os nomes de credencial que aceitam palavras entre eles e o valor ("a senha do certificado fica X").
 const gatilho = `(?:senhas?|password|passwd|pass|pin|tokens?|chaves?|secret|segredo)`
 
-// chavesServico vêm antes da máscara do acervo, cujo "chave ... - valor" partiria a chave no hífen ("AIzaSyD-...").
-var chavesServico = []troca{
-	{regexp.MustCompile(`(?s)-----BEGIN[A-Z ]*PRIVATE KEY-----.*?(?:-----END[A-Z ]*PRIVATE KEY-----|\z)`), removida},
-	{regexp.MustCompile(`eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]*`), removida},
-	{regexp.MustCompile(`(?i)\b(Bearer)\s+[^\s\[]+`), "$1 " + removida},
-	{regexp.MustCompile(`(?i)\b(Basic)\s+[A-Za-z0-9+/=]{8,}`), "$1 " + removida},
-	{regexp.MustCompile(`\bsk-[A-Za-z0-9_-]{16,}`), removida},
-	{regexp.MustCompile(`\b[spr]k_(?:live|test)_[A-Za-z0-9]+`), removida},
-	{regexp.MustCompile(`\bglpat-[A-Za-z0-9_-]+`), removida},
-	{regexp.MustCompile(`(?:AKIA|ASIA)[0-9A-Z]{16}`), removida},
-	{regexp.MustCompile(`\b(?:gh[pousr]_|github_pat_)[A-Za-z0-9_]{10,}`), removida},
-	{regexp.MustCompile(`\bxox[abprs]-[A-Za-z0-9-]{10,}`), removida},
-	{regexp.MustCompile(`\bAIza[0-9A-Za-z_-]{20,}`), removida},
-}
-
 // padroes completam a máscara do acervo (conhecimento.MascararCredenciais) com o que aparece no ClickUp, em link e em
 // metadado. A ordem conta: frase-senha e código partido antes das palavras soltas.
 var padroes = []troca{
-	{regexp.MustCompile(`([A-Za-z][A-Za-z0-9+.-]*://)[^\s/:@\[]+:[^\s/@]+@`), "${1}" + removida + "@"},
 	{regexp.MustCompile(`(?i)([?&;][\w.-]*(?:secret|token|key|sig|signature|senha|password|pass|pwd|auth|code|credential)[\w.-]*)=[^&\s#\[]+`), "$1=" + removida},
 	{regexp.MustCompile(`(?i)\b(token|key|senha|api_key|apikey|access_token|password)=[^\s&\[]+`), "$1=" + removida},
 	// frase-senha leva o resto da linha; código 2FA/OTP leva os grupos de dígitos ("123 456")
