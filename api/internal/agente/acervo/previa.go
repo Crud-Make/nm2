@@ -3,6 +3,7 @@ package acervo
 import (
 	"context"
 	"errors"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
@@ -127,4 +128,17 @@ func (pv previa) fechar(texto string, achou bool, conversa []ia.Mensagem) string
 		return comFontes(texto, pv.trechos)
 	}
 	return texto
+}
+
+// anteriorVale completa o SemAcervo quando a conversa já tem resposta com fonte: a busca vazia não a desmente.
+const anteriorVale = " Isso não muda o que já respondi nesta conversa com fonte."
+
+// semAcervo é o SemAcervo desta conversa.
+func semAcervo(mensagens []ia.Mensagem) string {
+	for _, m := range mensagens {
+		if m.Papel == ia.PapelAssistente && strings.Contains(m.Texto, equipe.RodapeFontes) {
+			return SemAcervo + anteriorVale
+		}
+	}
+	return SemAcervo
 }

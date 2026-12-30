@@ -41,7 +41,7 @@ func (v *vez) consultar(ctx context.Context, c ia.Chamada) ia.Resultado {
 	inicio, pt := time.Now(), v.portaoDaArea(area, agir)
 	// Sem o texto parcial da área: o que a tela mostra é a resposta final.
 	r, err := area.Responder(ia.ComParcial(equipe.ComLeitura(equipe.ComPortao(ctx, pt), v.leitura), nil),
-		equipe.Pedido{Quem: v.p.Quem, Conta: v.p.Conta, Agora: v.p.Agora, ClienteID: v.p.ClienteID,
+		equipe.Pedido{Quem: v.p.Quem, Conta: v.p.Conta, Agora: v.p.Agora, ClienteID: v.p.ClienteID, Leituras: v.p.Leituras,
 			Mensagens: []ia.Mensagem{{Papel: ia.PapelUsuario, Texto: texto}}})
 	slog.InfoContext(ctx, "agente_interno.consulta_de_area", "tenant_id", tenant.String(), "area", area.Nome, "acao", agir,
 		"dur_ms", time.Since(inicio).Milliseconds(), "erro", err)

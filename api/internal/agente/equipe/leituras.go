@@ -1,0 +1,68 @@
+package equipe
+
+import (
+	"context"
+	"slices"
+
+	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
+)
+
+// LeituraComum é uma leitura do escritório oferecida também fora da área dona dela (spec 117, item 3): só lê, com a identidade de quem
+// pergunta.
+type LeituraComum struct {
+	Ferramenta ia.Ferramenta
+	Ler        func(ctx context.Context, c ia.Chamada, p Pedido) Lida
+}
+
+// Lida é o que a leitura devolveu: Achou é que veio dado ou uma recusa que a pessoa precisa ouvir; NaoLeu é que ela falhou, e dizer que
+// não há nada seria falso.
+type Lida struct {
+	ia.Resultado
+	Achou, NaoLeu bool
+}
+
+// instrucoesDasLeituras vão junto só quando alguma leitura comum é oferecida.
+const instrucoesDasLeituras = `
+
+## Leituras do escritório inteiro
+As outras ferramentas e os trechos já achados cobrem só uma parte do escritório: o vazio deles não é resposta. Isto vale sobre as
+instruções acima: só diga que não encontrou ou não sabe algo do escritório depois de fazer a leitura que cobre o assunto.
+- ver_operacao: no assunto responsavel, a tarefa aberta ou já concluída e quem responde ou fez; em documentos, o que ainda falta, também
+  os passos por fazer de uma tarefa; e ainda prazo e audiência. A agenda de alguém ou da
+  equipe é ela, assunto prazos com de e ate: reunião é só parte do que há marcado num dia.
+- ver_historico_do_cliente: o que envolve um cliente citado pelo nome, mesmo incompleto.
+- ver_tarefa_clickup: o que há dentro de uma tarefa ou demanda (subtarefas, checklist, comentários, anexos, quem fez cada coisa). O ID
+  você acha, não a pessoa: procure a tarefa pelo cliente ou pelo assunto nas duas de cima e use o que vem depois de "aberto=" no link.
+  Pergunta sobre o andamento ou a história de uma demanda só se responde com ela aberta: a lista das de cima traz só parte.
+O termo da procura é só o que distingue o assunto, em uma ou duas palavras; voltou vazio, tente mais uma vez com menos palavras ou com
+o nome do cliente. Já com a resposta, não leia mais.`
+
+// LeiturasAlem são as leituras comuns que não estão entre as ferramentas dadas: nenhuma vai repetida à área que já a tem.
+func (p Pedido) LeiturasAlem(fs []ia.Ferramenta) []LeituraComum {
+	return slices.DeleteFunc(slices.Clone(p.Leituras), func(l LeituraComum) bool {
+		_, tem := dada(fs, l.Ferramenta.Nome)
+		return tem
+	})
+}
+
+// ComLeituras acrescenta ao pedido da área as leituras comuns que ela não tem, com a instrução delas, e devolve quem atende todas as
+// chamadas. Elas entram nas ferramentas do pedido: o portão de nível e o registro do que foi usado valem como nas da área.
+func (p Pedido) ComLeituras(ped ia.Pedido, chamar func(context.Context, ia.Chamada) ia.Resultado) (ia.Pedido, func(context.Context, ia.Chamada) ia.Resultado) {
+	if len(p.Leituras) == 0 {
+		return ped, chamar
+	}
+	alem := p.LeiturasAlem(ped.Ferramentas)
+	ped.Estavel += instrucoesDasLeituras
+	ped.Ferramentas = slices.Clone(ped.Ferramentas)
+	for _, l := range alem {
+		ped.Ferramentas = append(ped.Ferramentas, l.Ferramenta)
+	}
+	return ped, func(ctx context.Context, c ia.Chamada) ia.Resultado {
+		for _, l := range alem {
+			if l.Ferramenta.Nome == c.Nome {
+				return l.Ler(ctx, c, p).Resultado
+			}
+		}
+		return chamar(ctx, c)
+	}
+}

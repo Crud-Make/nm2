@@ -55,7 +55,8 @@ func (e *Equipe) ComPessoas(p Pessoas) *Equipe { e.pessoas = p; return e }
 // ResponderEquipe responde com os processos do tenant de quem perguntou; pedido de escrita volta como Acao, sem gravar.
 func (e *Equipe) ResponderEquipe(ctx context.Context, p equipe.Pedido) (equipe.Resposta, error) {
 	v := &vez{e: e, p: p}
-	r, err := equipe.Rodar(ctx, e.modelo, equipe.Pedir(e.prompt(), e.ferramentas(), p), v.chamar)
+	ped, chamar := p.ComLeituras(equipe.Pedir(e.prompt(), e.ferramentas(), p), v.chamar)
+	r, err := equipe.Rodar(ctx, e.modelo, ped, chamar)
 	r.Acao = v.acao
 	if err == nil {
 		r.Texto = v.conferido.guardar(ctx, v.p.Quem.TenantID, r.Texto)

@@ -35,6 +35,8 @@ type Pedido struct {
 	Conta string
 	// Lembrar grava na hora a memória que a pessoa pediu (spec 115); nil, a ferramenta não é oferecida.
 	Lembrar func(context.Context, ia.Chamada) ia.Resultado
+	// Leituras são as do escritório que valem em toda área que atende a equipe (spec 117); só vão ao modelo na que chama ComLeituras.
+	Leituras []LeituraComum
 }
 
 // MemoriaGuardada é o que a ferramenta lembrar guardou e de quem ficou: pessoa, cliente, escritório ou esquecida (spec 115).

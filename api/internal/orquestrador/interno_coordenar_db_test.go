@@ -73,12 +73,13 @@ func TestCoordenador_JuntaDuasAreas(t *testing.T) {
 		TarefaCriada: pgtype.UUID{Valid: true}}
 	var telas []string
 	a.n.ComCoordenador().ComTempoReal(func(av temporeal.Aviso) { telas = append(telas, av.Texto) })
+	a.n.agentes.Leituras = []equipe.LeituraComum{{Ferramenta: ia.Ferramenta{Nome: "ver_comum"}}}
 	e := a.equipe(t)
 	a.perguntar(t, e)
 	if got := a.respostas(t, e); !slices.Equal(got, []string{"Três processos e R$ 100."}) {
 		t.Fatalf("respostas = %q", got)
 	}
-	if p := a.financeiro.pedidos[0]; p.Quem.UsuarioID != e.usuario || len(p.Mensagens) != 1 || p.Mensagens[0].Texto != "f?" || p.Base != "" {
+	if p := a.financeiro.pedidos[0]; p.Quem.UsuarioID != e.usuario || len(p.Mensagens) != 1 || p.Mensagens[0].Texto != "f?" || p.Base != "" || len(p.Leituras) != 1 {
 		t.Errorf("a área recebeu %+v", p)
 	}
 	if d, r := a.pedido(t, e); d.String != dominioAnalise || r.String != resultadoRespondeu || a.teto.somado != 6 {

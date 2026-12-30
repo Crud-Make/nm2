@@ -205,6 +205,9 @@ func TestCaco_TodaFerramentaChamadaFicaRegistrada(t *testing.T) {
 	areas := reflect.ValueOf(agentes)
 	for i := range areas.NumField() {
 		area := areas.Type().Field(i).Name
+		if area == "Leituras" { // não é área: cada área as recebe no pedido
+			continue
+		}
 		a, ok := areas.Field(i).Interface().(orquestrador.AgenteDeDominio)
 		if !ok {
 			t.Errorf("%s: área desligada no teste", area)
@@ -219,7 +222,7 @@ func TestCaco_TodaFerramentaChamadaFicaRegistrada(t *testing.T) {
 				registradas = append(registradas, r.Ferramenta)
 			})
 		modelo.oferecidas, modelo.devolveu = nil, map[string]ia.Resultado{}
-		_, err := a.ResponderEquipe(ctx, equipe.Pedido{Quem: quem, Agora: time.Now(), Mensagens: []ia.Mensagem{{Papel: ia.PapelUsuario, Texto: "honorários"}},
+		_, err := a.ResponderEquipe(ctx, equipe.Pedido{Quem: quem, Agora: time.Now(), Mensagens: []ia.Mensagem{{Papel: ia.PapelUsuario, Texto: "honorários"}}, Leituras: agentes.Leituras,
 			Lembrar: func(ctx context.Context, c ia.Chamada) ia.Resultado {
 				return equipe.Devolver(ctx, c.Nome, quem.TenantID, "", nil, "")
 			}})

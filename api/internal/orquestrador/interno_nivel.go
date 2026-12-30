@@ -57,7 +57,7 @@ func (n Cartoes) repetir(ctx context.Context, quem sessao.Identidade, tipo, resu
 	}
 	modelo := &repetidor{Roteirizado: equipe.Roteirizado{Chamadas: r.Chamadas, Texto: "Feito."}}
 	pt := equipe.Portao{Dominio: dominio, Teto: equipe.TetoPadrao, Liberada: nome, Anexo: r.Anexo, Modelo: modelo}
-	pe := equipe.Pedido{Quem: quem, Mensagens: []ia.Mensagem{{Papel: ia.PapelUsuario, Texto: resumo}}, Agora: time.Now()}
+	pe := equipe.Pedido{Quem: quem, Mensagens: []ia.Mensagem{{Papel: ia.PapelUsuario, Texto: resumo}}, Agora: time.Now(), Leituras: n.agentes.Leituras}
 	if r.Cliente != "" && pe.ClienteID.Scan(r.Cliente) != nil {
 		return "", fmt.Errorf("pasta da proposta %s: %w", tipo, ErrPropostaMudou)
 	}

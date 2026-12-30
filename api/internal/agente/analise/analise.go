@@ -100,13 +100,16 @@ func New(pool *pgxpool.Pool, nomes painel.Nomes, r *painel.Resumidor, b *painel.
 // ComOperacao liga ver_operacao.
 func (a *Agente) ComOperacao(o *painel.Operador) *Agente { a.op = o; return a }
 
+func (a *Agente) ferramentas() []ia.Ferramenta {
+	if a.op == nil {
+		return Ferramentas
+	}
+	return slices.Concat(Ferramentas, []ia.Ferramenta{VerOperacao})
+}
+
 // ResponderEquipe responde à pergunta com os painéis como quem perguntou os vê.
 func (a *Agente) ResponderEquipe(ctx context.Context, p equipe.Pedido) (equipe.Resposta, error) {
-	fs := Ferramentas
-	if a.op != nil {
-		fs = slices.Concat(Ferramentas, []ia.Ferramenta{VerOperacao})
-	}
-	return equipe.Rodar(ctx, a.modelo, equipe.Pedir(prompt, fs, p), func(ctx context.Context, c ia.Chamada) ia.Resultado {
+	ped, chamar := p.ComLeituras(equipe.Pedir(prompt, a.ferramentas(), p), func(ctx context.Context, c ia.Chamada) ia.Resultado {
 		t := p.Quem.TenantID
 		switch c.Nome {
 		case VerPainelEmpresarial.Nome:
@@ -144,4 +147,5 @@ func (a *Agente) ResponderEquipe(ctx context.Context, p equipe.Pedido) (equipe.R
 		}
 		return equipe.Recusar(ctx, equipe.Desconhecida, t, "Ferramenta desconhecida.")
 	})
+	return equipe.Rodar(ctx, a.modelo, ped, chamar)
 }

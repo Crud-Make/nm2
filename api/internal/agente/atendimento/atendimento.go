@@ -50,7 +50,8 @@ func New(pool *pgxpool.Pool, envio Envio, automacoes Automacoes, m ia.Modelo) *A
 // ResponderEquipe responde com o que quem perguntou pode ver; a ação proposta volta em Acao, nada gravado.
 func (a *Agente) ResponderEquipe(ctx context.Context, p equipe.Pedido) (equipe.Resposta, error) {
 	v := &vez{a: a, p: p}
-	r, err := equipe.Rodar(ctx, a.modelo, equipe.Pedir(prompt, Ferramentas, p), v.chamar)
+	ped, chamar := p.ComLeituras(equipe.Pedir(prompt, Ferramentas, p), v.chamar)
+	r, err := equipe.Rodar(ctx, a.modelo, ped, chamar)
 	r.Acao = v.acao
 	return r, err
 }
