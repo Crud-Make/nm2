@@ -94,7 +94,7 @@ tudo na mesma lista do item 11, com a origem. Falha ao registrar não derruba a 
       que vem logo depois do CPF, a resposta a "qual é a senha?" no WhatsApp colado, a coluna "Senha" da tabela e da planilha, o campo do ClickUp e o
       rótulo digitado errado ("snha"). Também PIN, código do SMS e de acesso, combinação do cofre e chave de serviço em qualquer lugar (OpenAI, Google,
       Meta, ClickUp, GitHub). Vale igual dentro de JSON, HTML, tabela, citação e texto com espaço invisível.
-      Data, processo, protocolo, telefone, chave Pix, link, ID de tarefa e código da sala de audiência ficam.
+      Data, processo, protocolo, telefone, chave Pix, link (também o que vem depois de "gov.br:"), ID de tarefa e código da sala de audiência ficam.
     - **18b.** A mesma regra (`conhecimento/segredo`) serve a base, o histórico e a importação do ClickUp, e a auditoria do acervo conta por ela.
     - **18c.** Limite conhecido: não se separam do texto comum, e ficam, a senha só de letras sem "senha:" nem "é" ("senha do anydesk bananaprata"), o
       número sem nada ao lado que diga o que é, a senha contada por partes ("os 6 primeiros do CPF, no caso 000000") e a palavra de "foi com X que entrei".

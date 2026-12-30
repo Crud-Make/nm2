@@ -10,8 +10,8 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/Crud-Make/nm2/api/internal/conhecimento"
 	gdrive "github.com/Crud-Make/nm2/api/internal/plataforma/drive"
 )
 
@@ -143,28 +143,9 @@ func (m *Modulo) marcarNaBase(ctx context.Context, tenant pgtype.UUID, itens []I
 	if len(ids) == 0 {
 		return itens, nil
 	}
-	rows, err := m.pool.Query(ctx, `SELECT a.arquivo_id, coalesce(a.fonte_id::text, ''), coalesce(a.motivo, ''), f.id IS NULL OR `+sqlVisivel+`
-		FROM drive_arquivos a LEFT JOIN fontes_conhecimento f ON f.tenant_id = a.tenant_id AND f.id = a.fonte_id
-		WHERE a.tenant_id = $1 AND a.arquivo_id = ANY($2)`, tenant, ids, conhecimento.DaDirecao(ctx), conhecimento.AreasDe(ctx))
+	marcas, err := lerMarcas(ctx, m.pool, tenant, ids)
 	if err != nil {
-		return nil, fmt.Errorf("arquivos do drive na base: %w", err)
-	}
-	defer rows.Close()
-	type marca struct {
-		fonte, motivo string
-		visivel       bool
-	}
-	marcas := map[string]marca{}
-	for rows.Next() {
-		var id string
-		var mc marca
-		if err := rows.Scan(&id, &mc.fonte, &mc.motivo, &mc.visivel); err != nil {
-			return nil, fmt.Errorf("ler arquivo do drive na base: %w", err)
-		}
-		marcas[id] = mc
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("arquivos do drive na base: %w", err)
+		return nil, err
 	}
 	visiveis := make([]ItemPasta, 0, len(itens))
 	for _, it := range itens {
@@ -180,6 +161,39 @@ func (m *Modulo) marcarNaBase(ctx context.Context, tenant pgtype.UUID, itens []I
 		visiveis = append(visiveis, it)
 	}
 	return visiveis, nil
+}
+
+// marca é o que a base sabe de um arquivo do Drive.
+type marca struct {
+	fonte, motivo string
+	visivel       bool
+}
+
+func lerMarcas(ctx context.Context, pool *pgxpool.Pool, tenant pgtype.UUID, ids []string) (map[string]marca, error) {
+	v, err := visaoDasMarcas(ctx, pool, tenant)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := pool.Query(ctx, `SELECT a.arquivo_id, coalesce(a.fonte_id::text, ''), coalesce(a.motivo, ''), f.id IS NULL OR `+sqlVisivel+`
+		FROM drive_arquivos a LEFT JOIN fontes_conhecimento f ON f.tenant_id = a.tenant_id AND f.id = a.fonte_id
+		WHERE a.tenant_id = $1 AND a.arquivo_id = ANY($2)`, tenant, ids, v.direcao, v.areas, v.travados.Clientes)
+	if err != nil {
+		return nil, fmt.Errorf("arquivos do drive na base: %w", err)
+	}
+	defer rows.Close()
+	marcas := map[string]marca{}
+	for rows.Next() {
+		var id string
+		var mc marca
+		if err := rows.Scan(&id, &mc.fonte, &mc.motivo, &mc.visivel); err != nil {
+			return nil, fmt.Errorf("ler arquivo do drive na base: %w", err)
+		}
+		marcas[id] = mc
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("arquivos do drive na base: %w", err)
+	}
+	return marcas, nil
 }
 
 // comecar lê o cursor ou, sem ele, abre a pasta pedida.

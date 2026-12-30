@@ -148,7 +148,7 @@ func gastoDaVozAoVivo(d dependencias) func(context.Context, sessao.Identidade, [
 func leiturasDaVoz(d dependencias) []cacoproativo.Leitura {
 	op := analise.New(d.pool, nil, nil, nil, nil).ComOperacao(novoOperador(d.pool, d.usuarios, d.m.agenda))
 	ls := []cacoproativo.Leitura{{Papel: sessao.Atendente, Ferramentas: analise.FerramentasDeLeitura, Executar: op.ExecutarLeitura},
-		{Papel: sessao.Atendente, Ferramentas: processos.FerramentasDeLeitura, Executar: processos.NovaEquipe(d.pool, nil).ComRelatorio(d.usuarios.Nomes).ExecutarLeitura},
+		{Papel: sessao.Atendente, Ferramentas: processos.FerramentasDeLeitura, Executar: processos.NovaEquipe(d.pool, nil).ComRelatorio(d.usuarios.Nomes).ComPessoas(d.usuarios.Equipe).ExecutarLeitura},
 		{Papel: sessao.Atendente, Ferramentas: []ia.Ferramenta{acervo.VerHistoricoDoCliente},
 			Executar: acervo.New(nil, nil).ComHistoricoDoCliente(func(ctx context.Context, quem sessao.Identidade, cliente string) (any, error) {
 				h, err := dossie.Ler(ctx, d.pool, quem, cliente)

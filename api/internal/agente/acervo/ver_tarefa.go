@@ -65,7 +65,7 @@ func chamarVerTarefa(ctx context.Context, base TarefaPorIDBase, c ia.Chamada, p 
 	r, err := base(daDirecao(ctx, p.Quem), p.Quem, id) // o texto do acervo só das fontes que quem pede vê (spec 092)
 	if errors.Is(err, ErrTarefaSemAcesso) {            // nada do conteúdo nem da fonte
 		equipe.NegarAlvo(ctx, c.Nome, equipe.AlvoTarefa, id)
-		return ia.Resultado{Conteudo: "Sem acesso: a tarefa " + id + " está em material de uma área que você não tem.", Erro: true}, false
+		return ia.Resultado{Conteudo: "Sem acesso: a tarefa " + id + " está em material de uma área que você não tem ou de um cliente com processamento travado.", Erro: true}, false
 	}
 	if errors.Is(err, ErrTarefaTravada) {
 		equipe.NegarAlvo(ctx, c.Nome, equipe.AlvoTarefa, id)

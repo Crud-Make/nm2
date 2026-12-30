@@ -72,7 +72,7 @@ func TestBuscar_CanceladaOuOutroErroNaoVaiAoBanco(t *testing.T) {
 	}
 	for nome, c := range casos {
 		s := &Servico{embedder: &embedderFalso{err: c.err}}
-		if r, err := s.Buscar(c.ctx, pgtype.UUID{}, "", "honorários?", 5, false); !errors.Is(err, c.quer) || r.SoPorPalavra {
+		if r, err := s.Buscar(ComDirecao(c.ctx), pgtype.UUID{}, "", "honorários?", 5, false); !errors.Is(err, c.quer) || r.SoPorPalavra { // a direção não lê a trava
 			t.Errorf("%s: %+v, erro = %v, quero %v", nome, r, err, c.quer)
 		}
 	}

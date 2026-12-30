@@ -186,6 +186,7 @@ WHERE f.tenant_id = @tenant_id AND f.estado <> 'arquivada' AND f.versao_ativa_id
 -- fontes: só essas (spec 103); nulo, todas.
 -- so_canal: só as fontes que chegaram pelo canal do Claude (spec 099, consulta de conferência).
 -- Fonte não arquivada com trecho da versão ativa (reindexando segue respondendo pela ativa) e do mesmo modelo. agente nulo: todas as fontes; com agente: as dele.
+-- clientes_travados e tarefas_travadas: o que não é para quem não é da direção (LerTravados, spec 116, item 1a).
 -- Sem corte por limiar: o código corta e guarda a melhor nota.
 SELECT t.conteudo, f.id AS fonte_id, f.nome AS fonte_nome,
        (1 - (t.embedding <=> sqlc.arg(embedding)::text::vector))::real AS nota
@@ -199,6 +200,8 @@ WHERE t.tenant_id = sqlc.arg(tenant_id) AND f.estado <> 'arquivada' AND v.modelo
   AND (sqlc.narg(cliente_id)::uuid IS NULL OR f.cliente_id = sqlc.narg(cliente_id)::uuid)
   AND (sqlc.arg(direcao)::boolean OR NOT f.restrita_direcao)
   AND (sqlc.arg(direcao)::boolean OR cardinality(f.areas) = 0 OR f.areas && sqlc.arg(areas)::text[])
+  AND NOT coalesce(f.cliente_id = ANY (sqlc.arg(clientes_travados)::uuid[]), false)
+  AND NOT coalesce(t.tarefa_id = ANY (sqlc.arg(tarefas_travadas)::text[]), false)
   AND (NOT sqlc.arg(so_canal)::boolean OR f.id IN (
       SELECT bc.fonte_id FROM bases_canal_conhecimento bc WHERE bc.tenant_id = sqlc.arg(tenant_id)))
   AND (sqlc.narg(fontes)::uuid[] IS NULL OR f.id = ANY (sqlc.narg(fontes)::uuid[]))
@@ -237,6 +240,8 @@ WHERE t.tenant_id = sqlc.arg(tenant_id) AND f.estado <> 'arquivada' AND v.modelo
   AND (sqlc.narg(cliente_id)::uuid IS NULL OR f.cliente_id = sqlc.narg(cliente_id)::uuid)
   AND (sqlc.arg(direcao)::boolean OR NOT f.restrita_direcao)
   AND (sqlc.arg(direcao)::boolean OR cardinality(f.areas) = 0 OR f.areas && sqlc.arg(areas)::text[])
+  AND NOT coalesce(f.cliente_id = ANY (sqlc.arg(clientes_travados)::uuid[]), false)
+  AND NOT coalesce(t.tarefa_id = ANY (sqlc.arg(tarefas_travadas)::text[]), false)
   AND (NOT sqlc.arg(so_canal)::boolean OR f.id IN (
       SELECT bc.fonte_id FROM bases_canal_conhecimento bc WHERE bc.tenant_id = sqlc.arg(tenant_id)))
   AND (sqlc.narg(fontes)::uuid[] IS NULL OR f.id = ANY (sqlc.narg(fontes)::uuid[]))
@@ -333,6 +338,8 @@ WHERE t.tenant_id = sqlc.arg(tenant_id) AND f.estado <> 'arquivada' AND v.modelo
   AND (sqlc.narg(cliente_id)::uuid IS NULL OR f.cliente_id = sqlc.narg(cliente_id)::uuid)
   AND (sqlc.arg(direcao)::boolean OR NOT f.restrita_direcao)
   AND (sqlc.arg(direcao)::boolean OR cardinality(f.areas) = 0 OR f.areas && sqlc.arg(areas)::text[])
+  AND NOT coalesce(f.cliente_id = ANY (sqlc.arg(clientes_travados)::uuid[]), false)
+  AND NOT coalesce(t.tarefa_id = ANY (sqlc.arg(tarefas_travadas)::text[]), false)
 ORDER BY f.nome, t.posicao
 LIMIT sqlc.arg(k);
 
@@ -351,6 +358,8 @@ WHERE t.tenant_id = sqlc.arg(tenant_id) AND f.estado <> 'arquivada' AND v.modelo
   AND (sqlc.narg(cliente_id)::uuid IS NULL OR f.cliente_id = sqlc.narg(cliente_id)::uuid)
   AND (sqlc.arg(direcao)::boolean OR NOT f.restrita_direcao)
   AND (sqlc.arg(direcao)::boolean OR cardinality(f.areas) = 0 OR f.areas && sqlc.arg(areas)::text[])
+  AND NOT coalesce(f.cliente_id = ANY (sqlc.arg(clientes_travados)::uuid[]), false)
+  AND NOT coalesce(t.tarefa_id = ANY (sqlc.arg(tarefas_travadas)::text[]), false)
 ORDER BY array_position(sqlc.arg(ids)::text[], t.tarefa_id), f.nome, t.posicao
 LIMIT sqlc.arg(k);
 

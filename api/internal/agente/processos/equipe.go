@@ -5,12 +5,14 @@ import (
 	"encoding/json"
 	"slices"
 
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Crud-Make/nm2/api/internal/agente/equipe"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 	"github.com/Crud-Make/nm2/api/internal/producao"
+	"github.com/Crud-Make/nm2/api/internal/usuario"
 )
 
 const promptEquipe = `Você é o agente de Processos da equipe. Responde sobre os processos do escritório: achar um processo
@@ -38,10 +40,17 @@ type Equipe struct {
 	redige   bool           // false: sem redigir_documento
 	calculos *calculos      // nil: sem as ferramentas de cálculo (spec 094)
 	nomes    producao.Nomes // nil: sem o relatório (spec 111)
+	pessoas  Pessoas        // nil: sem o responsavel de ler_prazos_em_aberto (spec 116)
 }
+
+// Pessoas devolve as pessoas ativas do tenant (módulo usuario).
+type Pessoas func(ctx context.Context, tenant pgtype.UUID) ([]usuario.Pessoa, error)
 
 // NovaEquipe recebe o pool e o modelo da plataforma.
 func NovaEquipe(pool *pgxpool.Pool, m ia.Modelo) *Equipe { return &Equipe{pool: pool, modelo: m} }
+
+// ComPessoas liga o filtro por responsável de ler_prazos_em_aberto.
+func (e *Equipe) ComPessoas(p Pessoas) *Equipe { e.pessoas = p; return e }
 
 // ResponderEquipe responde com os processos do tenant de quem perguntou; pedido de escrita volta como Acao, sem gravar.
 func (e *Equipe) ResponderEquipe(ctx context.Context, p equipe.Pedido) (equipe.Resposta, error) {
@@ -85,6 +94,7 @@ func (e *Equipe) ferramentas() []ia.Ferramenta {
 type vez struct {
 	e         *Equipe
 	p         equipe.Pedido
+	naVoz     bool // a resposta é falada: a página tem que caber em runasNaVoz
 	acao      *equipe.Acao
 	conferido conferencia // os números que as ferramentas de cálculo devolveram nesta resposta
 }
@@ -99,7 +109,7 @@ func (v *vez) chamar(ctx context.Context, ch ia.Chamada) ia.Resultado {
 	case VerProcessoDaEquipe.Nome:
 		return v.ver(ctx, ch)
 	case LerPrazosEmAberto.Nome:
-		return v.prazos(ctx)
+		return v.prazos(ctx, ch)
 	case ListarParados.Nome:
 		return v.parados(ctx)
 	case CalcularPrazo.Nome:

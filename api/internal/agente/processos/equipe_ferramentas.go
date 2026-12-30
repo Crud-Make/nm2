@@ -26,8 +26,12 @@ var (
 	LerPrazosEmAberto = ia.Ferramenta{
 		Nivel:     1,
 		Nome:      "ler_prazos_em_aberto",
-		Descricao: "Lista os prazos de processo em aberto do escritório, com quem responde por cada processo: até 12 a vencer e depois até 12 vencidos, com o total e quantos já venceram; faltamDias é quanto falta e prazoConcedido é o tamanho do prazo",
-		Esquema:   json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{}}`),
+		Descricao: "Lista os prazos de processo em aberto do escritório, com quem responde por cada processo: até 12 a vencer e depois até 12 vencidos, com o total e quantos já venceram; com responsavel, de, ate ou aPartirDe, só os do filtro, até 30 por vez, e continuaEm diz de onde seguir; faltamDias é quanto falta e prazoConcedido é o tamanho do prazo",
+		Esquema: json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{
+			"responsavel":{"type":"string","maxLength":120,"description":"eu ou o nome de alguém da equipe, para vir só o prazo dos processos por que ela responde"},
+			"de":{"type":"string","maxLength":10,"description":"AAAA-MM-DD, o primeiro dia do período, incluído; vazio traz também o vencido"},
+			"ate":{"type":"string","maxLength":10,"description":"AAAA-MM-DD, o último dia do período, incluído; vazio é sem limite"},
+			"aPartirDe":{"type":"integer","minimum":1,"description":"a posição do primeiro prazo: o continuaEm da resposta anterior"}}}`),
 	}
 	ListarParados = ia.Ferramenta{
 		Nivel:     1,
