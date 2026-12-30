@@ -285,7 +285,7 @@ func TestOperacao_TermoAntesDoCorte(t *testing.T) {
 		t.Errorf("de Ana, com o termo = %+v", p)
 	}
 	var recusa RecusaDaOperacao
-	if _, err := m.op.Ver(t.Context(), m.sessoes["beto"], m.agora, PedidoDaOperacao{OperacaoPendencias, "", " de "}); !errors.As(err, &recusa) {
+	if _, err := m.op.Ver(t.Context(), m.sessoes["beto"], m.agora, PedidoDaOperacao{Assunto: OperacaoPendencias, Termo: " de "}); !errors.As(err, &recusa) {
 		t.Errorf("termo sem palavra: err = %v", err)
 	}
 }

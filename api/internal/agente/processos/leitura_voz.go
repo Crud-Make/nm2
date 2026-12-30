@@ -17,7 +17,7 @@ var FerramentasDeLeitura = []ia.Ferramenta{BuscarProcessos, VerProcessoDaEquipe,
 func (e *Equipe) ExecutarLeitura(ctx context.Context, quem sessao.Identidade, nome string, entrada json.RawMessage) (ia.Resultado, bool) {
 	for _, f := range FerramentasDeLeitura {
 		if f.Nome == nome {
-			return (&vez{e: e, p: equipe.Pedido{Quem: quem, Agora: time.Now()}}).chamar(ctx, ia.Chamada{Nome: nome, Entrada: entrada}), true
+			return (&vez{e: e, naVoz: true, p: equipe.Pedido{Quem: quem, Agora: time.Now()}}).chamar(ctx, ia.Chamada{Nome: nome, Entrada: entrada}), true
 		}
 	}
 	return ia.Resultado{}, false

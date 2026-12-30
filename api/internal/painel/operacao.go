@@ -1,10 +1,8 @@
 package painel
 
 import (
-	"cmp"
 	"context"
 	"log/slog"
-	"slices"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
@@ -15,7 +13,7 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/usuario"
 )
 
-// Assuntos da operação (specs 110 e 115), um por pergunta.
+// Assuntos da operação (specs 110, 115 e 116), um por pergunta.
 const (
 	OperacaoAguardando   = "aguardando"
 	OperacaoAtrasadas    = "atrasadas"
@@ -29,6 +27,7 @@ const (
 	OperacaoDocumentos   = "documentos"
 	OperacaoAudiencias   = "audiencias"
 	OperacaoCarteira     = "carteira"
+	OperacaoPrazos       = "prazos"
 )
 
 // leituras são os assuntos sem termo; o responsavel fica fora porque pode recusar o que recebeu.
@@ -44,6 +43,7 @@ var leituras = map[string]func(*leituraDaOperacao, context.Context){
 	OperacaoDocumentos:   (*leituraDaOperacao).verDocumentos,
 	OperacaoAudiencias:   (*leituraDaOperacao).verAudiencias,
 	OperacaoCarteira:     func(l *leituraDaOperacao, ctx context.Context) { verCarteira(ctx, l) },
+	OperacaoPrazos:       func(l *leituraDaOperacao, ctx context.Context) { verPrazos(ctx, l) },
 }
 
 // Leituras que alimentam mais de uma parte; a que falha sai em NaoResponderam com este nome.
@@ -82,18 +82,22 @@ type Operacao struct {
 	Partes         []ParteDaOperacao `json:"partes"`
 }
 
-// ParteDaOperacao é uma lista com o total inteiro; ForaDaLista é quantos o corte deixou de mostrar.
+// ParteDaOperacao é uma lista com o total inteiro; ForaDaLista é quantos ainda vêm depois dos que saíram, a partir da posição
+// ContinuaEm.
 type ParteDaOperacao struct {
 	Nome        string         `json:"nome"`
 	Regra       string         `json:"regra"`
 	Total       int            `json:"total"`
 	ForaDaLista int            `json:"foraDaLista"`
+	ContinuaEm  int            `json:"continuaEm,omitempty"`
 	Incompleta  bool           `json:"incompleta,omitempty"` // uma das leituras dela falhou: o total é o mínimo
 	PorMotivo   []TotalPorNome `json:"porMotivo,omitempty"`
 	PorPessoa   []TotalPorNome `json:"porPessoa,omitempty"`
 	// SemResponsavel conta, na visão de uma pessoa, o que não é de ninguém e por isso não entrou no total dela.
 	SemResponsavel int            `json:"semResponsavelForaDoTotal,omitempty"`
 	Itens          []ItemOperacao `json:"itens"`
+
+	antes int // quantos saíram nas páginas anteriores
 }
 
 // TotalPorNome é a contagem de um motivo ou de uma pessoa; um item pode contar em mais de um.
@@ -132,8 +136,12 @@ type Operador struct {
 }
 
 // PedidoDaOperacao é o assunto, a pessoa ("", eu, todos ou um nome) e o termo: o cliente, o processo ou o título; só o
-// responsavel exige um.
-type PedidoDaOperacao struct{ Assunto, Pessoa, Termo string }
+// responsavel exige um. De e Ate são dias AAAA-MM-DD; Parte e APartirDe continuam uma lista cortada (spec 116).
+type PedidoDaOperacao struct {
+	Assunto, Pessoa, Termo string
+	De, Ate, Parte         string
+	APartirDe              int
+}
 
 // RecusaDaOperacao é o pedido que não dá para atender; o texto vai a quem perguntou.
 type RecusaDaOperacao string
@@ -143,6 +151,7 @@ func (r RecusaDaOperacao) Error() string { return string(r) }
 // leituraDaOperacao é um pedido em andamento.
 type leituraDaOperacao struct {
 	*Operador
+	recorte
 	quem        sessao.Identidade
 	agora, hoje time.Time // hoje é a meia-noite de São Paulo
 	equipe      []usuario.Pessoa
@@ -169,6 +178,9 @@ func (o *Operador) Ver(ctx context.Context, quem sessao.Identidade, agora time.T
 	for _, u := range equipe {
 		l.nomes[u.ID] = u.Nome
 	}
+	if err := lerRecorte(l, p); err != nil {
+		return Operacao{}, err
+	}
 	if err := filtrarPeloTermo(l, p); err != nil {
 		return Operacao{}, err
 	}
@@ -185,13 +197,12 @@ func (o *Operador) Ver(ctx context.Context, quem sessao.Identidade, agora time.T
 	case p.Assunto == OperacaoResponsavel:
 		err = l.verResponsavel(ctx, p.Termo)
 	default:
-		err = RecusaDaOperacao("Assunto inválido: aguardando, atrasadas, prioritarias, paradas, processos, responsavel, hoje, riscos, pendencias, documentos, audiencias ou carteira.")
+		err = RecusaDaOperacao("Assunto inválido: aguardando, atrasadas, prioritarias, paradas, processos, responsavel, hoje, riscos, pendencias, documentos, audiencias, carteira ou prazos.")
 	}
-	if len(l.out.NaoResponderam) > 0 || slices.ContainsFunc(l.out.Partes, func(p ParteDaOperacao) bool { return p.Total+p.SemResponsavel > 0 }) {
-		l.out.Vazio = ""
-	} else if len(l.termo) > 0 {
-		l.out.Vazio = nadaDoTermoNoAssunto + nomeParecido(ctx, l, p.Termo)
+	if err == nil {
+		err = conferirPagina(l)
 	}
+	dizerVazio(ctx, l, p.Termo)
 	return l.out, err
 }
 
@@ -207,53 +218,6 @@ func (l *leituraDaOperacao) tentar(ctx context.Context, parte string, ler func(c
 		return false
 	}
 	return true
-}
-
-// juntar filtra pelo termo e pela pessoa, ordena, conta tudo e só depois corta; fontes são as leituras de que a parte depende.
-func (l *leituraDaOperacao) juntar(nome, regra string, itens []ItemOperacao, limite int, fontes ...string) {
-	p := ParteDaOperacao{Nome: nome, Regra: regra, Itens: []ItemOperacao{},
-		Incompleta: slices.ContainsFunc(fontes, func(f string) bool { return slices.Contains(l.out.NaoResponderam, f) })}
-	motivos, pessoas := map[string]int{}, map[string]int{}
-	for _, it := range itens {
-		if !doTermo(l, it) {
-			continue
-		}
-		it.donos = l.ativos(it.donos)
-		if l.pessoa.Valid && !slices.Contains(it.donos, l.pessoa) {
-			if len(it.donos) == 0 && !l.semDonos {
-				p.SemResponsavel++
-			}
-			continue
-		}
-		it.Nome, it.Responsavel = cortarNome(it.Nome), l.nomesDe(it.donos)
-		for _, t := range it.tipos {
-			motivos[t]++
-		}
-		for _, n := range l.nomesOuNinguem(it.donos) {
-			pessoas[n]++
-		}
-		p.Itens = append(p.Itens, it)
-	}
-	slices.SortStableFunc(p.Itens, func(a, b ItemOperacao) int {
-		return cmp.Or(cmp.Compare(a.peso, b.peso), a.ordem.Compare(b.ordem), cmp.Compare(a.Nome, b.Nome))
-	})
-	p.Total = len(p.Itens)
-	p.Itens = p.Itens[:min(p.Total, limite)]
-	p.ForaDaLista = p.Total - len(p.Itens)
-	p.PorMotivo = totais(motivos)
-	if !l.pessoa.Valid {
-		p.PorPessoa = totais(pessoas)
-	}
-	l.out.Partes = append(l.out.Partes, p)
-}
-
-func totais(m map[string]int) []TotalPorNome {
-	out := make([]TotalPorNome, 0, len(m))
-	for n, t := range m {
-		out = append(out, TotalPorNome{n, t})
-	}
-	slices.SortFunc(out, func(a, b TotalPorNome) int { return cmp.Or(cmp.Compare(b.Total, a.Total), cmp.Compare(a.Nome, b.Nome)) })
-	return out
 }
 
 func cortarNome(s string) string {
