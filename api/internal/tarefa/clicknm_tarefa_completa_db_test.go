@@ -137,6 +137,31 @@ func TestDependenciaFariaCiclo(t *testing.T) {
 	}
 }
 
+// Spec 116, item 11: a subtarefa nasce com o cliente da tarefa de cima, em qualquer nível; sem ele, a do cliente travado seria lida
+// por quem não o vê. A que já vem com o seu fica com ele.
+func TestSubtarefaNasceComOClienteDaDeCima(t *testing.T) {
+	pool := testebanco.Pool(t)
+	q, e := db.New(pool), novoEscritorio(t, pool)
+	var outro pgtype.UUID
+	if err := pool.QueryRow(t.Context(), `INSERT INTO clientes (tenant_id, nome) VALUES ($1, 'Outro') RETURNING id`, e.tenant).Scan(&outro); err != nil {
+		t.Fatal(err)
+	}
+	raiz := criar(t, q, e, db.CriarTarefaParams{ClienteID: e.cliente}).ID
+	filha := criar(t, q, e, db.CriarTarefaParams{TarefaPaiID: raiz}).ID
+	for nome, c := range map[string]struct{ tarefa, quer pgtype.UUID }{
+		"filha":               {filha, e.cliente},
+		"neta":                {criar(t, q, e, db.CriarTarefaParams{TarefaPaiID: filha}).ID, e.cliente},
+		"com cliente próprio": {criar(t, q, e, db.CriarTarefaParams{TarefaPaiID: raiz, ClienteID: outro}).ID, outro},
+		"sem tarefa de cima":  {criar(t, q, e, db.CriarTarefaParams{}).ID, pgtype.UUID{}},
+		"de cima sem cliente": {criar(t, q, e, db.CriarTarefaParams{TarefaPaiID: criar(t, q, e, db.CriarTarefaParams{}).ID}).ID, pgtype.UUID{}},
+	} {
+		var got pgtype.UUID
+		if err := pool.QueryRow(t.Context(), `SELECT cliente_id FROM tarefas WHERE id = $1`, c.tarefa).Scan(&got); err != nil || got != c.quer {
+			t.Errorf("%s: cliente = %v, quer %v (%v)", nome, got, c.quer, err)
+		}
+	}
+}
+
 func TestSubtarefasNiveisEDescendente(t *testing.T) {
 	pool := testebanco.Pool(t)
 	q := db.New(pool)
