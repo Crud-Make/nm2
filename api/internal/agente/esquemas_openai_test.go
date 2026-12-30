@@ -22,6 +22,7 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/agente/coordenador"
 	"github.com/Crud-Make/nm2/api/internal/agente/email"
 	"github.com/Crud-Make/nm2/api/internal/agente/ensino"
+	"github.com/Crud-Make/nm2/api/internal/agente/equipe"
 	"github.com/Crud-Make/nm2/api/internal/agente/fatos"
 	"github.com/Crud-Make/nm2/api/internal/agente/financas"
 	"github.com/Crud-Make/nm2/api/internal/agente/jurisprudencia"
@@ -41,7 +42,7 @@ var asDoModelo = slices.Concat(agente.FerramentasConhecidas, caco.Ferramentas,
 	analise.Ferramentas, atendimento.Ferramentas, comercial.Ferramentas, financas.Ferramentas, reunioes.Ferramentas,
 	jurisprudencia.Ferramentas, leis.Ferramentas, tarefas.FerramentasDaConversa, tarefas.FerramentasDeProposta, registros.Ferramentas(sessao.Admin),
 	processos.FerramentasDaEquipe, processos.FerramentasDeCalculo,
-	[]ia.Ferramenta{analise.VerOperacao, processos.RedigirDocumento, processos.VerDadosDoRelatorio, processos.ProporRelatorio, ensino.ProporAjuste, ensino.ProporConhecimento, ensino.Lembrar, email.ListarEmails, email.LerEmail,
+	[]ia.Ferramenta{analise.VerOperacao, processos.RedigirDocumento, processos.VerDadosDoRelatorio, processos.ProporRelatorio, ensino.ProporAjuste, ensino.ProporConhecimento, equipe.Lembrar, email.ListarEmails, email.LerEmail,
 		fatos.FerramentaResponder, coordenador.Ferramenta([]coordenador.Area{{Nome: "leis"}}),
 		coordenador.FerramentaDeAcao([]coordenador.Area{{Nome: "tarefas"}}),
 		acervo.ConsultarAcervo, acervo.EstadoDrive, acervo.BuscarArquivosDrive, acervo.ImportarPastaDrive,

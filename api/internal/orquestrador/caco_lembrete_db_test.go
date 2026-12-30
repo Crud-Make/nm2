@@ -7,7 +7,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgtype"
 
-	"github.com/Crud-Make/nm2/api/internal/agente/ensino"
+	"github.com/Crud-Make/nm2/api/internal/agente/equipe"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/ia/iateste"
 )
 
@@ -37,7 +37,7 @@ func TestLembrete_FicaComQuemPediu(t *testing.T) {
 			s := novaMemoriaPrivada(t)
 			s.promover(t)
 			maria := s.cliente(t, s.e.tenant, "Maria Souza")
-			s.respostaDoCaco(t, s.e, []string{ensino.Lembrar.Nome})
+			s.respostaDoCaco(t, s.e, []string{equipe.Lembrar.Nome})
 			if peloJob {
 				s.e.mensagem = s.falar(t, false, 0, c.fala)
 				s.memorizarCom(t, pgtype.UUID{}, []string{}, `{"acao":"lembrar","tipo":"fato","texto":"`+c.texto+`"`+c.resto+`}`)
@@ -72,7 +72,7 @@ func TestLembrete_AtualizarEEsquecerRespeitamODono(t *testing.T) {
 		s := novaMemoriaPrivada(t)
 		s.promover(t)
 		maria := s.cliente(t, s.e.tenant, "Maria Souza")
-		s.respostaDoCaco(t, s.e, []string{ensino.Lembrar.Nome})
+		s.respostaDoCaco(t, s.e, []string{equipe.Lembrar.Nome})
 		antiga := map[string]func() pgtype.UUID{"cliente": func() pgtype.UUID { return s.guardarDoCliente(t, s.e.tenant, maria, "Pediu retorno") },
 			"escritório": func() pgtype.UUID { return s.guardar(t, pgtype.UUID{}, "Retornar em um dia") },
 			"pessoa":     func() pgtype.UUID { return s.guardar(t, s.e.usuario, "Retornar a ligação") }}[c.antiga]()
@@ -99,7 +99,7 @@ func TestLembrete_DoClienteVoltaAQuemPediu(t *testing.T) {
 	const doJoao, semPedido = "João Lima prefere ligação cedo", "Maria Souza prefere ligação de vídeo"
 	s := novaMemoriaPrivada(t)
 	maria, joao, dela := s.cliente(t, s.e.tenant, "Maria Souza"), s.cliente(t, s.e.tenant, "João Lima"), s.e.usuario
-	s.respostaDoCaco(t, s.e, []string{ensino.Lembrar.Nome})
+	s.respostaDoCaco(t, s.e, []string{equipe.Lembrar.Nome})
 	s.guardarDoCliente(t, s.e.tenant, maria, semPedido)
 	s.guardarDoCliente(t, s.e.tenant, joao, doJoao) // mais antiga que a dela
 	s.pedirDizendo(t, dominioNenhum, "lembra que a Maria Souza prefere ligação à tarde", lembrando(fatoDaMaria, doCliente)...)
@@ -134,7 +134,7 @@ func TestLembrete_MesmoTexto(t *testing.T) {
 	const fato = "Prefere ligação à tarde"
 	s := novaMemoriaPrivada(t)
 	maria, joao, dela := s.cliente(t, s.e.tenant, "Maria Souza"), s.cliente(t, s.e.tenant, "João Lima"), s.e.usuario
-	s.respostaDoCaco(t, s.e, []string{ensino.Lembrar.Nome})
+	s.respostaDoCaco(t, s.e, []string{equipe.Lembrar.Nome})
 	antiga := s.guardarDoCliente(t, s.e.tenant, maria, fato) // o job guardou, ninguém pediu
 	s.scan(t, `UPDATE caco_memorias SET tipo = 'fato' WHERE id = $1 RETURNING id`, &antiga, antiga)
 	s.pedirDizendo(t, dominioNenhum, "lembra que a Maria Souza prefere ligação à tarde", lembrando(fato, doCliente)...)

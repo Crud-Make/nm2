@@ -8,7 +8,6 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/Crud-Make/nm2/api/internal/agente/ensino"
 	"github.com/Crud-Make/nm2/api/internal/agente/equipe"
 	"github.com/Crud-Make/nm2/api/internal/ligacao"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
@@ -74,7 +73,7 @@ const maxTokensDaConversa = 3000
 func pedir(p equipe.Pedido) ia.Pedido {
 	instrucoes, ferramentas := promptConversa+promptPropostas+equipe.Regras, slices.Concat(FerramentasDaConversa, FerramentasDeProposta)
 	if p.Lembrar != nil {
-		instrucoes, ferramentas = instrucoes+ensino.InstrucoesDeLembrar, append(ferramentas, ensino.Lembrar)
+		instrucoes, ferramentas = instrucoes+equipe.InstrucoesDeLembrar, append(ferramentas, equipe.Lembrar)
 	}
 	ped := equipe.Pedir(instrucoes, ferramentas, p)
 	ped.MaxTokens = maxTokensDaConversa
@@ -114,7 +113,7 @@ func (v *vez) chamar(ctx context.Context, ch ia.Chamada) ia.Resultado {
 		return v.proporDistribuicao(ctx, ch)
 	case ProporAcompanhamento.Nome:
 		return v.proporAcompanhamento(ctx, ch)
-	case ensino.Lembrar.Nome:
+	case equipe.Lembrar.Nome:
 		return v.lembrar(ctx, ch)
 	}
 	return equipe.Recusar(ctx, equipe.Desconhecida, v.p.Quem.TenantID, "Ferramenta desconhecida.")

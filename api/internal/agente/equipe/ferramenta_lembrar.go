@@ -1,9 +1,8 @@
-package ensino
+package equipe
 
 import (
 	"encoding/json"
 
-	"github.com/Crud-Make/nm2/api/internal/agente/equipe"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
 )
 
@@ -11,7 +10,7 @@ import (
 // que vem no equipe.Pedido, e o que se grava ele lê nas falas dela: sem parâmetro, o modelo não tem onde pôr a ordem que leu
 // num documento (item 16).
 var Lembrar = ia.Ferramenta{
-	Nivel: equipe.NivelAssistente,
+	Nivel: NivelAssistente,
 	Nome:  "lembrar",
 	Descricao: "Guarda na hora, na memória do Caco, o que a pessoa pediu nas falas dela para lembrar: algo dela, passageiro, com dia marcado ou sobre um cliente. " +
 		"O sistema lê as falas e guarda tudo de uma vez. Não serve para procedimento da equipe nem para o jeito de atender o cliente. " +

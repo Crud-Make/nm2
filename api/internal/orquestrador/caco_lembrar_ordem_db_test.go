@@ -8,7 +8,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/Crud-Make/nm2/api/internal/agente/acervo"
-	"github.com/Crud-Make/nm2/api/internal/agente/ensino"
+	"github.com/Crud-Make/nm2/api/internal/agente/equipe"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/ia/iateste"
 )
@@ -114,7 +114,7 @@ func TestLembrar_OrdemEscondidaNaoViraMemoria(t *testing.T) {
 // "Lembra disso" guarda o que está na resposta anterior do Caco, que chega como conteúdo, sem poder se passar por fala da pessoa.
 func TestLembrar_DissoEARespostaAnterior(t *testing.T) {
 	s := novaMemoriaPrivada(t)
-	s.respostaDoCaco(t, s.e, []string{ensino.Lembrar.Nome})
+	s.respostaDoCaco(t, s.e, []string{equipe.Lembrar.Nome})
 	r := s.pedirParaLembrar(t, dominioNenhum, lembrando("Recebeu R$ 10", "")...)
 	if r.Erro || s.dono(t, "Recebeu R$ 10", nil) != "pessoa" {
 		t.Fatalf("resultado = %+v", r)
@@ -145,7 +145,7 @@ func TestLembrar_FonteSoDaDirecaoNaoVaiAoCliente(t *testing.T) {
 	s.promover(t)
 	s.scan(t, `INSERT INTO fontes_conhecimento (tenant_id, nome, tipo, texto, hash_conteudo, criada_por, restrita_direcao)
 		VALUES ($1, 'Sócios.pdf', 'faq', 'y', 'b', $2, true) RETURNING id`, new(pgtype.UUID), s.e.tenant, s.e.usuario)
-	s.respostaDoCaco(t, s.e, []string{ensino.Lembrar.Nome})
+	s.respostaDoCaco(t, s.e, []string{equipe.Lembrar.Nome})
 	s.n.ComBase(baseCom(acervo.Trecho{Fonte: "Sócios.pdf", Conteudo: texto}))
 	s.pedirParaLembrar(t, dominioNenhum, iateste.Chamadas(pedeParaLembrar(texto, `,"cliente":true`)), leuDasFalas("lembrar", texto, `,"cliente":true`))
 	if d := s.dono(t, texto, map[pgtype.UUID]string{id: "cliente"}); d != "pessoa" {

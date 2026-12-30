@@ -83,16 +83,16 @@ func ferramentasDaLivre(aprende, ensina bool) (string, []ia.Ferramenta) {
 	case !aprende:
 		return instrucoesDaConversaLivre, nil
 	case !ensina:
-		return instrucoesDaConversaLivre + ensino.InstrucoesDeLembrar, []ia.Ferramenta{ensino.Lembrar}
+		return instrucoesDaConversaLivre + equipe.InstrucoesDeLembrar, []ia.Ferramenta{equipe.Lembrar}
 	}
-	return instrucoesDaConversaLivre + ensino.InstrucoesDeLembrar + instrucoesDeAprender, []ia.Ferramenta{ensino.Lembrar, ensino.ProporConhecimento}
+	return instrucoesDaConversaLivre + equipe.InstrucoesDeLembrar + instrucoesDeAprender, []ia.Ferramenta{equipe.Lembrar, ensino.ProporConhecimento}
 }
 
 // atenderLivre atende as ferramentas oferecidas à conversa livre, com um cartão por resposta.
 func (n *Interno) atenderLivre(p db.PedidosAgenteInterno, quem sessao.Identidade, lembrar func(context.Context, ia.Chamada) ia.Resultado, cartao **equipe.Acao) func(context.Context, ia.Chamada) ia.Resultado {
 	return func(ctx context.Context, c ia.Chamada) (r ia.Resultado) {
 		switch {
-		case lembrar != nil && c.Nome == ensino.Lembrar.Nome:
+		case lembrar != nil && c.Nome == equipe.Lembrar.Nome:
 			r = lembrar(ctx, c)
 			if pt := equipe.DoPortao(ctx); pt != nil && pt.Lembrou {
 				*cartao = nil // a memória é a ação da resposta (spec 116, item 20)
