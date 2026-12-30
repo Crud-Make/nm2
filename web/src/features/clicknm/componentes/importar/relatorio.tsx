@@ -1,7 +1,11 @@
 import type { ReactNode } from "react";
 
 import { tamanhoLegivel } from "../../api/anexos";
-import type { FalhaImportacao, Relatorio as DadosDoRelatorio } from "../../api/importacoes";
+import {
+  falhasNaoListadas,
+  type FalhaImportacao,
+  type Relatorio as DadosDoRelatorio,
+} from "../../api/importacoes";
 import { LinkDoClickUp } from "./link-do-clickup";
 import { PastasDosClientes } from "./pastas-dos-clientes";
 import { rotuloDoItem } from "./textos";
@@ -84,7 +88,7 @@ function Bloco({ titulo, children }: { titulo: string; children: ReactNode }) {
 
 function Falhas({ relatorio: r }: { relatorio: DadosDoRelatorio }) {
   if (r.falhas.length === 0) return null;
-  const resto = (r.falhasTotal ?? r.falhas.length) - r.falhas.length;
+  const resto = falhasNaoListadas(r);
   return (
     <Bloco titulo="Não importados">
       <ul className={LISTA}>

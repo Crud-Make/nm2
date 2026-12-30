@@ -6,6 +6,7 @@ import type { TarefaCompleta } from "../../api/tipos";
 import { ordenarStatus } from "../../regras";
 import { TEXTO_DO_AVISO } from "../../rotulos";
 import { ErroPerto, mensagemDoErro } from "../erro-perto";
+import { LinkDoClickUp } from "../importar/link-do-clickup";
 
 interface Props {
   tarefa: TarefaCompleta;
@@ -27,6 +28,7 @@ export function CabecalhoDaTarefa({ tarefa, aoAbrirTarefa, aoFechar }: Props) {
           </button>
         )}
         <span className="flex-1" />
+        {tarefa.linkClickUp !== undefined && <LinkDoClickUp url={tarefa.linkClickUp} />}
         <button type="button" className="hover:text-foreground" onClick={aoFechar}>
           Fechar painel
         </button>

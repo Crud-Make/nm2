@@ -1,4 +1,5 @@
 import type { Vinculos } from "../../api/importacoes";
+import { LinkDoClickUp } from "./link-do-clickup";
 
 const LINHA = "h-7 border-b last:border-b-0";
 
@@ -36,6 +37,7 @@ export function PastasDosClientes({ vinculos: v }: { vinculos: Vinculos }) {
         </tbody>
       </table>
       {anexosRetidos + docsRetidos > 0 && <ComoLevarOsRetidos />}
+      <DocsSemPasta vinculos={v} />
       <SemCliente vinculos={v} />
     </div>
   );
@@ -49,6 +51,28 @@ function ComoLevarOsRetidos() {
       mudou. Toda a equipe passa a ver o espaço, e o que é privado no ClickUp volta a fechar. O
       ClickUp não informa quando só o Doc é privado: antes de abrir, confira os Docs do espaço.
     </p>
+  );
+}
+
+// o Doc solto no workspace não é lido: só entra no "e mais" (spec 102, cenário 18)
+function DocsSemPasta({ vinculos: v }: { vinculos: Vinculos }) {
+  // o relatório guardado antes do cenário 18 vem sem a lista
+  const docs = v.docsSemPasta ?? [];
+  if (docs.length === 0) return null;
+  const resto = v.docsSemCliente - docs.length;
+  return (
+    <div className="flex flex-col gap-1">
+      <h4 className="text-[13px] font-medium">Docs sem pasta</h4>
+      <ul className="text-[13px]">
+        {docs.map((d) => (
+          <li key={d.url} className="flex min-h-7 items-center gap-2">
+            <span className="min-w-0 truncate">{d.nome}</span>
+            <LinkDoClickUp url={d.url} />
+          </li>
+        ))}
+      </ul>
+      {resto > 0 && <p className="text-[13px] text-muted-foreground">e mais {resto}</p>}
+    </div>
   );
 }
 

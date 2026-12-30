@@ -109,3 +109,26 @@ describe("retidos por espaço fechado (specs 100 e 102)", () => {
     expect(relatorio.queryByText(COMO_LEVAR)).toBeNull();
   });
 });
+
+describe("Docs sem pasta (spec 102, cenário 18)", () => {
+  const TITULO = { name: "Docs sem pasta" };
+
+  it("lista o nome e o link de cada um, e conta os que passaram da lista", async () => {
+    const url = "https://app.clickup.com/w1/v/dc/d1";
+    const { relatorio } = await abrirRelatorio({
+      vinculos: { ...VINCULOS, docsSemPasta: [{ nome: "Doc de exemplo", url }] },
+    });
+    const bloco = relatorio.getByRole("heading", TITULO).parentElement;
+    if (bloco === null) throw new Error("sem o bloco dos Docs");
+    const linha = within(within(bloco).getByRole("listitem"));
+    linha.getByText("Doc de exemplo");
+    expect(linha.getByRole("link", { name: "Abrir no ClickUp" }).getAttribute("href")).toBe(url);
+    within(bloco).getByText("e mais 4");
+  });
+
+  it("relatório antigo, sem a lista, não mostra o bloco", async () => {
+    const { relatorio, linha } = await abrirRelatorio({ vinculos: VINCULOS });
+    expect(linha("Docs sem cliente")).toContain("5");
+    expect(relatorio.queryByRole("heading", TITULO)).toBeNull();
+  });
+});

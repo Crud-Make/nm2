@@ -4,6 +4,7 @@ import { Carregando, EstadoErro, Esqueleto } from "@/ui/estado";
 
 import {
   estaAtiva,
+  falhasNaoListadas,
   useImportacao,
   useRelerArvore,
   useRelerImportacoes,
@@ -11,6 +12,7 @@ import {
 } from "../../api/importacoes";
 import { formatarData } from "../../datas";
 import { Bloqueios } from "./bloqueios";
+import { Cobertura } from "./cobertura";
 import { Conflitos } from "./conflitos";
 import { Previa } from "./previa";
 import { Relatorio } from "./relatorio";
@@ -88,6 +90,13 @@ function Detalhe({ importacao: i, aoAbrirTarefa }: DetalheProps) {
       {!estaAtiva(i) && <Retomar key={i.estado} importacao={i} />}
       {i.relatorio !== undefined && i.estado === "concluida" && (
         <Relatorio relatorio={i.relatorio} />
+      )}
+      {i.cobertura !== undefined && (
+        <Cobertura
+          itens={i.cobertura}
+          noCaco={i.indexarNoCaco === true}
+          foraDaConta={falhasNaoListadas(i.relatorio)}
+        />
       )}
       {comResultado && <Bloqueios id={i.id} />}
       {comResultado && <Conflitos aoAbrirTarefa={aoAbrirTarefa} />}

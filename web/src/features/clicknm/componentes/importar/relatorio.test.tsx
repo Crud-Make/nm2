@@ -89,3 +89,22 @@ describe("senhas retiradas (spec 102, cenário 13)", () => {
     expect(erro).not.toHaveBeenCalled();
   });
 });
+
+describe("o que não entrou (spec 102, cenário 15)", () => {
+  it("a tarefa de mais de uma lista vem com o ID e o link, sem nome", () => {
+    const motivo = "está em mais de uma lista no ClickUp e só entra pela de origem";
+    const falhas = [
+      { tipo: "outra_lista", idExterno: "86abc2", tarefaIdExterno: "86abc2", motivo },
+    ];
+    render(relatorio({ falhas, falhasTotal: 1 }));
+    const linha = screen.getByRole("listitem");
+    expect([...linha.children].map((c) => c.textContent)).toEqual([
+      "Em mais de uma lista",
+      "86abc2",
+      `— ${motivo}`,
+      "Abrir no ClickUp",
+    ]);
+    const link = within(linha).getByRole("link", { name: "Abrir no ClickUp" });
+    expect(link.getAttribute("href")).toBe("https://app.clickup.com/t/86abc2");
+  });
+});

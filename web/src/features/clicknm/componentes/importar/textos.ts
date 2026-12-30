@@ -57,7 +57,9 @@ const ROTULO_DO_ITEM: Record<string, string> = {
   opcao: "Opções de campo",
   tag: "Tags",
   tarefa: "Tarefas",
+  outra_lista: "Em mais de uma lista",
   subtarefa: "Subtarefas",
+  descricao: "Descrições",
   checklist: "Checklists",
   item_checklist: "Itens de checklist",
   comentario: "Comentários",
@@ -66,6 +68,8 @@ const ROTULO_DO_ITEM: Record<string, string> = {
   doc: "Docs",
   pagina_doc: "Páginas de Doc",
   meta: "Metas",
+  meta_pasta: "Pastas de metas",
+  meta_alvo: "Alvos de metas",
   tempo: "Tempo lançado",
   historico: "Mudanças de status",
 };
