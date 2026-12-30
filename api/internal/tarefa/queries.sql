@@ -3929,8 +3929,8 @@ LEFT JOIN tarefas ta ON ta.tenant_id = m.tenant_id AND ta.id = m.id_interno;
 -- Spec 115, item 14b: as tarefas no histórico de um cliente (tarefa/docliente).
 
 -- name: FeitosDoCliente :many
--- A tarefa concluída, o comentário e, do que pessoa, agente ou automação fez (spec 116, item 24), a mudança de status e o item
--- de checklist marcado, nas tarefas de um cliente. A de espaço privado que a pessoa não vê (055-A1) não entra na linha nem
+-- A tarefa concluída, o comentário, o anexo e, do que pessoa, agente ou automação fez (spec 116, item 24), a mudança de status e o
+-- item de checklist marcado, nas tarefas de um cliente. A de espaço privado que a pessoa não vê (055-A1) não entra na linha nem
 -- no total. da_importacao é o que a importação do Markdown gravou com a hora dela, sem a data de verdade. providencia é o
 -- que pessoa, agente ou automação fez; até @teto de cada lado, para o último não sumir atrás da importação. total conta
 -- todos. No empate de hora vale a ordem em que foi gravado: a tarefa que se repete fecha e reabre na mesma transação.
@@ -3983,6 +3983,12 @@ WITH visiveis AS (
     JOIN checklist_itens i ON i.tenant_id = @tenant_id AND i.checklist_id = k.id
     LEFT JOIN checklist_itens p ON p.tenant_id = @tenant_id AND p.id = i.pai_id
     WHERE i.feito_em IS NOT NULL AND i.feito_por IS NOT NULL
+    UNION ALL
+    -- sem quem enviou, quem gravou foi a importação ou o formulário (a regra da TarefasAbertasComResponsaveis)
+    SELECT 'anexo', a.id, v.id, v.id_clickup, v.descricao, a.nome, a.criado_em, a.enviado_por,
+           CASE WHEN a.enviado_por IS NULL THEN 'sistema' ELSE 'pessoa' END, (a.enviado_por IS NULL AND v.id_clickup <> '')
+    FROM visiveis v
+    JOIN tarefas_anexos a ON a.tenant_id = @tenant_id AND a.tarefa_id = v.id
 ), marcados AS (
     SELECT f.*, (f.fonte <> 'sistema' AND NOT f.da_importacao)::boolean AS providencia FROM fatos f
 )
@@ -3995,6 +4001,20 @@ FROM (SELECT m.*, count(*) OVER ()::integer AS total,
 LEFT JOIN usuarios u ON u.tenant_id = @tenant_id AND u.id = x.autor_id
 WHERE x.ordem <= @teto::integer
 ORDER BY x.em DESC, x.fato_id DESC;
+
+-- name: MidiasDosAnexosDoCliente :many
+-- Spec 116, item 36: os arquivos que a FeitosDoCliente conta como anexo, para a pasta, que recebe os mesmos, não os contar de novo.
+SELECT a.midia_id
+FROM tarefas t
+JOIN tarefas_anexos a ON a.tenant_id = t.tenant_id AND a.tarefa_id = t.id
+WHERE t.tenant_id = @tenant_id AND t.cliente_id = @cliente_id
+  AND (t.lista_id IS NULL OR @ve_privado::boolean
+       OR NOT EXISTS (SELECT 1 FROM listas l
+                      JOIN espacos e ON e.tenant_id = l.tenant_id AND e.id = l.espaco_id
+                      WHERE l.tenant_id = t.tenant_id AND l.id = t.lista_id AND e.privado
+                        AND NOT EXISTS (SELECT 1 FROM espacos_membros m
+                                        WHERE m.tenant_id = e.tenant_id AND m.espaco_id = e.id
+                                          AND m.usuario_id = @usuario_id::uuid)));
 
 -- name: TarefasSemClienteQueCitam :many
 -- Spec 116, item 25: as tarefas sem cliente ligado que trazem o nome no título ou na descrição, a mais nova primeiro, com o

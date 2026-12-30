@@ -19,7 +19,7 @@ var VerHistoricoDoCliente = ia.Ferramenta{
 	Nivel: 1,
 	Nome:  "ver_historico_do_cliente",
 	Descricao: "Lê o que o NM tem hoje de UM cliente: a pasta (situação, advogado, estagiário), a última providência, o que já foi " +
-		"feito com data, quem fez e link (tarefa concluída, comentário, mudança de status, item de checklist marcado, andamento), as " +
+		"feito com data, quem fez e link (tarefa concluída, comentário, mudança de status, item de checklist marcado, anexo, andamento), as " +
 		"tarefas abertas com os responsáveis e há quantos dias cada uma está parada, as " +
 		"pendências, os documentos que faltam, os itens de checklist por fazer nas tarefas abertas (no ClickUp, é neles que fica o " +
 		"documento que falta), os prazos (faltamDias negativo é vencido), as próximas audiências e os processos. " +

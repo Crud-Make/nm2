@@ -76,6 +76,8 @@ func (l *leitor) fatosDasTarefas(ctx context.Context) error {
 			tipo, oQue = "mudança de status", seguro("Tarefa "+titulo+": passou para ", legivel(f.Texto))
 		case docliente.ItemMarcado:
 			tipo, oQue = "item de checklist", seguro("Na tarefa "+titulo+", item marcado como feito: ", f.Texto)
+		case docliente.Anexo:
+			tipo, oQue = "anexo", seguro("Na tarefa "+titulo+", anexo: ", f.Texto)
 		}
 		if f.DaImportacao {
 			oQue += " (a data é a da importação, não a do fato)"

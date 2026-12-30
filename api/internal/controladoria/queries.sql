@@ -584,7 +584,8 @@ SELECT id::text AS id FROM usuarios WHERE tenant_id = @tenant_id AND id::text = 
 
 -- name: FatosDaPasta :many
 -- Mudança na pasta, pendência resolvida e documento recebido, cada fato uma vez: o evento de anexo, o documento_guardado
--- e as pendências do histórico repetem as tabelas donas, e a cor é só da tela. providencia é o que pessoa ou Caco fez;
+-- e as pendências do histórico repetem as tabelas donas, e a cor é só da tela. O arquivo de @nas_tarefas já sai como anexo da tarefa
+-- que o levou para a pasta (spec 116, item 36). providencia é o que pessoa ou Caco fez;
 -- até @teto de cada lado, para o último feito por alguém não sumir atrás da importação. total conta todos.
 WITH fatos AS (
     SELECT 'evento'::text AS origem, e.tipo::text AS acao, coalesce(e.de, '')::text AS de, coalesce(e.para, '')::text AS para,
@@ -605,7 +606,7 @@ WITH fatos AS (
     UNION ALL
     SELECT 'documento', a.origem, '', a.nome, a.enviado_por, CASE WHEN a.origem = 'agente' THEN 'Caco' ELSE '' END, a.criado_em
     FROM anexos_cliente a
-    WHERE a.tenant_id = @tenant_id AND a.cliente_id = @cliente_id
+    WHERE a.tenant_id = @tenant_id AND a.cliente_id = @cliente_id AND (a.midia_id = ANY(@nas_tarefas::uuid[])) IS NOT TRUE
     UNION ALL
     SELECT 'barema', i.modelo_nome, '', i.rotulo, i.atualizado_por, '', i.atualizado_em
     FROM itens_barema i

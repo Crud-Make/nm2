@@ -117,7 +117,7 @@ func Ler(ctx context.Context, pool *pgxpool.Pool, quem sessao.Identidade, termo 
 		{"tarefasSemPasta", "", l.tarefasSemPasta},
 		{"proximasAudiencias", "audiências", l.audiencias},
 		{"", "mudanças na pasta, pendências resolvidas e documentos", l.fatosDaPasta},
-		{"", "tarefas concluídas, comentários, mudanças de status e itens marcados", l.fatosDasTarefas},
+		{"", "tarefas concluídas, comentários, mudanças de status, itens marcados e anexos", l.fatosDasTarefas},
 		{"", "andamentos", l.fatosDosProcessos},
 	})
 	return l.h, nil
