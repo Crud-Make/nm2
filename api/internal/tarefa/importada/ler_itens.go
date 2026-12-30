@@ -53,7 +53,7 @@ func (l *leitor) comentarios(ctx context.Context, t pgtype.UUID, subs []db.Subta
 		return nil, nil, fmt.Errorf("comentários da tarefa: %w", err)
 	}
 	for _, c := range cs {
-		if c.Subtarefa == "" {
+		if c.Dela {
 			dela = append(dela, c)
 			continue
 		}
@@ -121,9 +121,9 @@ func maisRecentes[L, T any](linhas []L, cota *cotaDeTexto, ler func(L) (item T, 
 // lerComentario lê o comentário mascarado, o total e o texto que conta na cota.
 func lerComentario(l db.ComentariosRecentesRow) (comentarioNoNM, int32, string) {
 	m := conhecimento.MascararCredenciais
-	c := comentarioNoNM{N: int(l.N), RespostaDe: int(l.RespostaDe), Subtarefa: m(l.Subtarefa), Autor: m(l.Autor), Em: l.CriadoEm.Time, Texto: m(l.Texto)}
-	if l.Subtarefa != "" {
-		c.Texto = mascararCom(l.Subtarefa, l.Texto)
+	c := comentarioNoNM{N: int(l.N), RespostaDe: int(l.RespostaDe), Autor: m(l.Autor), Em: l.CriadoEm.Time, Texto: mascararCom(l.Titulo, l.Texto)}
+	if !l.Dela {
+		c.Subtarefa = m(l.Titulo)
 	}
 	return c, l.Total, c.Subtarefa + c.Texto
 }

@@ -88,7 +88,6 @@ func TestHistorico_NomesNoLugarDosIDs(t *testing.T) {
 		{"contatoId", "", texto(apagado), "cliente: mudou"},
 		{"estimativaMin", "30", "45", "estimativa: 30 min → 45 min"},
 		{"tempo", "", `{"id":"` + apagado + `","usuarioId":"` + ana + `","duracaoSeg":1800}`, "tempo lançado: vazio → 30 min de Ana Souza"},
-		{"campoNovoId", "", texto(apagado), "campoNovoId: vazio → item removido"},
 		{fase, texto(ana), texto(apagado), "campo Fase: Recurso → opção removida"},
 		{campo("Honorários", "moeda", `{"moeda":"BRL"}`), "123456789", "-99", "campo Honorários: R$ 1.234.567,89 → -R$ 0,99"},
 		{campo("Vistoria", "data", `{}`), "", `{"data":"2026-03-10T03:00:00Z","comHora":false}`, "campo Vistoria: vazio → 10/03/2026"},

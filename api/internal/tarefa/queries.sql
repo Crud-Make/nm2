@@ -5,6 +5,7 @@
 -- Cenários 6 e 17: a mesma (origem, chave_origem) devolve a tarefa existente. O DO UPDATE sem mudança existe só para o
 -- RETURNING trazer a linha; criada (xmax = 0) separa a nova da repetição (só a nova publica tarefa.criada.v1).
 -- Sem cliente, o do contato (spec 050, a tarefa do parecer nasce na pasta); sem audiência, a da testemunha (spec 033).
+-- Sem um nem outro, o da tarefa de cima, como na importação (spec 100, item 1.4): é o cliente que diz quem pode ler a subtarefa.
 -- Spec 055-B: lista, status, pai, tipo do tenant e os campos do ClickNM (prazo_com_hora sem valor = true).
 INSERT INTO tarefas (tenant_id, descricao, responsavel_id, prioridade, prazo, precisa_ajuda, cliente_id, processo_id,
                      audiencia_id, movimentacao_id, origem, motivo, chave_origem, criada_por, tipo, inicio, duracao_min,
@@ -12,7 +13,8 @@ INSERT INTO tarefas (tenant_id, descricao, responsavel_id, prioridade, prazo, pr
                      descricao_rica, prazo_com_hora, estimativa_min, pontos, ordem, recorrencia)
 VALUES (@tenant_id, @descricao, sqlc.narg(responsavel_id), @prioridade, sqlc.narg(prazo), @precisa_ajuda,
         coalesce(sqlc.narg(cliente_id)::uuid, (SELECT cc.cliente_id FROM clientes_contatos cc
-                                               WHERE cc.tenant_id = @tenant_id AND cc.contato_id = sqlc.narg(contato_id))),
+                                               WHERE cc.tenant_id = @tenant_id AND cc.contato_id = sqlc.narg(contato_id)),
+                 (SELECT p.cliente_id FROM tarefas p WHERE p.tenant_id = @tenant_id AND p.id = sqlc.narg(tarefa_pai_id))),
         sqlc.narg(processo_id),
         coalesce(sqlc.narg(audiencia_id)::uuid, (SELECT ta.audiencia_id FROM testemunhas_audiencia ta
                                                  WHERE ta.tenant_id = @tenant_id AND ta.id = sqlc.narg(testemunha_id))),
@@ -3808,8 +3810,7 @@ ORDER BY a.caminho;
 
 -- name: ComentariosRecentes :many
 -- Os da tarefa e os das subtarefas dadas, do mais recente para o mais antigo, até @limite de cada lado: os das subtarefas não
--- tiram o lugar dos dela. n é a posição na ordem de todos e total conta o lado inteiro. subtarefa é o título da que tem o
--- comentário, vazio no da própria tarefa.
+-- tiram o lugar dos dela. n é a posição na ordem de todos e total conta o lado inteiro. titulo é o da tarefa que tem o comentário.
 WITH c AS (
     SELECT id, tarefa_id, pai_id, autor_id, texto, criado_em, tarefa_id = @tarefa_id AS dela,
            row_number() OVER (ORDER BY criado_em, id) AS n,
@@ -3818,7 +3819,7 @@ WITH c AS (
     FROM tarefas_comentarios
     WHERE tenant_id = @tenant_id AND (tarefa_id = @tarefa_id OR tarefa_id = ANY(@subtarefas::uuid[])))
 SELECT c.n::integer AS n, coalesce(p.n, 0)::integer AS resposta_de, coalesce(u.nome, '')::text AS autor, c.criado_em, c.texto,
-       c.total::integer AS total, (CASE WHEN c.dela THEN '' ELSE t.descricao END)::text AS subtarefa
+       c.total::integer AS total, c.dela::boolean AS dela, t.descricao AS titulo
 FROM c LEFT JOIN c p ON p.id = c.pai_id
 JOIN tarefas t ON t.tenant_id = @tenant_id AND t.id = c.tarefa_id
 LEFT JOIN usuarios u ON u.tenant_id = @tenant_id AND u.id = c.autor_id

@@ -67,21 +67,12 @@ func (n nomesDoHistorico) preenchido(h db.HistoricoRecenteRow) campoNoNM {
 	var partes []string
 	for _, item := range itens {
 		if o, _ := item.(map[string]any); o["semAcesso"] != true {
-			partes = append(partes, n.item(c, item))
+			partes = append(partes, n.valor(c, item))
 		}
 	}
 	teto := cotaDeTexto{resta: maximoDoCampo}
 	campo.Valor, campo.CaracteresDeFora = teto.caber(mascararCom(campo.Nome, strings.Join(partes, ", ")))
 	return campo
-}
-
-// item escreve um valor. O texto digitado sai como está, mesmo que seja o UUID de uma tarefa: só o campo que guarda id tem nome a
-// pôr no lugar, e o nome dela pode ser de espaço privado.
-func (n nomesDoHistorico) item(c campoMudado, v any) string {
-	if s, ok := v.(string); ok && removidos[c.tipo] == "" {
-		return s
-	}
-	return n.valor(c, v)
 }
 
 // contarSoVisiveis refaz o progresso automático só com as subtarefas que quem pede vê, porque o da ficha conta também a de cliente

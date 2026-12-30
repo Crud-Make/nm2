@@ -26,7 +26,8 @@ func TestVerTarefa_CampoDeCadaTipo(t *testing.T) {
 		return d.campo(t, nome, tipo, config, valor).String()
 	}
 	preenche("Vara", "texto", `{}`, `"2ª Vara Federal"`, "2ª Vara Federal")
-	preenche("Referência", "texto", `{}`, `"`+irmao+`"`, irmao) // o texto digitado não vira o título da tarefa que tem esse id
+	// o texto digitado não vira o título da tarefa que tem esse id, no campo nem no histórico
+	mudou(t, d.pool, d.tenant, d.tarefa, "campo:"+preenche("Referência", "texto", `{}`, `"`+irmao+`"`, irmao), "", `"`+irmao+`"`)
 	preenche("Resumo", "texto_longo", `{}`, `"`+strings.Repeat("a", maximoDoCampo+500)+`"`, strings.Repeat("a", maximoDoCampo))
 	numero := preenche("Salários", "numero", `{}`, `1234.5`, "1234,5")
 	preenche("Honorários", "moeda", `{"moeda":"BRL"}`, `150050`, "R$ 1.500,50")
@@ -58,13 +59,16 @@ func TestVerTarefa_CampoDeCadaTipo(t *testing.T) {
 	if !slices.Equal(preenchidos(nm), quer) || nm.CamposDeFora != 0 {
 		t.Errorf("campos = %q\nquer     %q", preenchidos(nm), quer)
 	}
+	if m := nm.Historico[len(nm.Historico)-1].Mudanca; m != "campo Referência: vazio → "+irmao {
+		t.Errorf("histórico = %q", m)
+	}
 	if nm.Campos[2].CaracteresDeFora != 500 || nm.Campos[1].CaracteresDeFora != 0 {
 		t.Errorf("do texto longo ficaram %d de fora; quer 500", nm.Campos[2].CaracteresDeFora)
 	}
 }
 
-// Quem diz que o texto é senha pode ser o nome do campo, o do checklist, o item de cima ou o título da subtarefa: a senha solta
-// embaixo deles não sai, e o rótulo não volta colado no texto.
+// Quem diz que o texto é senha pode ser o nome do campo, o do checklist, o item de cima ou o título da tarefa ou da subtarefa: a
+// senha solta embaixo deles não sai, e o rótulo não volta colado no texto.
 func TestVerTarefa_SenhaNoCampoENoChecklist(t *testing.T) {
 	d := novaDemanda(t)
 	d.campo(t, "Senha do INSS", "texto", `{}`, `"ficticia2030"`)
@@ -72,8 +76,10 @@ func TestVerTarefa_SenhaNoCampoENoChecklist(t *testing.T) {
 	acessos := d.novo(t, `INSERT INTO checklists (tenant_id, tarefa_id, nome, ordem) VALUES ($1, $2, 'Acessos', 'a') RETURNING id`, d.tarefa)
 	inss := d.novo(t, `INSERT INTO checklist_itens (tenant_id, checklist_id, texto, ordem) VALUES ($1, $2, 'Meu INSS ficticia2030', 'a') RETURNING id`, acessos)
 	portal := d.novo(t, `INSERT INTO checklist_itens (tenant_id, checklist_id, texto, ordem) VALUES ($1, $2, 'Meu INSS', 'b') RETURNING id`, acessos)
-	d.gravar(t, `INSERT INTO checklist_itens (tenant_id, checklist_id, pai_id, texto, ordem) VALUES ($1, $2, $3, 'ficticia2030', 'a'), ($1, $2, $4, 'RG da mãe', 'a')`,
-		acessos, portal, inss)
+	d.gravar(t, `INSERT INTO checklist_itens (tenant_id, checklist_id, pai_id, texto, ordem) VALUES ($1, $2, $3, 'ficticia2030', 'a'),
+		($1, $2, $4, 'RG da mãe', 'a'), ($1, $2, NULL, 'Portal do banco ficticia2030', 'c')`, acessos, portal, inss)
+	d.gravar(t, `UPDATE tarefas SET descricao = 'Senha do cofre' WHERE tenant_id = $1 AND id = $2`, d.tarefa)
+	d.comentar(t, d.tarefa, 9, "ficticia2030")
 	d.comentar(t, d.filha(t, d.tarefa, "a", "Senha do Meu INSS"), 10, "ficticia2030")
 	d.filha(t, d.tarefa, "b", "Entrar no portal, senha: ficticia2030")
 	d.gravar(t, `UPDATE tarefas_responsaveis SET criado_em = now() WHERE tenant_id = $1`)
@@ -83,12 +89,13 @@ func TestVerTarefa_SenhaNoCampoENoChecklist(t *testing.T) {
 		t.Errorf("campos = %q", preenchidos(nm))
 	}
 	itens := nm.Checklists[0].Itens
-	if nm.Checklists[0].Nome != "Acessos" || len(itens) != 2 || itens[0].Texto != "Meu INSS "+removida || itens[0].Itens[0].Texto != "RG da mãe" ||
+	if nm.Checklists[0].Nome != "Acessos" || len(itens) != 3 || itens[2].Texto != "Portal do banco "+removida || itens[0].Texto != "Meu INSS "+removida || itens[0].Itens[0].Texto != "RG da mãe" ||
 		itens[1].Texto != "Meu INSS" || itens[1].Itens[0].Texto != removida {
 		t.Errorf("checklist = %+v", nm.Checklists)
 	}
-	if c := nm.Comentarios[len(nm.Comentarios)-1]; c.Subtarefa != "Senha do Meu INSS" || c.Texto != removida {
-		t.Errorf("comentário da subtarefa = %+v", c)
+	ultimos := nm.Comentarios[len(nm.Comentarios)-2:]
+	if ultimos[0].Subtarefa != "" || ultimos[0].Texto != removida || ultimos[1].Subtarefa != "Senha do Meu INSS" || ultimos[1].Texto != removida {
+		t.Errorf("comentários da tarefa e da subtarefa = %+v", ultimos)
 	}
 	if strings.Contains(resposta, "ficticia2030") {
 		t.Errorf("a senha foi ao modelo: %s", resposta)

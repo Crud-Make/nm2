@@ -3135,7 +3135,7 @@ WITH c AS (
     FROM tarefas_comentarios
     WHERE tenant_id = $1 AND (tarefa_id = $2 OR tarefa_id = ANY($4::uuid[])))
 SELECT c.n::integer AS n, coalesce(p.n, 0)::integer AS resposta_de, coalesce(u.nome, '')::text AS autor, c.criado_em, c.texto,
-       c.total::integer AS total, (CASE WHEN c.dela THEN '' ELSE t.descricao END)::text AS subtarefa
+       c.total::integer AS total, c.dela::boolean AS dela, t.descricao AS titulo
 FROM c LEFT JOIN c p ON p.id = c.pai_id
 JOIN tarefas t ON t.tenant_id = $1 AND t.id = c.tarefa_id
 LEFT JOIN usuarios u ON u.tenant_id = $1 AND u.id = c.autor_id
@@ -3157,12 +3157,12 @@ type ComentariosRecentesRow struct {
 	CriadoEm   pgtype.Timestamptz
 	Texto      string
 	Total      int32
-	Subtarefa  string
+	Dela       bool
+	Titulo     string
 }
 
 // Os da tarefa e os das subtarefas dadas, do mais recente para o mais antigo, até @limite de cada lado: os das subtarefas não
-// tiram o lugar dos dela. n é a posição na ordem de todos e total conta o lado inteiro. subtarefa é o título da que tem o
-// comentário, vazio no da própria tarefa.
+// tiram o lugar dos dela. n é a posição na ordem de todos e total conta o lado inteiro. titulo é o da tarefa que tem o comentário.
 func (q *Queries) ComentariosRecentes(ctx context.Context, arg ComentariosRecentesParams) ([]ComentariosRecentesRow, error) {
 	rows, err := q.db.Query(ctx, comentariosRecentes,
 		arg.TenantID,
@@ -3184,7 +3184,8 @@ func (q *Queries) ComentariosRecentes(ctx context.Context, arg ComentariosRecent
 			&i.CriadoEm,
 			&i.Texto,
 			&i.Total,
-			&i.Subtarefa,
+			&i.Dela,
+			&i.Titulo,
 		); err != nil {
 			return nil, err
 		}
@@ -4858,14 +4859,15 @@ INSERT INTO tarefas (tenant_id, descricao, responsavel_id, prioridade, prazo, pr
                      descricao_rica, prazo_com_hora, estimativa_min, pontos, ordem, recorrencia)
 VALUES ($1, $2, $3, $4, $5, $6,
         coalesce($7::uuid, (SELECT cc.cliente_id FROM clientes_contatos cc
-                                               WHERE cc.tenant_id = $1 AND cc.contato_id = $8)),
-        $9,
-        coalesce($10::uuid, (SELECT ta.audiencia_id FROM testemunhas_audiencia ta
-                                                 WHERE ta.tenant_id = $1 AND ta.id = $11)),
-        $12, $13,
-        $14, $15, $16, coalesce($17::text, 'tarefa'), $18,
-        $19, $8, $20, $11,
-        $21, $22, $23, $24, $25,
+                                               WHERE cc.tenant_id = $1 AND cc.contato_id = $8),
+                 (SELECT p.cliente_id FROM tarefas p WHERE p.tenant_id = $1 AND p.id = $9)),
+        $10,
+        coalesce($11::uuid, (SELECT ta.audiencia_id FROM testemunhas_audiencia ta
+                                                 WHERE ta.tenant_id = $1 AND ta.id = $12)),
+        $13, $14,
+        $15, $16, $17, coalesce($18::text, 'tarefa'), $19,
+        $20, $8, $21, $12,
+        $22, $23, $9, $24, $25,
         coalesce($26::boolean, true), $27, $28, $29,
         $30)
 ON CONFLICT (tenant_id, origem, chave_origem) DO UPDATE SET chave_origem = EXCLUDED.chave_origem
@@ -4881,6 +4883,7 @@ type CriarTarefaParams struct {
 	PrecisaAjuda   bool
 	ClienteID      pgtype.UUID
 	ContatoID      pgtype.UUID
+	TarefaPaiID    pgtype.UUID
 	ProcessoID     pgtype.UUID
 	AudienciaID    pgtype.UUID
 	TestemunhaID   pgtype.UUID
@@ -4895,7 +4898,6 @@ type CriarTarefaParams struct {
 	LinkReuniao    pgtype.Text
 	ListaID        pgtype.UUID
 	StatusID       pgtype.UUID
-	TarefaPaiID    pgtype.UUID
 	TipoID         pgtype.UUID
 	DescricaoRica  []byte
 	PrazoComHora   pgtype.Bool
@@ -4915,6 +4917,7 @@ type CriarTarefaRow struct {
 // Cenários 6 e 17: a mesma (origem, chave_origem) devolve a tarefa existente. O DO UPDATE sem mudança existe só para o
 // RETURNING trazer a linha; criada (xmax = 0) separa a nova da repetição (só a nova publica tarefa.criada.v1).
 // Sem cliente, o do contato (spec 050, a tarefa do parecer nasce na pasta); sem audiência, a da testemunha (spec 033).
+// Sem um nem outro, o da tarefa de cima, como na importação (spec 100, item 1.4): é o cliente que diz quem pode ler a subtarefa.
 // Spec 055-B: lista, status, pai, tipo do tenant e os campos do ClickNM (prazo_com_hora sem valor = true).
 func (q *Queries) CriarTarefa(ctx context.Context, arg CriarTarefaParams) (CriarTarefaRow, error) {
 	row := q.db.QueryRow(ctx, criarTarefa,
@@ -4926,6 +4929,7 @@ func (q *Queries) CriarTarefa(ctx context.Context, arg CriarTarefaParams) (Criar
 		arg.PrecisaAjuda,
 		arg.ClienteID,
 		arg.ContatoID,
+		arg.TarefaPaiID,
 		arg.ProcessoID,
 		arg.AudienciaID,
 		arg.TestemunhaID,
@@ -4940,7 +4944,6 @@ func (q *Queries) CriarTarefa(ctx context.Context, arg CriarTarefaParams) (Criar
 		arg.LinkReuniao,
 		arg.ListaID,
 		arg.StatusID,
-		arg.TarefaPaiID,
 		arg.TipoID,
 		arg.DescricaoRica,
 		arg.PrazoComHora,
