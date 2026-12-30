@@ -28,8 +28,9 @@ var paisDeDoc = map[clickup.TipoDoPai]struct{ mapa, privacidade string }{
 // bloqueado, sem o nome; o de espaço que não foi escolhido, nem isso.
 func (e *execucao) docEntra(ctx context.Context, d clickup.Doc) (cliente pgtype.UUID, entra bool, err error) {
 	if _, temLugar := paisDeDoc[d.Pai.Tipo]; !temLugar {
-		if len(e.espacoIDs) == 0 { // não há como saber se é privado: só conta
+		if len(e.espacoIDs) == 0 { // não há como saber se é privado: conta e fica pendente, com o link
 			e.relatorio.somarDocSemCliente()
+			e.bloquear(tipoMapaDoc, string(d.ID), motivoNaoVerificado, lugarClickUp{}, 0)
 		}
 		return pgtype.UUID{}, false, nil
 	}

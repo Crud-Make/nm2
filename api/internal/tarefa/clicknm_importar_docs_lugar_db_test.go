@@ -148,16 +148,20 @@ func TestDocForaDoEspacoEscolhidoEIgnorado(t *testing.T) {
 	}
 }
 
-// O Doc solto no workspace não diz se é privado: não é lido nem guardado, só conta como sem cliente.
-func TestDocSoltoSoConta(t *testing.T) {
+// O Doc solto no workspace não diz se é privado: não é lido nem guardado, conta como sem cliente e fica pendente, com o link e
+// sem o nome (spec 102, cenário 18).
+func TestDocSoltoFicaPendente(t *testing.T) {
 	for _, tipo := range []int{clickup.PaiTudo, clickup.PaiWorkspace, 99} {
 		srv := clickupteste.Novo(t)
 		it, nova, p := fasesDeDocs(t, srv)
 		docEm(srv, tipo, clickupteste.WorkspaceID)
 		e := nova()
 		rodarFase(t, e, faseDocs, importarDocs)
-		if v := e.relatorio.Vinculos; v.DocsSemCliente != 2 || v.DocsNaPasta != 1 || len(e.relatorio.Falhas) != 0 || len(it.docsBloqueados(t)) != 0 {
+		if v := e.relatorio.Vinculos; v.DocsSemCliente != 2 || len(v.DocsSemPasta) != 1 || v.DocsNaPasta != 1 || len(e.relatorio.Falhas) != 0 {
 			t.Fatalf("pai %d: vínculos %+v e falhas %+v; quer 2 sem cliente (ele e o do espaço) e 1 na pasta", tipo, v, e.relatorio.Falhas)
+		}
+		if bs := it.docsBloqueados(t); !slices.Equal(bs, []string{"d1-100 nao_verificado  0"}) || e.relatorio.impede {
+			t.Fatalf("pai %d: bloqueios de Doc %q, quer só o solto, sem segurar o marco (%v)", tipo, bs, e.relatorio.impede)
 		}
 		if it.t.pedidos("/docs/d1-100/pages") != 0 || len(p.memorias) != 2 {
 			t.Fatalf("pai %d: o Doc solto foi lido ou foi à memória (%d)", tipo, len(p.memorias))

@@ -1,7 +1,9 @@
 package tarefa
 
 import (
+	"encoding/json"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -163,5 +165,34 @@ func TestSubtarefasNiveisEDescendente(t *testing.T) {
 	cont, err := q.ContarSubtarefas(ctx, db.ContarSubtarefasParams{VePrivado: true, TenantID: e.tenant, TarefaIds: []pgtype.UUID{raiz}})
 	if err != nil || len(cont) != 1 || cont[0].Total != 1 || cont[0].Fechadas != 0 {
 		t.Fatalf("contagem das filhas diretas: %+v %v", cont, err)
+	}
+}
+
+// Spec 102, cenário 20: a importada abre no ClickUp, pelos dois caminhos; a que nasceu no NM não tem o link.
+func TestFichaComLinkDoClickUp(t *testing.T) {
+	pool := testebanco.Pool(t)
+	c := novoClickNM(t, pool)
+	nova := func(nome string) string {
+		return novaB1(t, pool, c, Nova{Descricao: nome, NovaClickNM: NovaClickNM{ListaID: c.lista}}).ID
+	}
+	direta, doMarkdown, daqui := nova("Da importação direta"), nova("Do Markdown"), nova("Nascida no NM")
+	imp, err := novaImportacao(t, db.New(pool), c.tenant, pgtype.UUID{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.New(pool).GravarMapa(t.Context(), db.GravarMapaParams{TenantID: c.tenant, Fonte: FonteClickUp, Tipo: tipoMapaTarefa,
+		ImportacaoID: imp, IdsExternos: []string{"86direta"}, IdsInternos: []pgtype.UUID{mustUUID(direta)}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(t.Context(), `UPDATE tarefas SET origem = 'importacao', motivo = 'Importada', chave_origem = 'clickup:86md' WHERE tenant_id = $1 AND id = $2`,
+		c.tenant, doMarkdown); err != nil {
+		t.Fatal(err)
+	}
+	for id, quero := range map[string]string{direta: "https://app.clickup.com/t/86direta", doMarkdown: "https://app.clickup.com/t/86md", daqui: ""} {
+		f, err := VerTarefaCompleta(t.Context(), pool, c.quem(), mustUUID(id))
+		corpo, _ := json.Marshal(f)
+		if err != nil || f.LinkClickUp != quero || strings.Contains(string(corpo), `"linkClickUp"`) != (quero != "") {
+			t.Errorf("link de %q = %q (%v), quer %q", f.Descricao, f.LinkClickUp, err, quero)
+		}
 	}
 }

@@ -25,6 +25,7 @@ type Ficha struct {
 	TempoEmStatus     []TempoEmStatus `json:"tempoEmStatus"`
 	Campos            []ValorCampo    `json:"campos"`
 	Tempo             TempoDaTarefa   `json:"tempo"`
+	LinkClickUp       string          `json:"linkClickUp,omitempty"`
 }
 
 // TempoEmStatus é o tempo somado num status, do histórico (spec 055, item 18).
@@ -65,8 +66,23 @@ func VerTarefaCompleta(ctx context.Context, b Banco, quem sessao.Identidade, id 
 	if f.Campos, err = camposDaFicha(ctx, b, quem, t); err != nil {
 		return f, err
 	}
-	f.Tempo, err = SomarTempo(ctx, b, quem.TenantID, id, t.Responsaveis)
+	if f.Tempo, err = SomarTempo(ctx, b, quem.TenantID, id, t.Responsaveis); err != nil {
+		return f, err
+	}
+	f.LinkClickUp, err = linkClickUpDaTarefa(ctx, b, quem.TenantID, id)
 	return f, err
+}
+
+// linkClickUpDaTarefa abre no ClickUp a tarefa que veio de lá; vazio na que nasceu no NM (spec 102, cenário 20).
+func linkClickUpDaTarefa(ctx context.Context, b Banco, tenant, id pgtype.UUID) (string, error) {
+	externo, err := db.New(b).IDClickUpDaTarefa(ctx, db.IDClickUpDaTarefaParams{TenantID: tenant, ID: id})
+	if err != nil {
+		return "", fmt.Errorf("ID do ClickUp da tarefa: %w", err)
+	}
+	if externo == "" {
+		return "", nil
+	}
+	return urlNoClickUp("", tipoMapaTarefa, externo, ""), nil
 }
 
 func subtarefasDiretas(ctx context.Context, b Banco, quem sessao.Identidade, id pgtype.UUID) ([]ItemDaLista, error) {
