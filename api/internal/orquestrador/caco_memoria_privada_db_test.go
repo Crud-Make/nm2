@@ -120,7 +120,7 @@ func TestMemoriaPrivada_ContextoDoCaco(t *testing.T) {
 		s.guardar(t, pgtype.UUID{}, fmt.Sprintf("%s, nota %d", tituloPrivado, i))
 	}
 	s.perguntar(t, s.e)
-	ctxDe := s.tarefas.pedidos[0].Identidade
+	ctxDe := s.tarefas.pedidos[0].Base
 	if strings.Contains(ctxDe, tituloPrivado) || !strings.Contains(ctxDe, comum) {
 		t.Fatalf("contexto de quem não vê = %s", ctxDe)
 	}
@@ -129,7 +129,7 @@ func TestMemoriaPrivada_ContextoDoCaco(t *testing.T) {
 	s.scan(t, `INSERT INTO chat_mensagens (tenant_id, conversa_id, autor_id, texto) VALUES ($1, $2, $3, 'e agora?') RETURNING id`,
 		&s.e.mensagem, s.e.tenant, s.e.conversa, s.e.usuario)
 	s.perguntar(t, s.e)
-	if ctxDe = s.tarefas.pedidos[1].Identidade; !strings.Contains(ctxDe, tituloPrivado) {
+	if ctxDe = s.tarefas.pedidos[1].Base; !strings.Contains(ctxDe, tituloPrivado) {
 		t.Fatalf("contexto do membro = %s", ctxDe)
 	}
 }

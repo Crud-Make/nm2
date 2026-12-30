@@ -49,9 +49,9 @@ func (s *memoriaPrivada) dizer(t *testing.T, dominio, texto, completa string, pa
 		t.Fatal(err)
 	}
 	if dominio == dominioNenhum {
-		return modelo.Pedidos()[1].Estavel
+		return modelo.Pedidos()[1].Estavel + modelo.Pedidos()[1].Volatil
 	}
-	return s.tarefas.pedidos[len(s.tarefas.pedidos)-1].Identidade
+	return s.tarefas.pedidos[len(s.tarefas.pedidos)-1].Base
 }
 
 func TestMemoriaSeparada_ClienteSoNaConversaDele(t *testing.T) {

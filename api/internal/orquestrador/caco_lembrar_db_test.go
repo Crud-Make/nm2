@@ -234,9 +234,10 @@ func TestLembrar_ChegaEmConversaNovaSoAoDono(t *testing.T) {
 			s.scan(t, `INSERT INTO chat_mensagens (tenant_id, conversa_id, autor_id, texto) VALUES ($1, $2, $3, 'em que sala eu atendo?') RETURNING id`,
 				&s.e.mensagem, s.e.tenant, s.e.conversa, pessoa)
 			s.perguntar(t, s.e)
-			recebeu := modelo.Pedidos()[len(modelo.Pedidos())-1].Estavel
+			ultimo := modelo.Pedidos()[len(modelo.Pedidos())-1]
+			recebeu := ultimo.Estavel + ultimo.Volatil
 			if dominio != dominioNenhum {
-				recebeu = f.pedidos[len(f.pedidos)-1].Identidade
+				recebeu = f.pedidos[len(f.pedidos)-1].Base
 			}
 			if strings.Contains(recebeu, passageiro) != (pessoa == dono) {
 				t.Errorf("%s: a memória devia chegar = %v", dominio, pessoa == dono)
