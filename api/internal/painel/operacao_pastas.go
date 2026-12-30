@@ -5,7 +5,6 @@ import (
 	"context"
 	"fmt"
 	"math"
-	"slices"
 	"strings"
 	"time"
 
@@ -121,7 +120,7 @@ func operacaoDaPasta(p ItemPendente, agora time.Time, donos ...pgtype.UUID) Item
 // avisoDaArquivada diz que a pasta com o termo está arquivada e quem respondia por ela: as partes só mostram as ativas.
 func avisoDaArquivada(ctx context.Context, l *leituraDaOperacao, termo string) (string, error) {
 	ps, err := controladoria.BuscarPastaArquivada(ctx, l.Banco, l.quem.TenantID, termo)
-	if ps = comONome(ps, termo); err != nil || len(ps) == 0 {
+	if ps = controladoria.ComONome(ps, termo); err != nil || len(ps) == 0 {
 		return "", err
 	}
 	linhas := make([]string, min(len(ps), maxClientesNoAviso))
@@ -135,13 +134,6 @@ func avisoDaArquivada(ctx context.Context, l *leituraDaOperacao, termo string) (
 	}
 	return "Está arquivada a pasta de " + strings.Join(linhas, "; ") + mais +
 		". Quem respondia por ela está entre parênteses; o que foi feito está no histórico do cliente.", nil
-}
-
-// comONome tira da busca, que olha pedaços, quem só tem o termo dentro de outra palavra: Ivo não é a Ivonete. O número vale como veio.
-func comONome(ps []controladoria.PastaAchada, termo string) []controladoria.PastaAchada {
-	return slices.DeleteFunc(ps, func(p controladoria.PastaAchada) bool {
-		return !strings.ContainsAny(termo, "0123456789") && !casa(palavrasDoTermo(termo), p.Nome)
-	})
 }
 
 // papeis diz quem é o advogado e quem é o estagiário, só os que a pasta tem.

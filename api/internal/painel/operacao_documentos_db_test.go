@@ -82,8 +82,8 @@ func TestOperacao_DocumentosNosChecklists(t *testing.T) {
 	if p := m.ver(t, "ana", OperacaoDocumentos, "beto", "").parte(t, checklistsPorFazer); p.Total != 1 || p.SemResponsavel != 1 {
 		t.Errorf("de Beto = %+v", p)
 	}
-	m.mudar(t, `UPDATE checklist_itens SET feito_em = now()`)
-	m.mudar(t, `UPDATE itens_barema SET status = 'recebido'`)
+	m.mudar(t, `UPDATE checklist_itens SET feito_em = now() WHERE tenant_id = $1`, m.a)
+	m.mudar(t, `UPDATE itens_barema SET status = 'recebido' WHERE tenant_id = $1`, m.a)
 	if v := m.ver(t, "ana", OperacaoDocumentos, "", ""); v.Vazio != "Nada pendente." || len(v.Partes) != 2 {
 		t.Errorf("sem nada faltando = %+v", v)
 	}

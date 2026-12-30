@@ -22,7 +22,7 @@ func TestOperacao_Homonimos(t *testing.T) {
 		return p
 	}
 	uma, outra := cliente("Maria Silva", "529.982.247-25", ana, false), cliente("Maria da Silva", "", beto, false)
-	igual := cliente("MARIA SILVA", "11144477735", nil, false)
+	igual := cliente("MARIA SILVA", "11144477735", m.inativo, false) // o advogado que saiu do escritório não é dito
 	antiga := cliente("Maria Silva Prado", "", ana, true)
 	cliente("Osvaldo Pires", "", ana, false)
 	link := func(p pgtype.UUID) string { return "/controladoria/" + p.String() }

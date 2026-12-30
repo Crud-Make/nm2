@@ -1,6 +1,7 @@
 package controladoria
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"slices"
@@ -11,6 +12,9 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/plataforma/servidor"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 )
+
+// semTravadas é o escritório sem tarefa de cliente travado; com ela, o teste é do cmd/nm, que liga a trava de verdade.
+func semTravadas(context.Context, sessao.Identidade) ([]string, error) { return nil, nil }
 
 // Spec 092, regra 1: busca, vínculo e histórico importado só entregam a fonte que quem pede vê.
 func TestAcervo_SoAFonteQueQuemPedeVe(t *testing.T) {
@@ -31,7 +35,7 @@ func TestAcervo_SoAFonteQueQuemPedeVe(t *testing.T) {
 		"com":   {TenantID: a, UsuarioID: u, Papel: sessao.Atendente, Areas: []string{"financeiro"}},
 		"adm":   {TenantID: a, UsuarioID: u, Papel: sessao.Admin},
 	}
-	c.h = servidor.New(c.pool, "teste", append(RotasPasta077(s, c.pool, nil, nil), RotasAcervo(s, c.pool)...)...)
+	c.h = servidor.New(c.pool, "teste", append(RotasPasta077(s, c.pool, nil, nil), RotasAcervo(s, c.pool, semTravadas)...)...)
 	quer := map[string][]string{"sem": {"aberta"}, "outra": {"aberta"}, "com": {"aberta", "da area"}, "adm": {"aberta", "da area", "restrita"}}
 	for token, nomes := range quer {
 		for _, rota := range []string{"/acervo", "/acervo?q=conteudo", "/historico-importado"} {
@@ -73,7 +77,7 @@ func TestAcervo_SemFonteDeClienteTravado(t *testing.T) {
 	c.inserir(t, `INSERT INTO fontes_conhecimento (tenant_id, nome, tipo, hash_conteudo, criada_por, texto)
 		VALUES ($1, 'solta', 'documento', 'h2', $2, 'conteudo') RETURNING id`, a, u)
 	for papel, quer := range map[sessao.Papel][]string{sessao.Atendente: {"solta"}, sessao.Gestor: {"solta"}, sessao.Admin: {"do travado", "solta"}} {
-		fs, _, err := BuscarAcervo(t.Context(), c.pool, sessao.Identidade{TenantID: a, UsuarioID: u, Papel: papel}, pasta, "conteudo")
+		fs, _, err := BuscarAcervo(t.Context(), c.pool, semTravadas, sessao.Identidade{TenantID: a, UsuarioID: u, Papel: papel}, pasta, "conteudo")
 		nomes := []string{}
 		for _, f := range fs {
 			nomes = append(nomes, f.Nome)

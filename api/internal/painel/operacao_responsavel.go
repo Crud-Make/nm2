@@ -47,7 +47,7 @@ func filtrarPeloTermo(l *leituraDaOperacao, p PedidoDaOperacao) error {
 func nomeParecido(ctx context.Context, l *leituraDaOperacao, termo string) (aviso string) {
 	l.tentar(ctx, "nomes parecidos", func(ctx context.Context) error {
 		ativas, err := controladoria.BuscarPasta(ctx, l.Banco, l.quem.TenantID, termo)
-		if err != nil || len(comONome(ativas, termo)) > 0 {
+		if err != nil || len(controladoria.ComONome(ativas, termo)) > 0 {
 			return err
 		}
 		arquivada, err := avisoDaArquivada(ctx, l, termo)

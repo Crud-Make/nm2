@@ -78,6 +78,19 @@ func TestParaVoz_TodaParteCabe(t *testing.T) {
 	}
 }
 
+// Spec 116, item 35: o que não cabe na voz fica para o "continua", nunca pela metade: o comprido encurta a lista em vez de sumir no corte.
+func TestParaVoz_CompridoEncurtaALista(t *testing.T) {
+	fatos, pendencias := make([]Fato, 6), make([]Pendencia, 6)
+	for i := range fatos {
+		fatos[i], pendencias[i] = Fato{OQue: strings.Repeat("f", 700)}, Pendencia{Tipo: "documento", Texto: strings.Repeat("p", 300)}
+	}
+	h := Historico{Pendencias: lista(pendencias, 6), Feito: lista(fatos, 6)}.ParaVoz()
+	if n := len(h.Feito.Itens); !h.cabeNaVoz() || n == 0 || h.Feito.ContinuaEm != n+1 || h.Pendencias.ContinuaEm != len(h.Pendencias.Itens)+1 {
+		t.Errorf("na voz: %d fatos, continua em %d; %d pendências, continua em %d; cabe: %v", n, h.Feito.ContinuaEm,
+			len(h.Pendencias.Itens), h.Pendencias.ContinuaEm, h.cabeNaVoz())
+	}
+}
+
 func TestSeguro(t *testing.T) {
 	if s := seguro("Na tarefa “x”: ", strings.Repeat("a", 500)); len([]rune(s)) != 15+textoMaximo {
 		t.Errorf("cortou em %d", len([]rune(s)))

@@ -56,7 +56,7 @@ func TestPainel087_Resumo(t *testing.T) {
 	c.urgente(t, "b", c.criar(t, "b", `{"nome":"B2","area":"civel"}`))
 
 	// A pasta nasce com o barema padrão pendente; só os itens "RG" semeados aqui ficam.
-	if _, err := c.pool.Exec(t.Context(), `DELETE FROM itens_barema WHERE rotulo <> 'RG'`); err != nil {
+	if _, err := c.pool.Exec(t.Context(), `DELETE FROM itens_barema WHERE rotulo <> 'RG' AND tenant_id IN ($1, $2)`, c.tenant["a"], c.tenant["b"]); err != nil {
 		t.Fatal(err)
 	}
 	st, r := c.pedir(t, "a", http.MethodGet, "/v1/clientes/resumo", "")

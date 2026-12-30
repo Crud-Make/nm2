@@ -48,6 +48,32 @@ func TestBuscarPasta_CNJNomeEArquivada(t *testing.T) {
 	}
 }
 
+// Spec 116, item 31: quem tem o nome procurado em palavra inteira vale antes de quem só o tem dentro de outra, mesmo com a pasta arquivada
+// ou depois do corte da busca; sem ninguém assim, o pedaço do nome ainda acha.
+func TestBuscarPasta_NomeInteiroVenceOPedaco(t *testing.T) {
+	c := novaCarteira(t)
+	c.inserir(t, `INSERT INTO clientes (tenant_id, nome, arquivado_em) VALUES ($1, 'Ivo Ramos', now()) RETURNING id`, c.tenant["a"])
+	c.inserir(t, `INSERT INTO clientes (tenant_id, nome) SELECT $1, 'Ana' || chr(96 + n) || 'bela' FROM generate_series(1, 25) n RETURNING id`, c.tenant["a"])
+	for _, n := range []string{"Ivonete Lima", "Zilda Ana"} {
+		c.criar(t, "a", `{"nome":"`+n+`","area":"civel"}`)
+	}
+	for _, q := range []struct {
+		termo            string
+		ativa, arquivada []string
+	}{
+		{"Ivo", nil, []string{"Ivo Ramos"}},
+		{"seu Ivo", nil, []string{"Ivo Ramos"}},
+		{"Ivone", []string{"Ivonete Lima"}, nil},
+		{"Ana", []string{"Zilda Ana"}, nil},
+	} {
+		ativas, err := BuscarPasta(t.Context(), c.pool, c.tenant["a"], q.termo)
+		arquivadas, errA := BuscarPastaArquivada(t.Context(), c.pool, c.tenant["a"], q.termo)
+		if err != nil || errA != nil || !slices.Equal(nomesDasPastas(ativas), q.ativa) || !slices.Equal(nomesDasPastas(arquivadas), q.arquivada) {
+			t.Errorf("%q = ativas %v (%v), arquivadas %v (%v)", q.termo, ativas, err, arquivadas, errA)
+		}
+	}
+}
+
 // Spec 115, item 13b: o nome escrito de ouvido acha a pasta ativa e a arquivada, só do escritório, e o que soa igual vence o que
 // tem uma letra errada. BuscarPasta, que as ações usam, continua sem achar.
 func TestPastasParecidas(t *testing.T) {
@@ -109,7 +135,7 @@ func TestBuscarAcervo_DizQuandoCortou(t *testing.T) {
 		c.inserir(t, `INSERT INTO fontes_conhecimento (tenant_id, nome, tipo, hash_conteudo, criada_por, texto)
 			SELECT $1, 'laudo ' || n, 'documento', n::text, $2, 'laudo' FROM generate_series($3::int, $4::int) n RETURNING id`,
 			quem.TenantID, quem.UsuarioID, v.de, v.ate)
-		if fs, mais, err := BuscarAcervo(t.Context(), c.pool, quem, pgtype.UUID{}, "laudo"); err != nil || len(fs) != 50 || mais != v.mais {
+		if fs, mais, err := BuscarAcervo(t.Context(), c.pool, semTravadas, quem, pgtype.UUID{}, "laudo"); err != nil || len(fs) != 50 || mais != v.mais {
 			t.Errorf("com %d fontes: %d, temMais = %v (%v)", v.ate, len(fs), mais, err)
 		}
 	}

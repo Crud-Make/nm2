@@ -235,7 +235,7 @@ func oQueSepara(l *leituraDaOperacao, c controladoria.ClienteDaCarteira) string 
 	if final := c.FinalDoDocumento(); final != "" {
 		out = append(out, "CPF ou CNPJ de final "+final)
 	}
-	if c.Advogado != nil {
+	if c.Advogado != nil && l.nomes[idDe(c.Advogado.ID)] != "" { // quem saiu do escritório não cuida de ninguém
 		out = append(out, "advogado "+c.Advogado.Nome)
 	}
 	if !c.ProcessamentoAutorizado && !l.admin() {

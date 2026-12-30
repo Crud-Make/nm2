@@ -111,7 +111,8 @@
 **Operação**
 
 31. **Dado** "quem cuida do Ivo?" com a pasta dele arquivada, **então** o Caco diz que ela está arquivada e quem respondia por ela, em vez de "nada encontrado".
-    "Dona", "seu", "doutor" e "senhora" na frente do nome não atrapalham a procura.
+    "Dona", "seu", "doutor" e "senhora" na frente do nome não atrapalham a procura. No histórico e nas ações também: quem só tem "ivo" dentro do nome,
+    como a Ivonete, não entra no lugar dele.
 32. **Dado** "o que eu tenho amanhã?", ou outro período, **então** vêm também a reunião, a tarefa marcada na agenda e o retorno prometido naqueles dias, com a
     mesma visão do "hoje".
 33. **Dado** um nome que serve a mais de um cliente, **então** `ver_operacao` diz quantos são e quais, para a resposta separar um do outro e perguntar qual é.
@@ -122,6 +123,11 @@
 35. **Dado** "me dá o histórico completo" de um cliente com mais do que cabe numa resposta, **quando** a pessoa diz "continua", **então** o Caco segue de onde
     parou, uma parte por vez, até o fim, sem repetir nem pular; na voz também. O registro de uma tarefa já vai a 200 comentários e 60 mil letras, com a conta do resto.
 36. O anexo que alguém pôs numa tarefa do cliente entra no que foi feito e pode ser a última providência.
+
+**Acervo a vincular**
+
+37. **Dado** o arquivo da exportação do ClickUp, que mistura clientes, **quando** quem não é da direção procura nele pela pasta de outro cliente, **então** o
+    que cita tarefa de cliente com o processamento travado não aparece, nem para confirmar que existe.
 
 **Falhas:** leitura fora do ar é dita e não vira "não há"; a lista que mudou entre uma página e outra segue pela posição, e o total diz o de agora;
 falha ao gravar o rastro não derruba a resposta e vai para o log sem dado pessoal.
