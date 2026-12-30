@@ -161,12 +161,8 @@ func (n *Memorias) comDono(ctx context.Context, tenant, cliente pgtype.UUID, m m
 	}
 	switch {
 	case o.Acao == "atualizar" && m.pessoal():
-		if !citou || !id.Valid {
-			return o, nil
-		}
-		_, dizia, err := clienteDe(ctx, n.pool, tenant, pgtype.UUID{}, m.Texto, nil)
-		if err == nil && !dizia { // a que já dizia ficou com a pessoa por vir de dado privado: não sai dela
-			o.clienteID = id
+		if citou {
+			o.clienteID, err = n.agoraDoCliente(ctx, tenant, id, m)
 		}
 		return o, err
 	case o.Acao == "atualizar" && citou && id != m.ClienteID:
@@ -175,6 +171,16 @@ func (n *Memorias) comDono(ctx context.Context, tenant, cliente pgtype.UUID, m m
 		o.Escritorio, o.clienteID, o.semCliente = false, id, !id.Valid
 	}
 	return o, nil
+}
+
+// agoraDoCliente devolve o cliente que a pessoa disse ser o da memória dela; a que já dizia ficou com ela por vir de dado privado e
+// não sai (spec 116, item 8).
+func (n *Memorias) agoraDoCliente(ctx context.Context, tenant, cliente pgtype.UUID, m memoriaLida) (pgtype.UUID, error) {
+	_, dizia, err := clienteDe(ctx, n.pool, tenant, pgtype.UUID{}, m.Texto, nil)
+	if err != nil || dizia {
+		return pgtype.UUID{}, err
+	}
+	return cliente, nil
 }
 
 // soVisiveis lê as memórias em páginas e deixa de fora as que citam tarefa privada que o leitor não vê, até encher o
