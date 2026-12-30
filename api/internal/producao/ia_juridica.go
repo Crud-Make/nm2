@@ -50,15 +50,20 @@ type Tarjador interface {
 	Devolver(texto string) string
 }
 
+// TarjaDaPergunta abre a tarja do que a pessoa digita, que esconde também o nome cadastrado que os textos trazem, em qualquer
+// caixa (minutas.TarjaDaPergunta; spec 115, item 12b).
+type TarjaDaPergunta func(ctx context.Context, tenant pgtype.UUID, textos ...string) Tarjador
+
 // IAJuridica é a conversa da tela com a IA (034-C); nada da conversa é guardado, só o custo (A DEFINIR 11).
 // Banco e Nomes servem o Caco da Produção (spec 090): redigir lê a pasta e grava o rascunho.
 type IAJuridica struct {
-	Modelo   ia.Modelo
-	TemChave func(ctx context.Context) bool
-	Teto     Teto
-	Tarja    func() Tarjador
-	Banco    *pgxpool.Pool
-	Nomes    Nomes
+	Modelo        ia.Modelo
+	TemChave      func(ctx context.Context) bool
+	Teto          Teto
+	Tarja         func() Tarjador // a dos documentos: redigir, reescrever e ajustar
+	TarjaPergunta TarjaDaPergunta
+	Banco         *pgxpool.Pool
+	Nomes         Nomes
 }
 
 // MensagemIA é uma fala do histórico da tela.
@@ -94,7 +99,7 @@ func (s *IAJuridica) Perguntar(ctx context.Context, tenant pgtype.UUID, p Pergun
 	if s.Teto.Estourado(ctx, tenant) {
 		return RespostaIAJuridica{}, &ErroIA{Motivo: motivoSemCredito, causa: errors.New("teto do mês")}
 	}
-	tarja := s.Tarja()
+	tarja := s.TarjaPergunta(ctx, tenant, digitado(p)...)
 	ctxIA, cancelar := context.WithTimeout(ctx, prazoIA)
 	defer cancelar()
 	c, err := conversarOficial(ctxIA, s.Modelo, tenant, "ia jurídica", pedidoIAJuridica(p, tarja))

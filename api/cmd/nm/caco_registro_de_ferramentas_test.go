@@ -177,11 +177,16 @@ func cacoMontado(t *testing.T, modelo ia.Modelo) (dependencias, sessao.Identidad
 	if _, err := agente.NovaConsultaEstruturada(d.pool, nil).Trocar(t.Context(), tenant, true); err != nil { // liga a área dos registros
 		t.Fatal(err)
 	}
+	return d, sessao.Identidade{TenantID: tenant, UsuarioID: admin, Papel: sessao.Admin}
+}
+
+// semearPercurso grava o que as ferramentas procuram, com o id fixo: só cabe uma vez no banco dos testes, por isso fora do cacoMontado.
+func semearPercurso(t *testing.T, d dependencias, tenant pgtype.UUID) {
+	t.Helper()
 	gravarTeste(t, d.pool, `INSERT INTO clientes (id, tenant_id, nome, processamento_autorizado) VALUES ($2, $1, 'honorários', true)`, tenant, idDoPercurso)
 	gravarTeste(t, d.pool, `INSERT INTO processos (tenant_id, numero_cnj, parte_contraria) VALUES ($1, '00012345520268260100', 'honorários')`, tenant)
 	gravarTeste(t, d.pool, `WITH e AS (INSERT INTO espacos (id, tenant_id, nome, privado, ordem) VALUES ($2, $1, 'Percurso', false, 'z9') RETURNING id)
 		INSERT INTO listas (id, tenant_id, espaco_id, nome, ordem) SELECT $2, $1, id, 'Percurso', 'z9' FROM e`, tenant, idDoPercurso)
-	return d, sessao.Identidade{TenantID: tenant, UsuarioID: admin, Papel: sessao.Admin}
 }
 
 // Spec 092, regras 4 e 7: toda chamada de ferramenta do Caco grava em consultas_agente_interno, e a leitura (nível 1) volta
@@ -190,6 +195,7 @@ func cacoMontado(t *testing.T, modelo ia.Modelo) (dependencias, sessao.Identidad
 func TestCaco_TodaFerramentaChamadaFicaRegistrada(t *testing.T) {
 	modelo := &chamaTudo{}
 	d, quem := cacoMontado(t, modelo)
+	semearPercurso(t, d, quem.TenantID)
 	agentes := agentesDoCaco(d.cfg, d.pool, d.m)
 	agentes.Email = email.New(func(context.Context, pgtype.UUID) (email.Caixa, error) { return caixaVazia{}, nil }, modelo)
 	areas := reflect.ValueOf(agentes)

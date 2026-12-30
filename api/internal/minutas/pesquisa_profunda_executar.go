@@ -39,6 +39,8 @@ type BuscasPesquisa struct {
 	Lei  func(ctx context.Context, q string) ([]ArtigoLido, error)
 	Base func(ctx context.Context, tenant pgtype.UUID, q string) ([]TrechoBase, error)
 	Teto Teto
+	// Nomes são os cadastrados, para a tarja do que se digita; servem também à jurisprudência e ao e-NatJus.
+	Nomes NomesComPalavra
 }
 
 // LigarPesquisaProfunda entrega as buscas depois de montado o módulo.
@@ -139,10 +141,7 @@ func (m *Modulo) Pesquisar(ctx context.Context, tenant, id pgtype.UUID) error {
 	if m.buscas.Teto.Estourado != nil && m.buscas.Teto.Estourado(ctx, tenant) {
 		return m.falharPesquisa(ctx, tenant, id, "O escritório chegou ao teto mensal de gasto com IA.", ia.Uso{})
 	}
-	anon := novoAnonimizador()
-	if p.Sigilosa {
-		anon = novoAnonimizadorSigiloso()
-	}
+	anon := daPergunta(ctx, m.buscas.Nomes, tenant, p.Sigilosa, p.Pergunta)
 	pergunta := anon.tarjar(p.Pergunta)
 	var uso ia.Uso
 	plano := p.Plano

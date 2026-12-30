@@ -1,6 +1,7 @@
 package orquestrador
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -30,7 +31,7 @@ func TestPesquisas_ADoChatNaoDuplica(t *testing.T) {
 	e := a.equipe(t)
 	p := a.pedidosNovos(t, e, 1)[0]
 	n := a.n.navegador()
-	n.modelo = pesquisas.Registrar(n.modelo, a.pool)
+	n.modelo = pesquisas.Registrar(n.modelo, a.pool, func(context.Context, pgtype.UUID, []string) ([]string, error) { return nil, nil })
 	if ok, err := n.reservarPesquisa(t.Context(), p, "teto do INSS"); !ok || err != nil {
 		t.Fatal(ok, err)
 	}

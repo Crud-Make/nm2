@@ -13,8 +13,10 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/agente/jurisprudencia"
 	"github.com/Crud-Make/nm2/api/internal/contato"
 	"github.com/Crud-Make/nm2/api/internal/controladoria"
+	"github.com/Crud-Make/nm2/api/internal/minutas"
 	"github.com/Crud-Make/nm2/api/internal/orquestrador"
 	"github.com/Crud-Make/nm2/api/internal/processo"
+	"github.com/Crud-Make/nm2/api/internal/producao"
 	"github.com/Crud-Make/nm2/api/internal/recrutamento"
 	"github.com/Crud-Make/nm2/api/internal/usuario"
 )
@@ -41,6 +43,14 @@ func nomesDoEscritorio(pool *pgxpool.Pool) orquestrador.NomesComPalavra {
 		}
 		equipe, err := usuario.NomesDeUsuariosComPalavra(ctx, pool, tenant, palavras)
 		return slices.Concat(clientes, contatos, partes, candidatos, equipe), err
+	}
+}
+
+// tarjaDaPergunta liga a tarja do que se digita na Produção Jurídica aos nomes cadastrados do escritório (spec 115, item 12b).
+func tarjaDaPergunta(pool *pgxpool.Pool) producao.TarjaDaPergunta {
+	nomes := minutas.NomesComPalavra(nomesDoEscritorio(pool))
+	return func(ctx context.Context, tenant pgtype.UUID, textos ...string) producao.Tarjador {
+		return minutas.TarjaDaPergunta(ctx, nomes, tenant, textos...)
 	}
 }
 

@@ -121,21 +121,27 @@ func seletor(s *ast.SelectorExpr) string {
 	return x.Name + "." + s.Sel.Name
 }
 
-// pesquisador responde à pesquisa com um termo que ainda leva dado pessoal; ao resto, com um texto que serve de plano.
-type pesquisador struct{}
+// pesquisador responde à pesquisa com um termo que ainda leva dado pessoal; ao resto, com um texto que serve de plano. Guarda o que recebeu.
+type pesquisador struct{ recebeu []string }
 
-func (pesquisador) Conversar(_ context.Context, p ia.Pedido) (ia.Resposta, error) {
+func (q *pesquisador) Conversar(_ context.Context, p ia.Pedido) (ia.Resposta, error) {
+	for _, m := range p.Mensagens {
+		q.recebeu = append(q.recebeu, m.Texto)
+	}
 	if !p.PesquisaWeb {
 		return ia.Resposta{Texto: "Qual é o prazo?"}, nil
 	}
-	return ia.Resposta{Texto: "O prazo é de cinco anos.", TermosWeb: []string{"prazo de Maria Aparecida Souza, CPF 529.982.247-25"},
+	return ia.Resposta{Texto: "O prazo de [NOME_0001] é de cinco anos.", TermosWeb: []string{"prazo do recurso de quiteria quixaba, CPF 529.982.247-25"},
 		Citacoes: []ia.Citacao{{URL: "https://www.planalto.gov.br/lei", Titulo: "Lei"}}, Uso: ia.Uso{Modelo: p.Modelo, BuscasWeb: 1, CustoCentavos: 1.5}}, nil
 }
 
-// Cada ponto roda pelo caso de uso de verdade e deixa uma linha com a origem dele, a pessoa e o termo tarjado.
+// Cada ponto roda pelo caso de uso de verdade e deixa uma linha com a origem dele, a pessoa e o termo sem o dado; onde a pessoa
+// digita, o nome do cadastro em minúscula não chega ao provedor.
 func TestPesquisas_CadaPontoGravaComAOrigem(t *testing.T) {
 	d, quem := cacoMontado(t, nil)
-	d.m.modelo = pesquisas.Registrar(pesquisador{}, d.pool)
+	provedor := &pesquisador{}
+	d.m.modelo = pesquisas.Registrar(provedor, d.pool, minutas.NomesComPalavra(nomesDoEscritorio(d.pool)))
+	gravarTeste(t, d.pool, `INSERT INTO clientes (tenant_id, nome) VALUES ($1, 'Quitéria Quixaba')`, quem.TenantID)
 	daProducao(t, d, quem)
 	doMinutoNM(t, d, quem)
 	quer := slices.DeleteFunc(slices.Sorted(maps.Values(pontosDePesquisa)), func(onde string) bool { return onde == "" })
@@ -155,7 +161,7 @@ func TestPesquisas_CadaPontoGravaComAOrigem(t *testing.T) {
 		if origem != daOrigem || resultado != pesquisas.OK || pessoa != quem.UsuarioID {
 			t.Errorf("%s: origem %q, resultado %q, pessoa certa %v", onde, origem, resultado, pessoa == quem.UsuarioID)
 		}
-		if strings.Contains(linha, "Maria") || strings.Contains(linha, "529.982") || !strings.Contains(linha, "[CPF_0001]") {
+		if !strings.Contains(linha, "prazo do recurso de [nome], CPF [CPF_0001]") || strings.Contains(linha, "quixaba") || strings.Contains(linha, "529.982") {
 			t.Errorf("%s: a linha não está tarjada: %s", onde, linha)
 		}
 		return nil
@@ -166,19 +172,25 @@ func TestPesquisas_CadaPontoGravaComAOrigem(t *testing.T) {
 	if !slices.Equal(gravados, quer) {
 		t.Errorf("gravaram %q, quer %q", gravados, quer)
 	}
+	if saiu := strings.Join(provedor.recebeu, "\n"); strings.Contains(saiu, "quixaba") || strings.Count(saiu, "[NOME_0001]") < 5 {
+		t.Errorf("o provedor recebeu:\n%s", saiu)
+	}
 }
+
+// comONome é o começo da resposta com o nome de volta no lugar do marcador.
+const comONome = "O prazo de quiteria quixaba é"
 
 // daProducao roda os quatro pontos da Produção; o redigir vai como no job, sem sessão.
 func daProducao(t *testing.T, d dependencias, quem sessao.Identidade) {
 	t.Helper()
 	ctx := sessao.ComIdentidade(t.Context(), quem)
-	if r, err := montarFundamentador(d.cfg, d.pool, d.m.modelo).Perguntar(ctx, quem.TenantID, "qual é o prazo da dívida?", ""); err != nil || r.MotivoIA != "" {
-		t.Fatal("fundamentação:", r.MotivoIA, err)
+	if r, err := montarFundamentador(d.cfg, d.pool, d.m.modelo).Perguntar(ctx, quem.TenantID, "qual é o prazo da dívida de quiteria quixaba?", ""); err != nil || r.MotivoIA != "" || !strings.Contains(r.Resposta, comONome) {
+		t.Fatal("fundamentação:", r.Resposta, r.MotivoIA, err)
 	}
 	ij := montarIAJuridica(d.cfg, d.pool, usuario.New(d.pool).Nomes, d.m)
 	ij.TemChave = func(context.Context) bool { return true }
-	if _, err := ij.Perguntar(ctx, quem.TenantID, producao.Pergunta{Pergunta: "qual é o prazo?"}); err != nil {
-		t.Fatal("ia jurídica:", err)
+	if r, err := ij.Perguntar(ctx, quem.TenantID, producao.Pergunta{Pergunta: "qual é o prazo de quiteria quixaba?"}); err != nil || !strings.Contains(r.Resposta, comONome) {
+		t.Fatal("ia jurídica:", r.Resposta, err)
 	}
 	doc, err := ij.Redigir(t.Context(), quem.TenantID, producao.PedidoRedigir{Categoria: "documento", TipoDocumento: "Procuração", Pedido: "ad judicia", AutorID: quem.UsuarioID})
 	if err != nil {
@@ -202,12 +214,13 @@ func doMinutoNM(t *testing.T, d dependencias, quem sessao.Identidade) {
 	}
 	m := minutas.New(d.pool, d.m.modelo, arquivos)
 	m.LigarFila(fila)
+	m.LigarPesquisaProfunda(minutas.BuscasPesquisa{Nomes: buscasPesquisa(d.cfg, d.pool, nil).Nomes})
 	pede := minutas.Quem{TenantID: quem.TenantID, UsuarioID: quem.UsuarioID}
-	if _, err := m.BuscarJurisprudencia(t.Context(), pede, minutas.BuscaJuris{Tema: "prescrição da dívida"}, minutas.Gasto{}); err != nil {
+	if _, err := m.BuscarJurisprudencia(t.Context(), pede, minutas.BuscaJuris{Tema: "prescrição da dívida de quiteria quixaba"}, minutas.Gasto{}); err != nil {
 		t.Fatal("jurisprudência:", err)
 	}
-	if _, err := m.BuscarNatJus(t.Context(), pede, "dupilumabe"); err != nil {
-		t.Fatal("e-NatJus:", err)
+	if r, err := m.BuscarNatJus(t.Context(), pede, "dupilumabe para quiteria quixaba"); err != nil || !strings.Contains(r.Resumo, comONome) {
+		t.Fatal("e-NatJus:", r.Resumo, err)
 	}
 	contato, chave := pgtype.UUID{}, pgtype.UUID{Bytes: [16]byte{7}, Valid: true}
 	if err := d.pool.QueryRow(t.Context(), `INSERT INTO contatos (tenant_id, canal, id_externo, nome) VALUES ($1, 'whatsapp', '5511900000000', 'Contato') RETURNING id`,
@@ -222,7 +235,7 @@ func doMinutoNM(t *testing.T, d dependencias, quem sessao.Identidade) {
 	if err := m.Gerar(t.Context(), quem.TenantID, uuidDe(t, mi.ID)); err != nil {
 		t.Fatal("minuta:", err)
 	}
-	pp, err := m.PedirPesquisa(t.Context(), minutas.PedidoPesquisa{Quem: pede, Pergunta: "qual é o prazo para cobrar a dívida?", Chave: chave})
+	pp, err := m.PedirPesquisa(t.Context(), minutas.PedidoPesquisa{Quem: pede, Pergunta: "qual é o prazo para cobrar a dívida de quiteria quixaba?", Chave: chave})
 	if err != nil {
 		t.Fatal("pedir pesquisa profunda:", err)
 	}

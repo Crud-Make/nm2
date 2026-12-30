@@ -17,11 +17,11 @@ func TestJulgadosDaResposta_SoSiteDeTribunal(t *testing.T) {
 	{"tribunal":"X","numero":"2","ementa":"E2","link":"https://jusbrasil.com.br/x"},
 	{"tribunal":"TJSP","numero":"3","ementa":"E3","link":"http://esaj.tjsp.jus.br/x"},
 	{"tribunal":"TRT2","numero":"4","ementa":"","link":"https://trt2.jus.br/x"}]`
-	js := julgadosDaResposta(texto)
+	js := julgadosDaResposta(texto, novoAnonimizador())
 	if len(js) != 1 || js[0].Numero != "REsp 1" {
 		t.Fatalf("julgados = %+v; quer só o do STJ", js)
 	}
-	if len(julgadosDaResposta("sem json")) != 0 {
+	if len(julgadosDaResposta("sem json", novoAnonimizador())) != 0 {
 		t.Fatal("resposta sem array devolveu julgado")
 	}
 }

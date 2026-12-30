@@ -11,6 +11,7 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/agente"
 	"github.com/Crud-Make/nm2/api/internal/conhecimento"
 	"github.com/Crud-Make/nm2/api/internal/conversa"
+	"github.com/Crud-Make/nm2/api/internal/minutas"
 	"github.com/Crud-Make/nm2/api/internal/orquestrador/pesquisas"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/chaves"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/config"
@@ -35,7 +36,7 @@ func nichoAdvocacia() agente.Nicho {
 // É o único lugar que cria o provedor: assim toda pesquisa na internet passa pelo registro da direção (spec 115, item 12b).
 func montarModelo(pool *pgxpool.Pool, chave ia.Chaveiro) ia.Modelo {
 	// Sem Client.Timeout: o prazo de 120 s é por chamada, pelo contexto (ia.PrazoChamada).
-	return pesquisas.Registrar(ia.NovoOpenAI(chave, &http.Client{}), pool)
+	return pesquisas.Registrar(ia.NovoOpenAI(chave, &http.Client{}), pool, minutas.NomesComPalavra(nomesDoEscritorio(pool)))
 }
 
 // montarAgentes monta o turno e a tela Agente com a mesma instância do turno: o teste da tela roda o motor real.
