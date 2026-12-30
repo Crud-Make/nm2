@@ -54,6 +54,12 @@ type ClienteDaCarteira struct {
 	ProcessamentoAutorizado bool `json:"processamentoAutorizado"`
 }
 
+// FinalDoDocumento são os 4 últimos dígitos do CPF ou CNPJ: separam os homônimos sem levar o documento inteiro.
+func (c ClienteDaCarteira) FinalDoDocumento() string {
+	d := soDigitos(c.CpfCnpj)
+	return d[max(0, len(d)-4):]
+}
+
 // responsavel monta o responsável só quando a pasta tem um.
 func responsavel(id pgtype.UUID, nome string) *Responsavel {
 	if !id.Valid {
