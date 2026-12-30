@@ -26,6 +26,8 @@ type rodada struct {
 	usada    pgtype.UUID // última pasta não homônima
 	cnj      string
 	guardou  bool
+	// comHistorico diz que a leitura do que há na pasta foi oferecida nesta rodada.
+	comHistorico bool
 	// semPadrao é a busca que só achou pasta arquivada ou de nome parecido: o documento é desse cliente, não vai para a padrão.
 	semPadrao bool
 }
@@ -105,6 +107,9 @@ func (r *rodada) buscarPasta(ctx context.Context, c ia.Chamada, e entrada) ia.Re
 	}
 	if len(a.Pastas) == 1 {
 		r.usada = a.Pastas[0].ID
+	}
+	if r.comHistorico && len(a.Pastas)+len(a.Arquivadas) > 0 {
+		a.SoAPasta = soAPasta
 	}
 	r.semPadrao = r.semPadrao || len(a.Arquivadas)+len(a.Parecidas) > 0
 	return r.devolverLido(ctx, c, "pastas dos clientes", a, err, "Não consegui buscar a pasta agora; diga isso à pessoa.")

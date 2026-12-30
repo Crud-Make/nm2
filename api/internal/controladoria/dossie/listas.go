@@ -200,7 +200,7 @@ func (l *leitor) audiencias(ctx context.Context) error {
 		item := daAudiencia(a)
 		if !realizada && !a.DataHora.Before(l.agora) {
 			if a.Advogado != nil && slices.Contains(sairam, a.Advogado.ID) {
-				item.Advogado += " (saiu do escritório)" // a marca de PastaDoDossie
+				item.Advogado += saiuDoEscritorio
 			}
 			proximas = append(proximas, item)
 			continue

@@ -194,8 +194,9 @@ func conferirPagina(l *leituraDaOperacao) error {
 }
 
 // dizerVazio troca o vazio do assunto quando algo apareceu ou não respondeu, e quando só se olhou um termo ou uma parte.
-func dizerVazio(ctx context.Context, l *leituraDaOperacao, termo string) {
-	achou := slices.ContainsFunc(l.out.Partes, func(p ParteDaOperacao) bool { return p.Total+p.SemResponsavel+p.DeOutros > 0 })
+func dizerVazio(ctx context.Context, l *leituraDaOperacao, p PedidoDaOperacao) {
+	termo := p.Termo
+	achou := slices.ContainsFunc(l.out.Partes, ParteDaOperacao.temAlgo)
 	dizerQuemSaiu(ctx, l)
 	switch {
 	case achou || len(l.out.NaoResponderam) > 0:
@@ -210,6 +211,7 @@ func dizerVazio(ctx context.Context, l *leituraDaOperacao, termo string) {
 	case l.parte != "":
 		l.out.Vazio = "Nada nesta parte; as outras não foram pedidas."
 	}
+	dizerOutroAssunto(ctx, l, p)
 }
 
 // dizerHomonimos avisa que o nome procurado serve a mais de um cliente do resultado, com o que separa um do outro: sem isso o total soma

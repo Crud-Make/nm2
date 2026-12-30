@@ -223,3 +223,27 @@ func TestOperacao_ParteEPosicaoRecusadas(t *testing.T) {
 		t.Errorf("o termo está noutra parte = %+v", v)
 	}
 }
+
+// Spec 117: o período que para na sexta avisa do prazo do sábado, só o da pessoa; até o domingo ele já está no total.
+func TestOperacao_PrazoNoFimDeSemanaDepois(t *testing.T) {
+	m := novaMesaOperacao(t)
+	sabado := 1
+	for m.meiaNoite(sabado).Weekday() != time.Saturday {
+		sabado++
+	}
+	contato := inserir(t, m.pool, `INSERT INTO contatos (tenant_id, canal, id_externo, nome) VALUES ($1, 'whatsapp', uuidv7()::text, 'Cliente Um') RETURNING id`, m.a)
+	pasta := m.pasta(t, m.a, "Cliente Um", m.sessoes["ana"].UsuarioID, nil, false)
+	inserir(t, m.pool, `INSERT INTO clientes_contatos (tenant_id, cliente_id, contato_id) VALUES ($1, $2, $3) RETURNING cliente_id`, m.a, pasta, contato)
+	m.processo(t, m.a, "11111111120268260100", contato, 1, sabado)
+	for _, c := range []struct {
+		pessoa string
+		ate    int
+		avisa  bool
+		total  int
+	}{{"Ana", sabado - 1, true, 0}, {"Beto", sabado - 1, false, 0}, {"Ana", sabado + 1, false, 1}} {
+		v := m.verPedido(t, "admin", PedidoDaOperacao{Assunto: OperacaoPrazos, Pessoa: c.pessoa, De: m.dia(0), Ate: m.dia(c.ate)})
+		if avisou := strings.Contains(v.Janela, "vencem mais 1 prazos"); avisou != c.avisa || v.Partes[0].Total != c.total {
+			t.Errorf("%+v: janela %q, total %d", c, v.Janela, v.Partes[0].Total)
+		}
+	}
+}

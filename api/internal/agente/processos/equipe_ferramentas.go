@@ -30,7 +30,7 @@ var (
 		Esquema: json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{
 			"responsavel":{"type":"string","maxLength":120,"description":"eu ou o nome de alguém da equipe, para vir só o prazo dos processos por que ela responde"},
 			"de":{"type":"string","maxLength":10,"description":"AAAA-MM-DD, o primeiro dia do período, incluído; vazio traz também o vencido"},
-			"ate":{"type":"string","maxLength":10,"description":"AAAA-MM-DD, o último dia do período, incluído; vazio é sem limite"},
+			"ate":{"type":"string","maxLength":10,"description":"AAAA-MM-DD, o último dia do período, incluído; a semana vai de segunda a domingo; vazio é sem limite"},
 			"aPartirDe":{"type":"integer","minimum":1,"description":"a posição do primeiro prazo: o continuaEm da resposta anterior"}}}`),
 	}
 	ListarParados = ia.Ferramenta{

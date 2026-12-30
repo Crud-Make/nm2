@@ -3,6 +3,7 @@ package painel
 import (
 	"context"
 	"log/slog"
+	"slices"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
@@ -81,7 +82,7 @@ type Operacao struct {
 	Vazio          string            `json:"vazio,omitempty"`
 	PastaArquivada string            `json:"pastaArquivada,omitempty"` // a pasta com o termo que as partes, só de ativas, não mostram
 	TarefasSoltas  []TarefaSolta     `json:"tarefasSemPasta,omitempty"`
-	ForaDaqui      string            `json:"naoEstaAqui,omitempty"` // o que tem nome parecido com o assunto e é outro
+	ForaDaqui      string            `json:"naoEstaAqui,omitempty"` // o que se pode confundir com o que está aqui e está em outro assunto
 	NaoResponderam []string          `json:"naoResponderam,omitempty"`
 	Partes         []ParteDaOperacao `json:"partes"`
 
@@ -90,6 +91,13 @@ type Operacao struct {
 
 // AlvoDaConsulta diz ao registro das consultas de quem foi a leitura (spec 116, item 22).
 func (o Operacao) AlvoDaConsulta() (tipo, id string) { return "cliente", o.cliente.String() }
+
+// Respondeu diz se a leitura serve de resposta: trouxe dado, disse onde ele está ou leu tudo e não há nada pendente. O termo que não está
+// em lugar nenhum e a leitura que falhou não respondem.
+func (o Operacao) Respondeu() bool {
+	return o.PastaArquivada != "" || o.ForaDaqui != "" || len(o.TarefasSoltas) > 0 || slices.ContainsFunc(o.Partes, ParteDaOperacao.temAlgo) ||
+		len(o.NaoResponderam) == 0 && o.Vazio != nadaComOTermo && o.Vazio != nadaDoTermoNoAssunto
+}
 
 // ParteDaOperacao é uma lista com o total inteiro; ForaDaLista é quantos ainda vêm depois dos que saíram, a partir da posição
 // ContinuaEm.
@@ -111,6 +119,9 @@ type ParteDaOperacao struct {
 
 	antes int // quantos saíram nas páginas anteriores
 }
+
+// temAlgo conta também o que ficou fora do total da visão.
+func (p ParteDaOperacao) temAlgo() bool { return p.Total+p.SemResponsavel+p.DeOutros > 0 }
 
 // TotalPorNome é a contagem de um motivo ou de uma pessoa; um item pode contar em mais de um.
 type TotalPorNome struct {
@@ -220,7 +231,7 @@ func (o *Operador) Ver(ctx context.Context, quem sessao.Identidade, agora time.T
 	if err == nil {
 		err = conferirPagina(l)
 	}
-	dizerVazio(ctx, l, p.Termo)
+	dizerVazio(ctx, l, p)
 	l.out.cliente = clienteDeTudo(l)
 	return l.out, err
 }

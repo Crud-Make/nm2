@@ -59,3 +59,19 @@ func TestLer_Recusa(t *testing.T) {
 		}
 	}
 }
+
+// Só o período que para na sexta ou no sábado deixa dia de fora da semana.
+func TestFimDeSemanaDepois(t *testing.T) {
+	for ate, quero := range map[string][2]bool{"2027-01-07": {}, "2027-01-08": {true, true}, "2027-01-09": {false, true}, "2027-01-10": {}, "": {}} {
+		d, _ := Ler("", ate)
+		resto := d.FimDeSemanaDepois()
+		for i, dia := range []int{9, 10} {
+			if em := time.Date(2027, 1, dia, 0, 0, 0, 0, time.UTC); resto.TemDia(em) != quero[i] {
+				t.Errorf("até %q: dia %d = %v", ate, dia, !quero[i])
+			}
+		}
+		if resto.TemDia(time.Date(2027, 1, 11, 0, 0, 0, 0, time.UTC)) || resto.TemDia(time.Date(2027, 1, 8, 0, 0, 0, 0, time.UTC)) {
+			t.Errorf("até %q: passou do fim de semana", ate)
+		}
+	}
+}
