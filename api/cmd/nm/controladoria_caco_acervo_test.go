@@ -1,11 +1,16 @@
 package main
 
 import (
+	"net/http"
+	"net/http/httptest"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/Crud-Make/nm2/api/internal/controladoria"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/servidor"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/testebanco"
 	"github.com/Crud-Make/nm2/api/internal/tarefa/importada/importadateste"
@@ -34,6 +39,17 @@ func TestBuscarAcervo_SemTarefaDeClienteTravado(t *testing.T) {
 		}
 		if slices.Sort(nomes); err != nil || !slices.Equal(nomes, quer) {
 			t.Errorf("%s: %v (%v), quer %v", papel, nomes, err, quer)
+		}
+	}
+	// Já vinculado à pasta do outro, o arquivo misturado também não aparece no histórico importado dela.
+	importadateste.Gravar(t, pool, `UPDATE fontes_conhecimento SET cliente_id = $2 WHERE tenant_id = $1`, tenant, outro)
+	for papel, quer := range map[sessao.Papel]bool{sessao.Atendente: false, sessao.Admin: true} {
+		r := httptest.NewRequest(http.MethodGet, "/v1/clientes/"+outro.String()+"/historico-importado", nil)
+		r.AddCookie(&http.Cookie{Name: sessao.NomeCookie, Value: "x"})
+		w := httptest.NewRecorder()
+		servidor.New(pool, "teste", controladoria.RotasAcervo(validadorComPapel{papel, tenant}, pool, tarefasTravadas(pool))...).ServeHTTP(w, r)
+		if corpo := w.Body.String(); w.Code != http.StatusOK || strings.Contains(corpo, "laudo do travado") != quer || !strings.Contains(corpo, "laudo em branco") {
+			t.Errorf("histórico importado, %s: %d %s", papel, w.Code, corpo)
 		}
 	}
 }

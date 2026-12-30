@@ -37,11 +37,11 @@ const sqlVisivel = `($3::boolean OR NOT f.restrita_direcao) AND ($3::boolean OR 
 // sqlForaDoCanal tira da pasta do cliente a base do canal do Claude (spec 099: material interno, nunca de cliente).
 const sqlForaDoCanal = `id NOT IN (SELECT bc.fonte_id FROM bases_canal_conhecimento bc WHERE bc.tenant_id = $1)`
 
-// sqlSemTravado tira de quem não é da direção a fonte de cliente com processamento travado e o arquivo que cita tarefa dele ($8): a busca
-// lê e mostra o arquivo inteiro, que na exportação do ClickUp mistura clientes (spec 116, item 1a).
+// sqlSemTravado tira de quem não é da direção a fonte de cliente com processamento travado e o arquivo que cita tarefa dele ($5): a busca e
+// o histórico importado mostram o arquivo inteiro, que na exportação do ClickUp mistura clientes (spec 116, itens 1a e 37).
 const sqlSemTravado = `($3::boolean OR NOT EXISTS (SELECT 1 FROM clientes ct
   WHERE ct.tenant_id = f.tenant_id AND ct.id = f.cliente_id AND NOT ct.processamento_autorizado))
-  AND NOT EXISTS (SELECT 1 FROM unnest($8::text[]) AS travada WHERE strpos(f.texto, travada) > 0)`
+  AND NOT EXISTS (SELECT 1 FROM unnest($5::text[]) AS travada WHERE strpos(f.texto, travada) > 0)`
 
 // TarefasTravadas dá os IDs do ClickUp das tarefas de cliente travado, vazio para a direção. Vem pronta do cmd/nm: a regra é de
 // conhecimento, que importa este módulo.
@@ -56,7 +56,7 @@ FROM fontes_conhecimento f
 WHERE tenant_id = $1 AND estado <> 'arquivada' AND ` + sqlVisivel + ` AND ` + sqlForaDoCanal + ` AND ` + sqlSemTravado + `
   AND ($2 = '' OR lower(nome || ' ' || coalesce(nome_arquivo, '') || ' ' || texto) LIKE '%' || $2 || '%'
        OR ($6 <> '' AND strpos(regexp_replace(texto, '\D', '', 'g'), $6) > 0))
-ORDER BY (cliente_id = $5) IS TRUE DESC, criada_em DESC LIMIT $7`
+ORDER BY (cliente_id = $8) IS TRUE DESC, criada_em DESC LIMIT $7`
 
 // BuscarAcervo lista as fontes do acervo que quem pede vê e que casam com q; as já vinculadas à pasta vêm primeiro. true
 // diz que há mais do que as devolvidas.
@@ -71,7 +71,7 @@ func BuscarAcervo(ctx context.Context, b Transacional, travadas TarefasTravadas,
 		digitos = ""
 	}
 	rows, err := b.Query(ctx, sqlBuscarAcervo, quem.TenantID, escaparLike.Replace(q),
-		quem.Papel == sessao.Admin, quem.Areas, cliente, digitos, maxAcervo+1, fora)
+		quem.Papel == sessao.Admin, quem.Areas, fora, digitos, maxAcervo+1, cliente)
 	if err != nil {
 		return nil, false, fmt.Errorf("buscar acervo: %w", err)
 	}
@@ -156,13 +156,14 @@ func DesvincularFonte(ctx context.Context, b Transacional, tenant, cliente, font
 	return registrarHistorico(ctx, b, tenant, cliente, a, "acervo_desvinculado", map[string]string{"fonteId": fonte.String()}, nil)
 }
 
-// RotasAcervo entrega busca, vínculo e desvínculo de fontes do acervo na pasta do cliente.
+// RotasAcervo entrega busca, vínculo e desvínculo de fontes do acervo na pasta do cliente, e o histórico importado, que é o que está vinculado.
 func RotasAcervo(v sessao.Validador, b Transacional, travadas TarefasTravadas) []rota.Rota {
 	at := func(n int, h http.HandlerFunc) http.HandlerFunc {
 		return sessao.Proteger(v, sessao.Atendente, limite.Novo(n, time.Minute), h)
 	}
 	return []rota.Rota{
 		{Metodo: http.MethodGet, Caminho: "/v1/clientes/{id}/acervo", Handler: at(120, buscarAcervoHTTP(b, travadas))},
+		{Metodo: http.MethodGet, Caminho: "/v1/clientes/{id}/historico-importado", Handler: at(120, historicoImportadoHTTP(b, travadas))},
 		{Metodo: http.MethodPut, Caminho: "/v1/clientes/{id}/acervo/{fid}", Handler: limitarCorpo(1024, at(60, vincularFonteHTTP(b)))},
 		{Metodo: http.MethodDelete, Caminho: "/v1/clientes/{id}/acervo/{fid}", Handler: at(60, desvincularFonteHTTP(b))},
 	}

@@ -51,7 +51,7 @@ type Historico struct {
 
 // ParaVoz deixa só os primeiros itens de cada parte, para todas caberem no corte da voz; o total continua o de tudo. As tarefas
 // sem pasta e os itens de checklist só vão se couberem sem empurrar outra parte para fora do corte; senão, só o total deles. As outras
-// encurtam juntas até um item: o que o corte da voz come, quem continua não ouve mais.
+// encurtam juntas até um item e, com texto comprido, as últimas ficam só com o total: o que o corte da voz come, quem continua não ouve mais.
 func (h Historico) ParaVoz() Historico {
 	h = h.cortar(tetoNaVoz)
 	if h.pagina.parte == "" && h.TarefasSemPasta != nil && !h.cabeNaVoz() {
@@ -62,6 +62,16 @@ func (h Historico) ParaVoz() Historico {
 	}
 	for n := tetoNaVoz - 1; n > 0 && !h.cabeNaVoz(); n-- {
 		h = h.cortar(n)
+	}
+	if h.pagina.parte != "" { // sozinha, a parte anda sempre um item
+		return h
+	}
+	for _, tirar := range []func(){func() { h.Feito = primeiros(h.Feito, 0) }, func() { h.Processos = primeiros(h.Processos, 0) },
+		func() { h.ProximasAudiencias = primeiros(h.ProximasAudiencias, 0) }, func() { h.Prazos = primeiros(h.Prazos, 0) },
+		func() { h.DocumentosFaltando = primeiros(h.DocumentosFaltando, 0) }} {
+		if !h.cabeNaVoz() {
+			tirar()
+		}
 	}
 	return h
 }
