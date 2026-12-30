@@ -242,7 +242,7 @@ func TestConclusaoDoClickUpEProvidencia(t *testing.T) {
 	}
 	vistas := map[string]db.FeitosDoClienteRow{}
 	for _, f := range fs {
-		if !f.Comentario {
+		if f.Tipo == "conclusao" {
 			vistas[f.IDClickup] = f
 		}
 	}
