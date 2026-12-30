@@ -32,7 +32,8 @@ procedimento aprovado (spec 112). O manual do atendimento (spec 064) não é mem
 ### B. Pesquisa na internet
 
 7. **Dada** a mesma pergunta pública, **quando** a conversa já falou de outros assuntos, **então** o tema que sai é o mesmo da conversa nova.
-   Só a palavra que identifica alguém sai do tema; ela não derruba o resto.
+   Só a palavra que identifica alguém sai do tema; ela não derruba o resto. O assunto escrito em maiúscula ao lado do nome ("cria a tarefa
+   Marcos Catingueira Auxílio Reclusão") continua no tema; do nome citado, nada sai.
 8. Tema acima do teto sai só com as palavras de assunto público (lista fechada, sigla pública, norma e recurso com o número), na ordem e
    sem repetir, até o teto. Sobrou menos de duas palavras de assunto: é recusado, com o motivo.
 9. Continua valendo: na dúvida sobre dado pessoal, não sai. Nenhum caso de sigilo da bateria pode piorar. Nome cadastrado sai do tema mesmo
@@ -64,7 +65,8 @@ tudo na mesma lista do item 11, com a origem. Falha ao registrar não derruba a 
       falta ou o que está parado, **então** `ver_historico_do_cliente` responde pelo NM: a pasta e quem responde por ela, os últimos fatos em ordem
       (tarefa concluída, comentário, mudança na pasta, pendência resolvida, documento recebido, audiência, andamento), as tarefas abertas com há
       quantos dias estão paradas, as pendências, os documentos que faltam, os prazos e as audiências, cada um com data, quem fez e link.
-      Homônimo: diz os nomes e pergunta qual. Senha anotada sai trocada pelo marcador, como na base.
+      Homônimo: diz os nomes e pergunta qual. Senha anotada sai trocada pelo marcador, como na base. Com o processamento travado (spec 094),
+      quem não é da direção recebe só o nome e o aviso. Na voz saem os primeiros itens de cada parte, com o total.
       Perguntar por uma tarefa já concluída mostra que foi concluída, por quem e quando, em vez de "nada encontrado".
     - **14c.** **Dada** uma tarefa, pelo ID do ClickUp ou pelo do NM, `ver_tarefa_clickup` devolve o histórico completo dela, também a que nasceu no NM.
     - **14d.** Carteira: quantos e quais clientes (pastas ativas), processos ativos e tarefas abertas o escritório tem, com quem responde por cada um
@@ -95,8 +97,9 @@ onde, termos (até 10, de até 200), endereços (até 20), resultado, tempo, cus
 
 ## Agente integrado
 
-**Agentic Feature.** Ganha `lembrar` (grava só a memória que a pessoa pediu) e mais assuntos em `ver_operacao` (só leitura). Não pode publicar no
-manual, mandar dado interno à internet nem resolver pendência. Prova: os testes dos itens acima.
+**Agentic Feature.** Ganha `lembrar` (grava só a memória que a pessoa pediu, também por voz), `ver_historico_do_cliente` e mais assuntos em
+`ver_operacao` (só leitura), no chat e na voz. Não pode publicar no manual, mandar dado interno à internet, resolver pendência nem agir sobre um
+cliente achado só pelo nome parecido. Prova: os testes dos itens acima.
 
 ## Valor e medição
 
