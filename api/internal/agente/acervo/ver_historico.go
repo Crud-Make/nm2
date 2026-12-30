@@ -24,7 +24,8 @@ var VerHistoricoDoCliente = ia.Ferramenta{
 		"total 0 é que não há nada; foraDaLista é quantos itens não couberam; naoLido é o que não deu para ler agora, e " +
 		"\"feito (x)\" nele é o feito que veio sem x. pasta.restrito é cliente com processamento travado: repita o aviso, nunca " +
 		"diga que não há histórico; pasta.processamentoTravado é a direção vendo um cliente travado: diga que ele está. Mais de " +
-		"uma pasta para o termo volta só candidatos; só leitura",
+		"uma pasta para o termo volta só candidatos. aviso diz que ninguém tem o nome como foi escrito e qual parecido foi usado: " +
+		"comece a resposta por ele; só leitura",
 	Esquema: json.RawMessage(`{"type":"object","additionalProperties":false,"required":["cliente"],"properties":{
 		"cliente":{"type":"string","minLength":2,"maxLength":200,"description":"nome, CPF ou número do processo do cliente, ou o link de um dos candidatos"}}}`),
 }
