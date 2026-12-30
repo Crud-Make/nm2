@@ -77,6 +77,12 @@ func TestExecutarLeitura_PrioritariasEParadas(t *testing.T) {
 		if !tratada || r.Erro || !strings.Contains(r.Conteudo, `"total":1`) || !strings.Contains(r.Conteudo, prova) {
 			t.Errorf("%s = %+v", assunto, r)
 		}
+		for termo, prova := range map[string]string{"tarefa teste": `"total":1`, "outro cliente": "não quer dizer que o escritório esteja sem pendência"} {
+			r, _ = a.ExecutarLeitura(t.Context(), quem, VerOperacao.Nome, json.RawMessage(`{"assunto":"`+assunto+`","termo":"`+termo+`"}`))
+			if r.Erro || !strings.Contains(r.Conteudo, prova) {
+				t.Errorf("%s com o termo %q = %+v", assunto, termo, r)
+			}
+		}
 	}
 }
 

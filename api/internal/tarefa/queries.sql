@@ -3875,3 +3875,24 @@ SELECT (count(*) FILTER (WHERE ta.id IS NOT NULL))::integer AS ligadas, (count(*
 FROM ids
 LEFT JOIN importacoes_mapa m ON m.tenant_id = @tenant_id AND m.fonte = 'clickup' AND m.tipo = 'tarefa' AND m.id_externo = ids.tarefa_id
 LEFT JOIN tarefas ta ON ta.tenant_id = m.tenant_id AND ta.id = m.id_interno;
+
+-- name: TarefasConcluidasComResponsaveis :many
+-- Spec 115, seção C: as concluídas do escritório, a mais nova primeiro, com a pasta do cliente, quem concluiu (nulo na
+-- importada) e todos os responsáveis. A arquivada vem, porque foi feita; a de espaço privado, só para membros ou quem vê
+-- todos (055-A1).
+SELECT t.id, t.descricao, t.concluida_em, t.concluida_por, c.nome AS cliente_nome,
+       ARRAY(SELECT x.u FROM (SELECT t.responsavel_id AS u
+                              UNION SELECT r.usuario_id FROM tarefas_responsaveis r
+                                    WHERE r.tenant_id = t.tenant_id AND r.tarefa_id = t.id) x
+             WHERE x.u IS NOT NULL ORDER BY x.u)::uuid[] AS responsaveis
+FROM tarefas t
+LEFT JOIN clientes c ON c.tenant_id = t.tenant_id AND c.id = t.cliente_id
+WHERE t.tenant_id = @tenant_id AND t.status = 'concluida'
+  AND (t.lista_id IS NULL OR @ve_privado::boolean
+       OR NOT EXISTS (SELECT 1 FROM listas l
+                      JOIN espacos e ON e.tenant_id = l.tenant_id AND e.id = l.espaco_id
+                      WHERE l.tenant_id = t.tenant_id AND l.id = t.lista_id AND e.privado
+                        AND NOT EXISTS (SELECT 1 FROM espacos_membros m
+                                        WHERE m.tenant_id = e.tenant_id AND m.espaco_id = e.id
+                                          AND m.usuario_id = @usuario_id::uuid)))
+ORDER BY t.concluida_em DESC, t.id;

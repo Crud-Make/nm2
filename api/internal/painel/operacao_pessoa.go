@@ -16,7 +16,7 @@ func (l *leituraDaOperacao) escolherPessoa(assunto, dita string) error {
 	eu := l.quem.UsuarioID
 	switch dita = strings.ToLower(strings.TrimSpace(dita)); {
 	case assunto == OperacaoResponsavel: // quem responde é a resposta, não o filtro
-	case dita == "eu", dita == "" && assunto == OperacaoHoje:
+	case dita == "eu", dita == "" && assunto == OperacaoHoje && len(l.termo) == 0: // o dia de um cliente não é só de quem pergunta
 		l.pessoa = eu
 	case dita == "", dita == "todos":
 		if pessoal && !l.admin() {

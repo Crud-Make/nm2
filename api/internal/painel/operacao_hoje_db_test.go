@@ -102,8 +102,16 @@ func TestOperacao_EspacoPrivado(t *testing.T) {
 		if r.Total != 3 || !slices.ContainsFunc(r.Itens, func(it ItemOperacao) bool { return it.Nome == tituloQueroOculto && it.Cliente == "" && it.Tempo != "" }) {
 			t.Errorf("%s do responsável sem acesso = %+v", assunto, r)
 		}
+		if r = m.ver(t, "responsavel", assunto, "", "acesso gestor").parte(t, parte); r.Total != 0 {
+			t.Errorf("%s: o aviso no lugar do título casou com o termo: %+v", assunto, r)
+		}
 	}
+	inserir(t, m.pool, `INSERT INTO tarefas (tenant_id, descricao, origem, responsavel_id, lista_id, cliente_id, status, concluida_em)
+		SELECT tenant_id, descricao, origem, responsavel_id, lista_id, cliente_id, 'concluida', now() FROM tarefas WHERE id = $1 RETURNING id`, p.privada)
 	for _, quem := range []string{"responsavel", "fora"} {
+		if r := m.ver(t, quem, OperacaoResponsavel, "", "sigilo titulo").parte(t, "tarefas concluídas"); r.Total != 0 {
+			t.Errorf("%s achou a concluída de espaço privado: %+v", quem, r)
+		}
 		for _, pedido := range []PedidoDaOperacao{{OperacaoAtrasadas, "", ""}, {OperacaoPrioritarias, "", ""}, {OperacaoParadas, "", ""}, {OperacaoHoje, "", ""}, {OperacaoRiscos, "", ""}, {OperacaoResponsavel, "", "sigilo titulo"}} {
 			v := m.ver(t, quem, pedido.Assunto, pedido.Pessoa, pedido.Termo)
 			for _, parte := range v.Partes {
@@ -117,6 +125,46 @@ func TestOperacao_EspacoPrivado(t *testing.T) {
 	}
 	if r := m.ver(t, "membro", OperacaoResponsavel, "", "sigilo titulo").parte(t, "tarefas abertas"); r.Total == 0 {
 		t.Error("o membro do espaço não achou a tarefa")
+	}
+	for _, quem := range []string{"membro", "gestor", "admin"} {
+		if r := m.ver(t, quem, OperacaoResponsavel, "", "sigilo titulo").parte(t, "tarefas concluídas"); r.Total != 1 {
+			t.Errorf("%s vê o espaço e não achou a concluída: %+v", quem, r)
+		}
+	}
+}
+
+// Spec 115, seção C: a tarefa já feita aparece como concluída, a mais nova primeiro, com quem concluiu ou respondia e quando.
+func TestOperacao_Concluidas(t *testing.T) {
+	m := novaMesaOperacao(t)
+	ana, beto := m.sessoes["ana"].UsuarioID, m.sessoes["beto"].UsuarioID
+	ivo := m.pasta(t, m.a, "Ivo Fictício", nil, nil, false)
+	concluir := func(tenant pgtype.UUID, desc string, resp, por, cliente any, em time.Time) pgtype.UUID {
+		return inserir(t, m.pool, `UPDATE tarefas SET concluida_em = $2, concluida_por = $3 WHERE id = $1 RETURNING id`,
+			m.tarefaAberta(t, tenant, desc, resp, cliente, nil, "concluida"), em, por)
+	}
+	for i := range 9 {
+		concluir(m.a, "Minuta de acordo antiga", ana, beto, ivo, m.agora.AddDate(0, 0, -i-10))
+	}
+	concluir(m.a, "Minuta de acordo sem ninguém", nil, nil, ivo, m.agora.AddDate(0, 0, -4))
+	importada := concluir(m.a, "Minuta de acordo importada", m.inativo, nil, ivo, m.agora.AddDate(0, 0, -3))
+	inserir(t, m.pool, `UPDATE tarefas SET arquivada_em = now() WHERE id = $1 RETURNING id`, importada)
+	nova := concluir(m.a, "Minuta de acordo do Ivo", ana, beto, nil, m.agora.AddDate(0, 0, -2))
+	concluir(m.a, "Minuta de acordo", ana, beto, nil, m.agora)
+	concluir(m.sessoes["outro"].TenantID, "Minuta de acordo do Ivo", nil, nil, nil, m.agora)
+	v := m.ver(t, "beto", OperacaoResponsavel, "", "minuta acordo ivo")
+	p := v.parte(t, "tarefas concluídas")
+	if p.Total != 12 || len(p.Itens) != maxItensPorParte || p.ForaDaLista != 2 || v.Vazio != "" || v.parte(t, "tarefas abertas").Total != 0 {
+		t.Fatalf("concluídas = %+v", p)
+	}
+	if it := p.Itens[0]; it.Nome != "Minuta de acordo do Ivo" || !slices.Equal(it.Motivos, []string{"concluída por Beto"}) || it.Responsavel != "Ana" ||
+		it.Quando != m.agora.AddDate(0, 0, -2).Format(formatoHora) || it.Tempo != "há 2 dias" || it.Link != "/tarefas?aberto="+nova.String() {
+		t.Errorf("a mais nova = %+v", it)
+	}
+	if it := p.Itens[1]; it.Cliente != "Ivo Fictício" || it.Motivos[0] != "concluída, sem registro de quem foi; respondia por ela: Saiu" || it.Responsavel != ninguemDefinido {
+		t.Errorf("a importada, de quem já saiu = %+v", it)
+	}
+	if it := p.Itens[2]; it.Motivos[0] != "concluída, sem registro de quem foi" {
+		t.Errorf("a sem ninguém = %+v", it)
 	}
 }
 
