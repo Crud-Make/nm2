@@ -73,15 +73,6 @@ func palavrasDe(texto string) []palavra {
 	return ps
 }
 
-func semAcento(s string) string {
-	return strings.Map(func(r rune) rune {
-		if unicode.Is(unicode.Mn, r) {
-			return -1
-		}
-		return r
-	}, norm.NFD.String(strings.ToLower(s)))
-}
-
 // PalavrasDoTema são as palavras com que se procuram os nomes cadastrados que o tema pode citar, sem acento.
 func PalavrasDoTema(tema string) []string {
 	var out []string
@@ -236,16 +227,6 @@ func trechosDoNome(ps, nome []palavra, citada bool) [][2]int {
 
 func comTitulo(ps []palavra, i int) bool { return i > 0 && titulos[ps[i-1].base] }
 
-// citadaCom diz se a palavra aparece no texto do jeito dado.
-func citadaCom(ps []palavra, base string, jeito func([]palavra, int) bool) bool {
-	for i := range ps {
-		if ps[i].base == base && jeito(ps, i) {
-			return true
-		}
-	}
-	return false
-}
-
 // ehPessoa decide o primeiro nome solto de alguém cadastrado.
 func ehPessoa(ps, ditas []palavra, i int) bool {
 	p := ps[i]
@@ -296,15 +277,4 @@ func juntar(tema string, ps []palavra) string {
 	}
 	b.WriteString(tema[pos:])
 	return strings.Trim(strings.Join(strings.Fields(b.String()), " "), " ,;:-/(")
-}
-
-// assunto conta as palavras diferentes que dizem do que o tema trata.
-func assunto(tema string) int {
-	vistas := map[string]bool{}
-	for _, p := range palavrasDe(tema) {
-		if utf8.RuneCountInString(p.base) > 2 && !ligacoes[p.base] && !titulos[p.base] && p.base != "processo" && p.base != "caso" {
-			vistas[p.base] = true
-		}
-	}
-	return len(vistas)
 }

@@ -287,13 +287,30 @@ WHERE c.tenant_id = @tenant_id AND c.usuario_id = @usuario_id AND c.criada_em >=
 SELECT pg_advisory_xact_lock(hashtextextended('pesquisas_web_caco:' || sqlc.arg(tenant_id)::uuid::text, 0));
 
 -- name: ReservarPesquisaWebCaco :execrows
--- 0 linhas: o tenant já fez o máximo do dia (São Paulo) ou o pedido já pesquisou.
-INSERT INTO pesquisas_web_caco (tenant_id, pedido_id, usuario_id)
-SELECT @tenant_id::uuid, @pedido_id::uuid, @usuario_id::uuid
+-- 0 linhas: o tenant já fez o máximo do dia (São Paulo) ou o pedido já pesquisou. A recusada não conta no dia, e o job
+-- repetido pode pesquisar no lugar dela (spec 115, item 10).
+INSERT INTO pesquisas_web_caco (tenant_id, pedido_id, usuario_id, tema)
+SELECT @tenant_id::uuid, @pedido_id::uuid, @usuario_id::uuid, @tema::text
 WHERE (SELECT count(*) FROM pesquisas_web_caco p
-       WHERE p.tenant_id = @tenant_id
+       WHERE p.tenant_id = @tenant_id AND p.resultado <> 'recusada'
          AND p.criada_em >= date_trunc('day', now(), 'America/Sao_Paulo')) < @maximo::bigint
-ON CONFLICT (tenant_id, pedido_id) DO NOTHING;
+ON CONFLICT (tenant_id, pedido_id) DO UPDATE SET resultado = 'iniciada', motivo = NULL, tema = EXCLUDED.tema, criada_em = EXCLUDED.criada_em
+WHERE pesquisas_web_caco.resultado = 'recusada';
+
+-- name: RecusarPesquisaWebCaco :execrows
+-- Só o motivo, nunca o texto (spec 115, item 10). 0 linhas: o pedido já tinha pesquisado (job repetido) e a linha dele fica.
+INSERT INTO pesquisas_web_caco (tenant_id, pedido_id, usuario_id, resultado, motivo)
+VALUES (@tenant_id, @pedido_id, @usuario_id, 'recusada', @motivo::text)
+ON CONFLICT (tenant_id, pedido_id) DO UPDATE SET motivo = EXCLUDED.motivo
+WHERE pesquisas_web_caco.resultado = 'recusada';
+
+-- name: ListarPesquisasWebCaco :many
+-- Spec 115, item 11: as mais novas do tenant, para a direção.
+SELECT pedido_id, usuario_id, tema, resultado, motivo, buscas, enderecos, dur_ms, custo_centavos::float8 AS custo_centavos, criada_em
+FROM pesquisas_web_caco
+WHERE tenant_id = @tenant_id
+ORDER BY criada_em DESC, pedido_id DESC
+LIMIT 100;
 
 -- name: ConcluirPesquisaWebCaco :exec
 UPDATE pesquisas_web_caco

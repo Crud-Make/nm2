@@ -1017,6 +1017,59 @@ func (q *Queries) ListarConsultasAgenteInterno(ctx context.Context, arg ListarCo
 	return items, nil
 }
 
+const listarPesquisasWebCaco = `-- name: ListarPesquisasWebCaco :many
+SELECT pedido_id, usuario_id, tema, resultado, motivo, buscas, enderecos, dur_ms, custo_centavos::float8 AS custo_centavos, criada_em
+FROM pesquisas_web_caco
+WHERE tenant_id = $1
+ORDER BY criada_em DESC, pedido_id DESC
+LIMIT 100
+`
+
+type ListarPesquisasWebCacoRow struct {
+	PedidoID      pgtype.UUID
+	UsuarioID     pgtype.UUID
+	Tema          pgtype.Text
+	Resultado     string
+	Motivo        pgtype.Text
+	Buscas        int32
+	Enderecos     []string
+	DurMs         int32
+	CustoCentavos float64
+	CriadaEm      pgtype.Timestamptz
+}
+
+// Spec 115, item 11: as mais novas do tenant, para a direção.
+func (q *Queries) ListarPesquisasWebCaco(ctx context.Context, tenantID pgtype.UUID) ([]ListarPesquisasWebCacoRow, error) {
+	rows, err := q.db.Query(ctx, listarPesquisasWebCaco, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListarPesquisasWebCacoRow
+	for rows.Next() {
+		var i ListarPesquisasWebCacoRow
+		if err := rows.Scan(
+			&i.PedidoID,
+			&i.UsuarioID,
+			&i.Tema,
+			&i.Resultado,
+			&i.Motivo,
+			&i.Buscas,
+			&i.Enderecos,
+			&i.DurMs,
+			&i.CustoCentavos,
+			&i.CriadaEm,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const mensagemDoCacoParaAvaliar = `-- name: MensagemDoCacoParaAvaliar :one
 
 SELECT m.texto, m.conversa_id,
@@ -1159,6 +1212,34 @@ func (q *Queries) PropostaAbertaDaConversa(ctx context.Context, arg PropostaAber
 	return i, err
 }
 
+const recusarPesquisaWebCaco = `-- name: RecusarPesquisaWebCaco :execrows
+INSERT INTO pesquisas_web_caco (tenant_id, pedido_id, usuario_id, resultado, motivo)
+VALUES ($1, $2, $3, 'recusada', $4::text)
+ON CONFLICT (tenant_id, pedido_id) DO UPDATE SET motivo = EXCLUDED.motivo
+WHERE pesquisas_web_caco.resultado = 'recusada'
+`
+
+type RecusarPesquisaWebCacoParams struct {
+	TenantID  pgtype.UUID
+	PedidoID  pgtype.UUID
+	UsuarioID pgtype.UUID
+	Motivo    string
+}
+
+// Só o motivo, nunca o texto (spec 115, item 10). 0 linhas: o pedido já tinha pesquisado (job repetido) e a linha dele fica.
+func (q *Queries) RecusarPesquisaWebCaco(ctx context.Context, arg RecusarPesquisaWebCacoParams) (int64, error) {
+	result, err := q.db.Exec(ctx, recusarPesquisaWebCaco,
+		arg.TenantID,
+		arg.PedidoID,
+		arg.UsuarioID,
+		arg.Motivo,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const recusarPropostaInterna = `-- name: RecusarPropostaInterna :one
 UPDATE propostas_agente_interno SET status = 'recusada', decidida_em = now()
 WHERE tenant_id = $1 AND id = $2 AND usuario_id = $3 AND status = 'aberta' AND executando_em IS NULL
@@ -1196,27 +1277,31 @@ func (q *Queries) RecusarPropostaInterna(ctx context.Context, arg RecusarPropost
 }
 
 const reservarPesquisaWebCaco = `-- name: ReservarPesquisaWebCaco :execrows
-INSERT INTO pesquisas_web_caco (tenant_id, pedido_id, usuario_id)
-SELECT $1::uuid, $2::uuid, $3::uuid
+INSERT INTO pesquisas_web_caco (tenant_id, pedido_id, usuario_id, tema)
+SELECT $1::uuid, $2::uuid, $3::uuid, $4::text
 WHERE (SELECT count(*) FROM pesquisas_web_caco p
-       WHERE p.tenant_id = $1
-         AND p.criada_em >= date_trunc('day', now(), 'America/Sao_Paulo')) < $4::bigint
-ON CONFLICT (tenant_id, pedido_id) DO NOTHING
+       WHERE p.tenant_id = $1 AND p.resultado <> 'recusada'
+         AND p.criada_em >= date_trunc('day', now(), 'America/Sao_Paulo')) < $5::bigint
+ON CONFLICT (tenant_id, pedido_id) DO UPDATE SET resultado = 'iniciada', motivo = NULL, tema = EXCLUDED.tema, criada_em = EXCLUDED.criada_em
+WHERE pesquisas_web_caco.resultado = 'recusada'
 `
 
 type ReservarPesquisaWebCacoParams struct {
 	TenantID  pgtype.UUID
 	PedidoID  pgtype.UUID
 	UsuarioID pgtype.UUID
+	Tema      string
 	Maximo    int64
 }
 
-// 0 linhas: o tenant já fez o máximo do dia (São Paulo) ou o pedido já pesquisou.
+// 0 linhas: o tenant já fez o máximo do dia (São Paulo) ou o pedido já pesquisou. A recusada não conta no dia, e o job
+// repetido pode pesquisar no lugar dela (spec 115, item 10).
 func (q *Queries) ReservarPesquisaWebCaco(ctx context.Context, arg ReservarPesquisaWebCacoParams) (int64, error) {
 	result, err := q.db.Exec(ctx, reservarPesquisaWebCaco,
 		arg.TenantID,
 		arg.PedidoID,
 		arg.UsuarioID,
+		arg.Tema,
 		arg.Maximo,
 	)
 	if err != nil {

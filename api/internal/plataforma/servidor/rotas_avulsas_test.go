@@ -7,6 +7,7 @@ import (
 	cacoproativo "github.com/Crud-Make/nm2/api/internal/caco"
 	"github.com/Crud-Make/nm2/api/internal/controladoria"
 	"github.com/Crud-Make/nm2/api/internal/orquestrador"
+	"github.com/Crud-Make/nm2/api/internal/orquestrador/pesquisas"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/rota"
 	"github.com/Crud-Make/nm2/api/internal/producao"
 )
@@ -23,6 +24,7 @@ func init() {
 		todas = append(todas, controladoria.RotasNovidades(v, b.pool)...)
 		todas = append(todas, controladoria.RotasPasta077(v, b.pool, b.midias, nil)...)
 		todas = append(todas, orquestrador.RotasConsultas(v, b.pool)...)
+		todas = append(todas, pesquisas.Rotas(v, b.pool, b.usuarios.Nomes)...)
 		return append(todas, producao.RotasExportar(v, b.pool, nil)...)
 	})
 }

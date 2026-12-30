@@ -105,7 +105,7 @@ Decisão nova em `docs/decisoes/` antes do código (a 022 é da geração de doc
 1. Ferramenta de pesquisa ligada ao agente. 2. Abre, lê e interpreta a página. 3. Decide sozinho entre base, internet ou
 ambas. 4. Fonte oficial primeiro, sobretudo no jurídico. 5. Link, fonte e data. 6. Separa "do escritório", "da internet"
 e "conclusão do Caco". 7. Cruza com dado interno respeitando a permissão. 8. **Nada confidencial sai na busca.** 9. Ordem
-escrita na página não vale. 10. Registra consulta, fonte, erro, tempo e custo, sem o texto. 11. Pergunta natural, sem
+escrita na página não vale. 10. Registra consulta, fonte, erro, tempo e custo, com o tema como saiu (spec 115); na recusa, só o motivo. 11. Pergunta natural, sem
 comando. 12. Página da internet não vira memória sozinha. 13. Avisa contradição, desatualização e fonte fraca. 14. Não
 inventa link, julgado ou fonte. 15. Diz quando a pesquisa falhou ou não bastou.
 

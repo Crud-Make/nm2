@@ -6,6 +6,8 @@ import (
 	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	"golang.org/x/text/unicode/norm"
 )
 
 var (
@@ -237,4 +239,34 @@ func publico(ps []palavra, i int) bool {
 		b.WriteString(ps[j].base + " ")
 	}
 	return slices.ContainsFunc(nomesPublicos.FindAllStringIndex(b.String(), -1), func(l []int) bool { return l[0] <= onde && onde < l[1] })
+}
+
+// assunto conta as palavras diferentes que dizem do que o tema trata.
+func assunto(tema string) int {
+	vistas := map[string]bool{}
+	for _, p := range palavrasDe(tema) {
+		if utf8.RuneCountInString(p.base) > 2 && !ligacoes[p.base] && !titulos[p.base] && p.base != "processo" && p.base != "caso" {
+			vistas[p.base] = true
+		}
+	}
+	return len(vistas)
+}
+
+func semAcento(s string) string {
+	return strings.Map(func(r rune) rune {
+		if unicode.Is(unicode.Mn, r) {
+			return -1
+		}
+		return r
+	}, norm.NFD.String(strings.ToLower(s)))
+}
+
+// citadaCom diz se a palavra aparece no texto do jeito dado.
+func citadaCom(ps []palavra, base string, jeito func([]palavra, int) bool) bool {
+	for i := range ps {
+		if ps[i].base == base && jeito(ps, i) {
+			return true
+		}
+	}
+	return false
 }

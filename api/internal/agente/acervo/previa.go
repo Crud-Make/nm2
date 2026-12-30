@@ -2,6 +2,7 @@ package acervo
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
@@ -21,6 +22,8 @@ type previa struct {
 
 type chaveReserva struct{}
 
+var errBuscaDemorou = errors.New("a busca antecipada passou do prazo")
+
 // SoComTrechos marca o pedido de quem só quer a resposta do acervo se a busca antecipada trouxe algo em até espera (spec 113,
 // item 4): sem trecho, volta o texto fixo na hora, sem chamar o modelo.
 func SoComTrechos(ctx context.Context, espera time.Duration) context.Context {
@@ -31,7 +34,8 @@ func SoComTrechos(ctx context.Context, espera time.Duration) context.Context {
 // responde com esses trechos no prompt.
 func (a *Agente) Antecipar(ctx context.Context, quem sessao.Identidade, pasta pgtype.UUID, pergunta string) func(context.Context, equipe.Pedido) (equipe.Resposta, error) {
 	ch := make(chan previa, 1)
-	go func() { ch <- a.buscarPrevia(ctx, quem, pasta, pergunta) }()
+	busca, desistir := context.WithCancelCause(ctx)
+	go func() { ch <- a.buscarPrevia(busca, quem, pasta, pergunta) }()
 	return func(ctx context.Context, p equipe.Pedido) (equipe.Resposta, error) {
 		espera, reserva := ctx.Value(chaveReserva{}).(time.Duration)
 		if !reserva {
@@ -41,6 +45,7 @@ func (a *Agente) Antecipar(ctx context.Context, quem sessao.Identidade, pasta pg
 		select {
 		case pv = <-ch:
 		case <-time.After(espera):
+			desistir(errBuscaDemorou)
 		}
 		if len(pv.trechos) == 0 {
 			return equipe.Resposta{Texto: pv.fechar("", false, p.Mensagens), Aviso: pv.aviso}, nil
@@ -58,7 +63,10 @@ func (a *Agente) buscarPrevia(ctx context.Context, quem sessao.Identidade, pasta
 		pergunta = string(r[:1000])
 	}
 	ts, aviso, err := a.buscarMaterial(ctx, quem, pasta, "", pergunta)
-	equipe.Registrar(ctx, ConsultarAcervo.Nome, ts, err) // a prévia é uma consulta de fato: entra no registro
+	// a prévia é uma consulta de fato: entra no registro; a que a resposta de outra área encerrou não é erro (spec 115, item 12)
+	if err == nil || !errors.Is(context.Cause(ctx), context.Canceled) {
+		equipe.Registrar(ctx, ConsultarAcervo.Nome, ts, err)
+	}
 	if err != nil {
 		return previa{falhou: true}
 	}
