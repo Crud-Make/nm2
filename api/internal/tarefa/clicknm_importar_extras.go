@@ -106,15 +106,12 @@ func (e *execucao) gravarValorImportado(ctx context.Context, tx pgx.Tx, tarefa p
 	return GravarHistorico(ctx, tx, e.tenant, tarefa, pgtype.UUID{}, FonteSistema, m)
 }
 
-// gravarChecklists importa os checklists na ordem do ClickUp, até 50 por tarefa.
+// gravarChecklists importa os checklists na ordem do ClickUp, todos: o limite por tarefa e por checklist é de quem cria à mão
+// (spec 102, cenário 23).
 func (l *loteTarefas) gravarChecklists(ctx context.Context, tx pgx.Tx, tarefa pgtype.UUID, cks []clickup.Checklist) error {
 	cks = slices.SortedStableFunc(slices.Values(cks), func(a, b clickup.Checklist) int { return cmp.Compare(a.Ordem, b.Ordem) })
 	q, chave := db.New(tx), ""
-	for i, ck := range cks {
-		if i == maxChecklists {
-			l.e.relatorio.falhou(falhaImportacao{Tipo: "checklist", IDExterno: ck.ID, Nome: ck.Nome, Motivo: tituloMuitos})
-			continue
-		}
+	for _, ck := range cks {
 		var err error
 		if chave, err = ChaveEntre(chave, ""); err != nil {
 			return fmt.Errorf("chave do checklist: %w", err)
@@ -140,11 +137,7 @@ func (l *loteTarefas) gravarItens(ctx context.Context, q *db.Queries, checklist 
 		pais[it.ID] = it.Pai
 	}
 	feitos, chave := map[string]pgtype.UUID{}, ""
-	for i, it := range itens {
-		if i == maxItensPorLista {
-			l.e.relatorio.falhou(falhaImportacao{Tipo: "item_checklist", IDExterno: it.ID, Nome: it.Nome, Motivo: tituloMuitos})
-			continue
-		}
+	for _, it := range itens {
 		var err error
 		if chave, err = ChaveEntre(chave, ""); err != nil {
 			return fmt.Errorf("chave do item: %w", err)
