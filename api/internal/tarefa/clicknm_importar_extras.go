@@ -25,8 +25,8 @@ const (
 	maxTextoItem     = 500
 )
 
-// apontarPerdas põe no relatório o texto da tarefa que não coube no NM. Roda também para a que não mudou e não é gravada de
-// novo: a linha fica enquanto o texto estiver cortado (spec 102, cenários 17 e 23).
+// apontarPerdas põe no relatório o que a tarefa perde ao entrar: o texto que não coube e a equipe sem par. Roda também para a que não mudou e não é gravada de
+// novo: a linha fica enquanto durar a perda (spec 102, cenários 17, 21 e 23).
 func (l *loteTarefas) apontarPerdas(t clickup.Tarefa) {
 	linha := func(tipo, id, nome string) falhaImportacao {
 		return falhaImportacao{Tipo: tipo, IDExterno: id, Nome: nome, TarefaIDExterno: t.ID}
@@ -37,10 +37,14 @@ func (l *loteTarefas) apontarPerdas(t clickup.Tarefa) {
 		apontarEntrou(l.e, f)
 	}
 	apontarCorte(l.e, linha("tarefa", t.ID, t.Nome), t.Nome, maxNomeTarefa)
+	for i := range t.Equipes {
+		apontarEquipe(l.e, linha("tarefa", t.ID, t.Nome), &t.Equipes[i])
+	}
 	for _, ck := range t.Checklists {
 		apontarCorte(l.e, linha("checklist", ck.ID, ck.Nome), ck.Nome, maxNomeChecklist)
 		for _, it := range ck.Itens {
 			apontarCorte(l.e, linha("item_checklist", it.ID, it.Nome), it.Nome, maxTextoItem)
+			apontarEquipe(l.e, linha("item_checklist", it.ID, it.Nome), it.Equipe)
 		}
 	}
 	for _, cf := range t.Campos {
@@ -152,9 +156,7 @@ func (l *loteTarefas) gravarItens(ctx context.Context, q *db.Queries, checklist 
 		if raiz := raizDoItem(pais, it.ID); raiz != it.ID {
 			p.PaiID = feitos[raiz]
 		}
-		if it.Responsavel != nil {
-			p.ResponsavelID = l.e.equipe[emailChave(it.Responsavel.Email)]
-		}
+		p.ResponsavelID = primeiroDe(l.pessoas(responsaveisDoItem(it)))
 		r, err := q.ImportarItemChecklist(ctx, p)
 		if err != nil {
 			return fmt.Errorf("importar item do checklist: %w", err)

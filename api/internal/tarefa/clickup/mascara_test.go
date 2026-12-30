@@ -28,6 +28,7 @@ type leitor interface {
 	PaginasDoDoc(ctx context.Context, workspaceID, docID string) ([]clickup.PaginaDoc, error)
 	Meta(ctx context.Context, metaID string) (clickup.Meta, error)
 	Listas(ctx context.Context, pastaID string) ([]clickup.Lista, error)
+	Equipes(ctx context.Context, workspaceID string) ([]clickup.Equipe, error)
 }
 
 func mascarado(t *testing.T, s *clickupteste.Servidor) *clickup.Mascarado {
@@ -51,6 +52,7 @@ func TestNovoMascaradoRecusaQuemNaoTiraNada(t *testing.T) {
 // Sem senha no ClickUp, a leitura com a máscara é a mesma: ids, endereços, e-mails, datas, opções e textos.
 func TestMascaradoNaoMudaOQueNaoTemSenha(t *testing.T) {
 	s := clickupteste.Novo(t)
+	s.Trocar("groups.json", `[]`, `[{"id":"g1","name":"Cível","members":[{"id":102,"username":"Bruno Lima","email":"bruno@escritorio.test"}]}]`)
 	c, m, ctx := s.Cliente(clickupteste.Token), mascarado(t, s), t.Context()
 	for nome, ler := range map[string]func(l leitor) (any, error){
 		"tarefas": func(l leitor) (any, error) {
@@ -63,6 +65,7 @@ func TestMascaradoNaoMudaOQueNaoTemSenha(t *testing.T) {
 		"páginas":     func(l leitor) (any, error) { return l.PaginasDoDoc(ctx, clickupteste.WorkspaceID, "d1-100") },
 		"meta":        func(l leitor) (any, error) { return l.Meta(ctx, "g1") },
 		"listas":      func(l leitor) (any, error) { return l.Listas(ctx, clickupteste.PastaID) },
+		"equipes":     func(l leitor) (any, error) { return l.Equipes(ctx, clickupteste.WorkspaceID) },
 	} {
 		cru, err := ler(c)
 		if err != nil {

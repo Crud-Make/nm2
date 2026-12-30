@@ -23,6 +23,17 @@ func (c *Cliente) Workspaces(ctx context.Context) ([]Workspace, error) {
 	return r.Teams, nil
 }
 
+// Equipes lista os grupos de pessoas do workspace, com os membros (developer.clickup.com/reference/getteams1).
+func (c *Cliente) Equipes(ctx context.Context, workspaceID string) ([]Equipe, error) {
+	var r struct {
+		Groups []Equipe `json:"groups"`
+	}
+	if err := c.obter(ctx, "/group", url.Values{"team_id": {workspaceID}}, &r); err != nil {
+		return nil, err
+	}
+	return r.Groups, nil
+}
+
 // Espacos lista os espaços não arquivados do workspace.
 func (c *Cliente) Espacos(ctx context.Context, workspaceID string) ([]Espaco, error) {
 	var r struct {

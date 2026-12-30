@@ -5,10 +5,12 @@ import (
 	"strings"
 )
 
-// fixtureOuMeta acrescenta ao fixture as rotas de goals: /team/{id}/goal e /goal/{id}.
+// fixtureOuMeta acrescenta ao fixture as rotas de goals (/team/{id}/goal e /goal/{id}) e a das equipes (/group?team_id=).
 func fixtureOuMeta(caminho, pagina string) (nome, vazio string) {
 	partes := strings.Split(strings.Trim(caminho, "/"), "/")
 	switch {
+	case len(partes) == 1 && partes[0] == "group":
+		return "groups.json", `{"groups":[]}`
 	case len(partes) == 2 && partes[0] == "goal":
 		return "goal_" + partes[1] + ".json", ""
 	case len(partes) == 3 && partes[0] == "team" && partes[2] == "goal":

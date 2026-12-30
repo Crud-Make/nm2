@@ -1,9 +1,27 @@
 package clickup
 
+import "encoding/json"
+
 // Prioridade da tarefa; Nome é urgent, high, normal ou low.
 type Prioridade struct {
 	ID   string `json:"id"`
 	Nome string `json:"priority"`
+}
+
+// Equipe é um grupo de pessoas do ClickUp (group_assignees). Membros vazio = a tarefa não os trouxe; Equipes os lê.
+type Equipe struct {
+	ID      ID        `json:"id"`
+	Nome    string    `json:"name"`
+	Membros []Usuario `json:"members"`
+}
+
+// UnmarshalJSON aceita o objeto ou só o id: a documentação diz "object" em Get Task e "string" em Get Tasks.
+func (q *Equipe) UnmarshalJSON(b []byte) error {
+	type equipe Equipe
+	if json.Unmarshal(b, &q.ID) == nil {
+		return nil
+	}
+	return json.Unmarshal(b, (*equipe)(q))
 }
 
 // ItemChecklist é um item de checklist; Pai aponta o item de cima quando aninhado.
@@ -13,6 +31,7 @@ type ItemChecklist struct {
 	Ordem       Numero   `json:"orderindex"`
 	Feito       bool     `json:"resolved"`
 	Responsavel *Usuario `json:"assignee"`
+	Equipe      *Equipe  `json:"group_assignee"`
 	Pai         string   `json:"parent"`
 }
 
@@ -77,6 +96,7 @@ type Tarefa struct {
 	Prioridade        *Prioridade   `json:"priority"`
 	Criador           Usuario       `json:"creator"`
 	Responsaveis      []Usuario     `json:"assignees"`
+	Equipes           []Equipe      `json:"group_assignees"`
 	Observadores      []Usuario     `json:"watchers"`
 	Tags              []Tag         `json:"tags"`
 	Pai               string        `json:"parent"`

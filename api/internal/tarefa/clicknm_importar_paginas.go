@@ -86,6 +86,9 @@ func (e *execucao) lerPagina(ctx context.Context, onde lugarClickUp, pagina int,
 		return true
 	})
 	livres, err := e.tarefasLivres(ctx, onde, ts)
+	if err == nil {
+		err = juntarEquipes(ctx, e, livres)
+	}
 	return e.relatorio.anotarTarefas(livres...), ultima, err
 }
 

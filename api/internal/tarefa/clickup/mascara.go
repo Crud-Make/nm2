@@ -103,11 +103,15 @@ func (m *Mascarado) limparComTitulo(titulo *string, corpos ...*string) bool {
 
 func (m *Mascarado) limparTarefa(t *Tarefa) {
 	t.TinhaCredencial = m.limparComTitulo(&t.Nome, &t.Descricao, &t.DescricaoMarkdown)
+	cada(t.Equipes, m.limparEquipe)
 	for i := range t.Checklists {
 		ck := &t.Checklists[i]
 		itens := make([]*string, len(ck.Itens))
 		for j := range ck.Itens {
 			itens[j] = &ck.Itens[j].Nome
+			if q := ck.Itens[j].Equipe; q != nil {
+				m.limparEquipe(q)
+			}
 		}
 		t.TinhaCredencial = m.LimparChecklist(&ck.Nome, itens...) || t.TinhaCredencial
 	}
@@ -253,6 +257,14 @@ func (m *Mascarado) TimeEntries(ctx context.Context, workspaceID string, assigne
 		l.Descricao, l.TinhaCredencial = m.MascararCorpo(l.Tarefa.Nome, l.Descricao)
 	}), err
 }
+
+// Equipes é Cliente.Equipes sem credencial no nome.
+func (m *Mascarado) Equipes(ctx context.Context, workspaceID string) ([]Equipe, error) {
+	es, err := m.cru.Equipes(ctx, workspaceID)
+	return cada(es, m.limparEquipe), err
+}
+
+func (m *Mascarado) limparEquipe(q *Equipe) { m.limpar(&q.Nome) }
 
 // Espacos é Cliente.Espacos sem credencial no nome.
 func (m *Mascarado) Espacos(ctx context.Context, workspaceID string) ([]Espaco, error) {
