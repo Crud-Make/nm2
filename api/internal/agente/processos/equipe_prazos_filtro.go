@@ -50,11 +50,9 @@ func (v *vez) prazosDoFiltro(ctx context.Context, f filtroDePrazos) (out PrazosL
 			return out, "", err
 		}
 	}
-	ps = slices.DeleteFunc(ps, func(p processo.PrazoAte) bool {
-		return !dias.TemDia(p.DataLimite) || quem.ID.Valid && !slices.Contains(donos[p.ProcessoID], quem.ID)
-	})
+	ps, semDono := doFiltro(ps, dias, quem.ID, donos)
 	hoje := processo.HojeSP(v.p.Agora)
-	out = PrazosLidos{Responsavel: quem.Nome, Total: len(ps), Vencidos: vencidos(ps, hoje), Prazos: []PrazoLido{}}
+	out = PrazosLidos{Responsavel: quem.Nome, Total: len(ps), Vencidos: vencidos(ps, hoje), SemResponsavel: semDono, Prazos: []PrazoLido{}}
 	if !dias.Vazio() {
 		out.Periodo = dias.String()
 	}
@@ -63,6 +61,20 @@ func (v *vez) prazosDoFiltro(ctx context.Context, f filtroDePrazos) (out PrazosL
 		out.Prazos = append(out.Prazos, novoPrazoLido(p, hoje))
 	}
 	return out.cortar(prazosPorPagina), "", nil
+}
+
+// doFiltro fica com os prazos do período e, se vier, da pessoa; aí semDono conta os de processo por que ninguém responde.
+func doFiltro(ps []processo.PrazoAte, dias periodo.Dias, pessoa pgtype.UUID, donos map[pgtype.UUID][]pgtype.UUID) (ficam []processo.PrazoAte, semDono int) {
+	ficam = slices.DeleteFunc(ps, func(p processo.PrazoAte) bool {
+		if !dias.TemDia(p.DataLimite) || !pessoa.Valid {
+			return !dias.TemDia(p.DataLimite)
+		}
+		if len(donos[p.ProcessoID]) == 0 {
+			semDono++
+		}
+		return !slices.Contains(donos[p.ProcessoID], pessoa)
+	})
+	return ficam, semDono
 }
 
 // acharPessoa acha na equipe quem o pedido citou; a recusa lista os nomes, como a da operação do painel.

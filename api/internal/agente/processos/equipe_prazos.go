@@ -21,15 +21,17 @@ const prazosPorGrupo = 12
 // PrazosLidos são os prazos de processo em aberto como o modelo os recebe; as contagens vêm antes da lista porque a voz
 // corta o fim. LidoAte vazio é sem limite de data. Responsavel, Periodo e ContinuaEm são só do pedido com filtro.
 type PrazosLidos struct {
-	LidoAte     string      `json:"lidoAte,omitempty"`
-	Responsavel string      `json:"responsavel,omitempty"`
-	Periodo     string      `json:"periodo,omitempty"`
-	Total       int         `json:"total"`
-	Vencidos    int         `json:"vencidos"`
-	TemMais     bool        `json:"temMais,omitempty"`
-	ContinuaEm  int         `json:"continuaEm,omitempty"`
-	Proximo     *PrazoLido  `json:"proximoDepoisDeLidoAte,omitempty"`
-	Prazos      []PrazoLido `json:"prazos"`
+	LidoAte     string     `json:"lidoAte,omitempty"`
+	Responsavel string     `json:"responsavel,omitempty"`
+	Periodo     string     `json:"periodo,omitempty"`
+	Total       int        `json:"total"`
+	Vencidos    int        `json:"vencidos"`
+	TemMais     bool       `json:"temMais,omitempty"`
+	ContinuaEm  int        `json:"continuaEm,omitempty"`
+	Proximo     *PrazoLido `json:"proximoDepoisDeLidoAte,omitempty"`
+	// SemResponsavel conta, no pedido de uma pessoa, os de processo sem ninguém, que não entraram no total dela.
+	SemResponsavel int         `json:"semResponsavelForaDoTotal,omitempty"`
+	Prazos         []PrazoLido `json:"prazos"`
 
 	antes int // quantos saíram nas páginas anteriores
 }

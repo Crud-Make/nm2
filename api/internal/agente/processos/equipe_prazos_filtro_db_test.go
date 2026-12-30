@@ -149,9 +149,17 @@ func TestLerPrazos_PorResponsavel(t *testing.T) {
 		} {
 			var v struct {
 				prazosDaResposta
-				Responsavel string
+				Responsavel    string
+				SemResponsavel int `json:"semResponsavelForaDoTotal"`
 			}
 			ler1(t, ler(entrada), &v)
+			semNinguem := 2 // o de ninguém e o de Caio, que saiu da equipe
+			if strings.Contains(entrada, "todos") || strings.Contains(entrada, "ate") {
+				semNinguem = 0
+			}
+			if v.SemResponsavel != semNinguem {
+				t.Errorf("%s %s: sem responsável = %d, quero %d", onde, entrada, v.SemResponsavel, semNinguem)
+			}
 			veio := []int{}
 			for _, p := range v.Prazos {
 				veio = append(veio, p.FaltamDias)
