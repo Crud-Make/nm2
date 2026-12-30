@@ -93,13 +93,19 @@ func (n *Interno) atenderLivre(p db.PedidosAgenteInterno, quem sessao.Identidade
 	return func(ctx context.Context, c ia.Chamada) (r ia.Resultado) {
 		switch {
 		case lembrar != nil && c.Nome == ensino.Lembrar.Nome:
-			return lembrar(ctx, c)
+			r = lembrar(ctx, c)
+			if pt := equipe.DoPortao(ctx); pt != nil && pt.Lembrou {
+				*cartao = nil // a memória é a ação da resposta (spec 116, item 20)
+			}
+			return r
 		case lembrar == nil || n.ensinar == nil || c.Nome != ensino.ProporConhecimento.Nome:
 			return equipe.Recusar(ctx, equipe.Desconhecida, p.TenantID, "Ferramenta desconhecida.")
 		case *cartao != nil:
 			return equipe.Recusar(ctx, c.Nome, p.TenantID, "Já montei um cartão nesta resposta; um por vez.")
 		}
-		*cartao, r = ensino.ProporAprendizado(ctx, n.ensinar, quem, c)
+		if *cartao, r = ensino.ProporAprendizado(ctx, n.ensinar, quem, c); *cartao != nil {
+			equipe.Propor(ctx, *cartao)
+		}
 		return r
 	}
 }

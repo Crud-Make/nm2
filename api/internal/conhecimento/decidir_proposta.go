@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"slices"
+	"strings"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -37,8 +38,7 @@ func (s *Servico) AprovarProposta(ctx context.Context, quem sessao.Identidade, i
 	if err != nil {
 		return err
 	}
-	d.Pergunta = cmp.Or(limparPergunta(d.Pergunta), antes.Pergunta)
-	d.Resposta = cmp.Or(limparResposta(d.Resposta), respostaAtual(antes))
+	d.Pergunta, d.Resposta = limparPar(cmp.Or(strings.TrimSpace(d.Pergunta), antes.Pergunta), cmp.Or(strings.TrimSpace(d.Resposta), respostaAtual(antes)))
 	if cita, err := s.CitaCaso(ctx, quem.TenantID, d.Pergunta, d.Resposta); err != nil {
 		return err
 	} else if cita {

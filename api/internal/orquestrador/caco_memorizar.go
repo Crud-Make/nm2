@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"slices"
 	"strings"
 	"time"
 
@@ -16,7 +15,7 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/agente"
 	"github.com/Crud-Make/nm2/api/internal/agente/equipe"
 	"github.com/Crud-Make/nm2/api/internal/chat"
-	"github.com/Crud-Make/nm2/api/internal/conhecimento/segredo"
+	"github.com/Crud-Make/nm2/api/internal/controladoria"
 	"github.com/Crud-Make/nm2/api/internal/orquestrador/internal/db"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/eventos"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/fala"
@@ -217,6 +216,12 @@ func (n *Memorias) gravarDasFalas(ctx context.Context, quem sessao.Identidade, c
 	if ops, err = n.conferirOperacoes(ctx, quem, conversa, ate, cliente, lembradas, ops); err != nil {
 		return nil, err
 	}
+	var travados []pgtype.UUID
+	if !quem.Papel.Alcanca(sessao.Admin) {
+		if travados, err = controladoria.ClientesTravados(ctx, n.pool, quem.TenantID); err != nil {
+			return nil, err
+		}
+	}
 	guardadas := make([]equipe.MemoriaGuardada, 0, len(ops))
 	err = eventos.EmTransacao(ctx, n.pool, func(tx pgx.Tx) error {
 		for _, o := range ops {
@@ -227,14 +232,7 @@ func (n *Memorias) gravarDasFalas(ctx context.Context, quem sessao.Identidade, c
 			if err := aplicarCom(ctx, db.New(tx), quem.TenantID, quem.UsuarioID, ate, o); err != nil {
 				return err
 			}
-			g := equipe.MemoriaGuardada{Texto: o.Texto, De: donoDaOperacao(o, lembradas)}
-			if strings.Contains(o.Texto, segredo.Marca) {
-				g.De += avisoDaSenha
-			}
-			if i := slices.IndexFunc(lembradas, func(m memoriaLida) bool { return m.ID == o.ID }); g.Texto == "" && i >= 0 {
-				g.Texto = lembradas[i].Texto // esquecer só traz o id
-			}
-			guardadas = append(guardadas, g)
+			guardadas = append(guardadas, dizerGuardada(o, lembradas, travados))
 		}
 		return nil
 	})
@@ -242,25 +240,4 @@ func (n *Memorias) gravarDasFalas(ctx context.Context, quem sessao.Identidade, c
 		return nil, fmt.Errorf("gravar o que a pessoa pediu para lembrar: %w", err)
 	}
 	return guardadas, nil
-}
-
-// donoSemCliente vai ao modelo no lugar do dono: ele diria que guardou para o cliente (spec 116, item 8).
-const donoSemCliente = "pessoa, porque não deu para saber de que cliente ela fala: diga isso, pergunte o nome completo dele e não diga que guardou para o cliente"
-
-// avisoDaSenha acompanha o dono quando a pessoa disse uma senha (spec 116, item 18).
-const avisoDaSenha = "; a senha dita não foi guardada: diga que senha não fica na sua memória"
-
-// donoDaOperacao é de quem a memória ficou depois de conferida, para a resposta dizer quem a recebe.
-func donoDaOperacao(o operacaoDeMemoria, lembradas []memoriaLida) string {
-	switch {
-	case o.Acao == "esquecer":
-		return "esquecida"
-	case o.semCliente:
-		return donoSemCliente
-	case o.clienteID.Valid:
-		return "cliente"
-	case o.Escritorio || slices.ContainsFunc(lembradas, func(m memoriaLida) bool { return m.ID == o.ID && m.DoEscritorio }):
-		return "escritório"
-	}
-	return "pessoa"
 }

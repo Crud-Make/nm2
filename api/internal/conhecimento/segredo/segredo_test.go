@@ -120,6 +120,27 @@ func TestTrocarSoltos(t *testing.T) {
 	}
 }
 
+// Quem responde "qual a senha?" escreve só ela, ou "é X"; a mesma palavra respondendo a outra pergunta fica.
+func TestTrocarResposta(t *testing.T) {
+	const senha = "abacate-123"
+	for _, resposta := range []string{"X", "É X", "agora é X", "É X, tudo minúsculo", "Resposta: É X"} {
+		dita := strings.Replace(resposta, "X", senha, 1)
+		for _, pergunta := range []string{"Qual a senha do portal?", "qual a senha\ndo portal:", "Senha do INSS da Maria"} {
+			if got := TrocarResposta(pergunta, dita); got != strings.Replace(resposta, "X", Marca, 1) {
+				t.Errorf("%q / %q = %q", pergunta, dita, got)
+			}
+		}
+		if got := TrocarResposta("Qual o apelido da pasta?", dita); got != dita {
+			t.Errorf("sem falar de senha: %q = %q", dita, got)
+		}
+	}
+	for _, resposta := range []string{"É segunda-feira, às 14h", "É com o Pedro, ramal 2030", "Foi 15/12, sem resposta", "É nível-prata", ""} {
+		if got := TrocarResposta("Quem tem a senha do portal?", resposta); got != resposta {
+			t.Errorf("não é senha: %q = %q", resposta, got)
+		}
+	}
+}
+
 func TestDizQueFalta(t *testing.T) {
 	for valor, quer := range map[string]bool{"Sim": true, "não": true, "Pendente desde maio": true, "ok.": true, " ": true,
 		"ficticia2030": false, "Girassol": false, "1234": false} {

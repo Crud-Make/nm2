@@ -69,11 +69,13 @@
     código, não o modelo. O fato sobre o cliente continua do cliente (item 8).
 17. **Dado** o que a pessoa mandou lembrar e ficou na memória de um cliente, **quando** ela pergunta em conversa nova o que pediu para lembrar, **então** o
     Caco traz isso também, com o nome do cliente. A memória que é do cliente da conversa continua vindo primeiro.
-18. **Dada** uma senha dita no pedido de lembrar, no resumo da ligação, na avaliação ou na edição pela tela, **então** ela não é gravada: fica a marca no
-    lugar, e o Caco diz que não guarda senha. A que já estava gravada sai com a marca em toda leitura.
+18. **Dada** uma senha dita no pedido de lembrar, no resumo da ligação, na avaliação, no que se ensina ao Caco ou na edição pela tela, **então** ela não é
+    gravada: fica a marca no lugar, e o Caco diz que não guarda senha. Vale também quando a pessoa só responde ("qual a senha do portal?", "é X"). A que
+    já estava gravada sai com a marca em toda leitura.
 19. **Dada** a memória de um cliente com processamento travado, **então** só a direção a recebe no chat, na voz e na tela "O que o Caco lembra", e só ela a
-    edita ou apaga.
-20. **Dado** "lembra que essa semana…", **então** vai para a memória e não sai cartão de ajuste do manual, também quando a pergunta caiu no ensino.
+    edita ou apaga. Quem não é da direção e manda lembrar algo dele ouve que só ela vai receber.
+20. **Dado** "lembra que essa semana…", **então** vai para a memória e não sai cartão de ajuste do manual nem de ensinar, montado antes ou depois, também
+    quando a pergunta caiu no ensino ou na conversa livre.
 
 **Operação**
 

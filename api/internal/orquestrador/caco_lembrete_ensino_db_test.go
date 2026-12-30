@@ -21,26 +21,30 @@ func (manualVazio) SalvarIdentidade(context.Context, pgtype.UUID, pgtype.UUID, s
 	return agente.Identidade{}, nil
 }
 
-// Spec 116, item 20: na pergunta que caiu no ensino, gravada a memória não sai cartão nenhum, venha ele antes ou depois; se a memória
-// não gravou, ou se a pessoa só ensinou, o cartão sai como sempre.
+// Spec 116, item 20: na pergunta que caiu no ensino ou na conversa livre, gravada a memória não sai cartão nenhum, venha ele antes ou
+// depois; se a memória não gravou, ou se a pessoa só ensinou, o cartão sai como sempre.
 func TestLembrete_NoEnsinoNaoViraCartao(t *testing.T) {
 	ajuste := chama(ensino.ProporAjuste.Nome, `{"resumo":"Sala dos fundos","acrescentar":"Atende na sala dos fundos."}`)
 	saber, lembrar, leu := chama(ensino.ProporConhecimento.Nome, ensinamento), pedeParaLembrar("x", ""), leuDasFalas("lembrar", passageiro, "")
 	for nome, c := range map[string]struct {
+		dominio           string
 		passos            []iateste.Passo
 		cartoes, memorias int
 	}{
-		"ajuste antes":            {[]iateste.Passo{iateste.Chamadas(ajuste, lembrar), leu}, 0, 1},
-		"ajuste depois":           {[]iateste.Passo{iateste.Chamadas(lembrar), leu, iateste.Chamadas(ajuste)}, 0, 1},
-		"ensinamento antes":       {[]iateste.Passo{iateste.Chamadas(saber, lembrar), leu}, 0, 1},
-		"ensinamento depois":      {[]iateste.Passo{iateste.Chamadas(lembrar), leu, iateste.Chamadas(saber)}, 0, 1},
-		"ajuste, nada a lembrar":  {[]iateste.Passo{iateste.Chamadas(ajuste, lembrar), leuDasFalas("lembrar", " ", "")}, 1, 0},
-		"ensina, nada a lembrar":  {[]iateste.Passo{iateste.Chamadas(saber, lembrar), leuDasFalas("lembrar", " ", "")}, 1, 0},
-		"só o ajuste, sem pedido": {[]iateste.Passo{iateste.Chamadas(ajuste)}, 1, 0},
+		"ajuste antes":                  {dominioEnsino, []iateste.Passo{iateste.Chamadas(ajuste, lembrar), leu}, 0, 1},
+		"ajuste depois":                 {dominioEnsino, []iateste.Passo{iateste.Chamadas(lembrar), leu, iateste.Chamadas(ajuste)}, 0, 1},
+		"ensinamento antes":             {dominioEnsino, []iateste.Passo{iateste.Chamadas(saber, lembrar), leu}, 0, 1},
+		"ensinamento depois":            {dominioEnsino, []iateste.Passo{iateste.Chamadas(lembrar), leu, iateste.Chamadas(saber)}, 0, 1},
+		"ajuste, nada a lembrar":        {dominioEnsino, []iateste.Passo{iateste.Chamadas(ajuste, lembrar), leuDasFalas("lembrar", " ", "")}, 1, 0},
+		"ensina, nada a lembrar":        {dominioEnsino, []iateste.Passo{iateste.Chamadas(saber, lembrar), leuDasFalas("lembrar", " ", "")}, 1, 0},
+		"só o ajuste, sem pedido":       {dominioEnsino, []iateste.Passo{iateste.Chamadas(ajuste)}, 1, 0},
+		"livre, ensinamento antes":      {dominioNenhum, []iateste.Passo{iateste.Chamadas(saber, lembrar), leu}, 0, 1},
+		"livre, ensinamento depois":     {dominioNenhum, []iateste.Passo{iateste.Chamadas(lembrar), leu, iateste.Chamadas(saber)}, 0, 1},
+		"livre, ensina, nada a lembrar": {dominioNenhum, []iateste.Passo{iateste.Chamadas(saber, lembrar), leuDasFalas("lembrar", " ", "")}, 1, 0},
 	} {
 		s := novaMemoriaPrivada(t)
 		s.promover(t) // só a direção ajusta o manual
-		s.modelo = iateste.Novo(append(append([]iateste.Passo{classificou(dominioEnsino, 0.9)}, c.passos...), iateste.Texto("ok"))...)
+		s.modelo = iateste.Novo(append(append([]iateste.Passo{classificou(c.dominio, 0.9)}, c.passos...), iateste.Texto("ok"))...)
 		s.n.modelo = s.modelo
 		s.comEnsino(t)
 		s.n.agentes.Ensino = ensino.New(manualVazio{}, s.modelo).ComBase(s.n.ensinar)

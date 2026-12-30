@@ -6,6 +6,8 @@ import (
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/Crud-Make/nm2/api/internal/agente/ensino"
 )
 
 // Spec 116, item 19: a memória do cliente com processamento travado só a direção recebe, nas quatro leituras, e só ela muda.
@@ -35,5 +37,21 @@ func TestMemoriaTravada_SoADirecao(t *testing.T) {
 			t.Errorf("%s: esquecer = %d %s", nome, st, corpo)
 		}
 		s.scan(t, `UPDATE caco_memorias SET esquecida_em = NULL WHERE id = $1 RETURNING id`, &id, id) // o próximo ainda a encontra
+	}
+}
+
+// Quem não é da direção ouve que não recebe de volta o que mandou lembrar do cliente travado.
+func TestMemoriaTravada_AvisaQuemNaoRecebe(t *testing.T) {
+	for _, c := range []struct{ travado, direcao, avisa bool }{{true, false, true}, {true, true, false}, {false, false, false}} {
+		s := novaMemoriaPrivada(t)
+		s.scan(t, `UPDATE clientes SET processamento_autorizado = $2 WHERE id = $1 RETURNING id`, new(pgtype.UUID), s.cliente(t, s.e.tenant, "Maria Souza"), !c.travado)
+		if c.direcao {
+			s.promover(t)
+		}
+		s.respostaDoCaco(t, s.e, []string{ensino.Lembrar.Nome}) // a conversa não leu dado restrito
+		r := s.pedirDizendo(t, dominioNenhum, "lembra que a Maria Souza prefere falar de manhã", lembrando("Maria Souza prefere falar de manhã", doCliente)...)
+		if r.Erro || !strings.Contains(r.Conteudo, `"cliente`) || strings.Contains(r.Conteudo, avisoDoTravado) != c.avisa {
+			t.Errorf("%+v: a ferramenta devolveu %+v", c, r)
+		}
 	}
 }

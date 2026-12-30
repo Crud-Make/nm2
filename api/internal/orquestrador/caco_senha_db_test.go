@@ -6,6 +6,8 @@ import (
 
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/Crud-Make/nm2/api/internal/chat"
+	"github.com/Crud-Make/nm2/api/internal/conhecimento"
 	"github.com/Crud-Make/nm2/api/internal/conhecimento/segredo"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/eventos"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/ia/iateste"
@@ -73,8 +75,19 @@ func (s *memoriaPrivada) corrigir(t *testing.T, pergunta, motivo, certa string) 
 	t.Helper()
 	s.trocarPergunta(t, s.e, pergunta)
 	msg := s.respostaDoCaco(t, s.e, []string{})
-	if _, err := s.avaliacao(nil).AvaliarResposta(t.Context(), quem(s.e.tenant, s.e.usuario), msg, -1, motivo, certa); err != nil {
+	base, err := conhecimento.New(s.pool, nil, t.TempDir())
+	if err != nil {
 		t.Fatal(err)
+	}
+	base.LigarNomes(chat.Nomes(pessoasDoTeste(s.pool).Donos.Nomes))
+	av, err := NovaAvaliacao(s.pool, base.EnsinarNa).AvaliarResposta(t.Context(), quem(s.e.tenant, s.e.usuario), msg, -1, motivo, certa)
+	if err != nil || strings.Contains(av.Motivo+av.RespostaCerta, senhaDoTeste) {
+		t.Fatalf("a tela recebeu %+v, %v", av, err)
+	}
+	if n := s.contar(t, `SELECT (SELECT count(*) FROM caco_avaliacoes WHERE tenant_id = $1 AND strpos(motivo, $2) > 0)
+		+ (SELECT count(*) FROM conhecimentos_propostos WHERE tenant_id = $1 AND strpos(concat(pergunta, resposta_dada, resposta_sugerida), $2) > 0)`,
+		s.e.tenant, senhaDoTeste); n != 0 {
+		t.Error("a senha ficou na nota ou no que foi à base")
 	}
 }
 

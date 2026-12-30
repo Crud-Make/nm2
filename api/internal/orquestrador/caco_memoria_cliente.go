@@ -4,9 +4,12 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"strings"
 
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/Crud-Make/nm2/api/internal/agente/equipe"
+	"github.com/Crud-Make/nm2/api/internal/conhecimento/segredo"
 	"github.com/Crud-Make/nm2/api/internal/controladoria"
 	"github.com/Crud-Make/nm2/api/internal/orquestrador/internal/db"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
@@ -79,4 +82,43 @@ func ultimaFala(conversa []ia.Mensagem) string {
 		return ""
 	}
 	return conversa[len(conversa)-1].Texto
+}
+
+// donoSemCliente vai ao modelo no lugar do dono: ele diria que guardou para o cliente (spec 116, item 8).
+const donoSemCliente = "pessoa, porque não deu para saber de que cliente ela fala: diga isso, pergunte o nome completo dele e não diga que guardou para o cliente"
+
+// avisoDaSenha acompanha o dono quando a pessoa disse uma senha (spec 116, item 18).
+const avisoDaSenha = "; a senha dita não foi guardada: diga que senha não fica na sua memória"
+
+// avisoDoTravado acompanha o dono quando a memória é de cliente travado e quem pediu não a recebe de volta (spec 116, item 19).
+const avisoDoTravado = ", mas ele está com o processamento travado e só a direção recebe a memória dele: diga isso"
+
+// dizerGuardada é o que a resposta diz da memória gravada: o texto, de quem ficou e o que a pessoa precisa saber.
+func dizerGuardada(o operacaoDeMemoria, lembradas []memoriaLida, travados []pgtype.UUID) equipe.MemoriaGuardada {
+	g := equipe.MemoriaGuardada{Texto: o.Texto, De: donoDaOperacao(o, lembradas)}
+	if slices.Contains(travados, o.clienteID) {
+		g.De += avisoDoTravado
+	}
+	if strings.Contains(o.Texto, segredo.Marca) {
+		g.De += avisoDaSenha
+	}
+	if i := slices.IndexFunc(lembradas, func(m memoriaLida) bool { return m.ID == o.ID }); g.Texto == "" && i >= 0 {
+		g.Texto = lembradas[i].Texto // esquecer só traz o id
+	}
+	return g
+}
+
+// donoDaOperacao é de quem a memória ficou depois de conferida, para a resposta dizer quem a recebe.
+func donoDaOperacao(o operacaoDeMemoria, lembradas []memoriaLida) string {
+	switch {
+	case o.Acao == "esquecer":
+		return "esquecida"
+	case o.semCliente:
+		return donoSemCliente
+	case o.clienteID.Valid:
+		return "cliente"
+	case o.Escritorio || slices.ContainsFunc(lembradas, func(m memoriaLida) bool { return m.ID == o.ID && m.DoEscritorio }):
+		return "escritório"
+	}
+	return "pessoa"
 }

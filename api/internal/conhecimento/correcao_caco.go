@@ -12,6 +12,7 @@ import (
 	"golang.org/x/text/unicode/norm"
 
 	"github.com/Crud-Make/nm2/api/internal/conhecimento/internal/db"
+	"github.com/Crud-Make/nm2/api/internal/conhecimento/segredo"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 )
 
@@ -41,7 +42,7 @@ func (s *Servico) EnsinarNa(ctx context.Context, tx pgx.Tx, quem sessao.Identida
 	if !quem.Papel.Alcanca(sessao.Admin) {
 		return proporNa(ctx, s, tx, quem, g)
 	}
-	g.Pergunta, g.Resposta = limparPergunta(g.Pergunta), limparResposta(g.Resposta)
+	g.Pergunta, g.Resposta = limparPar(g.Pergunta, g.Resposta)
 	var anotada db.ConhecimentosProposto
 	mudar := func(tx pgx.Tx) (tiradas []string, err error) {
 		anotada, tiradas, err = anotarNa(ctx, tx, quem, g)
@@ -206,9 +207,12 @@ func remontarFAQ(ctx context.Context, tx pgx.Tx, enfileirar enfileirador, tenant
 // neutralizar tira o "##" de linha que pareça marcador da FAQ, para o texto da pessoa não injetar pares falsos.
 func neutralizar(t string) string { return marcadorFAQ.ReplaceAllString(t, "$1: ") }
 
-func limparPergunta(t string) string { return strings.Join(strings.Fields(neutralizar(t)), " ") } // o marcador é por linha
-
-func limparResposta(t string) string { return strings.TrimSpace(neutralizar(t)) }
+// limparPar deixa o par pronto para a FAQ, sem marcador falso e sem senha (spec 116, item 18); a pergunta fica numa linha só, que
+// o marcador é por linha.
+func limparPar(pergunta, resposta string) (string, string) {
+	pergunta, resposta = strings.Join(strings.Fields(neutralizar(pergunta)), " "), strings.TrimSpace(neutralizar(resposta))
+	return segredo.Trocar(pergunta), segredo.TrocarResposta(pergunta, resposta)
+}
 
 // chaveDoTexto é igual para textos que só diferem em acento, caixa, espaço e pontuação.
 func chaveDoTexto(t string) string {

@@ -63,6 +63,14 @@ func Trocar(texto string) string {
 	return limpo
 }
 
+// TrocarResposta é o Trocar do texto que responde a uma pergunta: quem responde "qual a senha?" costuma escrever só ela, e é a
+// pergunta, na linha de cima, que diz o que aquilo é.
+func TrocarResposta(pergunta, resposta string) string {
+	feita := strings.TrimRight(strings.Join(strings.Fields(pergunta), " "), " ?:=.-") + "?"
+	_, limpa, _ := strings.Cut(Trocar(feita+"\n"+resposta), "\n")
+	return limpa
+}
+
 func tem(minusculas string, pistas []string) bool {
 	return slices.ContainsFunc(pistas, func(p string) bool { return strings.Contains(minusculas, p) })
 }

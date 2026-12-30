@@ -5,7 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"strings"
+	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -66,6 +66,7 @@ func (a *Avaliacao) AvaliarResposta(ctx context.Context, quem sessao.Identidade,
 		if err != nil {
 			return fmt.Errorf("resposta do Caco para avaliar: %w", err)
 		}
+		motivo, certa = semSenhaDita(m.Pergunta, motivo, certa)
 		if dono, err = donoDaCorrecao(ctx, tx, quem, mensagem, m, motivo, certa); err != nil {
 			return err
 		}
@@ -171,18 +172,19 @@ func lembrarAvaliacao(ctx context.Context, q *db.Queries, tenant, mensagem pgtyp
 	return nil
 }
 
-// semSenhaDita tira a senha do que se disse sobre a pergunta: quem responde "qual a senha?" costuma escrever só ela, e é a pergunta
-// na linha de cima que diz o que aquilo é.
-func semSenhaDita(pergunta, texto string) string {
-	_, limpo, _ := strings.Cut(segredo.Trocar(strings.Join(strings.Fields(pergunta), " ")+"\n"+texto), "\n")
-	return limpo
+// semSenhaDita tira a senha do que a pessoa escreveu no 👎, para tudo o que segue: a nota, a memória e a base (spec 116, item 18).
+func semSenhaDita(pergunta, motivo, certa string) (semMotivo, semCerta string) {
+	motivo = segredo.TrocarResposta(pergunta, motivo)
+	if utf8.RuneCountInString(motivo) > motivoMaxAvaliacao { // a marca pode ser maior que a senha
+		motivo = cortar(motivo, motivoMaxAvaliacao-1)
+	}
+	return motivo, segredo.TrocarResposta(pergunta, certa)
 }
 
 // aprendizado monta a memória da avaliação, sem senha (spec 116, item 18); tipo vazio = nada a lembrar. Cabe nos 500 caracteres da
 // memória. A senha sai antes dos cortes, que a deixariam pela metade.
 func aprendizado(nota int16, motivo, certa, pergunta, resposta string, usouFerramenta bool) (tipo, texto string) {
-	motivo, certa, resposta = semSenhaDita(pergunta, motivo), semSenhaDita(pergunta, certa), semSenhaDita(pergunta, resposta)
-	pergunta = segredo.Trocar(pergunta)
+	resposta, pergunta = segredo.TrocarResposta(pergunta, resposta), segredo.Trocar(pergunta)
 	switch {
 	case nota < 0 && certa != "":
 		return "correcao", cortar(fmt.Sprintf("Errei ao responder %q%s. %sResposta certa: %s",
