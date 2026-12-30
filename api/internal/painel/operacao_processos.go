@@ -62,11 +62,34 @@ func (l *leituraDaOperacao) lerPrazosEAudiencias(ctx context.Context, diasPrazo,
 		p.audiencias, err = audiencia.AgendadasEntre(ctx, l.Banco, t, l.hoje, l.hoje.AddDate(0, 0, diasAudiencia+1))
 		return err
 	})
+	p.donos = l.lerDonos(ctx)
+	return p
+}
+
+func (l *leituraDaOperacao) lerDonos(ctx context.Context) (donos map[pgtype.UUID][]pgtype.UUID) {
 	l.semDonos = !l.tentar(ctx, leituraResponsaveis, func(ctx context.Context) (err error) {
-		p.donos, err = processo.Responsaveis(ctx, l.Banco, t)
+		donos, err = processo.Responsaveis(ctx, l.Banco, l.quem.TenantID)
 		return err
 	})
-	return p
+	return donos
+}
+
+// verAudiencias lê as próximas como o filtro da tela: agendada e de agora em diante (spec 115, item 14).
+func (l *leituraDaOperacao) verAudiencias(ctx context.Context) {
+	l.out.Vazio = "Nenhuma audiência agendada de agora em diante."
+	var itens []ItemOperacao
+	donos := l.lerDonos(ctx)
+	l.tentar(ctx, leituraAudiencias, func(ctx context.Context) error {
+		as, err := audiencia.AgendadasEntre(ctx, l.Banco, l.quem.TenantID, l.agora, l.agora.AddDate(100, 0, 0)) // sem limite na prática
+		for _, a := range as {
+			it := itemDaAudiencia(a, donos)
+			it.tipos = nil
+			itens = append(itens, it)
+		}
+		return err
+	})
+	l.juntar("próximas audiências", "audiência agendada de agora em diante, sem limite de dias, da mais próxima para a mais distante",
+		itens, maxItensOperacao, leituraAudiencias, leituraResponsaveis)
 }
 
 func (l *leituraDaOperacao) lerAtivos(ctx context.Context) (ps []processo.Processo) {
