@@ -2,6 +2,7 @@ package leis
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"log/slog"
@@ -55,6 +56,27 @@ func TestTrechosLeArtigoCitado(t *testing.T) {
 	}
 	if len(chamadas) != 1 || chamadas[0] != "ler_artigo:CLT:482" {
 		t.Fatalf("chamadas = %v", chamadas)
+	}
+}
+
+// Spec 092, regra 4: a lei lida para a busca do acervo fica registrada no nome da ferramenta; a que outra área encerrou não é erro.
+func TestTrechos_ConsultaFicaRegistrada(t *testing.T) {
+	encerrado, encerrar := context.WithCancel(t.Context())
+	encerrar()
+	for _, c := range []struct {
+		ctx                             context.Context
+		pergunta, ferramenta, resultado string
+	}{
+		{t.Context(), "o que diz o art. 482 da CLT?", lerArtigo.Nome, equipe.ResultadoOk},
+		{t.Context(), "o que a CLT diz de férias?", buscarLei.Nome, equipe.ResultadoOk},
+		{encerrado, "o que diz o art. 482 da CLT?", lerArtigo.Nome, equipe.ResultadoOk},
+	} {
+		var regs []equipe.Registro
+		ctx := equipe.ComRegistro(c.ctx, func(_ context.Context, r equipe.Registro) { regs = append(regs, r) })
+		_, _ = Trechos(ctx, queEntende(t, new([]string), "CLT"), c.pergunta)
+		if len(regs) != 1 || regs[0].Ferramenta != c.ferramenta || regs[0].Resultado != c.resultado {
+			t.Errorf("%q: registro = %+v, quer %s %s", c.pergunta, regs, c.ferramenta, c.resultado)
+		}
 	}
 }
 

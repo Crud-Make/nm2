@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Crud-Make/nm2/api/internal/agente/equipe"
 	mcpleis "github.com/Crud-Make/nm2/api/internal/plataforma/leis"
 )
 
@@ -32,8 +33,13 @@ func TestTextoDaLei(t *testing.T) {
 	if got, _ = textoDaLei(ctx, leisFalsas{err: mcpleis.ErrFerramenta, pediu: &pediu}, "x", "", ""); got != leiNaoAchada {
 		t.Errorf("não achou = %q", got)
 	}
+	var regs []equipe.Registro
+	ctx = equipe.ComRegistro(ctx, func(_ context.Context, r equipe.Registro) { regs = append(regs, r) })
 	if got, _ = textoDaLei(ctx, leisFalsas{err: errors.New("timeout"), pediu: &pediu}, "x", "", ""); !strings.Contains(got, "não respondeu") {
 		t.Errorf("fora do ar = %q", got)
+	}
+	if len(regs) != 1 || regs[0].Ferramenta != "buscar_lei" || regs[0].Resultado != equipe.ResultadoErro {
+		t.Errorf("a falha ficou registrada como %+v, quer erro", regs)
 	}
 }
 

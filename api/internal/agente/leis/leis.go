@@ -127,7 +127,8 @@ var (
 	reNormaRecusada = regexp.MustCompile(`Não entendi a referência|Nenhuma norma encontrada para`)
 )
 
-// Trechos busca no leis-mcp o que a pergunta cita: o artigo da norma, ou a norma; nada se não reconhece a norma.
+// Trechos busca no leis-mcp o que a pergunta cita: o artigo da norma, ou a norma; nada se não reconhece a norma. A consulta
+// fica registrada como a da ferramenta.
 func Trechos(ctx context.Context, cli *mcp.Cliente, pergunta string) ([]string, error) {
 	if cli == nil || !CitaLei.MatchString(pergunta) {
 		return nil, nil
@@ -136,14 +137,15 @@ func Trechos(ctx context.Context, cli *mcp.Cliente, pergunta string) ([]string, 
 	if norma == "" {
 		return nil, nil
 	}
-	var (
-		texto string
-		err   error
-	)
+	nome, args := buscarLei.Nome, map[string]any{"referencia": norma, "limite": 3}
 	if m := reArt.FindStringSubmatch(pergunta); m != nil {
-		texto, err = cli.Chamar(ctx, "ler_artigo", map[string]any{"norma": norma, "artigo": m[1]})
+		nome, args = lerArtigo.Nome, map[string]any{"norma": norma, "artigo": m[1]}
+	}
+	texto, err := cli.Chamar(ctx, noServidor[nome], args)
+	if errors.Is(context.Cause(ctx), context.Canceled) { // a resposta de outra área encerrou a busca: não é erro
+		equipe.Registrar(ctx, nome, []string{}, nil)
 	} else {
-		texto, err = cli.Chamar(ctx, "buscar_norma", map[string]any{"referencia": norma, "limite": 3})
+		equipe.Registrar(ctx, nome, texto, err)
 	}
 	if err != nil || strings.TrimSpace(texto) == "" {
 		return nil, err
