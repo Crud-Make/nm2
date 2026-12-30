@@ -121,7 +121,7 @@ func paradas(ts []tarefa.Aberta, agora time.Time) []ItemOperacao {
 
 func itemDaTarefa(t tarefa.Aberta, agora time.Time, tipo string) ItemOperacao {
 	it := ItemOperacao{Nome: t.Descricao, Cliente: t.ClienteNome, Motivos: []string{tipo}, tipos: []string{tipo},
-		Link: "/tarefas?aberto=" + t.ID.String(), donos: t.Responsaveis}
+		Link: "/tarefas?aberto=" + t.ID.String(), donos: t.Responsaveis, cliente: t.ClienteID}
 	if t.Prazo != nil {
 		it.ordem, it.Quando = *t.Prazo, t.Prazo.In(fusoSP).Format(formatoHora)
 		if t.Prazo.Before(agora) {

@@ -30,7 +30,10 @@ func filtrarPeloTermo(l *leituraDaOperacao, p PedidoDaOperacao) error {
 	if termo == "" || p.Assunto == OperacaoResponsavel {
 		return nil
 	}
-	if l.termo = palavrasDoTermo(processo.FormatarCNJ(termo)); len(l.termo) == 0 {
+	if strings.Trim(termo, "0123456789") == "" { // FormatarCNJ parte qualquer texto de 20 letras, e o nome não seria achado
+		termo = processo.FormatarCNJ(termo)
+	}
+	if l.termo = palavrasDoTermo(termo); len(l.termo) == 0 {
 		return semTermo
 	}
 	return nil
@@ -163,7 +166,7 @@ func (l *leituraDaOperacao) pastasCom(ctx context.Context, ps []string) (itens [
 	for _, c := range pg.Itens {
 		if casa(ps, c.Nome) {
 			itens = append(itens, ItemOperacao{Nome: "Pasta de " + c.Nome, Motivos: []string{"responde pela pasta"},
-				Link: "/controladoria/" + c.ID, donos: donosDaPasta(c)})
+				Link: "/controladoria/" + c.ID, donos: donosDaPasta(c), cliente: idDe(c.ID)})
 		}
 	}
 	return itens, err
