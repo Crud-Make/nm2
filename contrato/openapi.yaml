@@ -2193,14 +2193,12 @@ components:
         docsSemPasta:
           type: array
           maxItems: 500
-          description: "páginas de Doc guardadas que não estão na pasta de cliente nenhum, e o Doc solto no workspace, que não é lido (spec 102, cenário 18)"
+          description: "Docs guardados que não estão na pasta de cliente nenhum, com o link do ClickUp (spec 102, cenário 18)"
           items:
             type: object
-            required: [url]
+            required: [nome, url]
             properties:
-              id: { type: string, format: uuid, description: "abre em /v1/clicknm/importacoes/docs/{id}/arquivo; ausente no que não foi guardado" }
-              nome: { type: string, description: "ausente no que não foi guardado" }
-              motivo: { type: string }
+              nome: { type: string }
               url: { type: string, format: uri, description: "o Doc no ClickUp" }
         semCliente:
           type: array
@@ -2276,13 +2274,13 @@ components:
         cobertura:
           type: array
           maxItems: 30
-          description: "só no detalhe da concluída: por tipo do mapa, somando todas as rodadas, quantos estão no NM e quantos ficaram de fora (spec 102, cenário 19)"
+          description: "só no detalhe da concluída: por tipo do mapa, quantos já vieram do ClickUp, somando todas as rodadas, e quantos ficaram de fora na última (spec 102, cenário 19)"
           items:
             type: object
-            required: [tipo, noNm, fora]
+            required: [tipo, trazidos, fora]
             properties:
               tipo: { type: string }
-              noNm: { type: integer, minimum: 0 }
+              trazidos: { type: integer, minimum: 0 }
               fora: { type: integer, minimum: 0, description: "bloqueados, pendentes e não importados" }
         criadaEm: { type: string, format: date-time }
         iniciadaEm: { type: string, format: date-time }
@@ -23118,30 +23116,6 @@ paths:
         "200":
           description: "Bloqueados e pendentes; total conta todos"
           content: { application/json: { schema: { type: object, required: [itens, total], properties: { total: { type: integer, minimum: 0 }, itens: { type: array, maxItems: 500, items: { $ref: "#/components/schemas/BloqueioImportacao" } } } } } }
-        "401": { $ref: "#/components/responses/Problema" }
-        "403": { $ref: "#/components/responses/Problema" }
-        "404": { $ref: "#/components/responses/Problema" }
-        "429": { $ref: "#/components/responses/MuitasTentativas" }
-  /v1/clicknm/importacoes/docs/{id}/arquivo:
-    parameters:
-      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
-    get:
-      operationId: abrirDocImportado
-      summary: "A página de Doc do ClickUp guardada pela importação, em markdown, com nosniff e como download (spec 102, cenário 18)"
-      security: [{ sessao: [] }]
-      x-auth: sessao
-      x-papel: gestor
-      x-tenant: sessao
-      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
-      x-externos: []
-      x-agente: nao
-      x-agente-motivo: "o agente nunca importa (spec 055, Agente integrado)"
-      responses:
-        "200":
-          description: O texto da página
-          content:
-            application/octet-stream:
-              schema: { type: string, format: binary }
         "401": { $ref: "#/components/responses/Problema" }
         "403": { $ref: "#/components/responses/Problema" }
         "404": { $ref: "#/components/responses/Problema" }
