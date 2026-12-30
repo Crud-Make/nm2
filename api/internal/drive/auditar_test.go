@@ -125,3 +125,38 @@ func conferirPermitidas(t *testing.T, m *Modulo, tenant, outro pgtype.UUID) {
 		t.Fatalf("pastas de outro tenant: %+v %v", p, err)
 	}
 }
+
+// Spec 089, itens 1 e 2: fonte pronta de arquivo que mudou no Drive é versão nova, a que a importação traz; os milésimos do
+// Google voltam iguais do Postgres.
+func TestCruzar_FontePronta_VersaoNovaNaoContaComoIndexada(t *testing.T) {
+	pool := testebanco.Pool(t)
+	m := New(pool, nil, nil, nil, nil)
+	tenant, admin := novoEscritorioDrive(t, pool)
+	importada, err := time.Parse(time.RFC3339, "2026-12-01T10:00:00.987Z")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{"igual", "mudou"} {
+		arquivoNaBase(t, pool, tenant, admin, id, "pronta", "", "ClickUp/"+id+".md", importada)
+	}
+	achados := []achado{{id: "igual", modificado: importada}, {id: "mudou", modificado: importada.Add(time.Millisecond)}}
+	var a Auditoria
+	if err := m.cruzar(t.Context(), tenant, achados, &a); err != nil {
+		t.Fatal(err)
+	}
+	if quer := (ContagemAuditoria{NoDrive: 2, Indexados: 1, NaoImportados: 1}); a.ContagemAuditoria != quer {
+		t.Errorf("contagem %+v, quer %+v", a.ContagemAuditoria, quer)
+	}
+	if len(a.Problemas) != 1 || a.Problemas[0].Situacao != naoImportado || a.Problemas[0].Motivo != versaoNova {
+		t.Errorf("problemas: %+v", a.Problemas)
+	}
+	regs, err := m.registros(t.Context(), tenant, achados)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, x := range achados {
+		if entra := precisa(true, regs[x.id].modificado, gdrive.Arquivo{ID: x.id, ModificadoEm: x.modificado}); entra != (x.id == "mudou") {
+			t.Errorf("%s: a importação traz = %v", x.id, entra)
+		}
+	}
+}
