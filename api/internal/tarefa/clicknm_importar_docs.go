@@ -137,13 +137,16 @@ func lerPaginasDoDoc(ctx context.Context, e *execucao, d clickup.Doc) ([]clickup
 // job cair, a página ainda conta como mudada e volta a ser mandada.
 func (e *execucao) guardarPaginas(ctx context.Context, d clickup.Doc, paginas []clickup.PaginaDoc, cliente pgtype.UUID, travado bool) error {
 	mudadas, err := e.paginasMudadas(ctx, paginas)
-	if err != nil || len(mudadas) == 0 {
+	if err != nil {
 		return err
 	}
 	if !travado {
-		if err := e.memorizarPaginas(ctx, d, mudadas, cliente); err != nil {
+		if err := e.memorizarPaginas(ctx, d, paginas, mudadas, cliente); err != nil {
 			return err
 		}
+	}
+	if len(mudadas) == 0 {
+		return nil
 	}
 	var velhas []pgtype.UUID
 	err = e.gravar(ctx, e.cursor, func(tx pgx.Tx) error {
@@ -250,13 +253,20 @@ func (e *execucao) levarAPasta(ctx context.Context, d clickup.Doc, paginas []cli
 	return nil
 }
 
-// memorizarPaginas manda as páginas à memória do Caco (do cliente ou interna), só com indexar_no_caco.
-func (e *execucao) memorizarPaginas(ctx context.Context, d clickup.Doc, mudadas []paginaMudada, cliente pgtype.UUID) error {
+// memorizarPaginas manda as páginas mudadas à memória do Caco (do cliente ou interna), só com indexar_no_caco. Sem marco (a
+// primeira rodada e o "Reler tudo") manda todas: quem liga a memória depois leva o que já veio, e a igual não duplica lá.
+func (e *execucao) memorizarPaginas(ctx context.Context, d clickup.Doc, paginas []clickup.PaginaDoc, mudadas []paginaMudada, cliente pgtype.UUID) error {
 	if !e.indexar || e.pasta == nil {
 		return nil
 	}
-	for _, m := range mudadas {
-		mem := MemoriaDaPasta{ClienteID: cliente, Nome: nomeDaPaginaDoc(d.Nome, m.pagina.Nome), Dados: []byte(m.pagina.Conteudo)}
+	if !e.marco.IsZero() {
+		paginas = nil
+		for _, m := range mudadas {
+			paginas = append(paginas, m.pagina)
+		}
+	}
+	for _, p := range paginas {
+		mem := MemoriaDaPasta{ClienteID: cliente, Nome: nomeDaPaginaDoc(d.Nome, p.Nome), Dados: []byte(p.Conteudo)}
 		if err := e.pasta.Memorizar(ctx, e.tenant, AutorPasta{UsuarioID: e.criadaPor}, mem); err != nil {
 			return fmt.Errorf("memorizar página de Doc: %w", err)
 		}

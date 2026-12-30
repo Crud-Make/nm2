@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -184,6 +185,7 @@ func TestDocGanhaClienteDepois(t *testing.T) {
 	}
 	it.executar(t, `UPDATE tarefas SET cliente_id = $2 WHERE tenant_id = $1`, it.e.cliente)
 	e = nova()
+	e.marco = time.Now() // rodada comum: o "Reler tudo" manda todas de novo à memória
 	rodarFase(t, e, faseDocs, importarDocs)
 	if v := e.relatorio.Vinculos; v.DocsNaPasta != 2 || v.DocsSemCliente != 1 || len(p.anexos[it.e.cliente]) != 2 || len(p.memorias) != 3 {
 		t.Fatalf("vínculos %+v, pasta %+v e %d memórias; quer 2 Docs na pasta, sem repetir a memória", v, p.anexos, len(p.memorias))

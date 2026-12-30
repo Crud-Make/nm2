@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
 
@@ -115,5 +116,29 @@ func TestDocDaSubtarefaDeClienteTravadoNaoVaiAMemoria(t *testing.T) {
 	rodarFase(t, nova(), faseDocs, importarDocs)
 	if len(p.memorias) != 0 {
 		t.Fatalf("memória = %q, quer nada", p.naMemoria())
+	}
+}
+
+// Quem liga a memória depois usa o "Reler tudo", que manda também a página que não mudou; a rodada comum só manda a mudada, e
+// nenhuma das duas guarda a página de novo.
+func TestRelerTudoLevaAMemoriaODocQueJaVeio(t *testing.T) {
+	it, nova, p := fasesDeDocs(t, clickupteste.Novo(t))
+	e := nova()
+	e.indexar = false
+	rodarFase(t, e, faseDocs, importarDocs)
+	midias := it.contar(t, `SELECT count(*) FROM midias WHERE tenant_id = $1`)
+	for _, c := range []struct {
+		marco    time.Time
+		memorias int
+	}{{time.Now(), 0}, {time.Time{}, 4}} {
+		e = nova()
+		e.marco = c.marco
+		rodarFase(t, e, faseDocs, importarDocs)
+		if len(p.memorias) != c.memorias {
+			t.Errorf("marco %v: %d memórias, quer %d", c.marco, len(p.memorias), c.memorias)
+		}
+	}
+	if n := it.contar(t, `SELECT count(*) FROM midias WHERE tenant_id = $1`); n != midias {
+		t.Errorf("mídias = %d, quer as mesmas %d", n, midias)
 	}
 }
