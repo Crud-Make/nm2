@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -12,6 +14,7 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/audiencia"
 	"github.com/Crud-Make/nm2/api/internal/controladoria"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/servidor"
+	"github.com/Crud-Make/nm2/api/internal/processo"
 )
 
 // pendenciaDe abre uma pendência com tantos dias.
@@ -24,7 +27,8 @@ func (m *mesaOperacao) pendenciaDe(t *testing.T, tenant, pasta pgtype.UUID, tipo
 // tela lê uma rota de outro módulo com a sessão de quem pergunta, para comparar o número.
 func (m *mesaOperacao) tela(t *testing.T, quem, caminho string, destino any) {
 	t.Helper()
-	m.h = servidor.New(m.pool, "teste", append(controladoria.RotasPasta077(m.sessoes, m.pool, nil, nil), audiencia.Rotas(m.sessoes, m.pool)...)...)
+	m.h = servidor.New(m.pool, "teste", slices.Concat(controladoria.RotasPasta077(m.sessoes, m.pool, nil, nil), audiencia.Rotas(m.sessoes, m.pool),
+		controladoria.Rotas(m.sessoes, m.pool, nomesVazios), processo.Rotas(m.sessoes, m.pool, nil, nil), RotasInformes(m.sessoes, m.pool))...)
 	rec := m.pedir(t, quem, http.MethodGet, caminho, "")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("%s: %d %s", caminho, rec.Code, rec.Body)
@@ -142,5 +146,110 @@ func TestOperacao_Audiencias(t *testing.T) {
 	}
 	if v = m.ver(t, "outro", OperacaoAudiencias, "", ""); v.Vazio == "" {
 		t.Errorf("outro escritório = %+v", v)
+	}
+}
+
+// montarCarteira deixa 12 pastas (duas sem ninguém ativo), 3 processos ativos e 4 tarefas abertas; o resto não conta.
+func montarCarteira(t *testing.T) *mesaOperacao {
+	t.Helper()
+	m := novaMesaOperacao(t)
+	ana, beto, outro := m.sessoes["ana"].UsuarioID, m.sessoes["beto"].UsuarioID, m.sessoes["outro"].TenantID
+	contato := inserir(t, m.pool, `INSERT INTO contatos (tenant_id, canal, id_externo, nome) VALUES ($1, 'whatsapp', uuidv7()::text, 'Cliente 01') RETURNING id`, m.a)
+	for i := range 10 {
+		pasta := m.pasta(t, m.a, fmt.Sprintf("Cliente %02d", i+1), ana, beto, false)
+		if i == 0 {
+			inserir(t, m.pool, `INSERT INTO clientes_contatos (tenant_id, cliente_id, contato_id) VALUES ($1, $2, $3) RETURNING cliente_id`, m.a, pasta, contato)
+			inserir(t, m.pool, `UPDATE clientes SET status = 'concluido' WHERE id = $1 RETURNING id`, pasta)
+		}
+	}
+	m.pasta(t, m.a, "Zuleica", nil, nil, false)
+	m.pasta(t, m.a, "De quem saiu", m.inativo, nil, false)
+	m.pasta(t, m.a, "Arquivada", nil, nil, true)
+	m.pasta(t, outro, "Do B", nil, nil, false)
+	m.processo(t, m.a, "11111111120268260100", contato, 1, nil)
+	m.processo(t, m.a, "22222222220268260100", contato, 1, nil)
+	m.processo(t, m.a, "33333333320268260100", nil, 1, nil)
+	for cnj, situacao := range map[string]string{"44444444420268260100": processo.Arquivado, "55555555520268260100": processo.Suspenso} {
+		inserir(t, m.pool, `UPDATE processos SET situacao = $2 WHERE id = $1 RETURNING id`, m.processo(t, m.a, cnj, nil, 1, nil), situacao)
+	}
+	m.processo(t, outro, "66666666620268260100", nil, 1, nil)
+	m.tarefaAberta(t, m.a, "Sem prazo", ana, nil, nil, "pendente")
+	m.tarefaAberta(t, m.a, "Vencida", ana, nil, m.agora.AddDate(0, 0, -2), "em_andamento")
+	m.tarefaAberta(t, m.a, "Do Beto", beto, nil, m.agora.AddDate(0, 0, 5), "pendente")
+	m.tarefaAberta(t, m.a, "De ninguém", nil, nil, nil, "pendente")
+	m.tarefaAberta(t, m.a, "Feita", ana, nil, nil, "concluida")
+	inserir(t, m.pool, `UPDATE tarefas SET arquivada_em = now() WHERE id = $1 RETURNING id`, m.tarefaAberta(t, m.a, "Guardada", nil, nil, nil, "pendente"))
+	m.tarefaAberta(t, outro, "Do B", nil, nil, nil, "pendente")
+	return m
+}
+
+// Spec 115, itens 14d e 15: os totais das telas, os sem responsável primeiro e a lista cortada sem mudar o total.
+func TestOperacao_Carteira(t *testing.T) {
+	m := montarCarteira(t)
+	v := m.ver(t, "admin", OperacaoCarteira, "", "")
+	clientes, processos, tarefas := v.parte(t, "clientes"), v.parte(t, "processos ativos"), v.parte(t, "tarefas abertas")
+	var naTela struct {
+		Total int
+		Itens []struct{ ID string }
+	}
+	if m.tela(t, "admin", "/v1/clientes?pagina=1&porPagina=5", &naTela); clientes.Total != naTela.Total || clientes.Total != 12 {
+		t.Errorf("clientes = %d, na tela %d", clientes.Total, naTela.Total)
+	}
+	if m.tela(t, "admin", "/v1/processos?situacao=ativo", &naTela); processos.Total != len(naTela.Itens) || processos.Total != 3 {
+		t.Errorf("processos = %d, na tela %d", processos.Total, len(naTela.Itens))
+	}
+	if len(clientes.Itens) != maxItensPorParte || clientes.ForaDaLista != 2 || !strings.Contains(clientes.Regra, "quantos são é o total") {
+		t.Errorf("corte = %d itens, %d fora, regra %q", len(clientes.Itens), clientes.ForaDaLista, clientes.Regra)
+	}
+	conferirNomes(t, "clientes", clientes.Itens[:3], "De quem saiu", "Zuleica", "Cliente 01")
+	conferirNomes(t, "tarefas", tarefas.Itens, "De ninguém", "Vencida", "Do Beto", "Sem prazo")
+	for _, p := range []ParteDaOperacao{clientes, processos, tarefas} {
+		sem := map[string]int{"clientes": 2, "processos ativos": 1, "tarefas abertas": 1}[p.Nome]
+		if p.motivo(motivoSemResponsavel) != sem || p.motivo("com responsável") != p.Total-sem || p.Itens[0].Motivos[0] != motivoSemResponsavel ||
+			p.Itens[0].Responsavel != ninguemDefinido || p.Itens[sem].Motivos[0] == motivoSemResponsavel {
+			t.Errorf("%s sem responsável = %+v", p.Nome, p)
+		}
+	}
+	if it := clientes.Itens[2]; !slices.Equal(it.Motivos, []string{"com responsável", "advogado Ana", "estagiário Beto", "pasta concluída"}) ||
+		it.Responsavel != "Ana, Beto" || clientes.motivo("pasta concluída") != 1 || !strings.HasPrefix(it.Link, "/controladoria/") {
+		t.Errorf("pasta com os dois = %+v", it)
+	}
+	if it := processos.Itens[1]; it.Responsavel != "Ana, Beto" || it.Cliente != "Cliente 01" {
+		t.Errorf("processo pela pasta do cliente = %+v", it)
+	}
+}
+
+// Spec 115, item 14d: com o nome, só o que está com a pessoa; as tarefas são as da tela dela, e as de colega o atendente não vê.
+func TestOperacao_CarteiraDeUmaPessoa(t *testing.T) {
+	m := montarCarteira(t)
+	conferir := func(caso string, v Operacao, clientes, processos, tarefas [2]int) {
+		t.Helper()
+		for nome, quero := range map[string][2]int{"clientes": clientes, "processos ativos": processos, "tarefas abertas": tarefas} {
+			if p := v.parte(t, nome); p.Total != quero[0] || p.SemResponsavel != quero[1] || len(p.PorPessoa) != 0 {
+				t.Errorf("%s: %s = %d e %d sem responsável, quero %v", caso, nome, p.Total, p.SemResponsavel, quero)
+			}
+		}
+	}
+	conferir("admin vê a Ana", m.ver(t, "admin", OperacaoCarteira, "Ana", ""), [2]int{10, 2}, [2]int{2, 1}, [2]int{2, 1})
+	conferir("minha, do admin", m.ver(t, "admin", OperacaoCarteira, "eu", ""), [2]int{0, 2}, [2]int{0, 1}, [2]int{0, 1})
+	minha := m.ver(t, "ana", OperacaoCarteira, "eu", "")
+	conferir("minha, da Ana", minha, [2]int{10, 2}, [2]int{2, 1}, [2]int{2, 0})
+	var tela PendenciasDaEquipe
+	m.tela(t, "ana", "/v1/painel/pendencias-equipe", &tela)
+	naTela := slices.DeleteFunc(tela.Pessoas[0].Itens, func(it ItemPendente) bool { return it.Tipo != itemTarefa })
+	if n := minha.parte(t, "tarefas abertas").Total; n != len(naTela) || minha.Visao != "só o que é de quem perguntou" {
+		t.Errorf("tarefas da Ana = %d, na tela %d, visão %q", n, len(naTela), minha.Visao)
+	}
+	todos := m.ver(t, "ana", OperacaoCarteira, "", "")
+	conferirNomes(t, "tarefas do atendente", todos.parte(t, "tarefas abertas").Itens, "Vencida", "Sem prazo")
+	if p := todos.parte(t, "clientes"); p.Total != 12 || !strings.Contains(todos.Visao, "menos as tarefas dos colegas") {
+		t.Errorf("escritório para o atendente = %d, visão %q", p.Total, todos.Visao)
+	}
+	if v := m.ver(t, "ana", OperacaoCarteira, "beto", ""); len(v.Partes) != 2 || v.parte(t, "clientes").Total != 10 || !strings.Contains(v.Visao, "menos as tarefas dos colegas") {
+		t.Errorf("atendente vê o colega = %+v", v)
+	}
+	_, err := m.op.Ver(t.Context(), m.sessoes["admin"], m.agora, PedidoDaOperacao{Assunto: OperacaoCarteira, Pessoa: "Zeca"})
+	if err == nil || !strings.Contains(err.Error(), "Não achei essa pessoa na equipe") {
+		t.Errorf("pessoa que não existe: %v", err)
 	}
 }
