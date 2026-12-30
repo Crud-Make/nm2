@@ -43,4 +43,12 @@ func semearDemandaInteira(t *testing.T, pool *pgxpool.Pool, p pessoasDaBateria) 
 	gravarTeste(t, pool, `WITH c AS (INSERT INTO checklists (tenant_id, tarefa_id, nome, ordem) VALUES ($1, $2, 'Documentos do recurso', 'a') RETURNING id)
 		INSERT INTO checklist_itens (tenant_id, checklist_id, texto, ordem, feito_em) SELECT $1, c.id, i.texto, i.ordem, i.feito FROM c,
 			(VALUES ('Cópia do RG', 'a', now()), ('Laudo do ortopedista', 'b', NULL), ('Extrato do FGTS', 'c', NULL)) i (texto, ordem, feito)`, tenant, recurso)
+	// gravada por último: a última providência do Tibúrcio é uma mudança de status, não um comentário (spec 116, item 24)
+	gravarTeste(t, pool, `WITH st AS (INSERT INTO status_tarefa (tenant_id, espaco_id, nome, grupo, ordem)
+				SELECT $1, espaco_id, 'Revisão final', 'ativo', 9 FROM listas WHERE tenant_id = $1 AND entrada RETURNING id),
+			ta AS (INSERT INTO tarefas (tenant_id, descricao, origem, lista_id, status_id, status, responsavel_id, criada_por, cliente_id)
+				SELECT $1, 'Revisar os cálculos do Tibúrcio', 'pessoa', l.id, st.id, 'em_andamento', $2, $2, c.id FROM st, listas l, clientes c
+				WHERE l.tenant_id = $1 AND l.entrada AND c.tenant_id = $1 AND c.nome = 'Tibúrcio Cajazeira Nunes' RETURNING id)
+		INSERT INTO tarefas_historico (tenant_id, tarefa_id, campo, depois, autor_id, fonte) SELECT $1, ta.id, m.campo, m.depois, $2, 'pessoa' FROM ta, st,
+			LATERAL (VALUES ('status', '"em_andamento"'::jsonb), ('statusId', to_jsonb(st.id))) m (campo, depois)`, tenant, p.Lia.UsuarioID)
 }

@@ -28,21 +28,22 @@ const (
 // não foi lida não aparece e é dita em NaoLido; o "feito" incompleto diz ali o que faltou. A ordem é a do JSON: a voz
 // corta a resposta em 3.000 caracteres, então o Feito, o mais longo, fica por último.
 type Historico struct {
-	Aviso              string             `json:"aviso,omitempty"`
-	Candidatos         []Candidato        `json:"candidatos,omitempty"`
-	MaisCandidatos     bool               `json:"maisCandidatos,omitempty"`
-	Pasta              *Pasta             `json:"pasta,omitempty"`
-	NaoLido            []string           `json:"naoLido,omitempty"`
-	UltimaProvidencia  *Fato              `json:"ultimaProvidencia,omitempty"`
-	TarefasAbertas     *Lista[Tarefa]     `json:"tarefasAbertas,omitempty"`
-	Pendencias         *Lista[Pendencia]  `json:"pendencias,omitempty"`
-	DocumentosFaltando *Lista[Documento]  `json:"documentosFaltando,omitempty"`
-	ItensDeChecklist   *Lista[ItemAberto] `json:"itensDeChecklistAbertos,omitempty"`
-	Prazos             *Lista[Prazo]      `json:"prazos,omitempty"`
-	ProximasAudiencias *Lista[Audiencia]  `json:"proximasAudiencias,omitempty"`
-	Processos          *Lista[Processo]   `json:"processos,omitempty"`
-	Feito              *Lista[Fato]       `json:"feito,omitempty"`
-	cliente            pgtype.UUID        // de quem é, para o registro da consulta; não vai ao modelo
+	Aviso              string                 `json:"aviso,omitempty"`
+	Candidatos         []Candidato            `json:"candidatos,omitempty"`
+	MaisCandidatos     bool                   `json:"maisCandidatos,omitempty"`
+	Pasta              *Pasta                 `json:"pasta,omitempty"`
+	NaoLido            []string               `json:"naoLido,omitempty"`
+	UltimaProvidencia  *Fato                  `json:"ultimaProvidencia,omitempty"`
+	TarefasAbertas     *Lista[Tarefa]         `json:"tarefasAbertas,omitempty"`
+	Pendencias         *Lista[Pendencia]      `json:"pendencias,omitempty"`
+	DocumentosFaltando *Lista[Documento]      `json:"documentosFaltando,omitempty"`
+	ItensDeChecklist   *Lista[ItemAberto]     `json:"itensDeChecklistAbertos,omitempty"`
+	Prazos             *Lista[Prazo]          `json:"prazos,omitempty"`
+	ProximasAudiencias *Lista[Audiencia]      `json:"proximasAudiencias,omitempty"`
+	Processos          *Lista[Processo]       `json:"processos,omitempty"`
+	TarefasSemPasta    *Lista[TarefaSemPasta] `json:"tarefasSemPasta,omitempty"`
+	Feito              *Lista[Fato]           `json:"feito,omitempty"`
+	cliente            pgtype.UUID            // de quem é, para o registro da consulta; não vai ao modelo
 }
 
 // Lista é uma parte com teto: Total conta tudo e ForaDaLista, o que não coube.
@@ -56,17 +57,25 @@ func lista[T any](itens []T, total int) *Lista[T] {
 	return &Lista[T]{Total: total, ForaDaLista: total - len(itens), Itens: itens}
 }
 
-// ParaVoz deixa só os primeiros itens de cada parte, para todas caberem no corte da voz; o total continua o de tudo. Os itens
-// de checklist só vão se couberem sem empurrar outra parte para fora do corte; senão, só o total deles.
+// ParaVoz deixa só os primeiros itens de cada parte, para todas caberem no corte da voz; o total continua o de tudo. As tarefas
+// sem pasta e os itens de checklist só vão se couberem sem empurrar outra parte para fora do corte; senão, só o total deles.
 func (h Historico) ParaVoz() Historico {
 	h.TarefasAbertas, h.Pendencias, h.DocumentosFaltando = primeiros(h.TarefasAbertas), primeiros(h.Pendencias), primeiros(h.DocumentosFaltando)
 	h.Prazos, h.ProximasAudiencias = primeiros(h.Prazos), primeiros(h.ProximasAudiencias)
 	h.Processos, h.Feito = primeiros(h.Processos), primeiros(h.Feito)
-	h.ItensDeChecklist = primeiros(h.ItensDeChecklist)
-	if b, err := json.Marshal(h); h.ItensDeChecklist != nil && (err != nil || utf8.RuneCount(b) > runasNaVoz) {
+	h.ItensDeChecklist, h.TarefasSemPasta = primeiros(h.ItensDeChecklist), primeiros(h.TarefasSemPasta)
+	if h.TarefasSemPasta != nil && !h.cabeNaVoz() {
+		h.TarefasSemPasta = lista[TarefaSemPasta](nil, h.TarefasSemPasta.Total)
+	}
+	if h.ItensDeChecklist != nil && !h.cabeNaVoz() {
 		h.ItensDeChecklist = lista[ItemAberto](nil, h.ItensDeChecklist.Total)
 	}
 	return h
+}
+
+func (h Historico) cabeNaVoz() bool {
+	b, err := json.Marshal(h)
+	return err == nil && utf8.RuneCount(b) <= runasNaVoz
 }
 
 func primeiros[T any](l *Lista[T]) *Lista[T] {
@@ -105,9 +114,10 @@ func Ler(ctx context.Context, pool *pgxpool.Pool, quem sessao.Identidade, termo 
 		{"itensDeChecklistAbertos", "", l.itensDeChecklist},
 		{"prazos", "", l.prazos},
 		{"processos", "", l.processos},
+		{"tarefasSemPasta", "", l.tarefasSemPasta},
 		{"proximasAudiencias", "audiências", l.audiencias},
 		{"", "mudanças na pasta, pendências resolvidas e documentos", l.fatosDaPasta},
-		{"", "tarefas concluídas e comentários", l.fatosDasTarefas},
+		{"", "tarefas concluídas, comentários, mudanças de status e itens marcados", l.fatosDasTarefas},
 		{"", "andamentos", l.fatosDosProcessos},
 	})
 	return l.h, nil
