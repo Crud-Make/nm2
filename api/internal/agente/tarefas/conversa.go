@@ -8,6 +8,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/Crud-Make/nm2/api/internal/agente/ensino"
 	"github.com/Crud-Make/nm2/api/internal/agente/equipe"
 	"github.com/Crud-Make/nm2/api/internal/ligacao"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
@@ -67,8 +68,14 @@ func (c *Conversa) ResponderEquipe(ctx context.Context, p equipe.Pedido) (equipe
 // maxTokensDaConversa deixa caber a chamada com 20 ids de tarefa.
 const maxTokensDaConversa = 3000
 
+// pedir oferece também a memória quando o pedido a traz, como no ensino: o que ela pediu para lembrar e chegou aqui por engano
+// não vira tarefa (spec 117, item 2).
 func pedir(p equipe.Pedido) ia.Pedido {
-	ped := equipe.Pedir(promptConversa+promptPropostas+equipe.Regras, slices.Concat(FerramentasDaConversa, FerramentasDeProposta), p)
+	instrucoes, ferramentas := promptConversa+promptPropostas+equipe.Regras, slices.Concat(FerramentasDaConversa, FerramentasDeProposta)
+	if p.Lembrar != nil {
+		instrucoes, ferramentas = instrucoes+ensino.InstrucoesDeLembrar, append(ferramentas, ensino.Lembrar)
+	}
+	ped := equipe.Pedir(instrucoes, ferramentas, p)
 	ped.MaxTokens = maxTokensDaConversa
 	return ped
 }
@@ -106,8 +113,22 @@ func (v *vez) chamar(ctx context.Context, ch ia.Chamada) ia.Resultado {
 		return v.proporDistribuicao(ctx, ch)
 	case ProporAcompanhamento.Nome:
 		return v.proporAcompanhamento(ctx, ch)
+	case ensino.Lembrar.Nome:
+		return v.lembrar(ctx, ch)
 	}
 	return equipe.Recusar(ctx, equipe.Desconhecida, v.p.Quem.TenantID, "Ferramenta desconhecida.")
+}
+
+// lembrar grava a memória; gravada, ela é a ação da resposta e o cartão já montado sai.
+func (v *vez) lembrar(ctx context.Context, ch ia.Chamada) ia.Resultado {
+	if v.p.Lembrar == nil {
+		return equipe.Recusar(ctx, equipe.Desconhecida, v.p.Quem.TenantID, "Ferramenta desconhecida.")
+	}
+	r := v.p.Lembrar(ctx, ch)
+	if pt := equipe.DoPortao(ctx); pt != nil && pt.Lembrou {
+		v.proposta, v.acao = nil, nil
+	}
+	return r
 }
 
 // ler decodifica a entrada da ferramenta; entrada fora do esquema é recusada.

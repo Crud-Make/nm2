@@ -42,7 +42,13 @@ func (s *memoriaPrivada) pedirParaLembrar(t *testing.T, dominio string, passos .
 
 func (s *memoriaPrivada) pedirDizendo(t *testing.T, dominio, fala string, passos ...iateste.Passo) ia.Resultado {
 	t.Helper()
-	s.e.mensagem = s.falar(t, false, 2, fala)
+	return s.pedirDizendoEm(t, 2, dominio, fala, passos...)
+}
+
+// pedirDizendoEm põe a fala a tantos segundos de agora: 0, e o que o Caco lê para respondê-la vem depois dela, como na produção.
+func (s *memoriaPrivada) pedirDizendoEm(t *testing.T, segundos int, dominio, fala string, passos ...iateste.Passo) ia.Resultado {
+	t.Helper()
+	s.e.mensagem = s.falar(t, false, segundos, fala)
 	s.modelo = iateste.Novo(append([]iateste.Passo{classificou(dominio, 0.9)}, append(passos, iateste.Texto("ok"))...)...)
 	s.n.modelo = s.modelo
 	s.comEnsino(t)
