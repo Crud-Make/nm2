@@ -77,8 +77,9 @@ func (p pastaDoCliente) Memorizar(ctx context.Context, tenant pgtype.UUID, a tar
 	return err
 }
 
-// importadorClickUp é o worker tarefa.importar_clickup com a porta da pasta do cliente ligada (spec 055-K e 100).
+// importadorClickUp é o worker tarefa.importar_clickup com a porta da pasta do cliente (spec 055-K e 100) e a máscara de
+// credenciais da base ligadas (spec 102, cenário 13).
 func importadorClickUp(pool *pgxpool.Pool, e envio, m modulos) *tarefa.ImportadorClickUp {
-	return tarefa.NovoImportadorClickUp(pool, e.midias, e.cifra, clienteClickUp).
+	return tarefa.NovoImportadorClickUp(pool, e.midias, e.cifra, clienteClickUp, conhecimento.MascararCredenciais).
 		ComPasta(pastaDoCliente{pool: pool, midias: e.midias, base: m.base})
 }

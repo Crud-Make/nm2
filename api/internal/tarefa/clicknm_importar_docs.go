@@ -100,6 +100,7 @@ func (e *execucao) importarDoc(ctx context.Context, d clickup.Doc, proximo curso
 	if len(paginas) == 0 {
 		return e.gravar(ctx, proximo, nil)
 	}
+	e.relatorio.anotarPaginas(d, paginas)
 	if err := e.guardarPaginas(ctx, d, paginas, cliente); err != nil {
 		return err
 	}

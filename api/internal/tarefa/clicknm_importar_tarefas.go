@@ -156,7 +156,7 @@ func (l *loteTarefas) escreverTarefa(ctx context.Context, tx pgx.Tx, t clickup.T
 	if err != nil {
 		return err
 	}
-	ms := append(mudancasDaLinha(antes, depois), Mudanca{"responsaveis", resp0, resp}, Mudanca{"observadores", obs0, obs}, Mudanca{"tags", tags0, tags})
+	ms := append(mudancasDaLinha(semCredencial(l.e.cliente, antes), depois), Mudanca{"responsaveis", resp0, resp}, Mudanca{"observadores", obs0, obs}, Mudanca{"tags", tags0, tags})
 	if err := GravarHistorico(ctx, tx, l.e.tenant, r.ID, pgtype.UUID{}, FonteSistema, ms...); err != nil {
 		return err
 	}

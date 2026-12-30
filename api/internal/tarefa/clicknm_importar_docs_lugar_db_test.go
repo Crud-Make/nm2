@@ -31,7 +31,7 @@ func fasesDeDocs(t *testing.T, srv *clickupteste.Servidor) (*importacaoTeste, fu
 	it := &importacaoTeste{pool: pool, q: db.New(pool), e: c.escritorio, s: srv, t: &transporteContado{base: srv.Client().Transport}, id: c.importacao}
 	return it, func() *execucao {
 		e := c.execucao(pool)
-		e.cliente = srv.Cliente(clickupteste.Token, clickup.ComHTTP(&http.Client{Transport: it.t}))
+		e.cliente = mascarado(srv.Cliente(clickupteste.Token, clickup.ComHTTP(&http.Client{Transport: it.t})))
 		e.pasta, e.indexar, e.limparBloqueios = p, true, true
 		return e
 	}, p

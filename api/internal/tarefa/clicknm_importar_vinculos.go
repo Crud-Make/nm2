@@ -58,6 +58,7 @@ func importarVinculos(ctx context.Context, e *execucao) (bool, error) {
 // vincularTarefa liga a tarefa sem cliente (se a identificação for exata), leva as subtarefas sem cliente junto e
 // manda os anexos à pasta; a tarefa já ligada só leva os anexos.
 func (e *execucao) vincularTarefa(ctx context.Context, q *db.Queries, t db.TarefasParaVincularRow, fora []pgtype.UUID) error {
+	t.Nome = e.limpo(t.Nome) // vai ao relatório e ao nome da pasta criada
 	cliente := t.ClienteID
 	if !cliente.Valid {
 		achado, regra, err := e.acharCliente(ctx, q, t)

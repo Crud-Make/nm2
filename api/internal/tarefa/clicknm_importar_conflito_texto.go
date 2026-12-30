@@ -89,11 +89,11 @@ func (e *execucao) textosNoNM(ctx context.Context, tx pgx.Tx, id pgtype.UUID) (m
 		}
 	}
 	return map[string]string{
-		campoTitulo: r.Descricao, campoDescricao: textoDaDescricao(&d), campoStatus: r.Status,
+		campoTitulo: e.limpo(r.Descricao), campoDescricao: e.limpo(textoDaDescricao(&d)), campoStatus: r.Status,
 		campoPrioridade: nomeDaPrioridade[r.Prioridade], campoResponsaveis: strings.Join(r.Responsaveis, ", "),
 		campoObservadores: strings.Join(r.Observadores, ", "), campoPrazo: dataParaLer(r.Prazo, r.PrazoComHora),
 		campoInicio: dataParaLer(r.Inicio, false), campoEstimativa: comUnidade(r.EstimativaMin, " min"),
-		campoPontos: comUnidade(r.Pontos, ""), campoTipo: r.Tipo, campoLista: r.Lista, campoPai: r.Pai,
+		campoPontos: comUnidade(r.Pontos, ""), campoTipo: r.Tipo, campoLista: r.Lista, campoPai: e.limpo(r.Pai),
 		campoTags: strings.Join(r.Tags, ", "), campoConcluidaEm: dataParaLer(r.ConcluidaEm, false),
 	}, nil
 }
@@ -152,7 +152,7 @@ func (e *execucao) nomesNoNM(ctx context.Context, q *db.Queries, ids []pgtype.UU
 	}
 	nomes := make(map[string]string, len(linhas))
 	for _, l := range linhas {
-		nomes[l.ID.String()] = l.Nome
+		nomes[l.ID.String()] = e.limpo(l.Nome)
 	}
 	return nomes, nil
 }
@@ -172,9 +172,10 @@ func (e *execucao) textosDosChecklists(ctx context.Context, tx pgx.Tx, id pgtype
 			return "", "", err
 		}
 		for _, c := range cks {
-			noNM = append(noNM, c.Nome)
+			nome := e.limpo(c.Nome)
+			noNM = append(noNM, nome)
 			for _, i := range c.Itens {
-				noNM = append(noNM, linha(c.Nome, i.Texto, i.Feito))
+				noNM = append(noNM, linha(nome, e.limpo(i.Texto), i.Feito))
 			}
 		}
 	}

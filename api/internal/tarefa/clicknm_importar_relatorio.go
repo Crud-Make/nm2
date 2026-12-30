@@ -48,15 +48,19 @@ type relatorioImportacao struct {
 	PessoasSemPar []pessoaSemPar                `json:"pessoasSemPar"`
 	CamposSemPar  []campoSemPar                 `json:"camposSemPar"`
 	Automacoes    []string                      `json:"automacoes"`
-	Vinculos      *vinculosImportacao           `json:"vinculos,omitempty"`
-	// impede fica no cursor, não no relatório: a lista de falhas é cortada e o contrato não tem este campo.
-	impede bool
+	// Credenciais são os itens que traziam senha ou chave (spec 102, cenário 13); o valor nunca vem.
+	Credenciais      []credencialRetirada `json:"credenciais"`
+	CredenciaisTotal int                  `json:"credenciaisTotal"`
+	Vinculos         *vinculosImportacao  `json:"vinculos,omitempty"`
+	// impede e credenciaisAlem ficam no cursor, não no relatório: as listas são cortadas e o contrato não tem estes campos.
+	impede          bool
+	credenciaisAlem []string
 }
 
 func novoRelatorio() *relatorioImportacao {
 	return &relatorioImportacao{
 		Contagens: map[string]*contagemRelatorio{}, Falhas: []falhaImportacao{},
-		PessoasSemPar: []pessoaSemPar{}, CamposSemPar: []campoSemPar{}, Automacoes: []string{},
+		PessoasSemPar: []pessoaSemPar{}, CamposSemPar: []campoSemPar{}, Automacoes: []string{}, Credenciais: []credencialRetirada{},
 	}
 }
 

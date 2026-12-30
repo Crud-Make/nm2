@@ -73,6 +73,8 @@ type Doc struct {
 	Apagado    bool     `json:"deleted"`
 	Arquivado  bool     `json:"archived"`
 	Atualizado Numero   `json:"date_updated"`
+	// TinhaCredencial: como em Tarefa, no nome do Doc.
+	TinhaCredencial bool `json:"-"`
 }
 
 // PaginaDoc é uma página de Doc (PublicDocsPublicPageDto), com o conteúdo em markdown.
@@ -86,6 +88,8 @@ type PaginaDoc struct {
 	Arquivada  bool        `json:"archived"`
 	Atualizada Numero      `json:"date_updated"`
 	Paginas    []PaginaDoc `json:"pages"`
+	// TinhaCredencial: como em Tarefa.
+	TinhaCredencial bool `json:"-"`
 }
 
 // baseV3 troca o /v2 da base pelo /v3 dos Docs.

@@ -43,7 +43,7 @@ func (i *ImportadorClickUp) desfecho(ctx context.Context, job *river.Job[Importa
 		return river.JobSnooze(time.Second)
 	case errors.Is(err, clickup.ErrTokenInvalido), errors.Is(err, errTokenApagado):
 		return i.falhar(ctx, e, motivoTokenInvalido)
-	case job.Attempt < job.MaxAttempts:
+	case job.Attempt < job.MaxAttempts && !errors.Is(err, clickup.ErrSemMascara): // esta não muda na próxima tentativa
 		return err
 	case errors.Is(err, clickup.ErrForaDoAr):
 		return i.falhar(ctx, e, motivoClickUpFora)

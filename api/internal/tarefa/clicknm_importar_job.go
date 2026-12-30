@@ -54,14 +54,15 @@ type ImportadorClickUp struct {
 	arquivos Arquivos
 	cifra    *cifra.Cifra
 	cliente  NovoClienteClickUp
+	mascara  clickup.Mascara
 	fases    []faseImportacao
 	pasta    PastaDoCliente
 }
 
-// NovoImportadorClickUp cria o worker; o token chega cifrado com o tenant como dado associado e os anexos vão para
-// arq (midias).
-func NovoImportadorClickUp(b Transacional, arq Arquivos, c *cifra.Cifra, cliente NovoClienteClickUp) *ImportadorClickUp {
-	return &ImportadorClickUp{banco: b, arquivos: arq, cifra: c, cliente: cliente, fases: []faseImportacao{
+// NovoImportadorClickUp cria o worker; o token chega cifrado com o tenant como dado associado, os anexos vão para
+// arq (midias) e todo texto lido passa por mascara, que tira as credenciais (spec 102, cenário 13): sem ela nada roda.
+func NovoImportadorClickUp(b Transacional, arq Arquivos, c *cifra.Cifra, cliente NovoClienteClickUp, mascara clickup.Mascara) *ImportadorClickUp {
+	return &ImportadorClickUp{banco: b, arquivos: arq, cifra: c, cliente: cliente, mascara: mascara, fases: []faseImportacao{
 		{nome: faseEstrutura, rodar: importarEstrutura},
 		{nome: faseCampos, rodar: importarCampos},
 		{nome: faseTarefas, rodar: importarTarefas},

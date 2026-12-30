@@ -33,8 +33,9 @@ func (s *Servidor) tempo(w http.ResponseWriter, r *http.Request) {
 	var arquivo struct {
 		Data []json.RawMessage `json:"data"`
 	}
-	if corpo, err := fs.ReadFile(fixtures, "fixtures/time_entries_"+id+".json"); err == nil {
-		if err := json.Unmarshal(corpo, &arquivo); err != nil {
+	nome := "time_entries_" + id + ".json"
+	if corpo, err := fs.ReadFile(fixtures, "fixtures/"+nome); err == nil {
+		if err := json.Unmarshal(s.trocar(nome, corpo), &arquivo); err != nil {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
 		}

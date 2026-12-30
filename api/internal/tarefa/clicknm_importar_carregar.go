@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/Crud-Make/nm2/api/internal/tarefa/clickup"
 	"github.com/Crud-Make/nm2/api/internal/tarefa/internal/db"
 )
 
@@ -34,7 +35,10 @@ func (i *ImportadorClickUp) carregar(ctx context.Context, a ImportarClickUpArgs)
 	if err != nil {
 		return e, errTokenApagado
 	}
-	e.workspaceID, e.criadaPor, e.cliente = linha.WorkspaceID, linha.CriadaPor, i.cliente(string(token))
+	e.workspaceID, e.criadaPor = linha.WorkspaceID, linha.CriadaPor
+	if e.cliente, err = clickup.NovoMascarado(i.cliente(string(token)), i.mascara); err != nil {
+		return e, fmt.Errorf("carregar importação: %w", err)
+	}
 	e.espacoIDs, e.confirmada = linha.EspacoIds, linha.Confirmada
 	if linha.SincronizadaAte.Valid {
 		e.marco = linha.SincronizadaAte.Time.Add(-folgaDoMarco)
@@ -61,6 +65,7 @@ func lerEstado(linha db.TravarImportacaoRow, e *execucao) error {
 		}
 	}
 	e.relatorio.impede, e.inteiras, e.aReler = e.cursor.Impede, e.cursor.Inteiras, e.cursor.Reler
+	e.relatorio.credenciaisAlem = e.cursor.Credenciais
 	e.lugares, e.nomes, e.previa = e.cursor.Lugares, e.cursor.Nomes, e.cursor.Previa
 	return nil
 }

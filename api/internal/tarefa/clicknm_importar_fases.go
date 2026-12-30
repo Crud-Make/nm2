@@ -42,7 +42,7 @@ type faseImportacao struct {
 // gravado (na ordem do id). Os do segundo bloco vão junto em toda fase (gravarEstado): Impede, se já houve falha que segura
 // o marco do incremental; Inteiras, as listas que esta rodada lê sem filtro; Reler, as que a próxima deve ler assim;
 // Lugares, as listas desta rodada que podem entrar (nulo = não se sabe, vazio = nenhuma); Nomes, os dos espaços que
-// entram; e Previa, o andamento da prévia.
+// entram; Previa, o andamento da prévia; e Credenciais, os itens com senha que passaram do teto do relatório.
 type cursorImportacao struct {
 	Fase   string `json:"fase"`
 	Lista  string `json:"lista,omitempty"`
@@ -64,6 +64,8 @@ type cursorImportacao struct {
 	Lugares  []lugarClickUp    `json:"lugares"`
 	Nomes    map[string]string `json:"nomes,omitempty"`
 	Previa   *andamentoPrevia  `json:"previa,omitempty"`
+
+	Credenciais []string `json:"credenciais,omitempty"`
 }
 
 // contagemImportacao é o ContagemImportacao do contrato.
@@ -85,7 +87,7 @@ type execucao struct {
 	id          pgtype.UUID
 	workspaceID string
 	criadaPor   pgtype.UUID
-	cliente     *clickup.Cliente
+	cliente     *clickup.Mascarado
 	banco       Transacional
 	arquivos    Arquivos
 	cursor      cursorImportacao
