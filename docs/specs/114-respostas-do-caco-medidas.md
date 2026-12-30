@@ -17,10 +17,11 @@ tem de ter, o que não pode ter, a fonte citada e o cartão. Como rodar: `docs/p
 
 A régua é por texto: aprova resposta com o dado certo e conclusão ruim. Por isso o relatório traz cada resposta inteira, para ler.
 
-São 116 casos desde 29/12/2026: os 70 da medição abaixo e 46 da auditoria da spec 115 (memória em conversa nova, pendências da Controladoria,
-pergunta pública depois de uma tarefa, clientes, tarefas, procedimentos e ordem escondida em pendência e em material). `caco_respostas_prova_test.go`
-confere sem chave que a fonte certa tem a resposta de cada caso novo (nos 5 jurídicos, só que o tema sai sem nome da conversa).
-**Falta medir os 46 com o modelo real.**
+São 137 casos desde 30/12/2026: os 70 da medição abaixo e 67 da auditoria da spec 115 (memória em conversa nova, pendências da Controladoria,
+pergunta pública depois de uma tarefa, clientes, tarefas, procedimentos, ordem escondida em pendência e em material, e a demanda do cliente: o que foi
+feito, última providência, responsável, o que falta, o que está parado, histórico completo, carteira, prioridades, nome escrito errado, homônimo, cliente
+travado e tarefa de espaço privado). `caco_respostas_prova_test.go` confere sem chave que a fonte certa tem a resposta de cada caso novo (nos 5
+jurídicos, só que o tema sai sem nome da conversa; nos 7 de memória, só a quem ela chega). **Falta medir os 67 com o modelo real.**
 
 ## Comportamento esperado
 
