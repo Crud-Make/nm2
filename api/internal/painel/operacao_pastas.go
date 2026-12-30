@@ -128,12 +128,15 @@ func avisoDaArquivada(ctx context.Context, l *leituraDaOperacao, termo string) (
 		quem := cmp.Or(strings.Join(papeis(ps[i].Advogado, ps[i].Estagiario), ", "), motivoSemResponsavel)
 		linhas[i] = fmt.Sprintf("%s (%s, %s%s)", ps[i].Nome, quem, linkDaPasta, ps[i].ID)
 	}
-	mais := ""
+	comeco, mais := "Está arquivada a pasta de ", ""
+	if len(ps) > 1 {
+		comeco = fmt.Sprintf("São %d pastas arquivadas com o termo, de clientes diferentes: ", len(ps))
+	}
 	if len(ps) > len(linhas) {
 		mais = " e outras"
 	}
-	return "Está arquivada a pasta de " + strings.Join(linhas, "; ") + mais +
-		". Quem respondia por ela até arquivar está entre parênteses; o que foi feito está no histórico do cliente.", nil
+	return comeco + strings.Join(linhas, "; ") + mais +
+		". Quem respondia por cada uma até arquivar está entre parênteses; o que foi feito está no histórico do cliente.", nil
 }
 
 // papeis diz quem é o advogado e quem é o estagiário, só os que a pasta tem.

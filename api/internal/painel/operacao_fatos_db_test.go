@@ -48,6 +48,12 @@ func TestOperacao_SemResponsavelNaoSome(t *testing.T) {
 			t.Errorf("item = %+v", it)
 		}
 	}
+	if n := minha.DeOutros + p.DeOutros; n != 0 {
+		t.Errorf("o atendente ficou sabendo de %d tarefas de colega", n)
+	}
+	if d := m.ver(t, "admin", OperacaoCarteira, "eu", ""); d.parte(t, "tarefas abertas").DeOutros != 2 || d.Vazio != "" {
+		t.Errorf("a direção não soube das de outras pessoas: %+v", d)
+	}
 	if d := m.ver(t, "admin", OperacaoCarteira, "ninguem", "").parte(t, "tarefas abertas"); d.Total != 3 {
 		t.Errorf("direção vê também a privada: %+v", d)
 	}
@@ -67,6 +73,16 @@ func TestOperacao_DizQuemSaiu(t *testing.T) {
 		if it.Responsavel != ninguemDefinido || !slices.Equal(it.QuemSaiu, []string{saiu}) {
 			t.Errorf("%s = %+v", assunto, it)
 		}
+	}
+}
+
+// Duas pastas arquivadas de mesmo nome são dois clientes: o campo diz quantas, para a resposta não juntar os responsáveis numa só.
+func TestOperacao_ArquivadasHomonimas(t *testing.T) {
+	m := novaMesaOperacao(t)
+	m.pasta(t, m.a, "Filó Dias", m.sessoes["ana"].UsuarioID, nil, true)
+	m.pasta(t, m.a, "Filó Dias", m.sessoes["beto"].UsuarioID, nil, true)
+	if v := m.ver(t, "beto", OperacaoResponsavel, "", "Filó Dias"); !strings.Contains(v.PastaArquivada, "2 pastas arquivadas") || !strings.Contains(v.PastaArquivada, "clientes diferentes") {
+		t.Errorf("arquivada = %q", v.PastaArquivada)
 	}
 }
 

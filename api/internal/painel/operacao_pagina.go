@@ -95,12 +95,12 @@ func separarDaVisao(l *leituraDaOperacao, p *ParteDaOperacao, itens []ItemOperac
 		it.donos = separarQuemSaiu(l, it.Link, it.donos)
 		it.Responsavel = l.nomesDe(it.donos)
 		semDono := len(it.donos) == 0 && !l.semDonos
-		if l.soSemDono && !semDono {
-			continue
-		}
-		if l.pessoa.Valid && !slices.Contains(it.donos, l.pessoa) {
-			if semDono {
+		if l.soSemDono && !semDono || l.pessoa.Valid && !slices.Contains(it.donos, l.pessoa) {
+			switch {
+			case semDono:
 				p.SemDono = append(p.SemDono, it)
+			case l.admin(): // de colega, só a direção sabe
+				p.DeOutros++
 			}
 			continue
 		}
@@ -195,7 +195,7 @@ func conferirPagina(l *leituraDaOperacao) error {
 
 // dizerVazio troca o vazio do assunto quando algo apareceu ou não respondeu, e quando só se olhou um termo ou uma parte.
 func dizerVazio(ctx context.Context, l *leituraDaOperacao, termo string) {
-	achou := slices.ContainsFunc(l.out.Partes, func(p ParteDaOperacao) bool { return p.Total+p.SemResponsavel > 0 })
+	achou := slices.ContainsFunc(l.out.Partes, func(p ParteDaOperacao) bool { return p.Total+p.SemResponsavel+p.DeOutros > 0 })
 	dizerQuemSaiu(ctx, l)
 	switch {
 	case achou || len(l.out.NaoResponderam) > 0:

@@ -105,7 +105,9 @@ type ParteDaOperacao struct {
 	// SemResponsavel conta, na visão de uma pessoa, o que não é de ninguém e por isso não entrou no total dela.
 	SemResponsavel int            `json:"semResponsavelForaDoTotal,omitempty"`
 	SemDono        []ItemOperacao `json:"primeirosSemResponsavel,omitempty"`
-	Itens          []ItemOperacao `json:"itens"`
+	// DeOutros conta, para a direção, o que ficou fora da visão de uma pessoa ou de ninguém: o vazio dela não é o do escritório.
+	DeOutros int            `json:"deOutrasPessoasForaDoTotal,omitempty"`
+	Itens    []ItemOperacao `json:"itens"`
 
 	antes int // quantos saíram nas páginas anteriores
 }
