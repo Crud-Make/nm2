@@ -15,11 +15,12 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/tarefa/internal/db"
 )
 
-// comentarioNoNM é um comentário da tarefa (tarefas_comentarios, 0135:166): n é a posição na ordem de todos e
-// respostaDe o n do comentário-pai.
+// comentarioNoNM é um comentário da tarefa ou da subtarefa que ele diz (tarefas_comentarios, 0135:166): n é a posição na
+// ordem de todos e respostaDe o n do comentário-pai.
 type comentarioNoNM struct {
 	N          int       `json:"n"`
 	RespostaDe int       `json:"respostaDe,omitempty"`
+	Subtarefa  string    `json:"subtarefa,omitempty"`
 	Autor      string    `json:"autor,omitempty"`
 	Em         time.Time `json:"em"`
 	Texto      string    `json:"texto"`
@@ -40,31 +41,50 @@ type mudancaNoNM struct {
 	Em      time.Time `json:"em"`
 }
 
-// lerItens põe na tarefa os comentários, os anexos e o histórico, nessa prioridade na cota.
-func lerItens(ctx context.Context, pool *pgxpool.Pool, quem sessao.Identidade, t *tarefaNoNM, cota *cotaDeTexto) error {
-	q, tenant := db.New(pool), quem.TenantID
-	cs, err := q.ComentariosRecentes(ctx, db.ComentariosRecentesParams{TenantID: tenant, TarefaID: t.id, Limite: maxItensDaTarefa})
-	if err != nil {
-		return fmt.Errorf("itens da tarefa: %w", err)
+// comentarios lê os da tarefa e os das subtarefas numa ordem só, separados: os das subtarefas entram por último na cota.
+func (l *leitor) comentarios(ctx context.Context, t pgtype.UUID, subs []db.SubtarefasDaTarefaRow) (dela, dasSubs []db.ComentariosRecentesRow, err error) {
+	ids := make([]pgtype.UUID, len(subs))
+	for i, s := range subs {
+		ids[i] = s.ID
 	}
-	t.Comentarios, t.ComentariosAntigosDeFora = maisRecentes(cs, cota, lerComentario)
+	cs, err := db.New(l.pool).ComentariosRecentes(ctx, db.ComentariosRecentesParams{TenantID: l.quem.TenantID, TarefaID: t,
+		Subtarefas: ids, Limite: maxItensDaTarefa})
+	if err != nil {
+		return nil, nil, fmt.Errorf("comentários da tarefa: %w", err)
+	}
+	for _, c := range cs {
+		if c.Subtarefa == "" {
+			dela = append(dela, c)
+			continue
+		}
+		dasSubs = append(dasSubs, c)
+	}
+	return dela, dasSubs, nil
+}
+
+// anexosEHistorico põe os dois na tarefa, nessa prioridade na cota.
+func (l *leitor) anexosEHistorico(ctx context.Context, t *tarefaNoNM) error {
+	q, tenant := db.New(l.pool), l.quem.TenantID
 	as, err := q.AnexosRecentes(ctx, db.AnexosRecentesParams{TenantID: tenant, TarefaID: t.id, Limite: maxItensDaTarefa})
 	if err != nil {
 		return fmt.Errorf("itens da tarefa: %w", err)
 	}
-	t.Anexos, t.AnexosAntigosDeFora = maisRecentes(as, cota, lerAnexo)
+	t.Anexos, t.AnexosAntigosDeFora = maisRecentes(as, &l.cota, lerAnexo)
 	hs, err := q.HistoricoRecente(ctx, db.HistoricoRecenteParams{TenantID: tenant, TarefaID: t.id, Limite: maxItensDaTarefa})
 	if err != nil {
 		return fmt.Errorf("itens da tarefa: %w", err)
 	}
-	if err := mascararHistorico(ctx, pool, quem, hs); err != nil {
+	if err := mascararHistorico(ctx, l.pool, l.quem, hs); err != nil {
 		return fmt.Errorf("itens da tarefa: %w", err)
 	}
-	nomes, err := nomesDasMudancas(ctx, pool, tenant, hs)
+	if err := l.esconderTravadas(ctx, hs); err != nil {
+		return err
+	}
+	nomes, err := nomesDasMudancas(ctx, l.pool, tenant, hs)
 	if err != nil {
 		return fmt.Errorf("itens da tarefa: %w", err)
 	}
-	t.Historico, t.HistoricoAntigoDeFora = maisRecentes(hs, cota, nomes.lerMudanca)
+	t.Historico, t.HistoricoAntigoDeFora = maisRecentes(hs, &l.cota, nomes.lerMudanca)
 	return nil
 }
 
@@ -101,8 +121,11 @@ func maisRecentes[L, T any](linhas []L, cota *cotaDeTexto, ler func(L) (item T, 
 // lerComentario lê o comentário mascarado, o total e o texto que conta na cota.
 func lerComentario(l db.ComentariosRecentesRow) (comentarioNoNM, int32, string) {
 	m := conhecimento.MascararCredenciais
-	c := comentarioNoNM{N: int(l.N), RespostaDe: int(l.RespostaDe), Autor: m(l.Autor), Em: l.CriadoEm.Time, Texto: m(l.Texto)}
-	return c, l.Total, c.Texto
+	c := comentarioNoNM{N: int(l.N), RespostaDe: int(l.RespostaDe), Subtarefa: m(l.Subtarefa), Autor: m(l.Autor), Em: l.CriadoEm.Time, Texto: m(l.Texto)}
+	if l.Subtarefa != "" {
+		c.Texto = mascararCom(l.Subtarefa, l.Texto)
+	}
+	return c, l.Total, c.Subtarefa + c.Texto
 }
 
 // lerAnexo lê o anexo com o nome mascarado, o total e o nome, que conta na cota.

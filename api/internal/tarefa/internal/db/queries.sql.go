@@ -3128,19 +3128,26 @@ func (q *Queries) ComentariosParaMemoria(ctx context.Context, arg ComentariosPar
 
 const comentariosRecentes = `-- name: ComentariosRecentes :many
 WITH c AS (
-    SELECT id, pai_id, autor_id, texto, criado_em, row_number() OVER (ORDER BY criado_em, id) AS n, count(*) OVER () AS total
-    FROM tarefas_comentarios WHERE tenant_id = $1 AND tarefa_id = $3)
+    SELECT id, tarefa_id, pai_id, autor_id, texto, criado_em, tarefa_id = $2 AS dela,
+           row_number() OVER (ORDER BY criado_em, id) AS n,
+           row_number() OVER (PARTITION BY tarefa_id = $2 ORDER BY criado_em DESC, id DESC) <= $3::integer AS recente,
+           count(*) OVER (PARTITION BY tarefa_id = $2) AS total
+    FROM tarefas_comentarios
+    WHERE tenant_id = $1 AND (tarefa_id = $2 OR tarefa_id = ANY($4::uuid[])))
 SELECT c.n::integer AS n, coalesce(p.n, 0)::integer AS resposta_de, coalesce(u.nome, '')::text AS autor, c.criado_em, c.texto,
-       c.total::integer AS total
+       c.total::integer AS total, (CASE WHEN c.dela THEN '' ELSE t.descricao END)::text AS subtarefa
 FROM c LEFT JOIN c p ON p.id = c.pai_id
+JOIN tarefas t ON t.tenant_id = $1 AND t.id = c.tarefa_id
 LEFT JOIN usuarios u ON u.tenant_id = $1 AND u.id = c.autor_id
-ORDER BY c.n DESC LIMIT $2
+WHERE c.recente
+ORDER BY c.n DESC
 `
 
 type ComentariosRecentesParams struct {
-	TenantID pgtype.UUID
-	Limite   int32
-	TarefaID pgtype.UUID
+	TenantID   pgtype.UUID
+	TarefaID   pgtype.UUID
+	Limite     int32
+	Subtarefas []pgtype.UUID
 }
 
 type ComentariosRecentesRow struct {
@@ -3150,11 +3157,19 @@ type ComentariosRecentesRow struct {
 	CriadoEm   pgtype.Timestamptz
 	Texto      string
 	Total      int32
+	Subtarefa  string
 }
 
-// Do mais recente para o mais antigo; n é a posição na ordem de todos e total conta antes do LIMIT.
+// Os da tarefa e os das subtarefas dadas, do mais recente para o mais antigo, até @limite de cada lado: os das subtarefas não
+// tiram o lugar dos dela. n é a posição na ordem de todos e total conta o lado inteiro. subtarefa é o título da que tem o
+// comentário, vazio no da própria tarefa.
 func (q *Queries) ComentariosRecentes(ctx context.Context, arg ComentariosRecentesParams) ([]ComentariosRecentesRow, error) {
-	rows, err := q.db.Query(ctx, comentariosRecentes, arg.TenantID, arg.Limite, arg.TarefaID)
+	rows, err := q.db.Query(ctx, comentariosRecentes,
+		arg.TenantID,
+		arg.TarefaID,
+		arg.Limite,
+		arg.Subtarefas,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -3169,6 +3184,7 @@ func (q *Queries) ComentariosRecentes(ctx context.Context, arg ComentariosRecent
 			&i.CriadoEm,
 			&i.Texto,
 			&i.Total,
+			&i.Subtarefa,
 		); err != nil {
 			return nil, err
 		}
@@ -5162,6 +5178,41 @@ func (q *Queries) CronometroAtivo(ctx context.Context, arg CronometroAtivoParams
 		&i.CriadoEm,
 		&i.AtualizadoEm,
 		&i.TarefaDescricao,
+	)
+	return i, err
+}
+
+const datasDaTarefa = `-- name: DatasDaTarefa :one
+SELECT t.criada_em, t.inicio, t.concluida_em,
+       (t.origem = 'importacao'
+        AND (t.chave_origem LIKE 'clickup:%'
+             OR EXISTS (SELECT 1 FROM tarefas_historico h WHERE h.tenant_id = t.tenant_id AND h.tarefa_id = t.id
+                        AND h.fonte = 'sistema' AND h.em = t.criada_em)))::boolean AS da_importacao
+FROM tarefas t WHERE t.tenant_id = $1 AND t.id = $2
+`
+
+type DatasDaTarefaParams struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+type DatasDaTarefaRow struct {
+	CriadaEm     pgtype.Timestamptz
+	Inicio       pgtype.Timestamptz
+	ConcluidaEm  pgtype.Timestamptz
+	DaImportacao bool
+}
+
+// da_importacao é a tarefa em que criada_em é a hora em que ela entrou no NM: a importação do Markdown nunca teve a data do
+// ClickUp, e a do ClickNM grava o histórico (fonte sistema) na mesma hora quando não a teve.
+func (q *Queries) DatasDaTarefa(ctx context.Context, arg DatasDaTarefaParams) (DatasDaTarefaRow, error) {
+	row := q.db.QueryRow(ctx, datasDaTarefa, arg.TenantID, arg.ID)
+	var i DatasDaTarefaRow
+	err := row.Scan(
+		&i.CriadaEm,
+		&i.Inicio,
+		&i.ConcluidaEm,
+		&i.DaImportacao,
 	)
 	return i, err
 }
@@ -8597,6 +8648,81 @@ func (q *Queries) InserirHistorico(ctx context.Context, arg InserirHistoricoPara
 	return result.RowsAffected(), nil
 }
 
+const itensAbertosDoCliente = `-- name: ItensAbertosDoCliente :many
+SELECT t.id AS tarefa_id, t.descricao AS tarefa, c.nome AS checklist, coalesce(p.texto, '')::text AS dentro_de, i.texto,
+       coalesce(u.nome, '')::text AS responsavel, (count(*) OVER ())::integer AS total
+FROM tarefas t
+JOIN checklists c ON c.tenant_id = t.tenant_id AND c.tarefa_id = t.id
+JOIN checklist_itens i ON i.tenant_id = c.tenant_id AND i.checklist_id = c.id AND i.feito_em IS NULL
+LEFT JOIN checklist_itens p ON p.tenant_id = i.tenant_id AND p.id = i.pai_id
+LEFT JOIN usuarios u ON u.tenant_id = i.tenant_id AND u.id = i.responsavel_id
+WHERE t.tenant_id = $1 AND t.cliente_id = $2 AND t.status <> 'concluida' AND t.arquivada_em IS NULL
+  AND (t.lista_id IS NULL OR $3::boolean
+       OR NOT EXISTS (SELECT 1 FROM listas l
+                      JOIN espacos e ON e.tenant_id = l.tenant_id AND e.id = l.espaco_id
+                      WHERE l.tenant_id = t.tenant_id AND l.id = t.lista_id AND e.privado
+                        AND NOT EXISTS (SELECT 1 FROM espacos_membros m
+                                        WHERE m.tenant_id = e.tenant_id AND m.espaco_id = e.id
+                                          AND m.usuario_id = $4::uuid)))
+ORDER BY t.criada_em, t.id, c.ordem, c.id, coalesce(p.ordem, i.ordem), coalesce(p.id, i.id), p.id NULLS FIRST, i.ordem, i.id
+LIMIT $5
+`
+
+type ItensAbertosDoClienteParams struct {
+	TenantID  pgtype.UUID
+	ClienteID pgtype.UUID
+	VePrivado bool
+	UsuarioID pgtype.UUID
+	Teto      int32
+}
+
+type ItensAbertosDoClienteRow struct {
+	TarefaID    pgtype.UUID
+	Tarefa      string
+	Checklist   string
+	DentroDe    string
+	Texto       string
+	Responsavel string
+	Total       int32
+}
+
+// Os itens de checklist por fazer das tarefas abertas (a regra da TarefasAbertasComResponsaveis) de um cliente, a tarefa mais
+// antiga primeiro e o item de dentro logo abaixo do de cima. A tarefa de espaço privado que a pessoa não vê (055-A1) não entra
+// nem no total.
+func (q *Queries) ItensAbertosDoCliente(ctx context.Context, arg ItensAbertosDoClienteParams) ([]ItensAbertosDoClienteRow, error) {
+	rows, err := q.db.Query(ctx, itensAbertosDoCliente,
+		arg.TenantID,
+		arg.ClienteID,
+		arg.VePrivado,
+		arg.UsuarioID,
+		arg.Teto,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ItensAbertosDoClienteRow
+	for rows.Next() {
+		var i ItensAbertosDoClienteRow
+		if err := rows.Scan(
+			&i.TarefaID,
+			&i.Tarefa,
+			&i.Checklist,
+			&i.DentroDe,
+			&i.Texto,
+			&i.Responsavel,
+			&i.Total,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const itensDaTarefa = `-- name: ItensDaTarefa :many
 SELECT i.id, i.checklist_id, i.pai_id, i.texto, i.responsavel_id, u.nome AS responsavel_nome, i.feito_em, i.feito_por,
        f.nome AS feito_por_nome, i.ordem
@@ -8815,6 +8941,76 @@ func (q *Queries) LerResumoPainel(ctx context.Context, arg LerResumoPainelParams
 		&i.LiberadoEm,
 	)
 	return i, err
+}
+
+const ligadasDaTarefa = `-- name: LigadasDaTarefa :many
+SELECT x.relacao::text AS relacao, t.id, t.descricao AS titulo, coalesce(s.nome, t.status)::text AS status
+FROM (SELECT 'acima' AS relacao, f.tarefa_pai_id AS id FROM tarefas f WHERE f.tenant_id = $1 AND f.id = $2
+      UNION ALL
+      SELECT 'espera por', d.espera_por_id FROM tarefas_dependencias d WHERE d.tenant_id = $1 AND d.tarefa_id = $2
+      UNION ALL
+      SELECT 'bloqueia', d.tarefa_id FROM tarefas_dependencias d WHERE d.tenant_id = $1 AND d.espera_por_id = $2
+      UNION ALL
+      SELECT 'ligada a', CASE WHEN r.tarefa_a_id = $2 THEN r.tarefa_b_id ELSE r.tarefa_a_id END
+      FROM tarefas_relacoes r WHERE r.tenant_id = $1 AND (r.tarefa_a_id = $2 OR r.tarefa_b_id = $2)) x
+JOIN tarefas t ON t.tenant_id = $1 AND t.id = x.id
+LEFT JOIN status_tarefa s ON s.tenant_id = t.tenant_id AND s.id = t.status_id
+WHERE (t.cliente_id = ANY($3::uuid[])) IS NOT TRUE
+  AND (t.lista_id IS NULL OR $4::boolean
+       OR NOT EXISTS (SELECT 1 FROM listas l
+                      JOIN espacos e ON e.tenant_id = l.tenant_id AND e.id = l.espaco_id
+                      WHERE l.tenant_id = t.tenant_id AND l.id = t.lista_id AND e.privado
+                        AND NOT EXISTS (SELECT 1 FROM espacos_membros m
+                                        WHERE m.tenant_id = e.tenant_id AND m.espaco_id = e.id
+                                          AND m.usuario_id = $5::uuid)))
+ORDER BY x.relacao, t.prazo ASC NULLS LAST, t.id
+`
+
+type LigadasDaTarefaParams struct {
+	TenantID  pgtype.UUID
+	TarefaID  pgtype.UUID
+	Travados  []pgtype.UUID
+	VePrivado bool
+	UsuarioID pgtype.UUID
+}
+
+type LigadasDaTarefaRow struct {
+	Relacao string
+	ID      pgtype.UUID
+	Titulo  string
+	Status  string
+}
+
+// A tarefa de cima (acima) e as dependências e relações, só as que a pessoa vê (a mesma regra das subtarefas).
+func (q *Queries) LigadasDaTarefa(ctx context.Context, arg LigadasDaTarefaParams) ([]LigadasDaTarefaRow, error) {
+	rows, err := q.db.Query(ctx, ligadasDaTarefa,
+		arg.TenantID,
+		arg.TarefaID,
+		arg.Travados,
+		arg.VePrivado,
+		arg.UsuarioID,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []LigadasDaTarefaRow
+	for rows.Next() {
+		var i LigadasDaTarefaRow
+		if err := rows.Scan(
+			&i.Relacao,
+			&i.ID,
+			&i.Titulo,
+			&i.Status,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const ligarAnexosAoComentario = `-- name: LigarAnexosAoComentario :execrows
@@ -12489,6 +12685,98 @@ func (q *Queries) SubirPrioridade(ctx context.Context, arg SubirPrioridadeParams
 	return result.RowsAffected(), nil
 }
 
+const subtarefasDaTarefa = `-- name: SubtarefasDaTarefa :many
+
+WITH RECURSIVE arvore AS (
+    SELECT t.id, 0 AS nivel, ARRAY[t.id] AS caminho, ARRAY[ROW(t.ordem, t.criada_em, t.id)] AS posicao
+    FROM tarefas t WHERE t.tenant_id = $1 AND t.id = $2
+    UNION ALL
+    SELECT t.id, a.nivel + 1, a.caminho || t.id, a.posicao || ROW(t.ordem, t.criada_em, t.id)
+    FROM arvore a JOIN tarefas t ON t.tarefa_pai_id = a.id
+    WHERE t.tenant_id = $1 AND t.id <> ALL(a.caminho) AND (t.cliente_id = ANY($3::uuid[])) IS NOT TRUE
+      AND (t.lista_id IS NULL OR $4::boolean
+           OR NOT EXISTS (SELECT 1 FROM listas l
+                          JOIN espacos e ON e.tenant_id = l.tenant_id AND e.id = l.espaco_id
+                          WHERE l.tenant_id = t.tenant_id AND l.id = t.lista_id AND e.privado
+                            AND NOT EXISTS (SELECT 1 FROM espacos_membros m
+                                            WHERE m.tenant_id = e.tenant_id AND m.espaco_id = e.id
+                                              AND m.usuario_id = $5::uuid)))
+)
+SELECT t.id, a.nivel::integer AS nivel, t.descricao AS titulo, coalesce(s.nome, t.status)::text AS status, t.prazo,
+       (t.status = 'concluida')::boolean AS concluida, (t.arquivada_em IS NOT NULL)::boolean AS arquivada,
+       (CASE WHEN t.origem = 'importacao' AND t.concluida_em = t.criada_em THEN NULL ELSE t.concluida_em END)::timestamptz AS concluida_em,
+       ARRAY(SELECT u.nome FROM usuarios u
+             WHERE u.tenant_id = t.tenant_id
+               AND (u.id = t.responsavel_id OR u.id IN (SELECT r.usuario_id FROM tarefas_responsaveis r
+                                                        WHERE r.tenant_id = t.tenant_id AND r.tarefa_id = t.id))
+             ORDER BY u.nome)::text[] AS responsaveis
+FROM arvore a
+JOIN tarefas t ON t.tenant_id = $1 AND t.id = a.id
+LEFT JOIN status_tarefa s ON s.tenant_id = t.tenant_id AND s.id = t.status_id
+WHERE a.nivel > 0
+ORDER BY a.posicao
+`
+
+type SubtarefasDaTarefaParams struct {
+	TenantID  pgtype.UUID
+	TarefaID  pgtype.UUID
+	Travados  []pgtype.UUID
+	VePrivado bool
+	UsuarioID pgtype.UUID
+}
+
+type SubtarefasDaTarefaRow struct {
+	ID           pgtype.UUID
+	Nivel        int32
+	Titulo       string
+	Status       string
+	Prazo        pgtype.Timestamptz
+	Concluida    bool
+	Arquivada    bool
+	ConcluidaEm  pgtype.Timestamptz
+	Responsaveis []string
+}
+
+// Spec 116, itens 10 a 12: a demanda inteira (tarefa/importada) e o que falta fazer nas de um cliente (tarefa/docliente).
+// As subtarefas de todos os níveis, em ordem de árvore, as irmãs na ordem da tela. A que a pessoa não vê (de espaço privado,
+// 055-A1, ou de cliente em travados) sai com tudo o que está embaixo dela: o buraco no meio da árvore a denunciaria. O caminho
+// corta o ciclo. A conclusão com a hora da importação não é a do fato e sai nula.
+func (q *Queries) SubtarefasDaTarefa(ctx context.Context, arg SubtarefasDaTarefaParams) ([]SubtarefasDaTarefaRow, error) {
+	rows, err := q.db.Query(ctx, subtarefasDaTarefa,
+		arg.TenantID,
+		arg.TarefaID,
+		arg.Travados,
+		arg.VePrivado,
+		arg.UsuarioID,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []SubtarefasDaTarefaRow
+	for rows.Next() {
+		var i SubtarefasDaTarefaRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Nivel,
+			&i.Titulo,
+			&i.Status,
+			&i.Prazo,
+			&i.Concluida,
+			&i.Arquivada,
+			&i.ConcluidaEm,
+			&i.Responsaveis,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const subtarefasDiretas = `-- name: SubtarefasDiretas :many
 
 SELECT t.tenant_id, t.id, t.descricao, t.responsavel_id, t.prioridade, t.prazo, t.status, t.precisa_ajuda, t.cliente_id, t.processo_id, t.audiencia_id, t.movimentacao_id, t.origem, t.motivo, t.chave_origem, t.criada_por, t.concluida_por, t.concluida_em, t.criada_em, t.atualizada_em, t.cobrada_em, t.escalada_em, t.tipo, t.inicio, t.duracao_min, t.contato_id, t.link_reuniao, t.testemunha_id, t.lista_id, t.status_id, t.tarefa_pai_id, t.tipo_id, t.descricao_rica, t.prazo_com_hora, t.estimativa_min, t.pontos, t.ordem, t.recorrencia, t.arquivada_em, r.nome AS responsavel_nome, c.nome AS concluida_por_nome,
@@ -13337,6 +13625,37 @@ func (q *Queries) TarefasDosAlvos(ctx context.Context, arg TarefasDosAlvosParams
 			return nil, err
 		}
 		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const tarefasDosClientes = `-- name: TarefasDosClientes :many
+SELECT id FROM tarefas WHERE tenant_id = $1 AND id = ANY($2::uuid[]) AND cliente_id = ANY($3::uuid[])
+`
+
+type TarefasDosClientesParams struct {
+	TenantID pgtype.UUID
+	Ids      []pgtype.UUID
+	Clientes []pgtype.UUID
+}
+
+// Das tarefas dadas, as que são de um dos clientes.
+func (q *Queries) TarefasDosClientes(ctx context.Context, arg TarefasDosClientesParams) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, tarefasDosClientes, arg.TenantID, arg.Ids, arg.Clientes)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var id pgtype.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
