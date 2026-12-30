@@ -158,6 +158,11 @@ func (e *execucao) registrarConflito(ctx context.Context, tx pgx.Tx, t clickup.T
 	if err != nil {
 		return err
 	}
+	for i, c := range textos { // a lista que só mudou de espaço tem o mesmo nome dos dois lados
+		if c.Campo == campoLista && c.NoNM == c.NoClickUp {
+			textos[i].NoClickUp += " (" + e.nomes[string(t.Espaco.ID)] + ")"
+		}
+	}
 	origem := resumoDoClickUp(t)
 	origem[extraTitulo], origem[extraSemPar] = nomeDaTarefa(t.Nome), pessoasSemPar(t, e.equipe)
 	jsonCampos, err := json.Marshal(textos)

@@ -79,9 +79,10 @@ func importarTempo(ctx context.Context, e *execucao) (bool, error) {
 }
 
 // tempoLivre tira o tempo das tarefas bloqueadas, sem falha; a que está fora do alcance do token sai do mapa e o tempo dela
-// vai para o relatório como o de tarefa não importada.
+// vai para o relatório como o de tarefa não importada. O da presa em outro espaço espera.
 func (e *execucao) tempoLivre(ctx context.Context, ls []clickup.LancamentoTempo, tarefas map[string]pgtype.UUID) ([]clickup.LancamentoTempo, error) {
 	var livres []clickup.LancamentoTempo
+	var ids []string
 	for _, l := range ls {
 		motivo := ""
 		if l.Tarefa.ID != "" {
@@ -95,10 +96,11 @@ func (e *execucao) tempoLivre(ctx context.Context, ls []clickup.LancamentoTempo,
 			motivo = ""
 		}
 		if motivo == "" {
-			livres = append(livres, l)
+			livres, ids = append(livres, l), append(ids, l.Tarefa.ID)
 		}
 	}
-	return livres, nil
+	presas, err := tarefasPresas(ctx, e, db.New(e.banco), ids)
+	return slices.DeleteFunc(livres, func(l clickup.LancamentoTempo) bool { return slices.Contains(presas, l.Tarefa.ID) }), err
 }
 
 // inicioDoTempo é o começo da próxima janela; sem tarefa importada nesta importação não há o que ler.

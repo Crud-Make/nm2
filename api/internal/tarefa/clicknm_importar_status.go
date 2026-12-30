@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"slices"
 	"strings"
 
@@ -33,6 +34,9 @@ func (e *execucao) gravarStatus(ctx context.Context, q *db.Queries, dono donoSta
 	mapa, err := e.doMapa(ctx, q, tipoMapaStatus, externos)
 	if err != nil {
 		return err
+	}
+	if dono.novo { // os do mapa são do lugar de antes e ficam com ele
+		mapa = nil
 	}
 	p := db.GravarStatusDoDonoParams{TenantID: e.tenant, EspacoID: dono.espaco, PastaID: dono.pasta, ListaID: dono.lista}
 	for i, s := range status {
@@ -141,8 +145,13 @@ func gravarComHistorico(ctx context.Context, e *execucao, p paginaImportacao, pa
 		if err := passo(tx); err != nil {
 			return err
 		}
+		presas, err := tarefasPresas(ctx, e, db.New(tx), idsExternos(p.tarefas))
+		if err != nil {
+			return err
+		}
+		maps.DeleteFunc(lidas, func(id string, _ []clickup.Passagem) bool { return slices.Contains(presas, id) })
 		var novas, removidas int
-		_, err := e.item(ctx, tx, falhaImportacao{Tipo: tipoMapaStatus, IDExterno: p.lista, Nome: nomeDoHistorico}, func(q *db.Queries) (err error) {
+		_, err = e.item(ctx, tx, falhaImportacao{Tipo: tipoMapaStatus, IDExterno: p.lista, Nome: nomeDoHistorico}, func(q *db.Queries) (err error) {
 			novas, removidas, err = passagem.Gravar(ctx, q, e.tenant, p.listaNM, lidas)
 			return err
 		})

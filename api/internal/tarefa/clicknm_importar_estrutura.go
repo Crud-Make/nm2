@@ -76,7 +76,12 @@ func importarEstrutura(ctx context.Context, e *execucao) (bool, error) {
 	e.somarTotal(tipoMapaPasta, len(lido.pastas))
 	e.somarTotal(tipoMapaLista, len(lido.listas()))
 	e.somarTotal(tipoMapaTag, len(lido.tags))
-	return false, e.gravar(ctx, proximo, func(tx pgx.Tx) error { return e.gravarEspaco(ctx, tx, lido) })
+	return false, e.gravar(ctx, proximo, func(tx pgx.Tx) error {
+		if err := e.gravarEspaco(ctx, tx, lido); err != nil {
+			return err
+		}
+		return soNoEspaco(ctx, e, tx, string(lido.espaco.ID))
+	})
 }
 
 // escolhidos filtra os espaços pela escolha (vazia = todos), na ordem do ClickUp; o escolhido que o ClickUp deixou de

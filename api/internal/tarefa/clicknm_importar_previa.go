@@ -125,13 +125,13 @@ func (e *execucao) contarEstrutura(ctx context.Context, l espacoLido, lugares []
 	for _, ls := range l.listas() {
 		listas[string(ls.ID)] = ls.Nome
 	}
-	if _, err := e.contarNomes(ctx, tipoMapaEspaco, espaco); err != nil {
+	if _, err := e.contarNomes(ctx, tipoMapaEspaco, "", espaco); err != nil {
 		return err
 	}
-	if _, err := e.contarNomes(ctx, tipoMapaPasta, pastas); err != nil {
+	if _, err := e.contarNomes(ctx, tipoMapaPasta, string(l.espaco.ID), pastas); err != nil {
 		return err
 	}
-	noNM, err := e.contarNomes(ctx, tipoMapaLista, listas)
+	noNM, err := e.contarNomes(ctx, tipoMapaLista, string(l.espaco.ID), listas)
 	if err != nil {
 		return err
 	}
@@ -148,13 +148,14 @@ func (e *execucao) contarEstrutura(ctx context.Context, l espacoLido, lugares []
 	return err
 }
 
-// contarNomes conta pelo nome: sem par no NM é novo, com outro nome é a atualizar. Devolve os nomes que o NM tem.
-func (e *execucao) contarNomes(ctx context.Context, tipo string, nomes map[string]string) (map[string]string, error) {
+// contarNomes conta pelo nome: sem par no espaço do NM é novo, com outro nome é a atualizar. Devolve os nomes que o NM tem.
+func (e *execucao) contarNomes(ctx context.Context, tipo, espaco string, nomes map[string]string) (map[string]string, error) {
 	ids := make([]string, 0, len(nomes))
 	for id := range nomes {
 		ids = append(ids, id)
 	}
-	linhas, err := db.New(e.banco).NomesImportados(ctx, db.NomesImportadosParams{TenantID: e.tenant, Fonte: FonteClickUp, Tipo: tipo, IdsExternos: ids})
+	linhas, err := db.New(e.banco).NomesImportados(ctx, db.NomesImportadosParams{TenantID: e.tenant, Fonte: FonteClickUp, Tipo: tipo,
+		IdsExternos: ids, EspacoExterno: espaco})
 	if err != nil {
 		return nil, fmt.Errorf("nomes de %s: %w", tipo, err)
 	}

@@ -145,7 +145,7 @@ func resumoDoClickUp(t clickup.Tarefa) map[string]string {
 		campoStatus:       cmp.Or(t.Status.ID, strings.ToLower(t.Status.Nome)),
 		campoResponsaveis: idsDasPessoas(t.Responsaveis), campoObservadores: idsDasPessoas(t.Observadores),
 		campoPrazo: prazo, campoInicio: dataOuNada(t.Inicio), campoEstimativa: dataOuNada(t.EstimativaMs), campoPontos: pontos,
-		campoTipo: tipoExterno(t), campoLista: t.Lista.ID, campoPai: t.Pai, campoTags: tags,
+		campoTipo: tipoExterno(t), campoLista: []clickup.ID{t.Lista.ID, t.Espaco.ID}, campoPai: t.Pai, campoTags: tags,
 		campoChecklists: checklistsCanonicos(t.Checklists), campoPersonaliz: camposCanonicos(t.Campos),
 		campoConcluidaEm: dataOuNada(cmp.Or(t.Fechada, t.Feita)),
 	}
