@@ -1,0 +1,93 @@
+# 116 — Caco: o que a conferência independente ainda achou aberto
+
+- **Status:** aprovada pelo Thiago (ordem de 02/12/2026); pedido de 30/12/2026 ("não deixa nem uma correção pra trás")
+- **Continua:** 108 e 115 (memória, pesquisa, operação), 091 (tarefa pelo ID), 092 (permissão), 110 (operação). O que é do importador do ClickUp fica na 102.
+
+## Definição do dono
+
+- **Quem usa:** a equipe que conversa com o Caco; a direção, que audita o que ele consultou.
+- **Por quê:** duas conferências independentes, feitas só com o documento de correções de 29/12/2026 e o código, acharam perguntas do
+  documento que o Caco ainda não responde inteiras, uma leitura que passava da permissão e consultas sem rastro completo.
+- **O que a pessoa vê:** prazo e tarefa por pessoa e por período; a lista longa até o fim; a memória do cliente achada pelo primeiro nome; a
+  demanda com subtarefas, checklists e campos; a direção vê de quem foi cada consulta e quanto levou a do tribunal.
+
+## Comportamento esperado
+
+### A. Permissão
+
+1. **Dada** a tarefa de um cliente com processamento travado, **quando** alguém fora da direção a pede pelo ID, **então** recebe só o aviso do
+   travado, mesmo sem ver a tarefa no NM (espaço privado), e nunca o texto que a exportação do ClickUp traz dela.
+
+### B. Operação
+
+2. **Dado** "quais prazos de processo da Lia vencem semana que vem?", **então** `ver_operacao` com o assunto `prazos` e `ler_prazos_em_aberto`
+   filtram por pessoa e por período antes de cortar, com o total exato do filtro. Sem período valem todos os em aberto, os que vão vencer primeiro.
+3. **Dado** "quais tarefas do escritório vencem esta semana?", **então** `ver_operacao`, assunto `prazos`, traz as tarefas abertas com prazo no
+   período, junto dos prazos de processo e das audiências do período. Quem não é da direção vê as próprias tarefas, como nos outros assuntos.
+4. O período é de dias de São Paulo, com o primeiro e o último incluídos. Fora de `prazos` e `audiencias` ele é recusado com o motivo; data
+   inválida ou invertida também. A resposta diz o período que leu.
+5. **Dada** uma lista maior que a mostrada, **quando** a pessoa pede o resto ("quais são os clientes da Lia?", com 60), **então** o Caco continua de
+   onde parou, uma parte por vez, até o fim, sem repetir nem pular. Na voz também, no tamanho que cabe nela.
+
+### C. Memória
+
+6. **Dada** a memória do cliente Osvaldo Jurema, **quando** alguém pergunta "que horas posso ligar pro seu osvaldo?" em conversa nova, **então** o
+   Caco a recebe. Uma palavra só identifica o cliente quando é o primeiro nome de um único cliente ativo e não é o de ninguém da equipe
+   (tratamento de cliente na frente, "seu", "dona", "cliente", desfaz a dúvida com a equipe). Palavra comum que também é nome ("clara", "rosa",
+   "vitória") só vale com maiúscula no meio da frase ou com o tratamento.
+7. Nome curto que serve a mais de um cliente não identifica ninguém e não tira a pasta aberta da conversa. Com a pasta aberta, um nome curto
+   nunca troca o cliente dela.
+8. **Dado** um pedido para lembrar algo de um cliente que não deu para identificar, **então** a memória fica com quem pediu, como hoje, e o Caco diz isso
+   e pergunta o nome completo.
+9. **Dada** a pergunta que foi ao acervo e não achou trecho, **quando** a memória de quem pergunta responde, **então** a resposta sai da memória, com a data
+   dela, e diz que a base não trouxe nada. Sem memória que case com a pergunta, continua o "não encontrei".
+
+### D. Demanda completa
+
+10. `ver_tarefa_clickup` traz também a tarefa de cima, as subtarefas de todos os níveis (com os comentários delas na mesma linha do tempo), os
+    checklists, os campos preenchidos, as dependências, as etiquetas, e quando foi criada, começou e foi concluída. O que não couber é contado.
+11. Subtarefa ou dependência de espaço privado que quem pede não vê não aparece, nem pelo título; o total não a denuncia.
+12. `ver_historico_do_cliente` traz também os itens de checklist ainda abertos das tarefas abertas do cliente: é onde o ClickUp guarda o documento que falta.
+
+### E. Auditoria
+
+13. A consulta que lê um cliente, um processo ou uma tarefa grava de quem foi, só pelo ID; a direção abre dali. Nem nome, nem a pergunta.
+14. A consulta a tribunal grava quanto levou e aparece na lista das pesquisas da direção, junto das da internet, com o tema enviado, o tribunal e o
+    resultado; a que voltou vazia não conta como erro. O servidor de julgados é nosso, sem custo por consulta. A busca pelo número do tema mostra o número.
+15. **Dado** um pedido claro para pesquisar na internet, **quando** o classificador não achou tema público, **então** a pessoa é avisada e a recusa fica registrada.
+
+**Falhas:** leitura fora do ar é dita e não vira "não há"; a lista que mudou entre uma página e outra segue pela posição, e o total diz o de agora;
+falha ao gravar o rastro não derruba a resposta e vai para o log sem dado pessoal.
+
+## Fora do escopo
+
+Importador do ClickUp (102). Autor de mudança de status no ClickUp, que a API não informa.
+
+## Onde mora
+
+- **Já existe e será reusado:** `painel/operacao*.go`, `usuario.PorNome`, `processo.PrazosEmAbertoAte` e `Responsaveis`,
+  `audiencia.AgendadasEntre`, `controladoria.ClientesCitados`, `tarefa.Ocultas`, `equipe.Registro.Parametros`.
+- **Bateria:** cada parte num `api/cmd/nm/testdata/caco_respostas_<parte>.json`, com o que semeia no próprio arquivo de teste.
+
+## Dados
+
+Nenhuma tabela nova. `consultas_agente_interno.parametros` ganha `alvo` (`tipo` e `id`), `durMs` e `vazia`.
+
+## API
+
+`ConsultaAgenteInterno` ganha `alvo` e `durMs`; `CacoPesquisa.origem` ganha `tribunal`. Nenhuma rota nova.
+
+## Agente integrado
+
+**Embedded AI Agent** (o Caco). Nenhuma ferramenta nova: `ver_operacao` ganha o assunto `prazos` e os campos `de`, `ate`, `parte` e `aPartirDe`;
+`ler_prazos_em_aberto` ganha `responsavel`, `de`, `ate` e `aPartirDe`; `ver_tarefa_clickup` e `ver_historico_do_cliente` devolvem mais. Só leitura.
+O Caco não pode ver tarefa de colega sem ser da direção, nem atribuir memória a cliente que o código não identificou.
+Prova: um teste por item acima e a bateria, sem modelo.
+
+## Riscos
+
+Primeiro nome atribuído ao cliente errado: só vale com um único cliente e fora da equipe; a memória diz de quem é, e a pessoa apaga na tela.
+
+## Valor e medição
+
+Elimina conferir a planilha de prazos por pessoa e abrir subtarefa por subtarefa. Métrica: as perguntas da bateria respondidas pela fonte certa.

@@ -14,6 +14,7 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/agente/analise"
 	agctl "github.com/Crud-Make/nm2/api/internal/agente/controladoria"
 	"github.com/Crud-Make/nm2/api/internal/agente/equipe"
+	"github.com/Crud-Make/nm2/api/internal/agente/processos"
 	"github.com/Crud-Make/nm2/api/internal/agente/tarefas"
 	"github.com/Crud-Make/nm2/api/internal/orquestrador"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/config"
@@ -136,6 +137,7 @@ func (p provador) usar(t *testing.T, quem sessao.Identidade, ferramenta, entrada
 	p.m.modelo = modelo
 	agentes := agentesDoCaco(p.cfg, p.pool, p.m)
 	area := map[string]orquestrador.AgenteDeDominio{analise.VerOperacao.Nome: agentes.Analise, agctl.BuscarPasta.Nome: agentes.Controladoria,
+		processos.LerPrazosEmAberto.Nome:  agentes.Processos,
 		tarefas.ListarTarefasDaLista.Nome: agentes.Tarefas, tarefas.VerTarefasADistribuir.Nome: agentes.Tarefas,
 		acervo.VerHistoricoDoCliente.Nome: agentes.Acervo, acervo.VerTarefaClickUp.Nome: agentes.Acervo}[ferramenta]
 	if area == nil {

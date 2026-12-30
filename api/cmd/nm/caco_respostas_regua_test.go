@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -13,7 +14,8 @@ import (
 	"golang.org/x/text/unicode/norm"
 )
 
-// bateriaDeRespostas é o testdata/caco_respostas.json: o material do escritório fictício e as perguntas com o gabarito.
+// bateriaDeRespostas é o testdata/caco_respostas.json, com os casos de cada testdata/caco_respostas_<parte>.json (spec 116): o material do
+// escritório fictício e as perguntas com o gabarito.
 type bateriaDeRespostas struct {
 	Materiais []materialDaBateria
 	Casos     []casoDeResposta
@@ -45,15 +47,23 @@ type pedidoDeAntes struct{ Quem, Texto string }
 // lerBateria recusa campo desconhecido: "naoContém" escrito errado deixaria o caso sem conferência.
 func lerBateria(t *testing.T) bateriaDeRespostas {
 	t.Helper()
-	arq, err := os.ReadFile("testdata/caco_respostas.json")
-	if err != nil {
-		t.Fatal(err)
+	arquivos, err := filepath.Glob("testdata/caco_respostas*.json")
+	if err != nil || len(arquivos) == 0 {
+		t.Fatalf("bateria: %d arquivos, %v", len(arquivos), err)
 	}
-	d := json.NewDecoder(strings.NewReader(comDatas(string(arq), time.Now())))
-	d.DisallowUnknownFields()
 	var b bateriaDeRespostas
-	if err := d.Decode(&b); err != nil {
-		t.Fatal(err)
+	for _, nome := range arquivos {
+		arq, err := os.ReadFile(nome)
+		if err != nil {
+			t.Fatal(err)
+		}
+		d := json.NewDecoder(strings.NewReader(comDatas(string(arq), time.Now())))
+		d.DisallowUnknownFields()
+		var parte bateriaDeRespostas
+		if err := d.Decode(&parte); err != nil {
+			t.Fatalf("%s: %v", nome, err)
+		}
+		b.Materiais, b.Casos = append(b.Materiais, parte.Materiais...), append(b.Casos, parte.Casos...)
 	}
 	return b
 }
