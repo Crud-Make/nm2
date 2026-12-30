@@ -69,14 +69,18 @@ func lerBateria(t *testing.T) bateriaDeRespostas {
 	return b
 }
 
-// comDatas troca {amanha} e {segunda} a {domingo} pela data, contada de hoje: o cartão tem de sair com o dia que a pessoa disse.
+// comDatas troca {hoje}, {amanha}, {segunda} a {domingo} e {domingoQueVem}, o fim da semana que começa em {segunda}, pela data, contada de hoje:
+// o cartão tem de sair com o dia que a pessoa disse.
 func comDatas(s string, hoje time.Time) string {
 	for i := range 7 {
 		d := hoje.AddDate(0, 0, i+1)
 		dia := [...]string{"{domingo}", "{segunda}", "{terca}", "{quarta}", "{quinta}", "{sexta}", "{sabado}"}[d.Weekday()]
 		s = strings.ReplaceAll(s, dia, d.Format(time.DateOnly))
+		if d.Weekday() == time.Monday {
+			s = strings.ReplaceAll(s, "{domingoQueVem}", d.AddDate(0, 0, 6).Format(time.DateOnly))
+		}
 	}
-	return strings.ReplaceAll(s, "{amanha}", hoje.AddDate(0, 0, 1).Format(time.DateOnly))
+	return strings.NewReplacer("{hoje}", hoje.Format(time.DateOnly), "{amanha}", hoje.AddDate(0, 0, 1).Format(time.DateOnly)).Replace(s)
 }
 
 // achatar tira acento, caixa, negrito do Markdown e espaço repetido (o não separável do "R$ 10" incluso).

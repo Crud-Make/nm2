@@ -247,7 +247,8 @@ func novoDatajud(config.Config) agctl.Datajud { return nil }
 // processosComRedigir dá ao Processos da equipe o redigir_documento do Caco da Produção (spec 090), o relatório
 // (spec 111) e as ferramentas de cálculo (spec 094).
 func processosComRedigir(cfg config.Config, pool *pgxpool.Pool, m modulos) *processos.Equipe {
-	return processos.NovaEquipe(pool, m.modelo).ComRedigir().ComRelatorio(usuario.New(pool).Nomes).ComCalculos(servicoDeCalculosParaCaco(cfg, pool, m))
+	usuarios := usuario.New(pool)
+	return processos.NovaEquipe(pool, m.modelo).ComRedigir().ComRelatorio(usuarios.Nomes).ComPessoas(usuarios.Equipe).ComCalculos(servicoDeCalculosParaCaco(cfg, pool, m))
 }
 
 // acervoComDrive liga ao acervo a leitura do Google Drive conectado; sem a chave de cifra fica sem as ferramentas.

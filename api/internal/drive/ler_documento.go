@@ -25,7 +25,8 @@ const (
 var (
 	// ErrDocumentoNaoAchado avisa que nem a base nem o Drive têm o documento pedido.
 	ErrDocumentoNaoAchado = errors.New("drive: documento não encontrado")
-	// ErrDocumentoSemAcesso avisa que a fonte existe, mas é de área que quem pede não tem (ou restrita à direção).
+	// ErrDocumentoSemAcesso avisa que a fonte existe, mas é de área que quem pede não tem, restrita à direção ou de
+	// cliente com processamento travado.
 	ErrDocumentoSemAcesso = errors.New("drive: sem acesso ao documento")
 	// ErrPulado avisa que o arquivo do Drive não entra na base (o motivo vem no erro).
 	ErrPulado = errors.New("drive: arquivo não importável")
@@ -48,11 +49,14 @@ type Documento struct {
 // do Drive (importado na hora se ainda não está na base) ou pelo nome. Só a fonte que quem pede pode ver, pelo mesmo
 // filtro de área e restrita_direcao do BuscarTrechos (spec 092, regra 1); a outra é ErrDocumentoSemAcesso.
 func (m *Modulo) LerDocumento(ctx context.Context, quem sessao.Identidade, ref string, parte int) (Documento, error) {
-	tenant, v := quem.TenantID, visaoDe(quem)
+	tenant := quem.TenantID
+	v, err := visaoDe(ctx, m.pool, quem)
+	if err != nil {
+		return Documento{}, err
+	}
 	ref = strings.TrimSpace(ref)
 	var fonte pgtype.UUID
 	if fonte.Scan(ref) != nil {
-		var err error
 		id, ok := idDeArquivo(ref)
 		if ok {
 			fonte, err = m.fonteDoArquivo(ctx, tenant, id)
@@ -70,23 +74,6 @@ func (m *Modulo) LerDocumento(ctx context.Context, quem sessao.Identidade, ref s
 	}
 	return m.lerParte(ctx, tenant, v, fonte, max(parte, 1))
 }
-
-// visao é o que quem pede vê do acervo: a direção (admin) tudo; o resto, a fonte sem área e a das próprias áreas.
-type visao struct {
-	direcao bool
-	areas   []string
-}
-
-func visaoDe(quem sessao.Identidade) visao {
-	v := visao{direcao: quem.Papel == sessao.Admin, areas: quem.Areas}
-	if v.areas == nil {
-		v.areas = []string{} // o SQL compara com &&
-	}
-	return v
-}
-
-// sqlVisivel é o filtro de conhecimento/queries.sql BuscarTrechos, com a visão em $3 e $4.
-const sqlVisivel = `($3::boolean OR NOT f.restrita_direcao) AND ($3::boolean OR cardinality(f.areas) = 0 OR f.areas && $4::text[])`
 
 // idDeArquivo tira o id de /file/d/<id>, /document/d/<id> (e afins), open?id=<id> ou aceita o id solto.
 func idDeArquivo(ref string) (string, bool) {
@@ -175,7 +162,7 @@ func (m *Modulo) esperarIndexar(ctx context.Context, tenant, fonte pgtype.UUID) 
 func (m *Modulo) fontePeloNome(ctx context.Context, tenant pgtype.UUID, v visao, nome string) (pgtype.UUID, []string, error) {
 	rows, err := m.pool.Query(ctx, `SELECT f.id, f.nome, `+sqlVisivel+` FROM fontes_conhecimento f
 		WHERE f.tenant_id = $1 AND f.estado <> 'arquivada' AND f.nome ILIKE '%' || $2 || '%'
-		ORDER BY `+sqlVisivel+` DESC, lower(f.nome) = lower($2) DESC, f.atualizada_em DESC LIMIT 20`, tenant, nome, v.direcao, v.areas)
+		ORDER BY `+sqlVisivel+` DESC, lower(f.nome) = lower($2) DESC, f.atualizada_em DESC LIMIT 20`, tenant, nome, v.direcao, v.areas, v.travados.Clientes)
 	if err != nil {
 		return pgtype.UUID{}, nil, fmt.Errorf("procurar documento: %w", err)
 	}
@@ -220,7 +207,7 @@ func (m *Modulo) lerParte(ctx context.Context, tenant pgtype.UUID, vis visao, fo
 	err := m.pool.QueryRow(ctx, `SELECT f.nome, f.estado, f.motivo, coalesce(v.trechos, 0), `+sqlVisivel+`, s.situacao, s.vale_ate
 		FROM fontes_conhecimento f JOIN situacoes_fontes s ON s.tenant_id = f.tenant_id AND s.fonte_id = f.id
 		LEFT JOIN versoes_conhecimento v ON v.tenant_id = f.tenant_id AND v.id = f.versao_ativa_id
-		WHERE f.tenant_id = $1 AND f.id = $2 AND f.estado <> 'arquivada'`, tenant, fonte, vis.direcao, vis.areas).Scan(&d.Nome, &d.Estado, &d.Motivo, &total, &visivel, &situacao, &valeAte)
+		WHERE f.tenant_id = $1 AND f.id = $2 AND f.estado <> 'arquivada'`, tenant, fonte, vis.direcao, vis.areas, vis.travados.Clientes).Scan(&d.Nome, &d.Estado, &d.Motivo, &total, &visivel, &situacao, &valeAte)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Documento{}, ErrDocumentoNaoAchado
 	}
@@ -236,10 +223,10 @@ func (m *Modulo) lerParte(ctx context.Context, tenant pgtype.UUID, vis visao, fo
 		return d, nil
 	}
 	ini := (parte - 1) * trechosPorParte
-	rows, err := m.pool.Query(ctx, `SELECT t.conteudo FROM trechos_conhecimento t
+	rows, err := m.pool.Query(ctx, `SELECT CASE WHEN t.tarefa_id = ANY ($5::text[]) THEN $6::text ELSE t.conteudo END FROM trechos_conhecimento t
 		JOIN fontes_conhecimento f ON f.tenant_id = t.tenant_id AND f.versao_ativa_id = t.versao_id
 		WHERE f.tenant_id = $1 AND f.id = $2 AND t.posicao >= $3 AND t.posicao < $4 ORDER BY t.posicao`,
-		tenant, fonte, max(ini-1, 0), ini+trechosPorParte)
+		tenant, fonte, max(ini-1, 0), ini+trechosPorParte, vis.travados.Tarefas, avisoTravado)
 	if err != nil {
 		return d, fmt.Errorf("ler trechos do documento: %w", err)
 	}

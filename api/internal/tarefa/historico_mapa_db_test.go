@@ -1,6 +1,7 @@
 package tarefa
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgtype"
@@ -73,5 +74,27 @@ func conferirSituacao(t *testing.T, pool *pgxpool.Pool, a, b pgtype.UUID) {
 	}
 	if s, err := SituacaoNaImportacao(t.Context(), pool, b, nil); err != nil || len(s) != 0 {
 		t.Fatalf("situação do B = %+v (%v)", s, err)
+	}
+}
+
+// Os IDs do ClickUp das tarefas do cliente, pelo mapa da importação e pela chave_origem da pasta; nem os de outro cliente nem
+// os de outro escritório.
+func TestIDsClickUpDosClientes(t *testing.T) {
+	pool := testebanco.Pool(t)
+	ctx := t.Context()
+	a, b := novoEscritorio(t, pool), novoEscritorio(t, pool)
+	historicoSemeado(t, pool, a)
+	if _, err := pool.Exec(ctx, `WITH outro AS (INSERT INTO clientes (tenant_id, nome) VALUES ($1, 'Outro Cliente') RETURNING id)
+		INSERT INTO tarefas (tenant_id, descricao, origem, chave_origem, motivo, cliente_id)
+		SELECT $1, 'Da pasta', 'importacao', 'clickup:86md', 'Importada', $2::uuid UNION ALL
+		SELECT $1, 'De outro', 'importacao', 'clickup:86outro', 'Importada', id FROM outro`, a.tenant, a.cliente); err != nil {
+		t.Fatal(err)
+	}
+	ids, err := IDsClickUpDosClientes(ctx, pool, a.tenant, []pgtype.UUID{a.cliente})
+	if slices.Sort(ids); err != nil || !slices.Equal(ids, []string{"86h1", "86md"}) {
+		t.Errorf("ids = %v (%v)", ids, err)
+	}
+	if ids, err := IDsClickUpDosClientes(ctx, pool, b.tenant, []pgtype.UUID{a.cliente}); err != nil || len(ids) != 0 {
+		t.Errorf("outro escritório leu %v (%v)", ids, err)
 	}
 }

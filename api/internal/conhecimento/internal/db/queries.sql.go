@@ -255,24 +255,28 @@ WHERE t.tenant_id = $2 AND f.estado <> 'arquivada' AND v.modelo_embedding = $3
   AND ($5::uuid IS NULL OR f.cliente_id = $5::uuid)
   AND ($6::boolean OR NOT f.restrita_direcao)
   AND ($6::boolean OR cardinality(f.areas) = 0 OR f.areas && $7::text[])
-  AND (NOT $8::boolean OR f.id IN (
+  AND NOT coalesce(f.cliente_id = ANY ($8::uuid[]), false)
+  AND NOT coalesce(t.tarefa_id = ANY ($9::text[]), false)
+  AND (NOT $10::boolean OR f.id IN (
       SELECT bc.fonte_id FROM bases_canal_conhecimento bc WHERE bc.tenant_id = $2))
-  AND ($9::uuid[] IS NULL OR f.id = ANY ($9::uuid[]))
+  AND ($11::uuid[] IS NULL OR f.id = ANY ($11::uuid[]))
 ORDER BY t.embedding <=> $1::text::vector
-LIMIT $10
+LIMIT $12
 `
 
 type BuscarTrechosParams struct {
-	Embedding       string
-	TenantID        pgtype.UUID
-	ModeloEmbedding string
-	AgenteID        pgtype.UUID
-	ClienteID       pgtype.UUID
-	Direcao         bool
-	Areas           []string
-	SoCanal         bool
-	Fontes          []pgtype.UUID
-	K               int32
+	Embedding        string
+	TenantID         pgtype.UUID
+	ModeloEmbedding  string
+	AgenteID         pgtype.UUID
+	ClienteID        pgtype.UUID
+	Direcao          bool
+	Areas            []string
+	ClientesTravados []pgtype.UUID
+	TarefasTravadas  []string
+	SoCanal          bool
+	Fontes           []pgtype.UUID
+	K                int32
 }
 
 type BuscarTrechosRow struct {
@@ -285,6 +289,7 @@ type BuscarTrechosRow struct {
 // fontes: só essas (spec 103); nulo, todas.
 // so_canal: só as fontes que chegaram pelo canal do Claude (spec 099, consulta de conferência).
 // Fonte não arquivada com trecho da versão ativa (reindexando segue respondendo pela ativa) e do mesmo modelo. agente nulo: todas as fontes; com agente: as dele.
+// clientes_travados e tarefas_travadas: o que não é para quem não é da direção (LerTravados, spec 116, item 1a).
 // Sem corte por limiar: o código corta e guarda a melhor nota.
 func (q *Queries) BuscarTrechos(ctx context.Context, arg BuscarTrechosParams) ([]BuscarTrechosRow, error) {
 	rows, err := q.db.Query(ctx, buscarTrechos,
@@ -295,6 +300,8 @@ func (q *Queries) BuscarTrechos(ctx context.Context, arg BuscarTrechosParams) ([
 		arg.ClienteID,
 		arg.Direcao,
 		arg.Areas,
+		arg.ClientesTravados,
+		arg.TarefasTravadas,
 		arg.SoCanal,
 		arg.Fontes,
 		arg.K,
@@ -335,19 +342,23 @@ WHERE t.tenant_id = $1 AND f.estado <> 'arquivada' AND v.modelo_embedding = $2
   AND ($5::uuid IS NULL OR f.cliente_id = $5::uuid)
   AND ($6::boolean OR NOT f.restrita_direcao)
   AND ($6::boolean OR cardinality(f.areas) = 0 OR f.areas && $7::text[])
+  AND NOT coalesce(f.cliente_id = ANY ($8::uuid[]), false)
+  AND NOT coalesce(t.tarefa_id = ANY ($9::text[]), false)
 ORDER BY f.nome, t.posicao
-LIMIT $8
+LIMIT $10
 `
 
 type BuscarTrechosLiteralParams struct {
-	TenantID        pgtype.UUID
-	ModeloEmbedding string
-	Padroes         []string
-	AgenteID        pgtype.UUID
-	ClienteID       pgtype.UUID
-	Direcao         bool
-	Areas           []string
-	K               int32
+	TenantID         pgtype.UUID
+	ModeloEmbedding  string
+	Padroes          []string
+	AgenteID         pgtype.UUID
+	ClienteID        pgtype.UUID
+	Direcao          bool
+	Areas            []string
+	ClientesTravados []pgtype.UUID
+	TarefasTravadas  []string
+	K                int32
 }
 
 type BuscarTrechosLiteralRow struct {
@@ -367,6 +378,8 @@ func (q *Queries) BuscarTrechosLiteral(ctx context.Context, arg BuscarTrechosLit
 		arg.ClienteID,
 		arg.Direcao,
 		arg.Areas,
+		arg.ClientesTravados,
+		arg.TarefasTravadas,
 		arg.K,
 	)
 	if err != nil {
@@ -389,7 +402,7 @@ func (q *Queries) BuscarTrechosLiteral(ctx context.Context, arg BuscarTrechosLit
 
 const buscarTrechosPorPalavra = `-- name: BuscarTrechosPorPalavra :many
 WITH consulta AS (
-    SELECT NULLIF(replace(plainto_tsquery('portuguese', translate(lower($11::text),
+    SELECT NULLIF(replace(plainto_tsquery('portuguese', translate(lower($13::text),
         'áàâãäéèêëíìîïóòôõöúùûüç', 'aaaaaeeeeiiiiooooouuuuc'))::text, '&', '|'), '')::tsquery AS q
 ), candidatos AS (
     SELECT t.id FROM trechos_conhecimento t CROSS JOIN consulta c
@@ -415,26 +428,30 @@ WHERE t.tenant_id = $2 AND f.estado <> 'arquivada' AND v.modelo_embedding = $3
   AND ($5::uuid IS NULL OR f.cliente_id = $5::uuid)
   AND ($6::boolean OR NOT f.restrita_direcao)
   AND ($6::boolean OR cardinality(f.areas) = 0 OR f.areas && $7::text[])
-  AND (NOT $8::boolean OR f.id IN (
+  AND NOT coalesce(f.cliente_id = ANY ($8::uuid[]), false)
+  AND NOT coalesce(t.tarefa_id = ANY ($9::text[]), false)
+  AND (NOT $10::boolean OR f.id IN (
       SELECT bc.fonte_id FROM bases_canal_conhecimento bc WHERE bc.tenant_id = $2))
-  AND ($9::uuid[] IS NULL OR f.id = ANY ($9::uuid[]))
+  AND ($11::uuid[] IS NULL OR f.id = ANY ($11::uuid[]))
 ORDER BY ts_rank_cd(to_tsvector('portuguese', translate(lower(f.nome || ' ' || t.conteudo),
     'áàâãäéèêëíìîïóòôõöúùûüç', 'aaaaaeeeeiiiiooooouuuuc')), c.q) DESC, t.id
-LIMIT $10
+LIMIT $12
 `
 
 type BuscarTrechosPorPalavraParams struct {
-	Embedding       pgtype.Text
-	TenantID        pgtype.UUID
-	ModeloEmbedding string
-	AgenteID        pgtype.UUID
-	ClienteID       pgtype.UUID
-	Direcao         bool
-	Areas           []string
-	SoCanal         bool
-	Fontes          []pgtype.UUID
-	K               int32
-	Pergunta        string
+	Embedding        pgtype.Text
+	TenantID         pgtype.UUID
+	ModeloEmbedding  string
+	AgenteID         pgtype.UUID
+	ClienteID        pgtype.UUID
+	Direcao          bool
+	Areas            []string
+	ClientesTravados []pgtype.UUID
+	TarefasTravadas  []string
+	SoCanal          bool
+	Fontes           []pgtype.UUID
+	K                int32
+	Pergunta         string
 }
 
 type BuscarTrechosPorPalavraRow struct {
@@ -457,6 +474,8 @@ func (q *Queries) BuscarTrechosPorPalavra(ctx context.Context, arg BuscarTrechos
 		arg.ClienteID,
 		arg.Direcao,
 		arg.Areas,
+		arg.ClientesTravados,
+		arg.TarefasTravadas,
 		arg.SoCanal,
 		arg.Fontes,
 		arg.K,
@@ -498,19 +517,23 @@ WHERE t.tenant_id = $1 AND f.estado <> 'arquivada' AND v.modelo_embedding = $2
   AND ($5::uuid IS NULL OR f.cliente_id = $5::uuid)
   AND ($6::boolean OR NOT f.restrita_direcao)
   AND ($6::boolean OR cardinality(f.areas) = 0 OR f.areas && $7::text[])
+  AND NOT coalesce(f.cliente_id = ANY ($8::uuid[]), false)
+  AND NOT coalesce(t.tarefa_id = ANY ($9::text[]), false)
 ORDER BY array_position($3::text[], t.tarefa_id), f.nome, t.posicao
-LIMIT $8
+LIMIT $10
 `
 
 type BuscarTrechosPorTarefaParams struct {
-	TenantID        pgtype.UUID
-	ModeloEmbedding string
-	Ids             []string
-	AgenteID        pgtype.UUID
-	ClienteID       pgtype.UUID
-	Direcao         bool
-	Areas           []string
-	K               int32
+	TenantID         pgtype.UUID
+	ModeloEmbedding  string
+	Ids              []string
+	AgenteID         pgtype.UUID
+	ClienteID        pgtype.UUID
+	Direcao          bool
+	Areas            []string
+	ClientesTravados []pgtype.UUID
+	TarefasTravadas  []string
+	K                int32
 }
 
 type BuscarTrechosPorTarefaRow struct {
@@ -532,6 +555,8 @@ func (q *Queries) BuscarTrechosPorTarefa(ctx context.Context, arg BuscarTrechosP
 		arg.ClienteID,
 		arg.Direcao,
 		arg.Areas,
+		arg.ClientesTravados,
+		arg.TarefasTravadas,
 		arg.K,
 	)
 	if err != nil {

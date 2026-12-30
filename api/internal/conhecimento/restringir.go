@@ -9,7 +9,29 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/Crud-Make/nm2/api/internal/conhecimento/internal/db"
+	"github.com/Crud-Make/nm2/api/internal/controladoria"
+	"github.com/Crud-Make/nm2/api/internal/tarefa"
 )
+
+// Travados é o que a base não mostra fora da direção (spec 116, item 1a): as fontes dos clientes com processamento travado
+// e os trechos das tarefas do ClickUp que no NM são deles.
+type Travados struct {
+	Clientes []pgtype.UUID
+	Tarefas  []string // IDs do ClickUp
+}
+
+// LerTravados lê a trava a cada consulta; para a direção, nada fica de fora. Com erro não se busca: sem saber quem está
+// travado, a base devolveria tudo.
+func LerTravados(ctx context.Context, b controladoria.Banco, tenant pgtype.UUID, direcao bool) (t Travados, err error) {
+	if direcao {
+		return t, nil
+	}
+	if t.Clientes, err = controladoria.ClientesTravados(ctx, b, tenant); err != nil || len(t.Clientes) == 0 {
+		return t, err
+	}
+	t.Tarefas, err = tarefa.IDsClickUpDosClientes(ctx, b, tenant, t.Clientes)
+	return t, err
+}
 
 // AlgumaSoDaDirecao diz se alguma das fontes, pelo nome que a busca devolve, é só da direção.
 func AlgumaSoDaDirecao(ctx context.Context, b db.DBTX, tenant pgtype.UUID, nomes []string) (bool, error) {

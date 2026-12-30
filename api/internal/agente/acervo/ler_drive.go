@@ -119,7 +119,7 @@ func erroDrive(ctx context.Context, ferramenta string, t pgtype.UUID, err error)
 		frase = "Cursor inválido: recomece a listagem sem cursor."
 	case errors.Is(err, drive.ErrDocumentoSemAcesso): // spec 092, regra 1: nada do conteúdo, nem o nome
 		equipe.Negar(ctx, ferramenta, equipe.MotivoSemAcesso, nil)
-		return ia.Resultado{Conteudo: "Sem acesso: esse documento é de uma área que você não tem.", Erro: true}, true
+		return ia.Resultado{Conteudo: "Sem acesso: esse documento é de uma área que você não tem ou de um cliente com processamento travado.", Erro: true}, true
 	case errors.Is(err, drive.ErrDocumentoNaoAchado):
 		frase = "Não achei esse documento no acervo nem no Drive; peça o link do arquivo."
 	case errors.Is(err, drive.ErrPulado):

@@ -79,13 +79,9 @@ func verCarteira(ctx context.Context, l *leituraDaOperacao) {
 			return itens, err
 		}, leituraResponsaveis)
 	l.semDonos = false // a tarefa traz os próprios responsáveis
-	regra := "tarefa não concluída nem arquivada, contada uma vez mesmo com mais de um responsável"
-	if !l.admin() && l.pessoa != l.quem.UsuarioID {
-		l.out.Visao += ", menos as tarefas dos colegas, que só a administração vê"
-		if l.pessoa.Valid { // sairia só a tarefa que o colega divide com quem pergunta, como se fosse tudo
-			return
-		}
-		regra = "só as de quem perguntou: " + regra
+	regra, sai := regraDasTarefas(l, "tarefa não concluída nem arquivada, contada uma vez mesmo com mais de um responsável")
+	if !sai {
+		return
 	}
 	l.out.Vazio = "Nenhuma pasta, processo ativo nem tarefa aberta nesta visão."
 	parte("tarefas abertas", regra, func(ctx context.Context) ([]ItemOperacao, error) { return tarefasDaCarteira(ctx, l) })

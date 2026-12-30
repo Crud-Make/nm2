@@ -39,7 +39,7 @@ var loginESenha = regexp.MustCompile(inicio + `(?:login|usu[áa]rio|user|acesso|
 	sinal + `(?P<etiqueta>)[^\s/]+\s*/\s*(?P<valor>` + ateAspa + `)`)
 
 // senhaGov acha a anotação "gov.br: <cpf> / <senha>": o CPF fica, o acervo busca por ele. O "[" de fora poupa a Marca.
-var senhaGov = regexp.MustCompile(`(?i)(\bgov\.?br\s*[:=–-]\s*[^\s/"]+\s*/\s*)[^\s\["\\]` + ateAspa)
+var senhaGov = regexp.MustCompile(`(?i)(\bgov\.?br\s*[:=–-]\s*)([^\s/"]+)(\s*/\s*)([^\s\["\\]` + ateAspa + `)`)
 
 var (
 	// vazio é o que se escreve depois de "senha:" quando ela não está ali.
@@ -63,6 +63,12 @@ var (
 func NomeDeCredencial(nome string) bool {
 	sonda := nome + ": abc123"
 	return trocarAnotados(senhaAnotada, sonda, true) != sonda || trocarAnotados(chaveAnotada, sonda, false) != sonda
+}
+
+// DizQueFalta diz se o que está escrito no campo da senha é só a notícia dela ("Sim", "Pendente desde maio").
+func DizQueFalta(valor string) bool {
+	ps := strings.Fields(valor)
+	return len(ps) == 0 || vazio.MatchString(strings.Trim(ps[0], pontas+","))
 }
 
 // trocarAnotados troca o valor de cada achado de re. Se ele não vale como senha, a busca continua logo depois do rótulo: a

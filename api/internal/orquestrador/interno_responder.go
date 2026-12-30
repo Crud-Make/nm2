@@ -229,9 +229,8 @@ func (a *pergunta) responderPelaArea(ctx context.Context, acervoPronto func(cont
 	resp, err := a.chamarArea(ctx, pe, principal, acervoPronto)
 	s := a.semCartaoDeCaso(ctx, a.pedido, saidaDoDominio(resp, err))
 	s.dominio, s.ferramentas, s.custo = a.dominio, resp.Ferramentas, a.custo+resp.Uso.CustoCentavos
-	if vazio := acervoVazio(s, a.dominio); vazio != "" && len(a.internet.fontes) > 0 { // o acervo não responde sem trecho seu
-		s = a.conversaLivre(a.comParcial(ctx, a.pedido, a.internet.parcial), a.pedido, a.quem, a.conversa, equipe.QuemPergunta(a.conta)+vazio+a.internet.bloco, s.custo, nil)
-		s.dominio, s.ferramentas, s.texto = a.dominio, resp.Ferramentas, comAviso(resp.Aviso, s.texto)
+	if vazio := acervoVazio(s, a.dominio); vazio != "" {
+		s = a.semTrecho(ctx, s, vazio, resp.Aviso)
 	}
 	s.aviso = resp.Aviso
 	s = s.conferida(a.conversa, a.leitura)

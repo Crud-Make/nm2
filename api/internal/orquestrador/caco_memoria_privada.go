@@ -193,28 +193,36 @@ func soVisiveis[M any](ctx context.Context, b db.DBTX, leitor sessao.Identidade,
 	}
 }
 
-// memoriasDoContexto são as memórias que o Caco recebe para a pergunta: as que têm a ver com ela, por palavra e sem limite
-// de idade, e depois as mais recentes. Só as do leitor, as do escritório e, com cliente, as dele. Pergunta sem assunto
-// traz só as recentes.
-func memoriasDoContexto(ctx context.Context, b db.DBTX, leitor sessao.Identidade, cliente pgtype.UUID, pergunta string, limite int) ([]memoriaLida, error) {
-	q := db.New(b)
-	texto := func(m db.ListarCacoMemoriasContextoRow) string { return m.CacoMemoria.Texto }
-	achadas, err := soVisiveis(ctx, b, leitor, min(memoriasDaPergunta, limite), func(pagina, pular int32) ([]db.ListarCacoMemoriasContextoRow, error) {
-		ms, err := q.BuscarCacoMemorias(ctx, db.BuscarCacoMemoriasParams{TenantID: leitor.TenantID, UsuarioID: leitor.UsuarioID,
+// memoriasDaFala são as memórias que têm a ver com a pergunta, por palavra e sem limite de idade: as do leitor, as do escritório
+// e, com cliente, as dele. Pergunta sem assunto não traz nenhuma.
+func memoriasDaFala(ctx context.Context, b db.DBTX, leitor sessao.Identidade, cliente pgtype.UUID, pergunta string, limite int) ([]db.ListarCacoMemoriasContextoRow, error) {
+	achadas, err := soVisiveis(ctx, b, leitor, limite, func(pagina, pular int32) ([]db.ListarCacoMemoriasContextoRow, error) {
+		ms, err := db.New(b).BuscarCacoMemorias(ctx, db.BuscarCacoMemoriasParams{TenantID: leitor.TenantID, UsuarioID: leitor.UsuarioID,
 			ClienteID: cliente, Pergunta: cortar(pergunta, maxRunasFala), Limite: pagina, Pular: pular})
 		out := make([]db.ListarCacoMemoriasContextoRow, len(ms))
 		for i, m := range ms {
 			out[i] = db.ListarCacoMemoriasContextoRow(m)
 		}
 		return out, err
-	}, texto)
+	}, textoDaMemoria)
 	if err != nil {
 		return nil, fmt.Errorf("memórias da pergunta: %w", err)
 	}
+	return achadas, nil
+}
+
+func textoDaMemoria(m db.ListarCacoMemoriasContextoRow) string { return m.CacoMemoria.Texto }
+
+// memoriasDoContexto são as memórias que o Caco recebe para a pergunta: as que têm a ver com ela e depois as mais recentes.
+func memoriasDoContexto(ctx context.Context, b db.DBTX, leitor sessao.Identidade, cliente pgtype.UUID, pergunta string, limite int) ([]memoriaLida, error) {
+	achadas, err := memoriasDaFala(ctx, b, leitor, cliente, pergunta, min(memoriasDaPergunta, limite))
+	if err != nil {
+		return nil, err
+	}
 	recentes, err := soVisiveis(ctx, b, leitor, limite, func(pagina, pular int32) ([]db.ListarCacoMemoriasContextoRow, error) {
-		return q.ListarCacoMemoriasContexto(ctx, db.ListarCacoMemoriasContextoParams{TenantID: leitor.TenantID,
+		return db.New(b).ListarCacoMemoriasContexto(ctx, db.ListarCacoMemoriasContextoParams{TenantID: leitor.TenantID,
 			UsuarioID: leitor.UsuarioID, ClienteID: cliente, Limite: pagina, Pular: pular})
-	}, texto)
+	}, textoDaMemoria)
 	if err != nil {
 		return nil, fmt.Errorf("memórias recentes: %w", err)
 	}

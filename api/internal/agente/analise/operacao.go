@@ -18,14 +18,20 @@ var VerOperacao = ia.Ferramenta{
 		"atendimento), atrasadas (tarefas), prioritarias (tarefas abertas de prioridade urgente ou alta), paradas (tarefas abertas sem comentário nem " +
 		"mudança há 15 dias ou mais), processos (que pedem atenção), responsavel (quem responde pelo termo, e a tarefa já concluída), hoje (o que " +
 		"resolver hoje), riscos, pendencias (as abertas nas pastas da Controladoria, a mais antiga primeiro), documentos (o que falta em cada pasta, " +
-		"a falta mais antiga primeiro), audiencias (todas as próximas, com tipo e local, sem limite de dias) e carteira (quantos e quais clientes, " +
-		"processos ativos e tarefas abertas, com quem estão, os sem responsável primeiro). Com termo, qualquer assunto traz só o " +
-		"daquele cliente, processo ou título, e o total é só dele. Em processos, hoje e riscos, prazo de processo vai no máximo até amanhã e " +
-		"audiência até 7 dias; janela diz até que dia leu e qual é o próximo prazo depois disso; só leitura (specs 110 e 115)",
+		"a falta mais antiga primeiro), audiencias (todas as próximas, com tipo e local, sem limite de dias), carteira (quantos e quais clientes, " +
+		"processos ativos e tarefas abertas, com quem estão, os sem responsável primeiro) e prazos (o que vence entre de e ate: prazo de " +
+		"processo, tarefa e audiência). Com termo, qualquer assunto traz só o daquele cliente, processo ou título, e o total é só dele. Em " +
+		"processos, hoje e riscos, prazo de processo vai no máximo até amanhã e audiência até 7 dias, e janela diz até que dia leu e qual é o " +
+		"próximo prazo depois disso; pergunta com período é o assunto prazos, com de e ate. A parte com continuaEm tem mais itens: para vê-los, " +
+		"repita o pedido com parte, que é o nome dela, e aPartirDe, que é o continuaEm; só leitura (specs 110, 115 e 116)",
 	Esquema: json.RawMessage(`{"type":"object","additionalProperties":false,"required":["assunto"],"properties":{
-		"assunto":{"type":"string","enum":["aguardando","atrasadas","prioritarias","paradas","processos","responsavel","hoje","riscos","pendencias","documentos","audiencias","carteira"]},
+		"assunto":{"type":"string","enum":["aguardando","atrasadas","prioritarias","paradas","processos","responsavel","hoje","riscos","pendencias","documentos","audiencias","carteira","prazos"]},
 		"pessoa":{"type":"string","maxLength":120,"description":"eu, todos ou o nome de alguém da equipe; vazio usa o padrão do assunto; \"minha carteira\" é eu"},
-		"termo":{"type":"string","maxLength":200,"description":"o nome do cliente, o número do processo ou o título da tarefa, sem outra palavra; vale para todo assunto e é obrigatório em responsavel; vazio traz tudo"}}}`),
+		"termo":{"type":"string","maxLength":200,"description":"o nome do cliente, o número do processo ou o título da tarefa, sem outra palavra; vale para todo assunto e é obrigatório em responsavel; vazio traz tudo"},
+		"de":{"type":"string","maxLength":10,"description":"AAAA-MM-DD, o primeiro dia do período, incluído; só em prazos e audiencias; vazio, prazos traz também o vencido"},
+		"ate":{"type":"string","maxLength":10,"description":"AAAA-MM-DD, o último dia do período, incluído; só em prazos e audiencias; vazio é sem limite"},
+		"parte":{"type":"string","maxLength":120,"description":"o nome de uma das partes da resposta, para vir só ela, até 30 itens"},
+		"aPartirDe":{"type":"integer","minimum":1,"description":"a posição do primeiro item: o continuaEm da resposta anterior"}}}`),
 }
 
 // verOperacao lê a operação; ajustar, se vier, corta a resposta antes de ela ir ao modelo (a voz tem limite).
@@ -33,7 +39,7 @@ func (a *Agente) verOperacao(ctx context.Context, c ia.Chamada, p equipe.Pedido,
 	t := p.Quem.TenantID
 	var e painel.PedidoDaOperacao
 	if json.Unmarshal(c.Entrada, &e) != nil {
-		return equipe.Recusar(ctx, c.Nome, t, "Entrada inválida: mande o assunto.")
+		return equipe.Recusar(ctx, c.Nome, t, "Entrada inválida: mande o assunto; aPartirDe é um número.")
 	}
 	v, err := a.op.Ver(ctx, p.Quem, p.Agora, e)
 	var recusa painel.RecusaDaOperacao

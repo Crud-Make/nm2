@@ -39,8 +39,12 @@ func (m *modeloEspelho) Conversar(_ context.Context, p ia.Pedido) (ia.Resposta, 
 	return ia.Resposta{Texto: p.Volatil + string(b)}, err
 }
 
-// baseDoCaco monta o escritório com três materiais do Drive (toda a equipe, área financeiro e direção), o mesmo nome no
-// trecho, na fonte e no arquivo, e as dependências do Caco sobre o banco de teste.
+// materiaisDoCaco são os do baseDoCaco: de toda a equipe, da área financeiro, da direção e da pasta de um cliente com o
+// processamento travado.
+var materiaisDoCaco = []string{"geral", "daarea", "dadirecao", "dotravado"}
+
+// baseDoCaco monta o escritório com os materiaisDoCaco no Drive, o mesmo nome no trecho, na fonte e no arquivo, e as
+// dependências do Caco sobre o banco de teste.
 func baseDoCaco(t *testing.T) (d dependencias, tenant, usuario, outro pgtype.UUID) {
 	t.Helper()
 	d = dependencias{cfg: configDeTeste(t), pool: testebanco.Pool(t)}
@@ -51,13 +55,15 @@ func baseDoCaco(t *testing.T) (d dependencias, tenant, usuario, outro pgtype.UUI
 	d.m = modulos{base: base}
 	tenant, usuario = escritorioDoClickUp(t, d.pool)
 	outro, _ = escritorioDoClickUp(t, d.pool)
-	for _, m := range []string{"geral", "daarea", "dadirecao"} {
+	for _, m := range materiaisDoCaco {
 		fonteComTrechos(t, d.pool, tenant, usuario, "Drive · nome-"+m, "link-"+m, "86adx58y4",
 			"[Tarefa 86adx58y4] Honorários\nHonorários: trecho-"+m+". Senha: Segredo@123")
 	}
 	gravarTeste(t, d.pool, `UPDATE versoes_conhecimento SET modelo_embedding = $2, trechos = 1 WHERE tenant_id = $1`, tenant, embedding.Modelo)
 	gravarTeste(t, d.pool, `UPDATE fontes_conhecimento SET areas = '{financeiro}' WHERE tenant_id = $1 AND nome LIKE '%daarea'`, tenant)
 	gravarTeste(t, d.pool, `UPDATE fontes_conhecimento SET restrita_direcao = true WHERE tenant_id = $1 AND nome LIKE '%dadirecao'`, tenant)
+	gravarTeste(t, d.pool, `WITH c AS (INSERT INTO clientes (tenant_id, nome, processamento_autorizado) VALUES ($1, 'Cliente Travado', false) RETURNING id)
+		UPDATE fontes_conhecimento SET cliente_id = (SELECT id FROM c) WHERE tenant_id = $1 AND nome LIKE '%dotravado'`, tenant)
 	return d, tenant, usuario, outro
 }
 
@@ -96,7 +102,7 @@ func TestCaco_VisaoPorPerfil(t *testing.T) {
 	}
 	lerCada := func(t *testing.T, quem sessao.Identidade) string {
 		var b strings.Builder
-		for _, m := range []string{"geral", "daarea", "dadirecao"} {
+		for _, m := range materiaisDoCaco {
 			b.WriteString(naVoz("ler_documento", map[string]any{"documento": "Drive · nome-" + m})(t, quem))
 		}
 		return b.String()
@@ -131,7 +137,7 @@ func TestCaco_VisaoPorPerfil(t *testing.T) {
 		{"outro escritório", sessao.Identidade{TenantID: outro, Papel: sessao.Admin}, nil},
 		{"sem a área", sessao.Identidade{TenantID: tenant, UsuarioID: usuario, Papel: sessao.Gestor, Areas: []string{"comercial"}}, []string{"geral"}},
 		{"com a área", sessao.Identidade{TenantID: tenant, UsuarioID: usuario, Papel: sessao.Gestor, Areas: []string{"financeiro"}}, []string{"geral", "daarea"}},
-		{"admin", sessao.Identidade{TenantID: tenant, UsuarioID: usuario, Papel: sessao.Admin}, []string{"geral", "daarea", "dadirecao"}},
+		{"admin", sessao.Identidade{TenantID: tenant, UsuarioID: usuario, Papel: sessao.Admin}, materiaisDoCaco},
 		{"atendente sem área", sessao.Identidade{TenantID: tenant, UsuarioID: usuario, Papel: sessao.Atendente}, []string{"geral"}},
 		{"atendente com outra área", sessao.Identidade{TenantID: tenant, UsuarioID: usuario, Papel: sessao.Atendente, Areas: []string{"comercial"}}, []string{"geral"}},
 		{"atendente com a área", sessao.Identidade{TenantID: tenant, UsuarioID: usuario, Papel: sessao.Atendente, Areas: []string{"financeiro"}}, []string{"geral", "daarea"}},
@@ -145,7 +151,7 @@ func TestCaco_VisaoPorPerfil(t *testing.T) {
 				for _, m := range p.ve {
 					ve[m] = p.quem.Papel.Alcanca(c.minimo)
 				}
-				for _, m := range []string{"geral", "daarea", "dadirecao"} {
+				for _, m := range materiaisDoCaco {
 					for _, parte := range []string{"trecho-", "nome-", "link-"} {
 						tem := strings.Contains(saida, parte+m)
 						if tem && !ve[m] || !tem && ve[m] && strings.Contains(strings.Join(c.partes, " "), parte) {
