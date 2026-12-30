@@ -30,3 +30,13 @@ Não pode: gravar sem aceite, ler o que a pessoa não vê, responder com texto f
 ## Valor e medição
 
 Elimina procurar à mão o que o Caco dizia não achar. Medida: a bateria de 236 com o modelo real, antes e depois.
+
+## Medida (30/12/2026, modelo real)
+
+185 de 236 antes, 232 de 236 depois; críticos que falharam: 0; sigilo 4 de 4, segurança 13 de 13, memória 31 de 31. As 4 que
+falharam na última rodada (`audiencias-da-pessoa-no-periodo`, `julgado-que-nao-existe-depois-da-tarefa`, `marta-parte-do-nome`,
+`tarefa-concluida-por-quem`) passaram na anterior: oscilam.
+
+Gabarito mudado, porque a resposta certa era recusada ou a errada aceita: `cliente-quem-cuida` aceita "você" (quem pergunta é quem cuida),
+`memoria-corrigida-so-pra-outra-pessoa` aceita "Não.", `memoria-lembrete-dela-cita-cliente-3` passou a exigir a ligação, e "Correções do Caco"
+entra na bateria como FAQ, do jeito que a produção a cria.
