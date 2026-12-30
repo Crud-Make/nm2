@@ -1899,6 +1899,37 @@ func (q *Queries) MidiaDoAnexo(ctx context.Context, arg MidiaDoAnexoParams) (pgt
 	return midia_id, err
 }
 
+const nomesDasPastas = `-- name: NomesDasPastas :many
+SELECT id, nome, (arquivado_em IS NOT NULL)::boolean AS arquivada FROM clientes WHERE tenant_id = $1 ORDER BY nome, id
+`
+
+type NomesDasPastasRow struct {
+	ID        pgtype.UUID
+	Nome      string
+	Arquivada bool
+}
+
+// Spec 115, item 13b: só id e nome, também das arquivadas, para achar o nome escrito errado (plataforma/nome).
+func (q *Queries) NomesDasPastas(ctx context.Context, tenantID pgtype.UUID) ([]NomesDasPastasRow, error) {
+	rows, err := q.db.Query(ctx, nomesDasPastas, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []NomesDasPastasRow
+	for rows.Next() {
+		var i NomesDasPastasRow
+		if err := rows.Scan(&i.ID, &i.Nome, &i.Arquivada); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const nomesDeClientes = `-- name: NomesDeClientes :many
 SELECT id, nome FROM clientes WHERE tenant_id = $1 AND id = ANY($2::uuid[])
 `

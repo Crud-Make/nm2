@@ -45,6 +45,49 @@ func TestBuscarPasta_CNJNomeEArquivada(t *testing.T) {
 	}
 }
 
+// Spec 115, item 13b: o nome escrito de ouvido acha a pasta ativa e a arquivada, só do escritório, e o que soa igual vence o que
+// tem uma letra errada. BuscarPasta, que as ações usam, continua sem achar.
+func TestPastasParecidas(t *testing.T) {
+	c := novaCarteira(t)
+	for _, n := range []string{"Maria Umbuzeiro Fictícia", "Marcos Fictício", "Mário Fictício", "Wellington Fictício", "Wellinton Fictício", "Loja 5001234"} {
+		c.criar(t, "a", `{"nome":"`+n+`","area":"civel"}`)
+	}
+	c.criar(t, "b", `{"nome":"Rui Umbuzeiro Alheio","area":"civel"}`)
+	c.inserir(t, `INSERT INTO clientes (tenant_id, nome, arquivado_em) VALUES ($1, 'Thiago de Souza Braz', now()) RETURNING id`, c.tenant["a"])
+	c.inserir(t, `INSERT INTO clientes (tenant_id, nome) SELECT $1, 'Luiz ' || n FROM generate_series(1, 25) n RETURNING id`, c.tenant["a"])
+	for _, q := range []struct {
+		termo string
+		quer  []string
+	}{
+		{"Umbuseiro", []string{"Maria Umbuzeiro Fictícia"}},
+		{"tiago bras", []string{"Thiago de Souza Braz (arquivada)"}},
+		{"Welington", []string{"Wellington Fictício"}},
+		{"Marcelo", nil},
+		{"Maria Ficticio", nil},
+		{"Loja 5001235", nil},
+		{"da", nil},
+		{" ", nil},
+	} {
+		ps, err := PastasParecidas(t.Context(), c.pool, c.tenant["a"], q.termo)
+		var nomes []string
+		for _, p := range ps {
+			if p.Arquivada {
+				p.Nome += " (arquivada)"
+			}
+			nomes = append(nomes, p.Nome)
+		}
+		if err != nil || !slices.Equal(nomes, q.quer) {
+			t.Errorf("%q = %v (%v), quer %v", q.termo, nomes, err, q.quer)
+		}
+	}
+	if ps, err := PastasParecidas(t.Context(), c.pool, c.tenant["a"], "Luis"); err != nil || len(ps) != MaxPastas+1 {
+		t.Errorf("25 parecidas = %d (%v), quer %d", len(ps), err, MaxPastas+1)
+	}
+	if ps, err := BuscarPasta(t.Context(), c.pool, c.tenant["a"], "Umbuseiro"); err != nil || len(ps) != 0 {
+		t.Errorf("a busca exata passou a trazer a parecida: %v (%v)", ps, err)
+	}
+}
+
 func nomesDasPastas(ps []PastaAchada) (nomes []string) {
 	for _, p := range ps {
 		nomes = append(nomes, p.Nome)
