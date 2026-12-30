@@ -85,6 +85,16 @@ describe("painel da tarefa", () => {
     expect(aoFechar).toHaveBeenCalled();
   });
 
+  it.each([
+    ["que veio do ClickUp abre lá", { linkClickUp: "https://app.clickup.com/t/86abc1" }],
+    ["que nasceu no NM não tem o link", {}],
+  ])("tarefa %s (spec 102, cenário 20)", async (_caso, extra) => {
+    montar(ficha(extra));
+    await screen.findByDisplayValue("Tarefa de exemplo");
+    const link = screen.queryByRole("link", { name: "Abrir no ClickUp" });
+    expect(link?.getAttribute("href")).toBe(ficha(extra).linkClickUp);
+  });
+
   it("tarefa de outro escritório ou sem acesso diz isso", async () => {
     servidor.use(
       http.get("*/v1/clicknm/tarefas/:id", () => HttpResponse.json({}, { status: 404 })),

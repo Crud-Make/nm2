@@ -37,6 +37,11 @@ export function estaAtiva(i: Pick<Importacao, "estado"> | undefined): boolean {
   return i?.estado === "na_fila" || i?.estado === "rodando";
 }
 
+// quantas falhas passaram do limite da lista do relatório; o antigo vem sem o total
+export function falhasNaoListadas(r: Relatorio | undefined): number {
+  return r?.falhasTotal === undefined ? 0 : r.falhasTotal - r.falhas.length;
+}
+
 export function useImportacoes() {
   return useQuery({
     queryKey: chavesDaImportacao.lista,

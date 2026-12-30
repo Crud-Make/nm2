@@ -282,3 +282,50 @@ describe("rodar de novo a importação concluída", () => {
     expect(corpos).toEqual([{ completa: true, indexarNoCaco: false }]);
   });
 });
+
+describe("cobertura da importação concluída (spec 102, cenário 19)", () => {
+  async function abrirConcluida(extra: Partial<Importacao>) {
+    const concluida = importacao({ estado: "concluida", relatorio: RELATORIO, ...extra });
+    montar([lista([concluida]), uma(concluida)]);
+    await abrir();
+    await clicar(/Workspace de exemplo/);
+    await screen.findByRole("region", { name: "Relatório" });
+  }
+  const cobertura = [
+    { tipo: "tarefa", trazidos: 1240, fora: 15 },
+    { tipo: "meta_pasta", trazidos: 2, fora: 0 },
+    { tipo: "meta_alvo", trazidos: 6, fora: 1 },
+  ];
+
+  it.each([
+    [undefined, /^Nada disto foi levado à memória do Caco\. Ele lê direto do NM as tarefas/],
+    [true, /^A última rodada levou à memória do Caco o histórico e os anexos/],
+  ])("com indexarNoCaco %s, conta por tipo e diz se foi ao Caco", async (indexarNoCaco, frase) => {
+    await abrirConcluida({ cobertura, ...(indexarNoCaco && { indexarNoCaco }) });
+    const tela = within(screen.getByRole("region", { name: "Cobertura" }));
+    const linhas = tela.getAllByRole("row").map((l) => [...l.children].map((c) => c.textContent));
+    expect(linhas).toEqual([
+      ["Tipo", "Já vieram", "De fora"],
+      ["Tarefas", "1.240", "15"],
+      ["Pastas de metas", "2", "0"],
+      ["Alvos de metas", "6", "1"],
+    ]);
+    tela.getByText(frase);
+  });
+
+  it.each([
+    [1201, "Mais 1.200 não importados passaram do limite do relatório e não estão nesta conta."],
+    [2, "Mais 1 não importado passou do limite do relatório e não está nesta conta."],
+    [1, undefined],
+    [undefined, undefined],
+  ])("com %s falhas e uma listada, avisa quantas não estão na conta", async (total, aviso) => {
+    await abrirConcluida({ cobertura, relatorio: { ...RELATORIO, falhasTotal: total } });
+    const tela = within(screen.getByRole("region", { name: "Cobertura" }));
+    expect(tela.queryByText(/limite do relatório/)?.textContent).toBe(aviso);
+  });
+
+  it("importação sem o campo não mostra a cobertura", async () => {
+    await abrirConcluida({});
+    expect(screen.queryByRole("region", { name: "Cobertura" })).toBeNull();
+  });
+});
