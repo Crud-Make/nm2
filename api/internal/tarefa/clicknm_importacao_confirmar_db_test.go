@@ -2,6 +2,7 @@ package tarefa
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"strings"
 	"testing"
@@ -154,7 +155,8 @@ func TestRotaCoberturaImportacao(t *testing.T) {
 	for _, f := range []falhaImportacao{{Tipo: "anexo", IDExterno: "a2"}, {Tipo: "anexo", IDExterno: "a3"}, {Tipo: "doc", IDExterno: "d1"},
 		{Tipo: "campo", IDExterno: "c1", Motivo: motivoFormulaTexto}, {Tipo: "campo", IDExterno: "c2"}, {Tipo: "descricao", IDExterno: "t1"},
 		{Tipo: "status", IDExterno: historicoRecusado, Nome: nomeDoHistorico}, {Tipo: "outra_lista", IDExterno: "t2"},
-		{Tipo: "ligacao", IDExterno: "t1"}, {Tipo: "valor", IDExterno: "t1/c1"}} {
+		{Tipo: "ligacao", IDExterno: "t1"}, {Tipo: "valor", IDExterno: "t1/c1"},
+		{Tipo: "doc", IDExterno: docsForaDaMemoria, Motivo: fmt.Sprintf(motivoForaDaMemoria, 2)}} {
 		r.falhou(f)
 	}
 	r.somarDocsRetidos(3)

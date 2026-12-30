@@ -7,7 +7,6 @@ import (
 	"log/slog"
 	"slices"
 	"strings"
-	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -73,17 +72,16 @@ func (e *execucao) mapearStatus(ctx context.Context, q *db.Queries, status []cli
 		internos = append(internos, id)
 		_, existia := ja[s.ID]
 		e.contar(tipoMapaStatus, !existia)
+		apontarCorte(e, falhaImportacao{Tipo: tipoMapaStatus, IDExterno: s.ID, Nome: s.Nome}, s.Nome, maxNomeStatus)
 	}
 	return e.mapear(ctx, q, tipoMapaStatus, externos, internos)
 }
 
-// nomeDoStatus corta o nome no máximo do NM (40).
+const maxNomeStatus = 40
+
 func nomeDoStatus(nome string) string {
-	nome = strings.TrimSpace(nome)
-	if utf8.RuneCountInString(nome) <= 40 {
-		return nome
-	}
-	return string([]rune(nome)[:40])
+	nome, _ = CortarRunas(strings.TrimSpace(nome), maxNomeStatus)
+	return nome
 }
 
 // gravarTags grava as tags do espaço; casa pelo nome (a que já existe no espaço é adotada).
@@ -200,20 +198,29 @@ func paraAPagina(ctx context.Context, e *execucao, err error) error {
 }
 
 func avisoDoHistorico(r *relatorioImportacao, id string) int {
-	return slices.IndexFunc(r.Falhas, func(f falhaImportacao) bool { return f.Tipo == tipoMapaStatus && f.IDExterno == id })
+	return linhaDoAviso(r, tipoMapaStatus, id)
 }
 
-// somarRemovidas soma na linha única do relatório, que é o que fica gravado entre uma página e outra.
+func linhaDoAviso(r *relatorioImportacao, tipo, id string) int {
+	return slices.IndexFunc(r.Falhas, func(f falhaImportacao) bool { return f.Tipo == tipo && f.IDExterno == id })
+}
+
 func somarRemovidas(r *relatorioImportacao, n int) {
+	somarNoAviso(r, falhaImportacao{Tipo: tipoMapaStatus, IDExterno: historicoRemovido, Nome: nomeDoHistorico}, motivoRemovido, n)
+}
+
+// somarNoAviso soma na linha única do relatório, que é o que fica gravado entre um passo e outro; motivo tem um %d.
+func somarNoAviso(r *relatorioImportacao, f falhaImportacao, motivo string, n int) {
 	if n == 0 {
 		return
 	}
-	i := avisoDoHistorico(r, historicoRemovido)
+	i := linhaDoAviso(r, f.Tipo, f.IDExterno)
 	if i < 0 {
-		r.falhou(falhaImportacao{Tipo: tipoMapaStatus, IDExterno: historicoRemovido, Nome: nomeDoHistorico, Motivo: fmt.Sprintf(motivoRemovido, n)})
+		f.Motivo = fmt.Sprintf(motivo, n)
+		r.falhou(f)
 		return
 	}
 	var antes int
-	_, _ = fmt.Sscanf(r.Falhas[i].Motivo, motivoRemovido, &antes) // o texto saiu daqui
-	r.Falhas[i].Motivo = fmt.Sprintf(motivoRemovido, antes+n)
+	_, _ = fmt.Sscanf(r.Falhas[i].Motivo, motivo, &antes) // o texto saiu daqui
+	r.Falhas[i].Motivo = fmt.Sprintf(motivo, antes+n)
 }

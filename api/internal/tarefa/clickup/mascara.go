@@ -103,11 +103,15 @@ func (m *Mascarado) limparComTitulo(titulo *string, corpos ...*string) bool {
 
 func (m *Mascarado) limparTarefa(t *Tarefa) {
 	t.TinhaCredencial = m.limparComTitulo(&t.Nome, &t.Descricao, &t.DescricaoMarkdown)
+	cada(t.Equipes, m.limparEquipe)
 	for i := range t.Checklists {
 		ck := &t.Checklists[i]
 		itens := make([]*string, len(ck.Itens))
 		for j := range ck.Itens {
 			itens[j] = &ck.Itens[j].Nome
+			if q := ck.Itens[j].Equipe; q != nil {
+				m.limparEquipe(q)
+			}
 		}
 		t.TinhaCredencial = m.LimparChecklist(&ck.Nome, itens...) || t.TinhaCredencial
 	}

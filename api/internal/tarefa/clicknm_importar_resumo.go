@@ -181,11 +181,7 @@ func checklistsCanonicos(cks []clickup.Checklist) []any {
 	for _, c := range cks {
 		itens := []any{}
 		for _, i := range slices.SortedFunc(slices.Values(c.Itens), func(a, b clickup.ItemChecklist) int { return cmp.Compare(a.ID, b.ID) }) {
-			responsavel := ""
-			if i.Responsavel != nil {
-				responsavel = cmp.Or(string(i.Responsavel.ID), emailChave(i.Responsavel.Email))
-			}
-			itens = append(itens, []any{i.ID, i.Nome, i.Feito, responsavel, i.Pai})
+			itens = append(itens, []any{i.ID, i.Nome, i.Feito, strings.Join(idsDasPessoas(responsaveisDoItem(i)), " "), i.Pai})
 		}
 		out = append(out, []any{c.ID, c.Nome, itens})
 	}

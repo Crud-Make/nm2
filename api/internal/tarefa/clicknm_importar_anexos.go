@@ -125,7 +125,30 @@ func (e *execucao) gravarAnexos(ctx context.Context, tx pgx.Tx, l *loteTarefas, 
 		}
 		e.contar("anexo", true)
 	}
-	return midias, e.gravarArquivosDosCampos(ctx, tx, l, tarefa, t)
+	if err := e.gravarArquivosDosCampos(ctx, tx, l, tarefa, t); err != nil {
+		return midias, err
+	}
+	return midias, apontarNomesCortados(ctx, e, q, t)
+}
+
+// apontarNomesCortados aponta também o anexo que já estava no NM; o que não entrou tem a falha dele.
+func apontarNomesCortados(ctx context.Context, e *execucao, q *db.Queries, t clickup.Tarefa) error {
+	var longos []string
+	for _, a := range t.Anexos {
+		if _, cortado := CortarRunas(textoLimpo(a.Titulo), nomeAnexoMax); cortado {
+			longos = append(longos, a.ID)
+		}
+	}
+	if len(longos) == 0 {
+		return nil
+	}
+	noNM, err := e.doMapa(ctx, q, "anexo", longos)
+	for _, a := range t.Anexos {
+		if _, ok := noNM[a.ID]; ok {
+			apontarCorte(e, falhaImportacao{Tipo: "anexo", IDExterno: a.ID, Nome: a.Titulo, TarefaIDExterno: t.ID}, a.Titulo, nomeAnexoMax)
+		}
+	}
+	return err
 }
 
 // gravarArquivosDosCampos preenche os campos de arquivos que a fase de tarefas deixou pendentes com os anexos já

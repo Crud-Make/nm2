@@ -1,10 +1,19 @@
 package tarefa
 
+import (
+	"fmt"
+	"slices"
+)
+
 // Tetos das listas do relatório (RelatorioImportacao do contrato): o que passa só conta.
 const (
 	maxFalhasRelatorio = 1000
 	maxListaRelatorio  = 500
+	maxNomeNoRelatorio = 120
 )
+
+// O motivo do item que entrou sem uma parte começa com "entrou": é por ele que a CoberturaImportacao não o conta como fora.
+const motivoCortado = "entrou cortado em %d caracteres: o texto inteiro está no ClickUp"
 
 // contagemRelatorio é quantos de um tipo a importação criou e quantos atualizou pelo mapa.
 type contagemRelatorio struct {
@@ -83,6 +92,30 @@ func (r *relatorioImportacao) falhou(f falhaImportacao) {
 	r.impede = r.impede || (seguraMarco[f.Tipo] && !f.semPerda)
 	if len(r.Falhas) < maxFalhasRelatorio {
 		r.Falhas = append(r.Falhas, f)
+	}
+}
+
+// apontarEntrou põe uma vez no relatório o item que entrou sem uma parte. Não segura o marco, e a lista da tarefa é relida
+// inteira na próxima rodada, para a linha voltar enquanto o item estiver assim (spec 102, cenários 17, 21 e 23).
+func apontarEntrou(e *execucao, f falhaImportacao) {
+	if lista := e.conferido.tarefas[f.TarefaIDExterno].onde.Lista; lista != "" {
+		e.relerInteira(lista)
+	}
+	if slices.ContainsFunc(e.relatorio.Falhas, func(j falhaImportacao) bool {
+		return j.Tipo == f.Tipo && j.IDExterno == f.IDExterno && j.Motivo == f.Motivo
+	}) {
+		return
+	}
+	f.semPerda = true
+	f.Nome, _ = CortarRunas(f.Nome, maxNomeNoRelatorio)
+	e.relatorio.falhou(f)
+}
+
+// apontarCorte aponta o texto que passa do limite do NM e por isso entrou cortado.
+func apontarCorte(e *execucao, f falhaImportacao, texto string, limite int) {
+	if _, cortado := CortarRunas(textoLimpo(texto), limite); cortado {
+		f.Motivo = fmt.Sprintf(motivoCortado, limite)
+		apontarEntrou(e, f)
 	}
 }
 

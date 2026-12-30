@@ -2158,8 +2158,8 @@ LIMIT 500;
 -- name: CoberturaImportacao :many
 -- Por tipo do mapa, só números (spec 102, cenário 19). trazidos: o que já veio em todas as rodadas. fora: na última, o
 -- bloqueado, as tarefas que caíram junto dele e a falha de item do mapa, com o mesmo item nos dois contado uma vez, mais o que
--- o relatório conta à parte (Doc retido e campo de tipo sem par). A fórmula que virou texto entrou, e o histórico de status
--- não é item. espaco_membro é gente do NM, não veio do ClickUp.
+-- o relatório conta à parte (Doc retido e campo de tipo sem par). A fórmula que virou texto e o item cujo motivo começa com
+-- "entrou" entraram, e o histórico de status não é item. espaco_membro é gente do NM, não veio do ClickUp.
 WITH fora AS (
     SELECT b.tipo, b.id_externo FROM importacoes_bloqueios b
     WHERE b.tenant_id = @tenant_id AND b.importacao_id = @importacao_id
@@ -2170,7 +2170,8 @@ WITH fora AS (
       AND f->>'tipo' IN ('espaco', 'pasta', 'lista', 'status', 'campo', 'opcao', 'tag', 'tarefa', 'checklist',
                          'item_checklist', 'comentario', 'anexo', 'tipo_tarefa', 'tempo', 'meta_pasta', 'meta',
                          'meta_alvo', 'doc', 'pagina_doc')
-      AND f->>'motivo' IS DISTINCT FROM @formula_texto::text AND f->>'nome' IS DISTINCT FROM @historico::text
+      AND f->>'motivo' IS DISTINCT FROM @formula_texto::text AND f->>'motivo' NOT LIKE 'entrou %'
+      AND f->>'nome' IS DISTINCT FROM @historico::text
 ), partes AS (
     SELECT m.tipo, 1 AS trazidos, 0 AS fora FROM importacoes_mapa m
     WHERE m.tenant_id = @tenant_id AND m.importacao_id = @importacao_id AND m.tipo <> 'espaco_membro'
@@ -4135,15 +4136,21 @@ SELECT id_externo, id_interno, atualizado_em FROM importacoes_mapa
 WHERE tenant_id = @tenant_id AND fonte = @fonte AND tipo = @tipo AND id_externo = ANY(@ids_externos::text[]);
 
 -- name: ClientesDoLugarImportado :many
--- Os clientes distintos ligados às tarefas de um lugar já importado (spec 100, item 11): a própria tarefa, as tarefas
--- da lista ou as das listas da pasta. Volta até 2: mais de um é dúvida e o Doc não vai para pasta nenhuma.
+-- Os clientes distintos ligados às tarefas de um lugar já importado (spec 100, item 11): a própria tarefa (com as_de_cima,
+-- também as que estão acima dela), as da lista, as das listas da pasta ou as do espaço. Mais de um é dúvida e o Doc não vai
+-- para pasta nenhuma; a trava da memória (spec 102, cenário 25) olha todos.
+WITH RECURSIVE acima (id, pai) AS (
+    SELECT s.id, s.tarefa_pai_id FROM tarefas s WHERE s.tenant_id = @tenant_id AND s.id = sqlc.narg(tarefa_id)::uuid
+    UNION
+    SELECT s.id, s.tarefa_pai_id FROM tarefas s JOIN acima a ON s.id = a.pai
+    WHERE s.tenant_id = @tenant_id AND @as_de_cima::boolean
+)
 SELECT DISTINCT t.cliente_id::uuid AS cliente_id
 FROM tarefas t
 LEFT JOIN listas l ON l.tenant_id = t.tenant_id AND l.id = t.lista_id
 WHERE t.tenant_id = @tenant_id AND t.cliente_id IS NOT NULL
-  AND (t.id = sqlc.narg(tarefa_id)::uuid OR t.lista_id = sqlc.narg(lista_id)::uuid
-       OR l.pasta_id = sqlc.narg(pasta_id)::uuid)
-LIMIT 2;
+  AND (t.id IN (SELECT a.id FROM acima a) OR t.lista_id = sqlc.narg(lista_id)::uuid
+       OR l.pasta_id = sqlc.narg(pasta_id)::uuid OR l.espaco_id = sqlc.narg(espaco_id)::uuid);
 
 -- name: TitulosDeEspacoPrivado :many
 -- Memória do Caco (078): o título de toda tarefa, aberta ou não, em espaço privado de que a pessoa não é membro. Sem

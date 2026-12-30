@@ -19,7 +19,10 @@ import (
 // descrição, status, pessoas, tags, datas, tipo, valores e checklists; a origem é importacao, sem recorrência nem
 // obrigatório, e o histórico tem fonte sistema.
 
-const motivoImportada = "Importada do ClickUp"
+const (
+	motivoImportada = "Importada do ClickUp"
+	maxNomeTipo     = 40
+)
 
 // importarTarefas é o rodar da fase de tarefas.
 func importarTarefas(ctx context.Context, e *execucao) (bool, error) {
@@ -95,7 +98,7 @@ func (e *execucao) tiposNovos(ctx context.Context, ts []clickup.Tarefa) ([]click
 func (e *execucao) gravarTipos(ctx context.Context, tx pgx.Tx, tipos []clickup.TipoDeTarefa) error {
 	q := db.New(tx)
 	for _, t := range tipos {
-		nome, _ := CortarRunas(strings.TrimSpace(t.Nome), 40)
+		nome, _ := CortarRunas(strings.TrimSpace(t.Nome), maxNomeTipo)
 		r, err := q.ImportarTipoTarefa(ctx, db.ImportarTipoTarefaParams{TenantID: e.tenant, Nome: nome, Limite: maxTipos,
 			Fonte: FonteClickUp, IDExterno: string(t.ID), ImportacaoID: e.id})
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -106,6 +109,7 @@ func (e *execucao) gravarTipos(ctx context.Context, tx pgx.Tx, tipos []clickup.T
 			return fmt.Errorf("importar tipo de tarefa: %w", err)
 		}
 		e.contar("tipo_tarefa", r.Criado)
+		apontarCorte(e, falhaImportacao{Tipo: "tipo_tarefa", IDExterno: string(t.ID), Nome: t.Nome}, t.Nome, maxNomeTipo)
 	}
 	return nil
 }
@@ -123,16 +127,21 @@ func (l *loteTarefas) gravarTarefa(ctx context.Context, tx pgx.Tx, t clickup.Tar
 		return err
 	}
 	lado, ja := lados[t.ID]
-	if _, cortada := descricaoDoMarkdown(t.DescricaoMarkdown); cortada && (!ja || lado.viva) { // aponta mesmo sem mudança (cenário 17)
-		l.e.relerInteira(l.e.conferido.tarefas[t.ID].onde.Lista)
-		l.e.relatorio.falhou(falhaImportacao{Tipo: "descricao", IDExterno: t.ID, Nome: t.Nome, Motivo: "descrição cortada no limite da descrição em blocos"})
-	}
+	segue := true
 	if ja {
-		if segue, err := l.e.seguirGravando(ctx, tx, t, lado); err != nil || !segue {
+		if segue, err = l.e.seguirGravando(ctx, tx, t, lado); err != nil {
 			return err
 		}
 	}
-	return l.escreverTarefa(ctx, tx, t, antes)
+	if segue {
+		if err := l.escreverTarefa(ctx, tx, t, antes); err != nil {
+			return err
+		}
+	}
+	if !ja || lado.viva {
+		l.apontarPerdas(t)
+	}
+	return nil
 }
 
 // escreverTarefa grava a tarefa decidida por gravarTarefa e a base dos dois lados.

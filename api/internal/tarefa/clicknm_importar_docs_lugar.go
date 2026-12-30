@@ -140,25 +140,55 @@ func (e *execucao) docNoNM(ctx context.Context, d clickup.Doc) (cliente pgtype.U
 
 // clienteDoLugar é o cliente das tarefas do lugar, quando é um só e autorizado.
 func (e *execucao) clienteDoLugar(ctx context.Context, q *db.Queries, tipo string, interno pgtype.UUID) (pgtype.UUID, error) {
-	p := db.ClientesDoLugarImportadoParams{TenantID: e.tenant}
-	switch tipo {
-	case tipoMapaTarefa:
-		p.TarefaID = interno
-	case tipoMapaLista:
-		p.ListaID = interno
-	default:
-		p.PastaID = interno
-	}
-	clientes, err := q.ClientesDoLugarImportado(ctx, p)
-	if err != nil {
-		return pgtype.UUID{}, fmt.Errorf("cliente do pai do Doc: %w", err)
-	}
-	if len(clientes) != 1 {
-		return pgtype.UUID{}, nil
+	clientes, err := clientesDoLugar(ctx, q, db.ClientesDoLugarImportadoParams{TenantID: e.tenant}, tipo, interno)
+	if err != nil || len(clientes) != 1 {
+		return pgtype.UUID{}, err
 	}
 	autorizado, err := e.pasta.Autorizado(ctx, e.tenant, clientes[0])
 	if err != nil || !autorizado {
 		return pgtype.UUID{}, err
 	}
 	return clientes[0], nil
+}
+
+func clientesDoLugar(ctx context.Context, q *db.Queries, p db.ClientesDoLugarImportadoParams, tipo string, interno pgtype.UUID) ([]pgtype.UUID, error) {
+	switch tipo {
+	case tipoMapaTarefa:
+		p.TarefaID = interno
+	case tipoMapaLista:
+		p.ListaID = interno
+	case tipoMapaPasta:
+		p.PastaID = interno
+	default:
+		p.EspacoID = interno
+	}
+	clientes, err := q.ClientesDoLugarImportado(ctx, p)
+	if err != nil {
+		return nil, fmt.Errorf("clientes do lugar do Doc: %w", err)
+	}
+	return clientes, nil
+}
+
+// docTravado diz se o Doc fica fora da memória do Caco, até como material interno, porque o lugar dele tem tarefa de cliente
+// com o processamento travado (spec 102, cenário 25). A subtarefa não herda o cliente travado, então as de cima contam; com
+// cliente na pasta, clienteDoLugar já leu a trava.
+func docTravado(ctx context.Context, e *execucao, d clickup.Doc, cliente pgtype.UUID) (bool, error) {
+	if !e.indexar || e.pasta == nil || (cliente.Valid && d.Pai.Tipo != clickup.PaiTarefa) {
+		return false, nil
+	}
+	q, tipo, pai := db.New(e.banco), paisDeDoc[d.Pai.Tipo].mapa, string(d.Pai.ID)
+	ja, err := e.doMapa(ctx, q, tipo, []string{pai})
+	if err != nil {
+		return false, err
+	}
+	clientes, err := clientesDoLugar(ctx, q, db.ClientesDoLugarImportadoParams{TenantID: e.tenant, AsDeCima: true}, tipo, ja[pai])
+	if err != nil {
+		return false, err
+	}
+	for _, c := range clientes {
+		if ok, err := e.pasta.Autorizado(ctx, e.tenant, c); err != nil || !ok {
+			return true, err
+		}
+	}
+	return false, nil
 }

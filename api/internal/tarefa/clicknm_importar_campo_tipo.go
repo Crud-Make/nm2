@@ -2,6 +2,7 @@ package tarefa
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"regexp"
@@ -81,17 +82,18 @@ func modoDoProgresso(tipoClickUp string, bruto configClickUp) string {
 	return "subtarefas"
 }
 
-// opcoesDoCampo traduz as opções (drop_down usa name, labels usa label) com nome cortado em 60 e cor do NM.
+const maxNomeOpcao = 60
+
+// nomeDaOpcao: drop_down usa name, labels usa label.
+func nomeDaOpcao(o clickup.OpcaoCampo) string {
+	return cmp.Or(strings.TrimSpace(o.Nome), strings.TrimSpace(o.Rotulo))
+}
+
+// opcoesDoCampo traduz as opções com o nome cortado no limite e a cor do NM.
 func opcoesDoCampo(ops []clickup.OpcaoCampo, idOpcao map[string]pgtype.UUID) []OpcaoCampo {
 	saida := make([]OpcaoCampo, 0, len(ops))
 	for _, o := range ops {
-		nome := strings.TrimSpace(o.Nome)
-		if nome == "" {
-			nome = strings.TrimSpace(o.Rotulo)
-		}
-		if utf8.RuneCountInString(nome) > 60 {
-			nome = string([]rune(nome)[:60])
-		}
+		nome, _ := CortarRunas(nomeDaOpcao(o), maxNomeOpcao)
 		saida = append(saida, OpcaoCampo{ID: idOpcao[o.ID].String(), Nome: nome, Cor: corImportada(o.Cor)})
 	}
 	return saida

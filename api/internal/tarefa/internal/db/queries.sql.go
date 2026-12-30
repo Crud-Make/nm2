@@ -2925,30 +2925,40 @@ func (q *Queries) ClienteDaTarefa(ctx context.Context, arg ClienteDaTarefaParams
 }
 
 const clientesDoLugarImportado = `-- name: ClientesDoLugarImportado :many
+WITH RECURSIVE acima (id, pai) AS (
+    SELECT s.id, s.tarefa_pai_id FROM tarefas s WHERE s.tenant_id = $1 AND s.id = $5::uuid
+    UNION
+    SELECT s.id, s.tarefa_pai_id FROM tarefas s JOIN acima a ON s.id = a.pai
+    WHERE s.tenant_id = $1 AND $6::boolean
+)
 SELECT DISTINCT t.cliente_id::uuid AS cliente_id
 FROM tarefas t
 LEFT JOIN listas l ON l.tenant_id = t.tenant_id AND l.id = t.lista_id
 WHERE t.tenant_id = $1 AND t.cliente_id IS NOT NULL
-  AND (t.id = $2::uuid OR t.lista_id = $3::uuid
-       OR l.pasta_id = $4::uuid)
-LIMIT 2
+  AND (t.id IN (SELECT a.id FROM acima a) OR t.lista_id = $2::uuid
+       OR l.pasta_id = $3::uuid OR l.espaco_id = $4::uuid)
 `
 
 type ClientesDoLugarImportadoParams struct {
 	TenantID pgtype.UUID
-	TarefaID pgtype.UUID
 	ListaID  pgtype.UUID
 	PastaID  pgtype.UUID
+	EspacoID pgtype.UUID
+	TarefaID pgtype.UUID
+	AsDeCima bool
 }
 
-// Os clientes distintos ligados às tarefas de um lugar já importado (spec 100, item 11): a própria tarefa, as tarefas
-// da lista ou as das listas da pasta. Volta até 2: mais de um é dúvida e o Doc não vai para pasta nenhuma.
+// Os clientes distintos ligados às tarefas de um lugar já importado (spec 100, item 11): a própria tarefa (com as_de_cima,
+// também as que estão acima dela), as da lista, as das listas da pasta ou as do espaço. Mais de um é dúvida e o Doc não vai
+// para pasta nenhuma; a trava da memória (spec 102, cenário 25) olha todos.
 func (q *Queries) ClientesDoLugarImportado(ctx context.Context, arg ClientesDoLugarImportadoParams) ([]pgtype.UUID, error) {
 	rows, err := q.db.Query(ctx, clientesDoLugarImportado,
 		arg.TenantID,
-		arg.TarefaID,
 		arg.ListaID,
 		arg.PastaID,
+		arg.EspacoID,
+		arg.TarefaID,
+		arg.AsDeCima,
 	)
 	if err != nil {
 		return nil, err
@@ -2979,7 +2989,8 @@ WITH fora AS (
       AND f->>'tipo' IN ('espaco', 'pasta', 'lista', 'status', 'campo', 'opcao', 'tag', 'tarefa', 'checklist',
                          'item_checklist', 'comentario', 'anexo', 'tipo_tarefa', 'tempo', 'meta_pasta', 'meta',
                          'meta_alvo', 'doc', 'pagina_doc')
-      AND f->>'motivo' IS DISTINCT FROM $3::text AND f->>'nome' IS DISTINCT FROM $4::text
+      AND f->>'motivo' IS DISTINCT FROM $3::text AND f->>'motivo' NOT LIKE 'entrou %'
+      AND f->>'nome' IS DISTINCT FROM $4::text
 ), partes AS (
     SELECT m.tipo, 1 AS trazidos, 0 AS fora FROM importacoes_mapa m
     WHERE m.tenant_id = $1 AND m.importacao_id = $2 AND m.tipo <> 'espaco_membro'
@@ -3013,8 +3024,8 @@ type CoberturaImportacaoRow struct {
 
 // Por tipo do mapa, só números (spec 102, cenário 19). trazidos: o que já veio em todas as rodadas. fora: na última, o
 // bloqueado, as tarefas que caíram junto dele e a falha de item do mapa, com o mesmo item nos dois contado uma vez, mais o que
-// o relatório conta à parte (Doc retido e campo de tipo sem par). A fórmula que virou texto entrou, e o histórico de status
-// não é item. espaco_membro é gente do NM, não veio do ClickUp.
+// o relatório conta à parte (Doc retido e campo de tipo sem par). A fórmula que virou texto e o item cujo motivo começa com
+// "entrou" entraram, e o histórico de status não é item. espaco_membro é gente do NM, não veio do ClickUp.
 func (q *Queries) CoberturaImportacao(ctx context.Context, arg CoberturaImportacaoParams) ([]CoberturaImportacaoRow, error) {
 	rows, err := q.db.Query(ctx, coberturaImportacao,
 		arg.TenantID,

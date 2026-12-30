@@ -69,19 +69,18 @@ func datasDoClickUp(t clickup.Tarefa) (inicio, prazo pgtype.Timestamptz) {
 
 // nomeDaTarefa limpa o nome para a coluna descricao (1–500).
 func nomeDaTarefa(nome string) string {
-	return textoCabido(nome, 500, "(sem nome)")
+	return textoCabido(nome, maxNomeTarefa, "(sem nome)")
 }
 
-// textoDoComentario: sem autor na equipe, o texto começa com "(do ClickUp: Nome)"; cabe em 1–10000.
+// textoDoComentario: sem autor na equipe, o texto começa com "(do ClickUp: Nome)"; quem grava corta no limite.
 func textoDoComentario(c clickup.Comentario, comPar bool) string {
-	texto := strings.TrimSpace(strings.ReplaceAll(c.Texto, "\x00", ""))
+	texto := textoLimpo(c.Texto)
 	if !comPar {
 		texto = strings.TrimSpace("(do ClickUp: " + c.Autor.Nome + ") " + texto)
 	}
 	if texto == "" {
 		texto = "(comentário vazio no ClickUp)"
 	}
-	texto, _ = CortarRunas(texto, textoComentarioMax)
 	return texto
 }
 

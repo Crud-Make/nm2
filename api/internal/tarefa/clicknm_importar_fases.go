@@ -99,6 +99,8 @@ type execucao struct {
 	ordemCampo string
 	// membros são as pessoas do workspace no ClickUp, lidas uma vez por rodada (membrosDoWorkspace).
 	membros []clickup.Membro
+	// equipesDoClickUp são os grupos de pessoas do workspace, lidos uma vez quando uma tarefa cita um (completarEquipe).
+	equipesDoClickUp map[clickup.ID]clickup.Equipe
 	// espacoIDs são os espaços do ClickUp escolhidos; vazio = todos.
 	espacoIDs []string
 	// marco é desde quando o ClickUp devolve as tarefas mudadas, já com a folga; zero = lê tudo.

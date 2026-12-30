@@ -109,6 +109,10 @@ func (e *execucao) gravarAlvo(ctx context.Context, tx pgx.Tx, meta pgtype.UUID, 
 			}
 		}
 		e.contar(tipoMapaMetaAlvo, r.Criado)
+		apontarCorte(e, f, a.Nome, maxNomeAlvo)
+		if p.Tipo == AlvoNumero {
+			apontarCorte(e, f, a.Unidade, maxUnidadeAlvo)
+		}
 		return nil
 	})
 	return err

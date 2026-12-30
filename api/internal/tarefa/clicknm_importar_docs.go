@@ -23,6 +23,9 @@ const (
 	tipoMapaDoc       = "doc"
 	tipoMapaPaginaDoc = "pagina_doc"
 	mimePaginaDoc     = "text/plain"
+
+	docsForaDaMemoria   = "memoria-travada"
+	motivoForaDaMemoria = "entrou no NM e ficou fora da memória do Caco por cliente com o processamento travado: %d Docs"
 )
 
 // docsDoClickUp é a página da busca de Docs lida nesta rodada: o cursor que a trouxe, os Docs e o cursor seguinte.
@@ -84,42 +87,60 @@ func (e *execucao) importarDoc(ctx context.Context, d clickup.Doc, proximo curso
 	if !entra {
 		return e.gravar(ctx, proximo, nil)
 	}
-	paginas, err := e.cliente.PaginasDoDoc(ctx, e.workspaceID, string(d.ID))
-	if r, ok := errors.AsType[*clickup.ErrResposta](err); ok {
-		e.relatorio.falhou(falhaImportacao{Tipo: tipoMapaDoc, IDExterno: string(d.ID),
-			Motivo: fmt.Sprintf("o ClickUp não entregou as páginas do Doc (%d)", r.Status)})
-		return e.gravar(ctx, proximo, nil)
-	}
+	paginas, err := lerPaginasDoDoc(ctx, e, d)
 	if err != nil {
-		return fmt.Errorf("páginas do Doc: %w", err)
+		return err
 	}
-	// do Doc arquivado vêm as páginas arquivadas junto; do ativo, só as ativas; a página sem texto não vira arquivo
-	paginas = slices.DeleteFunc(paginas, func(p clickup.PaginaDoc) bool {
-		return p.Apagada || (p.Arquivada && !d.Arquivado) || strings.TrimSpace(p.Conteudo) == ""
-	})
 	if len(paginas) == 0 {
 		return e.gravar(ctx, proximo, nil)
 	}
 	e.relatorio.anotarPaginas(d, paginas)
-	if err := e.guardarPaginas(ctx, d, paginas, cliente); err != nil {
+	travado, err := docTravado(ctx, e, d, cliente)
+	if err != nil {
+		return err
+	}
+	if err := e.guardarPaginas(ctx, d, paginas, cliente, travado); err != nil {
 		return err
 	}
 	if err := e.levarAPasta(ctx, d, paginas, cliente); err != nil {
 		return err
+	}
+	if travado { // só aqui: guardarPaginas grava com o cursor deste Doc, e a repetição do passo contaria de novo
+		somarNoAviso(e.relatorio, falhaImportacao{Tipo: tipoMapaDoc, IDExterno: docsForaDaMemoria, Nome: "Memória do Caco"}, motivoForaDaMemoria, 1)
+	}
+	for _, p := range paginas {
+		apontarCorte(e, falhaImportacao{Tipo: tipoMapaPaginaDoc, IDExterno: string(p.ID), Nome: p.Nome}, nomeInteiroDaPagina(d.Nome, p.Nome), maxNomePaginaDoc)
 	}
 	e.somarTotal(tipoMapaDoc, 1)
 	e.contagem(tipoMapaDoc).Feitos++
 	return e.gravar(ctx, proximo, nil)
 }
 
+// lerPaginasDoDoc devolve as páginas que viram arquivo; nenhuma quando o ClickUp recusa, com a falha no relatório.
+func lerPaginasDoDoc(ctx context.Context, e *execucao, d clickup.Doc) ([]clickup.PaginaDoc, error) {
+	paginas, err := e.cliente.PaginasDoDoc(ctx, e.workspaceID, string(d.ID))
+	if r, ok := errors.AsType[*clickup.ErrResposta](err); ok {
+		e.relatorio.falhou(falhaImportacao{Tipo: tipoMapaDoc, IDExterno: string(d.ID),
+			Motivo: fmt.Sprintf("o ClickUp não entregou as páginas do Doc (%d)", r.Status)})
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("páginas do Doc: %w", err)
+	}
+	// do Doc arquivado vêm as páginas arquivadas junto; do ativo, só as ativas; a página sem texto não vira arquivo
+	return slices.DeleteFunc(paginas, func(p clickup.PaginaDoc) bool {
+		return p.Apagada || (p.Arquivada && !d.Arquivado) || strings.TrimSpace(p.Conteudo) == ""
+	}), nil
+}
+
 // guardarPaginas guarda em midias e no mapa as páginas novas ou mudadas desde a última gravação. A memória vai antes: se o
 // job cair, a página ainda conta como mudada e volta a ser mandada.
-func (e *execucao) guardarPaginas(ctx context.Context, d clickup.Doc, paginas []clickup.PaginaDoc, cliente pgtype.UUID) error {
+func (e *execucao) guardarPaginas(ctx context.Context, d clickup.Doc, paginas []clickup.PaginaDoc, cliente pgtype.UUID, travado bool) error {
 	mudadas, err := e.paginasMudadas(ctx, paginas)
-	if err != nil || len(mudadas) == 0 {
-		return err
+	if err == nil && !travado {
+		err = e.memorizarPaginas(ctx, d, paginas, mudadas, cliente)
 	}
-	if err := e.memorizarPaginas(ctx, d, mudadas, cliente); err != nil {
+	if err != nil || len(mudadas) == 0 {
 		return err
 	}
 	var velhas []pgtype.UUID
@@ -168,39 +189,6 @@ func (e *execucao) guardarPagina(ctx context.Context, tx pgx.Tx, d clickup.Doc, 
 	return id, e.mapear(ctx, db.New(tx), tipoMapaPaginaDoc, []string{string(m.pagina.ID)}, []pgtype.UUID{id})
 }
 
-// paginaMudada é a página que ainda não está no mapa ou que o ClickUp atualizou depois da última gravação; velha é a mídia
-// que o mapa aponta, inválida na página nova.
-type paginaMudada struct {
-	pagina clickup.PaginaDoc
-	velha  pgtype.UUID
-}
-
-func (e *execucao) paginasMudadas(ctx context.Context, paginas []clickup.PaginaDoc) ([]paginaMudada, error) {
-	externos := make([]string, 0, len(paginas))
-	for _, p := range paginas {
-		externos = append(externos, string(p.ID))
-	}
-	linhas, err := db.New(e.banco).MapaDatadoDosExternos(ctx, db.MapaDatadoDosExternosParams{
-		TenantID: e.tenant, Fonte: FonteClickUp, Tipo: tipoMapaPaginaDoc, IdsExternos: externos,
-	})
-	if err != nil {
-		return nil, fmt.Errorf("mapa das páginas de Doc: %w", err)
-	}
-	gravadas := make(map[string]db.MapaDatadoDosExternosRow, len(linhas))
-	for _, l := range linhas {
-		gravadas[l.IDExterno] = l
-	}
-	var mudadas []paginaMudada
-	for _, p := range paginas {
-		gravada, ja := gravadas[string(p.ID)]
-		if ja && int64(p.Atualizada) <= gravada.AtualizadoEm.Time.UnixMilli() {
-			continue
-		}
-		mudadas = append(mudadas, paginaMudada{pagina: p, velha: gravada.IDInterno})
-	}
-	return mudadas, nil
-}
-
 // levarAPasta põe na pasta do cliente todas as páginas do Doc, não só as mudadas: a que já está lá não repete, e entram a
 // que uma queda deixou de fora e as do Doc que só agora ganhou cliente (spec 100, item 8).
 func (e *execucao) levarAPasta(ctx context.Context, d clickup.Doc, paginas []clickup.PaginaDoc, cliente pgtype.UUID) error {
@@ -227,13 +215,20 @@ func (e *execucao) levarAPasta(ctx context.Context, d clickup.Doc, paginas []cli
 	return nil
 }
 
-// memorizarPaginas manda as páginas à memória do Caco (do cliente ou interna), só com indexar_no_caco.
-func (e *execucao) memorizarPaginas(ctx context.Context, d clickup.Doc, mudadas []paginaMudada, cliente pgtype.UUID) error {
+// memorizarPaginas manda as páginas mudadas à memória do Caco (do cliente ou interna), só com indexar_no_caco. Sem marco (a
+// primeira rodada e o "Reler tudo") manda todas: quem liga a memória depois leva o que já veio, e a igual não duplica lá.
+func (e *execucao) memorizarPaginas(ctx context.Context, d clickup.Doc, paginas []clickup.PaginaDoc, mudadas []paginaMudada, cliente pgtype.UUID) error {
 	if !e.indexar || e.pasta == nil {
 		return nil
 	}
-	for _, m := range mudadas {
-		mem := MemoriaDaPasta{ClienteID: cliente, Nome: nomeDaPaginaDoc(d.Nome, m.pagina.Nome), Dados: []byte(m.pagina.Conteudo)}
+	if !e.marco.IsZero() {
+		paginas = nil
+		for _, m := range mudadas {
+			paginas = append(paginas, m.pagina)
+		}
+	}
+	for _, p := range paginas {
+		mem := MemoriaDaPasta{ClienteID: cliente, Nome: nomeDaPaginaDoc(d.Nome, p.Nome), Dados: []byte(p.Conteudo)}
 		if err := e.pasta.Memorizar(ctx, e.tenant, AutorPasta{UsuarioID: e.criadaPor}, mem); err != nil {
 			return fmt.Errorf("memorizar página de Doc: %w", err)
 		}
@@ -241,8 +236,16 @@ func (e *execucao) memorizarPaginas(ctx context.Context, d clickup.Doc, mudadas 
 	return nil
 }
 
-// nomeDaPaginaDoc é o nome original "<Doc> · <página>.md", sem barra (que o nome de anexo cortaria).
+const maxNomePaginaDoc = nomeAnexoMax - len(".md")
+
+// nomeDaPaginaDoc é "<Doc> · <página>.md"; o corte vem antes do ".md", sem o qual a memória do Caco recusa o arquivo.
 func nomeDaPaginaDoc(doc, pagina string) string {
+	nome, _ := CortarRunas(nomeInteiroDaPagina(doc, pagina), maxNomePaginaDoc)
+	return NomeDoAnexo(nome + ".md")
+}
+
+// nomeInteiroDaPagina é o nome original, sem barra (que o nome de anexo cortaria).
+func nomeInteiroDaPagina(doc, pagina string) string {
 	nome := strings.ReplaceAll(strings.TrimSpace(doc)+" · "+strings.TrimSpace(pagina), "/", "-")
-	return NomeDoAnexo(strings.TrimSuffix(nome, ".md") + ".md")
+	return strings.TrimSuffix(nome, ".md")
 }

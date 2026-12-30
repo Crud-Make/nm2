@@ -21,6 +21,7 @@ import (
 
 // conversaClickUp é o que a tarefa traz do ClickUp nesta fase, já lido fora da transação.
 type conversaClickUp struct {
+	tarefa      clickup.Tarefa
 	comentarios []clickup.Comentario
 	respostas   map[string][]clickup.Comentario
 	anexos      []anexoBaixado
@@ -92,7 +93,7 @@ func (e *execucao) lerConversa(ctx context.Context, t clickup.Tarefa) (conversaC
 	if err != nil {
 		return conversaClickUp{}, err
 	}
-	c := conversaClickUp{comentarios: cs, respostas: map[string][]clickup.Comentario{}}
+	c := conversaClickUp{tarefa: t, comentarios: cs, respostas: map[string][]clickup.Comentario{}}
 	for _, cm := range cs {
 		if cm.Respostas <= 0 {
 			continue
@@ -110,12 +111,12 @@ func (e *execucao) lerConversa(ctx context.Context, t clickup.Tarefa) (conversaC
 func (e *execucao) gravarComentarios(ctx context.Context, tx pgx.Tx, tarefa pgtype.UUID, c conversaClickUp) error {
 	porData := func(a, b clickup.Comentario) int { return cmp.Compare(a.Data, b.Data) }
 	for _, cm := range slices.SortedStableFunc(slices.Values(c.comentarios), porData) {
-		pai, err := e.gravarComentario(ctx, tx, tarefa, pgtype.UUID{}, cm)
+		pai, err := e.gravarComentario(ctx, tx, tarefa, pgtype.UUID{}, cm, c.tarefa)
 		if err != nil {
 			return err
 		}
 		for _, r := range slices.SortedStableFunc(slices.Values(c.respostas[cm.ID]), porData) {
-			if _, err := e.gravarComentario(ctx, tx, tarefa, pai, r); err != nil {
+			if _, err := e.gravarComentario(ctx, tx, tarefa, pai, r, c.tarefa); err != nil {
 				return err
 			}
 		}
@@ -123,13 +124,15 @@ func (e *execucao) gravarComentarios(ctx context.Context, tx pgx.Tx, tarefa pgty
 	return nil
 }
 
-func (e *execucao) gravarComentario(ctx context.Context, tx pgx.Tx, tarefa, pai pgtype.UUID, c clickup.Comentario) (pgtype.UUID, error) {
+func (e *execucao) gravarComentario(ctx context.Context, tx pgx.Tx, tarefa, pai pgtype.UUID, c clickup.Comentario, t clickup.Tarefa) (pgtype.UUID, error) {
 	autor, comPar := e.equipe[emailChave(c.Autor.Email)]
 	if !comPar {
 		e.relatorio.semPar(pessoaSemPar{Nome: c.Autor.Nome, Email: c.Autor.Email})
 	}
+	inteiro := textoDoComentario(c, comPar)
+	texto, _ := CortarRunas(inteiro, textoComentarioMax)
 	r, err := db.New(tx).ImportarComentario(ctx, db.ImportarComentarioParams{TenantID: e.tenant, Fonte: FonteClickUp,
-		IDExterno: c.ID, Texto: textoDoComentario(c, comPar), TarefaID: tarefa, PaiID: pai, AutorID: autor,
+		IDExterno: c.ID, Texto: texto, TarefaID: tarefa, PaiID: pai, AutorID: autor,
 		CriadoEm: horaOuAgora(c.Data), ImportacaoID: e.id})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return pgtype.UUID{}, nil // apagado no NM: não volta
@@ -138,6 +141,7 @@ func (e *execucao) gravarComentario(ctx context.Context, tx pgx.Tx, tarefa, pai 
 		return pgtype.UUID{}, fmt.Errorf("importar comentário: %w", err)
 	}
 	e.contar("comentario", r.Criado)
+	apontarCorte(e, falhaImportacao{Tipo: "comentario", IDExterno: c.ID, Nome: t.Nome, TarefaIDExterno: t.ID}, inteiro, textoComentarioMax)
 	return r.ID, nil
 }
 

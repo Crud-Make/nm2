@@ -23,6 +23,9 @@ type pastaFalsaDocs struct {
 	anexos    map[pgtype.UUID][]AnexoDaPasta
 	memorias  []MemoriaDaPasta
 	autorizar bool
+	// travados são os clientes com o processamento travado; erroNaTrava é a resposta de Autorizado quando a leitura falha.
+	travados    map[pgtype.UUID]bool
+	erroNaTrava error
 	// falhas é quantas vezes AnexarNaPasta ainda responde com erro a uma página de Doc.
 	falhas int
 }
@@ -57,8 +60,8 @@ func (p *pastaFalsaDocs) TrocarNaPasta(context.Context, pgx.Tx, pgtype.UUID, pgt
 	return nil
 }
 
-func (p *pastaFalsaDocs) Autorizado(context.Context, pgtype.UUID, pgtype.UUID) (bool, error) {
-	return p.autorizar, nil
+func (p *pastaFalsaDocs) Autorizado(_ context.Context, _, cliente pgtype.UUID) (bool, error) {
+	return p.autorizar && !p.travados[cliente], p.erroNaTrava
 }
 
 func (p *pastaFalsaDocs) Memorizar(_ context.Context, _ pgtype.UUID, _ AutorPasta, m MemoriaDaPasta) error {
