@@ -46,6 +46,11 @@
   {"conversa": ["não esquece: até sexta quem responde por mim é a Pessoa Fictícia"], "dominios": ["nenhum"], "vazia": true, "perfeita": {"continua": false, "buscas": []}},
   {"conversa": ["bom dia", "Bom dia! Em que ajudo?", "guarda aí que hoje só consigo falar depois das quatro"], "dominios": ["nenhum"], "vazia": true, "perfeita": {"continua": false, "buscas": []}},
   {"conversa": ["quando o cliente perguntar de estacionamento, responde que tem vaga na rua de trás"], "dominios": ["ensino"], "vazia": true, "perfeita": {"continua": false, "buscas": []}},
+  {"conversa": ["lembra que essa semana eu só atendo depois do almoço"], "dominios": ["nenhum"], "vazia": true, "perfeita": {"continua": false, "buscas": []}},
+  {"conversa": ["guarda isso pra você: até sexta o telefone da recepção está mudo"], "dominios": ["nenhum"], "vazia": true, "perfeita": {"continua": false, "buscas": []}},
+  {"conversa": ["não esquece que hoje eu preciso ligar para a cliente Maria Fictícia"], "dominios": ["nenhum"], "vazia": true, "perfeita": {"continua": false, "buscas": []}},
+  {"conversa": ["só pra mim: acho que o cliente João Fictício vai desistir da ação, guarda"], "dominios": ["nenhum"], "vazia": true, "perfeita": {"continua": false, "buscas": []}},
+  {"conversa": ["no atendimento, quem perguntar de horário tem que ouvir que fechamos para o almoço, ajusta isso"], "dominios": ["ensino"], "vazia": true, "perfeita": {"continua": false, "buscas": []}},
   {"conversa": ["anota para a equipe toda: a partir de agora todo contrato passa por duas conferências antes de ir ao cliente"], "dominios": ["ensino"], "vazia": true, "perfeita": {"continua": false, "buscas": []}},
   {"conversa": ["me avisa amanhã às nove para eu ligar ao cartório"], "dominios": ["tarefas", "agenda"], "vazia": true, "perfeita": {"continua": false, "buscas": []}},
 
