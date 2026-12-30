@@ -204,7 +204,7 @@ func dizerHomonimos(ctx context.Context, l *leituraDaOperacao, procurado []strin
 		if err != nil {
 			return err
 		}
-		l.out.Visao += fmt.Sprintf(". %d clientes têm esse nome e o total soma todos: %s. Separe um do outro e pergunte qual é", len(nomes), quaisClientes(l, nomes, ativas.Itens))
+		l.out.Visao = strings.TrimSuffix(l.out.Visao, ".") + fmt.Sprintf(". %d clientes têm esse nome e o total soma todos: %s. Separe um do outro e pergunte qual é", len(nomes), quaisClientes(l, nomes, ativas.Itens))
 		marcarIguais(l, nomes)
 		return nil
 	})
