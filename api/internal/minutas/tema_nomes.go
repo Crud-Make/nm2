@@ -4,26 +4,15 @@ import (
 	"regexp"
 	"slices"
 	"strings"
-	"unicode"
 	"unicode/utf8"
-
-	"golang.org/x/text/unicode/norm"
 )
 
 var (
-	ligaNome    = conjunto("de da do das dos e")
-	santos      = conjunto("sao santa santo")
-	normas      = conjunto("lei sumula tema codigo")
-	logradouros = conjunto("rua av avenida travessa alameda praca estrada")
-	// nomesPublicos têm primeiro nome de gente e são lugar ou campanha.
-	nomesPublicos = regexp.MustCompile(`\b(?:joao pessoa|jose bonifacio|vitoria da conquista|gloria do goita|outubro rosa|nossa senhora aparecida)\b`)
-	codigoInterno = regexp.MustCompile(`(?i)\b(\p{L}{1,12})-(\d+(?:-\d+)*)\b`)
-	// siglasPublicas: "LC-123", "CID-10", "BR-324", "COVID-19" são norma, tributo, tribunal, estrada ou doença.
-	siglasPublicas = conjunto("lc ec lei dl mp pl pec cpc cp cpp clt ctn re resp aresp eresp earesp adi adc ado adpf hc rhc ms rms rr airr rcl puil tema sumula nbr nr iso cid rdc in cofins pis icms br covid")
-	// classeDeRecurso em maiúscula quando a sigla também é palavra: "RE", nunca "ré".
-	classeDeRecurso = regexp.MustCompile(`^(?:(?i:a?resp|ea?resp|rhc|rms|airr|adpf|puil)|RE|ARE|HC|MS|RR|ADI|ADC|ADO|Rcl)$`)
+	codigoInterno   = regexp.MustCompile(`(?i)\b(\p{L}{1,12})-(\d+(?:-\d+)*)\b`)
 	numeroDeRecurso = regexp.MustCompile(`^(?:\d{1,3}(?:\.\d{3}){1,2}|\d{3,7})(?:[/-][A-Za-z]{2})?$`)
 	abreviaNumero   = regexp.MustCompile(`^(?i:n[º°o.]{0,3})$`)
+	numeroDeNorma   = regexp.MustCompile(`^\d{1,3}(?:\.?\d{3})?(?:/(?:\d{2}|\d{4}|[A-Za-z]{2}))?$`)
+	entreNormaENum  = regexp.MustCompile(`^(?i:n[º°o.]{0,3}|complementar|vinculante)$`)
 )
 
 // semCodigoInterno marca o código que a conversa traz ("ABC-123"), também quando o tema o escreve sem o hífen.
@@ -48,30 +37,62 @@ func recursoPublico(campos []string, i int) bool {
 	return antes >= 0 && numeroDeRecurso.MatchString(aparado(campos[i])) && classeDeRecurso.MatchString(aparado(campos[antes]))
 }
 
-// comuns são palavras de assunto público que não são nome de gente: a conversa que as escreve com maiúscula ("o segurado
-// Especial", a tarefa "Ana Pedir Prazo de Horas Extras") não as tira do tema (spec 115, item 7). No singular e sem acento;
-// a que também é nome ou sobrenome ("saúde", "seguro", "morais", "dias") fica de fora.
-// shortcut: lista fechada, e a palavra fora dela que a conversa cita num nome ainda sai; crescer se a recusa por
-// dado_do_escritorio aparecer em pergunta pública.
-var comuns = conjunto(`acao acoes acidente acordo adicional administrativo administrativa agravo alimento aliquota aluguel ambiental
-	ano aplicacao aposentado aposentada aposentadoria apelacao atividade atraso atrasado atual audiencia autonomo auxilio aviso banco
-	bancario bancaria beneficio calculo cancelamento carencia carteira cartorio certidao citacao civel cobranca coletivo coletiva
-	compra concessao concurso condominio conjuge consulta consumidor contestacao contrato contribuicao contribuicoes credito crime
-	criminal crianca cumprimento custa dano data decadencia decisao decisoes defesa deficiencia deficiente demissao demitido demitida
-	dependente desconto despejo despesa direito divida divorcio documento doenca domestico domestica eletronico eletronica embargo
-	emprego empregado empregada empregador empresa emprestimo especial estabilidade estadual execucao extra extrajudicial falta
-	familia familiar federal feriado ferias financiamento fiscal funcionario garantia gestante gratuidade heranca honorario hora idade
-	idoso idosa imovel imoveis imposto incapacidade indenizacao indenizacoes indevido indevida insalubridade intimacao inventario
-	isencao jornada judicial juizado juro justica legal legislacao licenca licitacao limite liminar locacao maternidade medicamento
-	medico medica medida mensalidade minimo moral morte multa municipal nacional negativacao noturno obrigacao pagamento pagar parcela
-	parcelamento partilha paternidade pedido pedir pensao pensionista percentual periculosidade pericia periodo permanente prazo
-	prescricao prestacao previdencia previdenciario previdenciaria prisao procedimento processo processual professor professora prova
-	publico publica receber reclamacao reconhecimento recuperacao recurso recursal reducao registro regra reintegracao requerimento
-	requisito rescisao rescisoria responsabilidade restituicao retroativo revisao rural salario sentenca servico servidor servidora
-	sindicato social sucessao suspensao tabela taxa tempo temporario temporaria teto trabalhador trabalhadora trabalhista trabalho
-	tributo tributario tributaria tutela usucapiao valor veiculo verba vinculo voo`)
+// soPublicas é o que sai do tema acima do teto: quem o escreveu contou o caso, então só passa palavra de lista fechada
+// (comuns, sigla pública, norma e recurso com o número), na ordem, sem repetir (spec 115, item 8).
+func soPublicas(tema string) string {
+	limpo, vistas := "", map[string]bool{}
+	campos := strings.Fields(tema)
+	for i := range campos {
+		for _, p := range publicasDe(campos, i) {
+			if vistas[semAcento(p)] {
+				continue
+			}
+			vistas[semAcento(p)] = true
+			if sigla, _, ok := strings.Cut(p, " "); ok { // "REsp" saiu antes do número dele
+				limpo = strings.TrimSuffix(limpo, " "+sigla)
+			}
+			if utf8.RuneCountInString(limpo+p) > maxRunasTema {
+				return strings.TrimSpace(limpo)
+			}
+			limpo += " " + p
+		}
+	}
+	return strings.TrimSpace(limpo)
+}
 
-func comum(base string) bool { return comuns[base] || comuns[strings.TrimSuffix(base, "s")] }
+// publicasDe são as palavras públicas do campo i; o número só vai com a norma, a sigla ou a classe que o antecede.
+func publicasDe(campos []string, i int) []string {
+	c := strings.Trim(campos[i], ".,;:!?\"'()")
+	if numeroDeNorma.MatchString(c) || recursoPublico(campos, i) {
+		return normaDe(campos[:i], c)
+	}
+	if m := codigoInterno.FindStringSubmatch(c); m != nil && m[0] == c && siglasPublicas[semAcento(m[1])] {
+		return []string{c}
+	}
+	var out []string
+	for _, p := range palavrasDe(c) {
+		if conhecida(p) {
+			out = append(out, p.texto)
+		}
+	}
+	return out
+}
+
+// normaDe junta o número à norma que vem logo antes dele: "Lei 8.213/91", "Súmula nº 331", "REsp 1.061.530/RS".
+func normaDe(antes []string, numero string) []string {
+	i := len(antes) - 1
+	for i > 0 && entreNormaENum.MatchString(antes[i]) {
+		i--
+	}
+	if i < 0 {
+		return nil
+	}
+	ps := palavrasDe(antes[i])
+	if len(ps) != 1 || ps[0].base == "codigo" || !normas[ps[0].base] && (!conhecida(ps[0]) || comum(ps[0].base)) {
+		return nil
+	}
+	return []string{strings.Join(append([]string{ps[0].texto}, append(slices.Clone(antes[i+1:]), numero)...), " ")}
+}
 
 // identifica diz se há no trecho palavra que pode ser de alguém: nem ligação nem comum.
 func identifica(ps []palavra) bool {
@@ -82,20 +103,22 @@ func identifica(ps []palavra) bool {
 // qualquer jeito que o tema os escreva.
 func tirarSemCadastro(ps, ditas []palavra) {
 	noTema := enderecos(ps) // antes dos nomes: "avenida Maria Souza" sai com a avenida
-	for _, t := range nomesProprios(ps) {
-		for i := t[0]; i <= t[1]; i++ {
-			ps[i].sai = !comum(ps[i].base)
+	marcar(ps, slices.Concat(nomesProprios(ps), emMaiusculas(ps, false), empresas(ps), comPapel(ps)), func(p palavra) bool { return !conhecida(p) })
+	for i := 1; i < len(ps); i++ {
+		if n := sufixoDeEmpresa(ps, i); n > 0 && ps[i-1].sai && ps[i].junto {
+			ps[i].sai, ps[i+n-1].sai = true, true
 		}
 	}
-	for _, t := range noTema {
-		for i := t[0]; i <= t[1]; i++ {
-			ps[i].sai = true
-		}
-	}
+	marcar(ps, noTema, func(palavra) bool { return true })
 	for _, t := range enderecos(ditas) {
 		tirarIgual(ps, ditas[t[0]:t[1]+1])
 	}
-	for _, t := range nomesProprios(ditas) {
+	for _, t := range empresas(ditas) {
+		if maiuscula(ditas[t[0]]) {
+			tirarIgual(ps, ditas[t[0]:t[1]+1])
+		}
+	}
+	for _, t := range slices.Concat(nomesProprios(ditas), emMaiusculas(ditas, true)) {
 		citado := ditas[t[0] : t[1]+1]
 		tirarIgual(ps, citado)
 		if citado[0].comeca && !ehPrimeiroNome(citado[0]) { // "Pesquise Maria Souza": o verbo não é da pessoa
@@ -108,6 +131,14 @@ func tirarSemCadastro(ps, ditas []palavra) {
 	})
 }
 
+func marcar(ps []palavra, trechos [][2]int, sai func(palavra) bool) {
+	for _, t := range trechos {
+		for i := t[0]; i <= t[1]; i++ {
+			ps[i].sai = ps[i].sai || sai(ps[i])
+		}
+	}
+}
+
 // tirarSoltas marca a palavra que é de alguém, fora do santo, da norma e do lugar que a têm no nome.
 func tirarSoltas(ps []palavra, deAlguem func(palavra) bool) {
 	for i, p := range ps {
@@ -116,19 +147,6 @@ func tirarSoltas(ps []palavra, deAlguem func(palavra) bool) {
 			ps[i].sai = true
 		}
 	}
-}
-
-// encurtar corta o tema já limpo no teto, sem partir palavra.
-func encurtar(tema string) string {
-	r := []rune(tema)
-	if len(r) <= maxRunasTema {
-		return tema
-	}
-	corte := maxRunasTema
-	for corte > 0 && r[corte] != ' ' {
-		corte--
-	}
-	return strings.TrimRight(string(r[:corte]), " ,;:-/(")
 }
 
 // tirarIgual marca as palavras do trecho onde o tema as repete em sequência.
@@ -214,33 +232,6 @@ func enderecos(ps []palavra) [][2]int {
 	return out
 }
 
-func ehPrimeiroNome(p palavra) bool {
-	return primeirosNomes[p.base] || primeirosNomes[strings.ToLower(p.texto)]
-}
-
-func maiuscula(p palavra) bool {
-	r, _ := utf8.DecodeRuneInString(p.texto)
-	return !p.sai && unicode.IsUpper(r) && !ligacoes[p.base]
-}
-
-// ehSigla é a palavra curta toda em maiúscula que não é primeiro nome: "INSS", "STJ".
-func ehSigla(p palavra) bool {
-	return utf8.RuneCountInString(p.texto) <= 4 && p.texto == strings.ToUpper(p.texto) && !ehPrimeiroNome(p)
-}
-
-// publico diz se a palavra i está num dos nomesPublicos.
-func publico(ps []palavra, i int) bool {
-	var b strings.Builder
-	onde := 0
-	for j := max(0, i-3); j < min(len(ps), i+4); j++ {
-		if j == i {
-			onde = b.Len()
-		}
-		b.WriteString(ps[j].base + " ")
-	}
-	return slices.ContainsFunc(nomesPublicos.FindAllStringIndex(b.String(), -1), func(l []int) bool { return l[0] <= onde && onde < l[1] })
-}
-
 // assunto conta as palavras diferentes que dizem do que o tema trata.
 func assunto(tema string) int {
 	vistas := map[string]bool{}
@@ -250,15 +241,6 @@ func assunto(tema string) int {
 		}
 	}
 	return len(vistas)
-}
-
-func semAcento(s string) string {
-	return strings.Map(func(r rune) rune {
-		if unicode.Is(unicode.Mn, r) {
-			return -1
-		}
-		return r
-	}, norm.NFD.String(strings.ToLower(s)))
 }
 
 // citadaCom diz se a palavra aparece no texto do jeito dado.
