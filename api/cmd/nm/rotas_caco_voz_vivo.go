@@ -150,8 +150,8 @@ func leiturasDaVoz(d dependencias) []cacoproativo.Leitura {
 	ls := []cacoproativo.Leitura{{Papel: sessao.Atendente, Ferramentas: analise.FerramentasDeLeitura, Executar: op.ExecutarLeitura},
 		{Papel: sessao.Atendente, Ferramentas: processos.FerramentasDeLeitura, Executar: processos.NovaEquipe(d.pool, nil).ComRelatorio(d.usuarios.Nomes).ComPessoas(d.usuarios.Equipe).ExecutarLeitura},
 		{Papel: sessao.Atendente, Ferramentas: []ia.Ferramenta{acervo.VerHistoricoDoCliente},
-			Executar: acervo.New(nil, nil).ComHistoricoDoCliente(func(ctx context.Context, quem sessao.Identidade, cliente string) (any, error) {
-				h, err := dossie.Ler(ctx, d.pool, quem, cliente)
+			Executar: acervo.New(nil, nil).ComHistoricoDoCliente(func(ctx context.Context, quem sessao.Identidade, p acervo.PedidoDoHistorico) (any, error) {
+				h, err := dossie.Ler(ctx, d.pool, quem, p)
 				return h.ParaVoz(), err
 			}).ExecutarLeitura}}
 	if dr, err := moduloDrive(d.cfg, d.pool, d.m.base); err == nil {

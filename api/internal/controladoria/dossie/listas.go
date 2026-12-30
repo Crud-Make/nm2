@@ -76,7 +76,7 @@ type Processo struct {
 }
 
 func (l *leitor) tarefasAbertas(ctx context.Context) error {
-	ts, total, err := docliente.Abertas(ctx, l.pool, l.quem, l.cliente, tetoDaLista, l.agora)
+	ts, total, err := docliente.Abertas(ctx, l.pool, l.quem, l.cliente, int(l.h.pagina.teto(tetoDaLista)), l.agora)
 	if err != nil {
 		return err
 	}
@@ -88,13 +88,13 @@ func (l *leitor) tarefasAbertas(ctx context.Context) error {
 			itens[i].Prazo = hora(*t.Prazo)
 		}
 	}
-	l.h.TarefasAbertas = lista(itens, total)
+	l.h.TarefasAbertas = folha(l.h.pagina, itens, total, tetoDaLista)
 	return nil
 }
 
 func (l *leitor) pendencias(ctx context.Context) error {
 	linhas, err := db.New(l.pool).PendenciasAbertasDaPasta(ctx, db.PendenciasAbertasDaPastaParams{TenantID: l.quem.TenantID,
-		ClienteID: l.cliente, Teto: tetoDaLista})
+		ClienteID: l.cliente, Teto: l.h.pagina.teto(tetoDaLista)})
 	if err != nil {
 		return fmt.Errorf("pendências da pasta: %w", err)
 	}
@@ -104,13 +104,13 @@ func (l *leitor) pendencias(ctx context.Context) error {
 		itens[i] = Pendencia{Tipo: legivel(p.Tipo), Texto: seguro("", p.Descricao), Desde: dia(p.CriadoEm.Time), Quem: p.Quem,
 			Link: linkDaPasta + l.cliente.String()}
 	}
-	l.h.Pendencias = lista(itens, total)
+	l.h.Pendencias = folha(l.h.pagina, itens, total, tetoDaLista)
 	return nil
 }
 
 func (l *leitor) documentosFaltando(ctx context.Context) error {
 	linhas, err := db.New(l.pool).DocumentosPendentesDaPasta(ctx, db.DocumentosPendentesDaPastaParams{TenantID: l.quem.TenantID,
-		ClienteID: l.cliente, Teto: tetoDaLista})
+		ClienteID: l.cliente, Teto: l.h.pagina.teto(tetoDaLista)})
 	if err != nil {
 		return fmt.Errorf("documentos que faltam: %w", err)
 	}
@@ -120,7 +120,7 @@ func (l *leitor) documentosFaltando(ctx context.Context) error {
 		itens[i] = Documento{Documento: seguro("", d.Rotulo), Barema: seguro("", d.ModeloNome), Desde: dia(d.CriadoEm.Time),
 			Link: linkDaPasta + l.cliente.String()}
 	}
-	l.h.DocumentosFaltando = lista(itens, total)
+	l.h.DocumentosFaltando = folha(l.h.pagina, itens, total, tetoDaLista)
 	return nil
 }
 
@@ -129,14 +129,13 @@ func (l *leitor) prazos(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	hoje, total := processo.HojeSP(l.agora), len(ps)
-	ps = ps[:min(total, tetoDaLista)]
+	hoje := processo.HojeSP(l.agora)
 	itens := make([]Prazo, len(ps))
 	for i, p := range ps {
 		itens[i] = Prazo{Processo: p.NumeroCNJ, DataLimite: p.DataLimite.Format(formatoDia),
 			FaltamDias: int(p.DataLimite.Sub(hoje).Hours() / 24), Link: linkDoProcesso + p.ProcessoID.String()}
 	}
-	l.h.Prazos = lista(itens, total)
+	l.h.Prazos = folha(l.h.pagina, itens, len(itens), tetoDaLista)
 	return nil
 }
 
@@ -145,8 +144,6 @@ func (l *leitor) processos(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	total := len(ps)
-	ps = ps[:min(total, tetoDaLista)]
 	itens := make([]Processo, len(ps))
 	for i, p := range ps {
 		itens[i] = Processo{Numero: processo.FormatarCNJ(p.NumeroCNJ), Situacao: legivel(p.Situacao), Area: p.Area,
@@ -155,7 +152,7 @@ func (l *leitor) processos(ctx context.Context) error {
 			itens[i].UltimoAndamento = p.UltimaMovimentacao.Format(formatoDia)
 		}
 	}
-	l.h.Processos = lista(itens, total)
+	l.h.Processos = folha(l.h.pagina, itens, len(itens), tetoDaLista)
 	return nil
 }
 
@@ -215,7 +212,9 @@ func (l *leitor) audiencias(ctx context.Context) error {
 		passadas = append(passadas, fato{Fato{Quando: item.Quando, Tipo: "audiência", Quem: item.Advogado,
 			OQue: seguro(oQue+item.Tipo+" ", a.Titulo), Link: item.Link}, a.DataHora, realizada})
 	}
-	l.h.ProximasAudiencias = lista(proximas[:min(len(proximas), tetoDaLista)], len(proximas))
+	if l.h.pagina.quer("proximasAudiencias") {
+		l.h.ProximasAudiencias = folha(l.h.pagina, proximas, len(proximas), tetoDaLista)
+	}
 	l.fontes[dasAudiencias] = fonte{passadas, len(passadas)}
 	return nil
 }

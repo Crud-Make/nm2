@@ -918,41 +918,41 @@ func (q *Queries) EditarPasta(ctx context.Context, arg EditarPastaParams) (int64
 const fatosDaPasta = `-- name: FatosDaPasta :many
 WITH fatos AS (
     SELECT 'evento'::text AS origem, e.tipo::text AS acao, coalesce(e.de, '')::text AS de, coalesce(e.para, '')::text AS para,
-           e.autor_id, ''::text AS autor, e.criado_em AS em
+           e.autor_id, ''::text AS autor, e.criado_em AS em, e.id AS fato_id
     FROM clientes_eventos e
     WHERE e.tenant_id = $1 AND e.cliente_id = $3 AND e.tipo NOT IN ('anexo', 'cor')
     UNION ALL
     SELECT 'historico', h.acao, coalesce(h.antes::text, ''), coalesce(h.depois::text, ''), h.autor_id,
-           coalesce(h.autor_nome, ''), h.criado_em
+           coalesce(h.autor_nome, ''), h.criado_em, h.id
     FROM clientes_historico h
     WHERE h.tenant_id = $1 AND h.cliente_id = $3
       AND h.acao NOT IN ('documento_guardado', 'pendencia_registrada', 'pendencia_resolvida', 'tarefa_importada',
                          'importados_vinculados')
     UNION ALL
-    SELECT 'pendencia', p.tipo, '', p.descricao, p.resolvida_por, '', p.resolvida_em
+    SELECT 'pendencia', p.tipo, '', p.descricao, p.resolvida_por, '', p.resolvida_em, p.id
     FROM pendencias_cliente p
     WHERE p.tenant_id = $1 AND p.cliente_id = $3 AND p.resolvida_em IS NOT NULL
     UNION ALL
-    SELECT 'documento', a.origem, '', a.nome, a.enviado_por, CASE WHEN a.origem = 'agente' THEN 'Caco' ELSE '' END, a.criado_em
+    SELECT 'documento', a.origem, '', a.nome, a.enviado_por, CASE WHEN a.origem = 'agente' THEN 'Caco' ELSE '' END, a.criado_em, a.id
     FROM anexos_cliente a
     WHERE a.tenant_id = $1 AND a.cliente_id = $3 AND (a.midia_id = ANY($4::uuid[])) IS NOT TRUE
     UNION ALL
-    SELECT 'barema', i.modelo_nome, '', i.rotulo, i.atualizado_por, '', i.atualizado_em
+    SELECT 'barema', i.modelo_nome, '', i.rotulo, i.atualizado_por, '', i.atualizado_em, i.id
     FROM itens_barema i
     WHERE i.tenant_id = $1 AND i.cliente_id = $3 AND i.status = 'recebido' AND i.anexo_id IS NULL
 ), marcados AS (
-    SELECT f.origem, f.acao, f.de, f.para, f.autor_id, f.autor, f.em, (NOT (f.origem = 'documento' AND f.acao = 'importacao')
+    SELECT f.origem, f.acao, f.de, f.para, f.autor_id, f.autor, f.em, f.fato_id, (NOT (f.origem = 'documento' AND f.acao = 'importacao')
                  AND (f.autor_id IS NOT NULL OR f.autor <> ''))::boolean AS providencia
     FROM fatos f
 )
 SELECT x.origem, x.acao, x.de, x.para, coalesce(nullif(x.autor, ''), u.nome, '')::text AS quem, x.em::timestamptz AS em,
        x.providencia, x.total
-FROM (SELECT m.origem, m.acao, m.de, m.para, m.autor_id, m.autor, m.em, m.providencia, count(*) OVER ()::integer AS total,
-             row_number() OVER (PARTITION BY m.providencia ORDER BY m.em DESC) AS ordem
+FROM (SELECT m.origem, m.acao, m.de, m.para, m.autor_id, m.autor, m.em, m.fato_id, m.providencia, count(*) OVER ()::integer AS total,
+             row_number() OVER (PARTITION BY m.providencia ORDER BY m.em DESC, m.fato_id DESC) AS ordem
       FROM marcados m) x
 LEFT JOIN usuarios u ON u.tenant_id = $1 AND u.id = x.autor_id
 WHERE x.ordem <= $2::integer
-ORDER BY x.em DESC
+ORDER BY x.em DESC, x.fato_id DESC
 `
 
 type FatosDaPastaParams struct {

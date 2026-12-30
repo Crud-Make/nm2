@@ -78,7 +78,7 @@ func TestParaVoz_ItensDeChecklistSoSeCouberem(t *testing.T) {
 	if l := v.ItensDeChecklist; l.Total != 5 || len(l.Itens) != 0 || l.ForaDaLista != 5 || len(v.Feito.Itens) != 1 {
 		t.Errorf("sem espaço: %+v", l)
 	}
-	if b, err := json.Marshal(v); err != nil || !strings.Contains(string(b), `"itensDeChecklistAbertos":{"total":5,"foraDaLista":5}`) {
+	if b, err := json.Marshal(v); err != nil || !strings.Contains(string(b), `"itensDeChecklistAbertos":{"total":5,"foraDaLista":5,"continuaEm":1}`) {
 		t.Errorf("na voz: %s, %v", b, err)
 	}
 }

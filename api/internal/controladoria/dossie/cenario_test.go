@@ -6,6 +6,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/Crud-Make/nm2/api/internal/agente/acervo"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/testebanco"
 	"github.com/Crud-Make/nm2/api/internal/tarefa/importada/importadateste"
@@ -94,9 +95,14 @@ func (c *cenario) id(t *testing.T, sql string, args ...any) (id pgtype.UUID) {
 
 func (c *cenario) ler(t *testing.T, quem sessao.Identidade, termo string) Historico {
 	t.Helper()
-	h, err := Ler(t.Context(), c.pool, quem, termo)
+	return c.pagina(t, quem, acervo.PedidoDoHistorico{Cliente: termo})
+}
+
+func (c *cenario) pagina(t *testing.T, quem sessao.Identidade, p acervo.PedidoDoHistorico) Historico {
+	t.Helper()
+	h, err := Ler(t.Context(), c.pool, quem, p)
 	if err != nil {
-		t.Fatalf("ler %q: %v", termo, err)
+		t.Fatalf("ler %+v: %v", p, err)
 	}
 	if len(h.NaoLido) != 0 {
 		t.Fatalf("não leu %v", h.NaoLido)

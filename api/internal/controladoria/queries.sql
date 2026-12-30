@@ -589,26 +589,26 @@ SELECT id::text AS id FROM usuarios WHERE tenant_id = @tenant_id AND id::text = 
 -- até @teto de cada lado, para o último feito por alguém não sumir atrás da importação. total conta todos.
 WITH fatos AS (
     SELECT 'evento'::text AS origem, e.tipo::text AS acao, coalesce(e.de, '')::text AS de, coalesce(e.para, '')::text AS para,
-           e.autor_id, ''::text AS autor, e.criado_em AS em
+           e.autor_id, ''::text AS autor, e.criado_em AS em, e.id AS fato_id
     FROM clientes_eventos e
     WHERE e.tenant_id = @tenant_id AND e.cliente_id = @cliente_id AND e.tipo NOT IN ('anexo', 'cor')
     UNION ALL
     SELECT 'historico', h.acao, coalesce(h.antes::text, ''), coalesce(h.depois::text, ''), h.autor_id,
-           coalesce(h.autor_nome, ''), h.criado_em
+           coalesce(h.autor_nome, ''), h.criado_em, h.id
     FROM clientes_historico h
     WHERE h.tenant_id = @tenant_id AND h.cliente_id = @cliente_id
       AND h.acao NOT IN ('documento_guardado', 'pendencia_registrada', 'pendencia_resolvida', 'tarefa_importada',
                          'importados_vinculados')
     UNION ALL
-    SELECT 'pendencia', p.tipo, '', p.descricao, p.resolvida_por, '', p.resolvida_em
+    SELECT 'pendencia', p.tipo, '', p.descricao, p.resolvida_por, '', p.resolvida_em, p.id
     FROM pendencias_cliente p
     WHERE p.tenant_id = @tenant_id AND p.cliente_id = @cliente_id AND p.resolvida_em IS NOT NULL
     UNION ALL
-    SELECT 'documento', a.origem, '', a.nome, a.enviado_por, CASE WHEN a.origem = 'agente' THEN 'Caco' ELSE '' END, a.criado_em
+    SELECT 'documento', a.origem, '', a.nome, a.enviado_por, CASE WHEN a.origem = 'agente' THEN 'Caco' ELSE '' END, a.criado_em, a.id
     FROM anexos_cliente a
     WHERE a.tenant_id = @tenant_id AND a.cliente_id = @cliente_id AND (a.midia_id = ANY(@nas_tarefas::uuid[])) IS NOT TRUE
     UNION ALL
-    SELECT 'barema', i.modelo_nome, '', i.rotulo, i.atualizado_por, '', i.atualizado_em
+    SELECT 'barema', i.modelo_nome, '', i.rotulo, i.atualizado_por, '', i.atualizado_em, i.id
     FROM itens_barema i
     WHERE i.tenant_id = @tenant_id AND i.cliente_id = @cliente_id AND i.status = 'recebido' AND i.anexo_id IS NULL
 ), marcados AS (
@@ -619,11 +619,11 @@ WITH fatos AS (
 SELECT x.origem, x.acao, x.de, x.para, coalesce(nullif(x.autor, ''), u.nome, '')::text AS quem, x.em::timestamptz AS em,
        x.providencia, x.total
 FROM (SELECT m.*, count(*) OVER ()::integer AS total,
-             row_number() OVER (PARTITION BY m.providencia ORDER BY m.em DESC) AS ordem
+             row_number() OVER (PARTITION BY m.providencia ORDER BY m.em DESC, m.fato_id DESC) AS ordem
       FROM marcados m) x
 LEFT JOIN usuarios u ON u.tenant_id = @tenant_id AND u.id = x.autor_id
 WHERE x.ordem <= @teto::integer
-ORDER BY x.em DESC;
+ORDER BY x.em DESC, x.fato_id DESC;
 
 -- name: PendenciasAbertasDaPasta :many
 -- A mais antiga primeiro, com quem registrou: o histórico guarda o tipo e o texto, que são a chave da pendência.

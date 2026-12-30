@@ -27,7 +27,7 @@ func (l *leitor) fatosDaPasta(ctx context.Context) error {
 		return err
 	}
 	linhas, err := db.New(l.pool).FatosDaPasta(ctx, db.FatosDaPastaParams{TenantID: l.quem.TenantID, ClienteID: l.cliente,
-		NasTarefas: nasTarefas, Teto: tetoDeFatos})
+		NasTarefas: nasTarefas, Teto: l.h.pagina.teto(tetoDeFatos)})
 	if err != nil {
 		return fmt.Errorf("fatos da pasta: %w", err)
 	}
