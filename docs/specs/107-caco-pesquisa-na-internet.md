@@ -15,7 +15,7 @@
 
 1. A chamada que já escolhe a área diz também se a pergunta precisa da internet e com qual **tema**. Assunto só do escritório
    (cliente, tarefa, prazo, valor interno) não pesquisa. Pedido explícito ("pesquisa na internet") pesquisa.
-2. **O que sai:** só o tema, com até 200 caracteres (o mais longo é encurtado depois de limpo, spec 115, item 8). Antes de sair, o código tira nome de cliente, contato, lead, parte contrária, candidato e
+2. **O que sai:** só o tema, com até 200 caracteres (do mais longo saem só as palavras de assunto público, spec 115, item 8). Antes de sair, o código tira nome de cliente, contato, lead, parte contrária, candidato e
    pessoa da equipe, nome próprio sem cadastro (primeiro nome conhecido com sobrenome), CPF, CNPJ, CNJ, telefone, e-mail, endereço, ID ou código interno e link. Sobrou tema sem sentido ou houve dúvida: não pesquisa e diz o porquê.
 3. **Duas chamadas separadas:** a que pesquisa recebe só o tema, sem conversa, trecho interno, identidade nem memória. A que responde
    recebe o resultado e o material interno e não tem ferramenta de busca.
