@@ -145,6 +145,23 @@ func TestLer_Homonimos(t *testing.T) {
 	}
 }
 
+// Nome escrito de ouvido (item 13b): um só parecido abre a pasta dizendo qual é; mais de um vira pergunta; o nome certo não avisa.
+func TestLer_NomeParecido(t *testing.T) {
+	c := escritorio(t)
+	if h := c.ler(t, c.admin, "Maria Sousa"); h.Pasta == nil || h.Pasta.Nome != "Maria Souza" ||
+		h.Aviso != `Não achei "Maria Sousa"; o nome mais parecido é Maria Souza.` {
+		t.Errorf("um parecido: %+v", h)
+	}
+	if h := c.ler(t, c.admin, "Maria Souza"); h.Aviso != "" {
+		t.Errorf("nome certo avisou: %q", h.Aviso)
+	}
+	c.gravar(t, `INSERT INTO clientes (tenant_id, nome) VALUES ($1, 'Mariah Souza Lima')`)
+	h := c.ler(t, c.admin, "Maria Sousa")
+	if len(h.Candidatos) != 2 || h.Pasta != nil || !strings.HasSuffix(h.Aviso, "Qual deles é o certo?") {
+		t.Errorf("dois parecidos: %+v", h)
+	}
+}
+
 // Espaço privado (055-A1): para quem está de fora a tarefa, o comentário e os totais são os de quem não a tem.
 func TestLer_EspacoPrivado(t *testing.T) {
 	c := escritorio(t)

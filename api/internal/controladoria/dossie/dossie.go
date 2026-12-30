@@ -20,10 +20,12 @@ const (
 	tetoNaVoz      = 3
 )
 
-// Historico é o que se sabe de um cliente. Com mais de uma pasta para o termo, só Candidatos vem preenchido. A parte que
+// Historico é o que se sabe de um cliente. Com mais de uma pasta para o termo, só Candidatos vem preenchido. Aviso diz que ninguém
+// tem o nome como foi escrito e qual parecido foi usado. A parte que
 // não foi lida não aparece e é dita em NaoLido; o "feito" incompleto diz ali o que faltou. A ordem é a do JSON: a voz
 // corta a resposta em 3.000 caracteres, então o Feito, o mais longo, fica por último.
 type Historico struct {
+	Aviso              string            `json:"aviso,omitempty"`
 	Candidatos         []Candidato       `json:"candidatos,omitempty"`
 	MaisCandidatos     bool              `json:"maisCandidatos,omitempty"`
 	Pasta              *Pasta            `json:"pasta,omitempty"`
@@ -70,14 +72,16 @@ func primeiros[T any](l *Lista[T]) *Lista[T] {
 func Ler(ctx context.Context, pool *pgxpool.Pool, quem sessao.Identidade, termo string) (Historico, error) {
 	ctx, cancelar := context.WithTimeout(ctx, prazoDaLeitura)
 	defer cancelar()
-	achadas, err := achar(ctx, pool, quem.TenantID, termo)
+	achadas, aviso, err := achar(ctx, pool, quem.TenantID, termo)
 	if err != nil {
 		return Historico{}, err
 	}
 	if len(achadas) > 1 {
-		return soCandidatos(achadas), nil
+		h := soCandidatos(achadas)
+		h.Aviso = aviso
+		return h, nil
 	}
-	l := leitor{pool: pool, quem: quem, cliente: achadas[0].ID, agora: time.Now()}
+	l := leitor{pool: pool, quem: quem, cliente: achadas[0].ID, agora: time.Now(), h: Historico{Aviso: aviso}}
 	if err := l.pasta(ctx); err != nil {
 		return Historico{}, err
 	}
