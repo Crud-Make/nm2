@@ -102,6 +102,8 @@
 28. **Dada** a direção mudando uma regra que o Caco já aprendeu com outras palavras ("agora o retorno é em 24h", e ele já ensinava 48h para "qual o prazo de
     retorno?"), **quando** ela confirma, **então** a antiga sai do ar junto: nunca ficam as duas valendo. O cartão mostra a que sai, antes do aceite; se for
     outro assunto, a antiga fica. Vale também para a resposta certa que a direção escreve na avaliação.
+    A memória que uma avaliação deixou ("Resposta certa: 48h") sai junto, do escritório e de quem a sugeriu: quando a direção troca, recusa, ajusta ou apaga
+    a regra pela tela. O 👎 que vira 👍 devolve a regra de antes.
 29. **Dado** um escritório sem tarefa em espaço privado, **quando** a pessoa lê o histórico, a operação ou uma tarefa de um cliente e em seguida manda lembrar
     algo dele, ou corrige o que o Caco lembrava ("não, é às 15h"), **então** a memória é do cliente e a corrigida sai do lugar da antiga. Havendo algo que só
     ela vê, a memória fica com ela, como hoje, e o Caco diz que a antiga continua valendo para os outros.
