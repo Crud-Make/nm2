@@ -100,6 +100,17 @@ Os cenários 15 a 20 fecham o que a conferência independente de 30/12/2026 acho
     (bloqueados, pendentes e não importados); e diz se o material foi levado à base do Caco: com a opção desligada, que não foi, e o que o Caco lê direto do NM.
 20. **Da tarefa à origem.** Dada a tarefa que veio do ClickUp, pelos dois caminhos, então o painel dela mostra "Abrir no ClickUp".
 
+21. **Responsável que é uma equipe do ClickUp.** Dada a tarefa ou o item de checklist atribuído a uma equipe (`group_assignees`, `group_assignee`), então os
+    membros que o ClickUp devolve e que têm par na equipe do NM viram responsáveis; sem membros ou sem par, o que é da equipe entra sem responsável e o
+    relatório aponta, com o nome dela e o link.
+22. **Campo de pessoas com alguém sem par.** Dado o campo de pessoas que cita quem não está na equipe do NM, então entram os que têm par e o relatório aponta quem
+    faltou, como já faz com o responsável.
+23. **Nada é cortado calado.** Dado o título, o comentário, o nome de checklist, o item ou o valor de campo maior que o limite do NM, então entra cortado e o
+    relatório aponta, como já faz com a descrição (cenário 17), com o link do original.
+24. **Subitem de checklist.** Dado o item que o ClickUp devolve dentro de outro (`children`), então entra debaixo dele, igual ao que vem solto com `parent`, sem duplicar.
+25. **Doc de cliente travado.** Dado o Doc cujo lugar tem tarefa de cliente com processamento travado, então ele não vai à memória do Caco, nem como material interno; o
+    relatório diz quantos ficaram de fora por isso.
+
 ## Material já exportado e importação direta (auditoria de 29/12/2026, item 4)
 
 | | Exportação que já está na base do Caco | Importação direta (esta spec) |
