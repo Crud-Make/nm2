@@ -70,7 +70,7 @@ func (r *rodada) chamarNaPasta(ctx context.Context, c ia.Chamada, id pgtype.UUID
 		return r.editarCampo(ctx, c, id, e)
 	case BuscarAcervoParaPasta.Nome:
 		fontes, temMais, err := r.porta.BuscarAcervo(ctx, r.quem, id, e.Q)
-		return r.devolver(ctx, c, map[string]any{"arquivos": fontes, "temMais": temMais}, err, "Não consegui buscar no acervo agora.")
+		return r.devolverLido(ctx, c, "acervo", map[string]any{"arquivos": fontes, "temMais": temMais}, err, "Não consegui buscar no acervo agora.")
 	case VincularAcervoAPasta.Nome:
 		return r.vincularAcervo(ctx, c, id, e)
 	case RegistrarPendencia.Nome:
@@ -107,7 +107,7 @@ func (r *rodada) buscarPasta(ctx context.Context, c ia.Chamada, e entrada) ia.Re
 		r.usada = a.Pastas[0].ID
 	}
 	r.semPadrao = r.semPadrao || len(a.Arquivadas)+len(a.Parecidas) > 0
-	return r.devolver(ctx, c, a, err, "Não consegui buscar a pasta agora; diga isso à pessoa.")
+	return r.devolverLido(ctx, c, "pastas dos clientes", a, err, "Não consegui buscar a pasta agora; diga isso à pessoa.")
 }
 
 func (r *rodada) criarPasta(ctx context.Context, c ia.Chamada, e entrada) ia.Resultado {
@@ -130,7 +130,7 @@ func (r *rodada) consultarDatajud(ctx context.Context, c ia.Chamada, e entrada) 
 	case errors.Is(err, datajud.ErrNaoEncontrado):
 		return r.recusar(ctx, c, "Processo não encontrado no DataJud (pode ser sigiloso ou ainda não indexado).")
 	}
-	return r.devolver(ctx, c, proc, err, "O DataJud não respondeu agora; diga isso à pessoa.")
+	return r.devolverLido(ctx, c, "DataJud", proc, err, "O DataJud não respondeu agora; diga isso à pessoa.")
 }
 
 func (r *rodada) guardarDocumento(ctx context.Context, c ia.Chamada, id pgtype.UUID, e entrada) ia.Resultado {
@@ -201,6 +201,11 @@ func (r *rodada) recusar(ctx context.Context, c ia.Chamada, frase string) ia.Res
 
 func (r *rodada) devolver(ctx context.Context, c ia.Chamada, v any, err error, frase string) ia.Resultado {
 	return equipe.Devolver(ctx, c.Nome, r.quem.TenantID, v, err, frase)
+}
+
+// devolverLido é o devolver do que foi lido: nome de cliente, arquivo e movimentação são texto de fora.
+func (r *rodada) devolverLido(ctx context.Context, c ia.Chamada, origem string, v any, err error, frase string) ia.Resultado {
+	return equipe.DevolverConteudo(ctx, c.Nome, r.quem.TenantID, origem, v, err, frase)
 }
 
 func link(id pgtype.UUID) string { return "/controladoria/" + id.String() }

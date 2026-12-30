@@ -96,7 +96,7 @@ func (v *vez) listarAutomacoes(ctx context.Context) ia.Resultado {
 	for i, r := range rs {
 		itens[i] = map[string]any{"automacaoId": r.ID.String(), "nome": r.Nome, "ligada": r.Ativa, "link": "/automacoes"}
 	}
-	return equipe.Devolver(ctx, ListarAutomacoes.Nome, t, map[string]any{"automacoes": itens}, err, "Não consegui ler as automações agora.")
+	return equipe.DevolverConteudo(ctx, ListarAutomacoes.Nome, t, "automações do escritório", map[string]any{"automacoes": itens}, err, "Não consegui ler as automações agora.")
 }
 
 // semPermissao não cita papel nem ferramenta: a pessoa pede a alguém da equipe (nm-connect, recusa-para-o-modelo.ts).

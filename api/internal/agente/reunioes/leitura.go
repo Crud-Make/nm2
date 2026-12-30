@@ -40,7 +40,7 @@ func (v *vez) listar(ctx context.Context, ch ia.Chamada) ia.Resultado {
 	for i, r := range rs {
 		vistas[i] = reuniaoVista{Cliente: r.Cliente, Inicio: quando(r.Inicio), Fim: quando(r.Fim), Link: link(r)}
 	}
-	return equipe.Devolver(ctx, ch.Nome, t, map[string]any{"reunioes": vistas, "temMais": len(rs) == agenda.MaxReunioesDoPeriodo,
+	return equipe.DevolverConteudo(ctx, ch.Nome, t, "reuniões marcadas", map[string]any{"reunioes": vistas, "temMais": len(rs) == agenda.MaxReunioesDoPeriodo,
 		"onde": "só reuniões marcadas na conversa do cliente; atendimento marcado pelo link e audiência não entram"}, err,
 		"Não consegui ler a agenda agora.")
 }

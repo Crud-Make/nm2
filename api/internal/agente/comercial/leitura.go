@@ -24,7 +24,7 @@ type lead struct {
 
 func (v *vez) listarEtapas(ctx context.Context) ia.Resultado {
 	l, err := funil.ContagemPorEtapa(ctx, v.a.pool, v.p.Quem.TenantID)
-	return equipe.Devolver(ctx, ListarEtapasFunil.Nome, v.p.Quem.TenantID, l, err, "Não consegui ler o funil agora.")
+	return equipe.DevolverConteudo(ctx, ListarEtapasFunil.Nome, v.p.Quem.TenantID, "etapas do funil", l, err, "Não consegui ler o funil agora.")
 }
 
 func (v *vez) listarLeads(ctx context.Context, etapa string) ia.Resultado {

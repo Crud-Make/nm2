@@ -179,6 +179,7 @@ type vez struct {
 	rotulos     []string
 	fontes      []string
 	agiu        bool // uma ação por pergunta, tenha ou não saído cartão
+	leuOrdem    bool // uma área leu ordem para a IA: a pergunta inteira só lê (spec 092, regra 7)
 	acao        *equipe.Acao
 	proposta    *equipe.PropostaNova // a tarefa com dado faltando, que a pessoa completa no cartão
 }

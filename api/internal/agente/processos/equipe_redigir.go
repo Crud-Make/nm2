@@ -126,7 +126,8 @@ func AcharCliente(ctx context.Context, pool *pgxpool.Pool, tenant pgtype.UUID, t
 		for _, p := range ps[:min(len(ps), 5)] {
 			ns = append(ns, p.Nome)
 		}
-		return controladoria.PastaAchada{}, "Mais de um cliente casa com isso; pergunte qual: " + strings.Join(ns, ", ") + ".", nil
+		achados, _ := ia.Conteudo("clientes do escritório", strings.Join(ns, ", "))
+		return controladoria.PastaAchada{}, "Mais de um cliente casa com isso; pergunte qual: " + achados, nil
 	}
 	return ps[0], "", nil
 }

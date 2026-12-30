@@ -98,7 +98,7 @@ func (v *vez) prazos(ctx context.Context) ia.Resultado {
 	if err == nil {
 		err = v.porResponsaveis(ctx, ps.Prazos)
 	}
-	return equipe.Devolver(ctx, LerPrazosEmAberto.Nome, v.p.Quem.TenantID, ps, err, falhaDeLeitura)
+	return equipe.DevolverConteudo(ctx, LerPrazosEmAberto.Nome, v.p.Quem.TenantID, origemProcessos, ps, err, falhaDeLeitura)
 }
 
 // porResponsaveis põe em cada prazo quem responde pelo processo, com uma leitura só para todos.
