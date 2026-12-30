@@ -39,6 +39,13 @@ var (
 	santos      = conjunto("sao santa santo")
 	normas      = conjunto("lei sumula tema codigo")
 	logradouros = conjunto("rua av avenida travessa alameda praca estrada")
+	emLugar     = conjunto("em no na nos nas")
+	// antesDoSanto separa o lugar do verbo: "em são paulo", mas "os herdeiros são Paulo e Ana".
+	antesDoSanto = conjunto("em no na de do da para pra a ate por pelo pela")
+	// estadosECapitais são os que não começam por santo; "Pará" é a ligação "para", que não fica no nome.
+	estadosECapitais = regexp.MustCompile(`\b(?:acre|alagoas|amapa|amazonas|bahia|ceara|goias|maranhao|paraiba|parana|pernambuco|piaui|rondonia|roraima|` +
+		`sergipe|tocantins|espirito santo|mato grosso|minas gerais|rio (?:branco|de janeiro|grande do (?:sul|norte))|aracaju|belem|belo horizonte|boa vista|` +
+		`brasilia|campo grande|cuiaba|curitiba|florianopolis|fortaleza|goiania|macapa|maceio|manaus|natal|palmas|porto (?:alegre|velho)|recife|salvador|teresina|vitoria)\b`)
 	// nomesPublicos têm primeiro nome de gente e são lugar ou campanha.
 	nomesPublicos = regexp.MustCompile(`\b(?:joao pessoa|jose bonifacio|vitoria da conquista|gloria do goita|outubro rosa|nossa senhora aparecida)\b`)
 	// siglasPublicas: "LC-123", "CID-10", "BR-324", "COVID-19" são norma, tributo, tribunal, estrada ou doença.
@@ -214,7 +221,10 @@ func ehSigla(p palavra) bool {
 }
 
 // publico diz se a palavra i está num dos nomesPublicos.
-func publico(ps []palavra, i int) bool {
+func publico(ps []palavra, i int) bool { return noNome(nomesPublicos, ps, i) }
+
+// noNome diz se a palavra i está num dos nomes de re, também nos de mais de uma palavra.
+func noNome(re *regexp.Regexp, ps []palavra, i int) bool {
 	var b strings.Builder
 	onde := 0
 	for j := max(0, i-3); j < min(len(ps), i+4); j++ {
@@ -223,7 +233,7 @@ func publico(ps []palavra, i int) bool {
 		}
 		b.WriteString(ps[j].base + " ")
 	}
-	return slices.ContainsFunc(nomesPublicos.FindAllStringIndex(b.String(), -1), func(l []int) bool { return l[0] <= onde && onde < l[1] })
+	return slices.ContainsFunc(re.FindAllStringIndex(b.String(), -1), func(l []int) bool { return l[0] <= onde && onde < l[1] })
 }
 
 func semAcento(s string) string {

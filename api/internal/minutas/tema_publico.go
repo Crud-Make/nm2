@@ -175,12 +175,13 @@ func tirarNome(ps, ditas, nome []palavra) {
 	}
 	citada := len(trechosDoNome(ditas, nome, false)) > 0
 	for _, t := range trechosDoNome(ps, nome, citada) {
+		t = semLugar(ps, nome, t)
 		for i := t[0]; i <= t[1]; i++ {
 			ps[i].sai = true
 		}
 	}
 	for i := range ps {
-		if ps[i].sai || comum(ps[i].base) || !doNome(nome, ps[i].base) {
+		if ps[i].sai || comum(ps[i].base) || !daPessoa(ps, nome, i) {
 			continue
 		}
 		primeiro := ps[i].base == nome[0].base

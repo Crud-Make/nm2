@@ -130,9 +130,10 @@ func tirarSemCadastro(ps, ditas []palavra) {
 		}
 		tirarSobrenomeComum(ps, citado, false)
 		citado = semAssunto(ps, citado)
-		tirarSoltas(ps, func(p palavra) bool { return doNome(citado, p.base) })
+		tirarSoltas(ps, func(i int) bool { return daPessoa(ps, citado, i) })
 	}
-	tirarSoltas(ps, func(p palavra) bool { // "a Joana ligou": o primeiro nome sozinho
+	tirarSoltas(ps, func(i int) bool { // "a Joana ligou": o primeiro nome sozinho
+		p := ps[i]
 		return maiuscula(p) && ehPrimeiroNome(p) && !nomeQueEPalavra[p.base] && citadaCom(ditas, p.base, comoNome)
 	})
 }
@@ -146,9 +147,9 @@ func marcar(ps []palavra, trechos [][2]int, sai func(palavra) bool) {
 }
 
 // tirarSoltas marca a palavra que é de alguém, fora do santo, da norma e do lugar que a têm no nome.
-func tirarSoltas(ps []palavra, deAlguem func(palavra) bool) {
+func tirarSoltas(ps []palavra, deAlguem func(int) bool) {
 	for i, p := range ps {
-		if utf8.RuneCountInString(p.base) > 2 && !ligacoes[p.base] && !comum(p.base) && deAlguem(p) &&
+		if utf8.RuneCountInString(p.base) > 2 && !ligacoes[p.base] && !comum(p.base) && deAlguem(i) &&
 			(i == 0 || !santos[ps[i-1].base] && !normas[ps[i-1].base]) && !publico(ps, i) {
 			ps[i].sai = true
 		}
