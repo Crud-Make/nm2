@@ -17,6 +17,7 @@ const (
 	aVencerPrimeiro    = "; o que ainda vai vencer vem primeiro, do mais próximo ao mais distante, e depois o vencido"
 	semLimiteNaPratica = 100 // anos
 	soAsProprias       = "só as de quem perguntou: "
+	propriasESemDono   = "só as de quem perguntou e as sem responsável: "
 )
 
 // verPrazos junta o que vence no período, de uma pessoa ou do escritório: prazo de processo, tarefa e audiência; com período pedido, também a
@@ -86,7 +87,7 @@ func verTarefasComPrazo(ctx context.Context, l *leituraDaOperacao) (itens []Item
 	semDonos := l.semDonos
 	l.semDonos = false // a tarefa traz os próprios responsáveis; a audiência, que vem depois, não
 	l.tentar(ctx, leituraTarefas, func(ctx context.Context) error {
-		ts, err := l.tarefas(ctx, pgtype.UUID{})
+		ts, err := l.tarefas(ctx)
 		if err == nil {
 			itens = tarefasDoPeriodo(ts, l.agora, l.periodo)
 			l.juntar("tarefas com prazo", regra, itens, maxItensPorParte)
@@ -103,7 +104,7 @@ func deColega(l *leituraDaOperacao) bool { return !l.admin() && l.pessoa != l.qu
 // regraDasTarefas avisa na visão que faltam as dos colegas. sai é falso para quem pede a de um colega: viria só a que ele
 // divide com quem pergunta, como se fosse tudo.
 func regraDasTarefas(l *leituraDaOperacao, regra string) (_ string, sai bool) {
-	if !deColega(l) {
+	if l.soSemDono || !deColega(l) {
 		return regra, true
 	}
 	oQue := "as tarefas"
@@ -111,7 +112,7 @@ func regraDasTarefas(l *leituraDaOperacao, regra string) (_ string, sai bool) {
 		oQue = "as tarefas e a agenda"
 	}
 	l.out.Visao += ", menos " + oQue + " dos colegas, que só a administração vê"
-	return soAsProprias + regra, !l.pessoa.Valid
+	return propriasESemDono + regra, !l.pessoa.Valid
 }
 
 func prazosDoPeriodo(ps []processo.PrazoAte, donos map[pgtype.UUID][]pgtype.UUID, hoje time.Time, dias periodo.Dias) (out []ItemOperacao) {

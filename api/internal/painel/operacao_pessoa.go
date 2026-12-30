@@ -1,6 +1,8 @@
 package painel
 
 import (
+	"context"
+	"maps"
 	"slices"
 	"strings"
 
@@ -9,6 +11,11 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/usuario"
 )
 
+const maxSemDono = 5 // quantos dos sem responsável a visão de uma pessoa mostra; o total deles sai inteiro
+
+// ninguem é a pessoa de quem pede o que está sem responsável.
+var ninguem = []string{"ninguém", "ninguem", "sem responsável", "sem responsavel"}
+
 // escolherPessoa decide de quem é a lista. Conversa, processo e audiência todo papel vê inteiros na tela; tarefa de
 // colega, só o admin (spec 097), então o atendente recebe as próprias.
 func (l *leituraDaOperacao) escolherPessoa(assunto, dita string) error {
@@ -16,6 +23,8 @@ func (l *leituraDaOperacao) escolherPessoa(assunto, dita string) error {
 	eu := l.quem.UsuarioID
 	switch dita = strings.ToLower(strings.TrimSpace(dita)); {
 	case assunto == OperacaoResponsavel: // quem responde é a resposta, não o filtro
+	case slices.Contains(ninguem, dita):
+		l.soSemDono = true
 	case dita == "eu", dita == "" && assunto == OperacaoHoje && len(l.termo) == 0: // o dia de um cliente não é só de quem pergunta
 		l.pessoa = eu
 	case dita == "", dita == "todos":
@@ -49,6 +58,8 @@ func (l *leituraDaOperacao) acharPessoa(nome string) (pgtype.UUID, error) {
 
 func (l *leituraDaOperacao) visao(assunto string) string {
 	switch {
+	case l.soSemDono:
+		return "só o que está sem responsável, do escritório todo"
 	case l.pessoa == l.quem.UsuarioID:
 		return "só o que é de quem perguntou"
 	case l.pessoa.Valid:
@@ -76,6 +87,38 @@ func (l *leituraDaOperacao) ativos(ids []pgtype.UUID) []pgtype.UUID {
 		}
 	}
 	return out
+}
+
+// separarQuemSaiu fica com quem é da equipe e anota quem respondia pelo item e já saiu do escritório.
+func separarQuemSaiu(l *leituraDaOperacao, link string, ids []pgtype.UUID) []pgtype.UUID {
+	for _, id := range ids {
+		if _, ok := l.nomes[id]; !ok && id.Valid && !slices.Contains(l.sairam[link], id) {
+			l.sairam[link] = append(l.sairam[link], id)
+		}
+	}
+	return l.ativos(ids)
+}
+
+// dizerQuemSaiu põe em cada item o nome de quem respondia por ele e saiu: "ninguém definido" sozinho esconde com quem estava (spec 117).
+func dizerQuemSaiu(ctx context.Context, l *leituraDaOperacao) {
+	if len(l.sairam) == 0 {
+		return
+	}
+	l.tentar(ctx, "quem saiu do escritório", func(ctx context.Context) error {
+		nomes, err := usuario.NomesDeUsuarios(ctx, l.Banco, l.quem.TenantID, slices.Concat(slices.Collect(maps.Values(l.sairam))...))
+		for _, p := range l.out.Partes {
+			for _, itens := range [][]ItemOperacao{p.Itens, p.SemDono} {
+				for i := range itens {
+					for _, id := range l.sairam[itens[i].Link] {
+						if n := nomes[id]; n != "" {
+							itens[i].QuemSaiu = append(itens[i].QuemSaiu, n)
+						}
+					}
+				}
+			}
+		}
+		return err
+	})
 }
 
 func (l *leituraDaOperacao) nomesOuNinguem(ids []pgtype.UUID) []string {

@@ -84,6 +84,11 @@ func (v *vez) buscar(ctx context.Context, ch ia.Chamada) ia.Resultado {
 	}
 	pg, err := processo.ListarProcessos(ctx, v.e.pool, v.p.Quem.TenantID, processo.Filtro{Busca: strings.TrimSpace(e.Busca)})
 	out := lista{TemMais: pg.Proximo != "", Processos: itens(pg.Itens)}
+	if len(pg.Itens) == 0 && err == nil {
+		if r, achou := verSemProcesso(ctx, v, ch.Nome, e.Busca); achou {
+			return r
+		}
+	}
 	if len(pg.Itens) == 0 { // só a orientação do sistema, que dentro do delimitador não valeria
 		out.Aviso = naoAchou
 		return equipe.Devolver(ctx, ch.Nome, v.p.Quem.TenantID, out, err, falhaDeLeitura)
@@ -115,7 +120,7 @@ func (v *vez) ver(ctx context.Context, ch ia.Chamada) ia.Resultado {
 	}
 	f, recusa, err := v.resolver(ctx, e.Processo)
 	if recusa != "" {
-		return equipe.Recusar(ctx, ch.Nome, v.p.Quem.TenantID, recusa)
+		return recusarProcesso(ctx, v, ch.Nome, e.Processo, recusa)
 	}
 	type andamento struct {
 		Data string `json:"data"`

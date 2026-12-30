@@ -52,7 +52,13 @@ func limiteDaParte(l *leituraDaOperacao, nome string, limite int) (int, bool) {
 	if l.parte == "" {
 		return limite, true
 	}
-	return maxItensOperacao, chaveDaParte(nome) == l.parte
+	return maxItensOperacao, ehAParte(l.parte, chaveDaParte(nome))
+}
+
+// ehAParte aceita também o nome encurtado: "pendências" é "pendências das pastas".
+func ehAParte(pedida, nome string) bool {
+	ps := strings.Fields(nome)
+	return !slices.ContainsFunc(strings.Fields(pedida), func(p string) bool { return !slices.Contains(ps, p) })
 }
 
 // juntar filtra pelo termo e pela pessoa, ordena, conta tudo e só depois corta; fontes são as leituras de que a parte depende.
@@ -63,28 +69,10 @@ func (l *leituraDaOperacao) juntar(nome, regra string, itens []ItemOperacao, lim
 	}
 	p := ParteDaOperacao{Nome: nome, Regra: regra, Itens: []ItemOperacao{},
 		Incompleta: slices.ContainsFunc(fontes, func(f string) bool { return slices.Contains(l.out.NaoResponderam, f) })}
-	motivos, pessoas := map[string]int{}, map[string]int{}
-	for _, it := range itens {
-		if !doTermo(l, it) {
-			continue
-		}
-		it.donos = l.ativos(it.donos)
-		if l.pessoa.Valid && !slices.Contains(it.donos, l.pessoa) {
-			if len(it.donos) == 0 && !l.semDonos {
-				p.SemResponsavel++
-			}
-			continue
-		}
-		it.Responsavel = l.nomesDe(it.donos)
-		for _, t := range it.tipos {
-			motivos[t]++
-		}
-		for _, n := range l.nomesOuNinguem(it.donos) {
-			pessoas[n]++
-		}
-		p.Itens, l.achados = append(p.Itens, it), append(l.achados, clienteDoItem(l, it))
-	}
+	motivos, pessoas := separarDaVisao(l, &p, itens)
 	slices.SortStableFunc(p.Itens, naOrdem)
+	slices.SortStableFunc(p.SemDono, naOrdem)
+	p.SemResponsavel = len(p.SemDono)
 	p.Total, p.PorMotivo = len(p.Itens), totais(motivos)
 	if !l.pessoa.Valid {
 		p.PorPessoa = totais(pessoas)
@@ -93,7 +81,38 @@ func (l *leituraDaOperacao) juntar(nome, regra string, itens []ItemOperacao, lim
 	p.Itens = p.Itens[p.antes:]
 	p = p.Cortar(limite)
 	semSenha(p.Itens)
+	semSenha(p.SemDono)
 	l.out.Partes = append(l.out.Partes, p)
+}
+
+// separarDaVisao põe em p o que passa pelo termo e pela pessoa, e à parte o que não é de ninguém, e conta os motivos e as pessoas.
+func separarDaVisao(l *leituraDaOperacao, p *ParteDaOperacao, itens []ItemOperacao) (motivos, pessoas map[string]int) {
+	motivos, pessoas = map[string]int{}, map[string]int{}
+	for _, it := range itens {
+		if !doTermo(l, it) {
+			continue
+		}
+		it.donos = separarQuemSaiu(l, it.Link, it.donos)
+		it.Responsavel = l.nomesDe(it.donos)
+		semDono := len(it.donos) == 0 && !l.semDonos
+		if l.soSemDono && !semDono || l.pessoa.Valid && !slices.Contains(it.donos, l.pessoa) {
+			switch {
+			case semDono:
+				p.SemDono = append(p.SemDono, it)
+			case l.admin(): // de colega, só a direção sabe
+				p.DeOutros++
+			}
+			continue
+		}
+		for _, t := range it.tipos {
+			motivos[t]++
+		}
+		for _, n := range l.nomesOuNinguem(it.donos) {
+			pessoas[n]++
+		}
+		p.Itens, l.achados = append(p.Itens, it), append(l.achados, clienteDoItem(l, it))
+	}
+	return motivos, pessoas
 }
 
 // semSenha mascara o que alguém escreveu à mão no título ou no motivo; o corte vem depois, para não partir a senha.
@@ -113,7 +132,7 @@ func naOrdem(a, b ItemOperacao) int {
 
 // Cortar fica com os n primeiros itens e acerta quantos faltam e a posição do que vem depois deles.
 func (p ParteDaOperacao) Cortar(n int) ParteDaOperacao {
-	p.Itens = p.Itens[:min(len(p.Itens), n)]
+	p.Itens, p.SemDono = p.Itens[:min(len(p.Itens), n)], p.SemDono[:min(len(p.SemDono), n, maxSemDono)]
 	ditos := p.antes + len(p.Itens)
 	if p.ForaDaLista, p.ContinuaEm = p.Total-ditos, 0; p.ForaDaLista > 0 {
 		p.ContinuaEm = ditos + 1
@@ -162,11 +181,11 @@ func totais(m map[string]int) []TotalPorNome {
 func conferirPagina(l *leituraDaOperacao) error {
 	nomes := strings.Join(l.partes, ", ")
 	switch {
-	case l.parte == "" && l.aPartirDe > 1 && len(l.partes) > 1:
+	case l.aPartirDe > 1 && len(l.out.Partes) > 1:
 		return RecusaDaOperacao("aPartirDe vale para uma parte só; mande também parte, que é uma destas: " + nomes + ".")
 	case l.parte != "" && len(l.out.Partes) == 0 && len(l.out.NaoResponderam) == 0:
-		recusa := "Este pedido não tem essa parte; parte é uma destas: " + nomes + "."
-		if deColega(l) {
+		recusa := "Este pedido não tem essa parte; parte é uma destas: " + nomes + ". O que está sem responsável é pessoa ninguém."
+		if l.pessoa.Valid && deColega(l) {
 			recusa += " As tarefas e a agenda dos colegas só a administração vê."
 		}
 		return RecusaDaOperacao(recusa)
@@ -176,13 +195,18 @@ func conferirPagina(l *leituraDaOperacao) error {
 
 // dizerVazio troca o vazio do assunto quando algo apareceu ou não respondeu, e quando só se olhou um termo ou uma parte.
 func dizerVazio(ctx context.Context, l *leituraDaOperacao, termo string) {
-	achou := slices.ContainsFunc(l.out.Partes, func(p ParteDaOperacao) bool { return p.Total+p.SemResponsavel > 0 })
+	achou := slices.ContainsFunc(l.out.Partes, func(p ParteDaOperacao) bool { return p.Total+p.SemResponsavel+p.DeOutros > 0 })
+	dizerQuemSaiu(ctx, l)
 	switch {
 	case achou || len(l.out.NaoResponderam) > 0:
 		l.out.Vazio = ""
 		dizerHomonimos(ctx, l, palavrasDoTermo(termo))
 	case len(l.termo) > 0:
 		l.out.Vazio = nadaDoTermoNoAssunto + nomeParecido(ctx, l, termo)
+		if l.out.PastaArquivada != "" {
+			l.out.Vazio = soArquivada
+		}
+		dizerSoltas(ctx, l, termo)
 	case l.parte != "":
 		l.out.Vazio = "Nada nesta parte; as outras não foram pedidas."
 	}
@@ -227,35 +251,4 @@ func quaisClientes(l *leituraDaOperacao, nomes map[pgtype.UUID]string, ativas []
 		quais, mais = quais[:maxClientesNoAviso], " e mais "+strconv.Itoa(n)
 	}
 	return strings.Join(quais, "; ") + mais
-}
-
-// oQueSepara segue o histórico do cliente: do travado, quem não é da administração só recebe o link.
-func oQueSepara(l *leituraDaOperacao, c controladoria.ClienteDaCarteira) string {
-	var out []string
-	if final := c.FinalDoDocumento(); final != "" {
-		out = append(out, "CPF ou CNPJ de final "+final)
-	}
-	if c.Advogado != nil && l.nomes[idDe(c.Advogado.ID)] != "" { // quem saiu do escritório não cuida de ninguém
-		out = append(out, "advogado "+c.Advogado.Nome)
-	}
-	if !c.ProcessamentoAutorizado && !l.admin() {
-		out = nil
-	}
-	return strings.Join(append(out, linkDaPasta+c.ID), ", ")
-}
-
-// marcarIguais põe a pasta no cliente do item quando dois têm o mesmo nome: só pelo nome não se sabe de qual é.
-func marcarIguais(l *leituraDaOperacao, nomes map[pgtype.UUID]string) {
-	iguais := map[string]int{}
-	for _, n := range nomes {
-		iguais[chaveDaParte(n)]++
-	}
-	for _, p := range l.out.Partes {
-		for i, it := range p.Itens {
-			id := clienteDoItem(l, it)
-			if iguais[chaveDaParte(nomes[id])] > 1 && !strings.HasPrefix(it.Link, linkDaPasta) {
-				p.Itens[i].Cliente = nomes[id] + " (" + linkDaPasta + id.String() + ")"
-			}
-		}
-	}
 }

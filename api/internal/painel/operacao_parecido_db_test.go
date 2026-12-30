@@ -46,7 +46,7 @@ func TestOperacao_NomeParecido(t *testing.T) {
 		if tem != [3]int{c.pastas, c.processos, c.tarefas} || len(v.Partes) != 4 {
 			t.Errorf("%q = pastas, processos e tarefas %v em %d partes, quer %d, %d e %d", c.termo, tem, len(v.Partes), c.pastas, c.processos, c.tarefas)
 		}
-		if c.visao == "" && strings.Contains(v.Visao, "Não achei") || !strings.Contains(v.Visao, c.visao) {
+		if c.visao == "" && strings.Contains(v.Visao, "Não achei") || !strings.Contains(v.Visao+v.PastaArquivada, c.visao) {
 			t.Errorf("%q: visão = %q, quer %q", c.termo, v.Visao, c.visao)
 		}
 		if (tem == [3]int{}) != (v.Vazio != "") {
@@ -91,15 +91,15 @@ func TestOperacao_PastaArquivada(t *testing.T) {
 	for termo, quer := range map[string]string{"Ivo": doIvo, "Seu Ivo": doIvo, "Dr. Ivo Prates": doIvo, "senhora Jurema": "Jurema Sem Ninguém (sem responsável, ",
 		"Teodoro": "", "Zacarias": ""} {
 		v := m.ver(t, "beto", OperacaoResponsavel, "", termo)
-		if tem := strings.Contains(v.Visao, "arquivada"); tem != (quer != "") || !strings.Contains(v.Visao, quer) || tem && v.Vazio == nadaComOTermo {
-			t.Errorf("%q: visão = %q, vazio = %q", termo, v.Visao, v.Vazio)
+		if tem := v.PastaArquivada != ""; tem != (quer != "") || !strings.Contains(v.PastaArquivada, quer) || tem && v.Vazio == nadaComOTermo {
+			t.Errorf("%q: arquivada = %q, vazio = %q", termo, v.PastaArquivada, v.Vazio)
 		}
 	}
-	if v := m.ver(t, "beto", OperacaoDocumentos, "", "dona Ivo"); !strings.Contains(v.Vazio, doIvo) || !strings.Contains(v.Vazio, "histórico do cliente") {
-		t.Errorf("documentos do arquivado = %q", v.Vazio)
+	if v := m.ver(t, "beto", OperacaoDocumentos, "", "dona Ivo"); !strings.Contains(v.PastaArquivada, doIvo) || v.Vazio != soArquivada {
+		t.Errorf("documentos do arquivado = %q, %q", v.PastaArquivada, v.Vazio)
 	}
 	m.tarefaAberta(t, m.a, "Devolver os originais", beto, ivo, nil, "pendente")
-	if v := m.ver(t, "beto", OperacaoResponsavel, "", "Ivo"); v.parte(t, "tarefas abertas").Total != 1 || !strings.Contains(v.Visao, doIvo) || v.Vazio != "" {
+	if v := m.ver(t, "beto", OperacaoResponsavel, "", "Ivo"); v.parte(t, "tarefas abertas").Total != 1 || !strings.Contains(v.PastaArquivada, doIvo) || v.Vazio != "" {
 		t.Errorf("com tarefa dele = %+v", v)
 	}
 }

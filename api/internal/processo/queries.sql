@@ -167,7 +167,7 @@ WHERE p.tenant_id = sqlc.arg(tenant_id)
   AND (sqlc.narg(cliente_id)::uuid IS NULL OR EXISTS (
        SELECT 1 FROM clientes_contatos cc
        WHERE cc.tenant_id = p.tenant_id AND cc.cliente_id = sqlc.narg(cliente_id)::uuid AND cc.contato_id = p.contato_id))
-  AND (sqlc.narg(busca)::text IS NULL OR p.parte_contraria ILIKE '%' || sqlc.narg(busca)::text || '%'
+  AND (sqlc.narg(busca)::text IS NULL OR nome_normalizado(p.parte_contraria) LIKE '%' || nome_normalizado(sqlc.narg(busca)::text) || '%'
        OR (sqlc.narg(digitos)::text IS NOT NULL AND p.numero_cnj LIKE '%' || sqlc.narg(digitos)::text || '%')
        OR (cardinality(sqlc.narg(palavras)::text[]) > 0 AND EXISTS (
            SELECT 1 FROM contatos ct

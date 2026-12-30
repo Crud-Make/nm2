@@ -3,14 +3,23 @@ package painel
 import (
 	"context"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/Crud-Make/nm2/api/internal/conhecimento/segredo"
+	"github.com/Crud-Make/nm2/api/internal/controladoria"
 	"github.com/Crud-Make/nm2/api/internal/tarefa"
+	"github.com/Crud-Make/nm2/api/internal/tarefa/docliente"
 )
 
 const regraAtrasada = "tarefa não concluída nem arquivada com prazo antes de agora, contada uma vez mesmo com mais de um responsável"
+
+const (
+	linkDaTarefa = "/tarefas?aberto="
+	maxSoltas    = 5
+)
 
 const diasDaTarefaParada = 15 // aberta sem movimento nela nem nas subtarefas há 15 dias ou mais (specs 115, item 14a, e 116, item 23)
 
@@ -19,7 +28,7 @@ var pesoDaPrioridade = map[string]int{"urgente": 0, "alta": 2}
 
 func (l *leituraDaOperacao) verAtrasadas(ctx context.Context) {
 	l.tentar(ctx, leituraTarefas, func(ctx context.Context) error {
-		ts, err := l.tarefas(ctx, l.pessoa)
+		ts, err := l.tarefas(ctx)
 		if err != nil {
 			return err
 		}
@@ -31,7 +40,7 @@ func (l *leituraDaOperacao) verAtrasadas(ctx context.Context) {
 func (l *leituraDaOperacao) verPrioritarias(ctx context.Context) {
 	l.out.Vazio = "Nenhuma tarefa aberta com prioridade urgente ou alta."
 	l.tentar(ctx, leituraTarefas, func(ctx context.Context) error {
-		ts, err := l.tarefas(ctx, l.pessoa)
+		ts, err := l.tarefas(ctx)
 		if err != nil {
 			return err
 		}
@@ -44,7 +53,7 @@ func (l *leituraDaOperacao) verPrioritarias(ctx context.Context) {
 func (l *leituraDaOperacao) verParadas(ctx context.Context) {
 	l.out.Vazio = fmt.Sprintf("Nenhuma tarefa aberta parada há %d dias ou mais.", diasDaTarefaParada)
 	l.tentar(ctx, leituraTarefas, func(ctx context.Context) error {
-		ts, err := l.tarefas(ctx, l.pessoa)
+		ts, err := l.tarefas(ctx)
 		if err != nil {
 			return err
 		}
@@ -53,18 +62,25 @@ func (l *leituraDaOperacao) verParadas(ctx context.Context) {
 			"nível; o que a importação grava sozinha não conta", diasDaTarefaParada), paradas(ts, l.agora), maxItensOperacao)
 		return nil
 	})
+	dizerPendenciasFora(ctx, l)
 }
 
-// tarefas lê as abertas pela leitura das pendências do painel (spec 096); quem não é admin só lê as próprias.
-func (l *leituraDaOperacao) tarefas(ctx context.Context, usuario pgtype.UUID) ([]tarefa.Aberta, error) {
-	if !l.admin() {
-		usuario = l.quem.UsuarioID
-	}
-	ts, err := tarefa.AbertasComResponsaveis(ctx, l.Banco, l.quem, usuario, l.agora)
+// tarefas lê as abertas pela leitura das pendências do painel (spec 096). Quem não é admin lê as próprias e as que não são de ninguém,
+// que a tela /tarefas mostra a todo papel (spec 117): o recorte por pessoa é do juntar, que conta as sem dono.
+func (l *leituraDaOperacao) tarefas(ctx context.Context) ([]tarefa.Aberta, error) {
+	ts, err := tarefa.AbertasComResponsaveis(ctx, l.Banco, l.quem, pgtype.UUID{}, l.agora)
 	for i := range ts {
-		ts[i].Responsaveis = l.ativos(ts[i].Responsaveis)
+		ts[i].Responsaveis = separarQuemSaiu(l, linkDaTarefa+ts[i].ID.String(), ts[i].Responsaveis)
 	}
-	return ts, err
+	if l.admin() {
+		return ts, err
+	}
+	return slices.DeleteFunc(ts, func(t tarefa.Aberta) bool {
+		if len(t.Responsaveis) == 0 {
+			return t.Descricao == tarefa.TituloOculto
+		}
+		return !slices.Contains(t.Responsaveis, l.quem.UsuarioID)
+	}), err
 }
 
 // tarefasAte são as com prazo antes de ate; vencida é a com prazo antes de agora, como no painel.
@@ -122,7 +138,7 @@ func paradas(ts []tarefa.Aberta, agora time.Time) []ItemOperacao {
 
 func itemDaTarefa(t tarefa.Aberta, agora time.Time, tipo string) ItemOperacao {
 	it := ItemOperacao{Nome: t.Descricao, Cliente: t.ClienteNome, Motivos: []string{tipo}, tipos: []string{tipo},
-		Link: "/tarefas?aberto=" + t.ID.String(), donos: t.Responsaveis, cliente: t.ClienteID}
+		Link: linkDaTarefa + t.ID.String(), donos: t.Responsaveis, cliente: t.ClienteID}
 	if t.Prazo != nil {
 		it.ordem, it.Quando = *t.Prazo, t.Prazo.In(fusoSP).Format(formatoHora)
 		if t.Prazo.Before(agora) {
@@ -142,4 +158,58 @@ func atraso(agora, venceu time.Time) string {
 	default:
 		return fmt.Sprintf("%d dias de atraso", n)
 	}
+}
+
+// TarefaSolta é uma tarefa que cita o nome procurado e que ninguém ligou a cliente: pode ser de outra pessoa com o mesmo nome.
+type TarefaSolta struct {
+	Titulo       string   `json:"titulo"`
+	Status       string   `json:"status"`
+	Responsaveis []string `json:"responsaveis"`
+	Link         string   `json:"link"`
+}
+
+// dizerSoltas procura, quando o assunto não achou nada com o nome, a tarefa que só o cita, aberta ou concluída (spec 117). Do cliente
+// travado, só a direção sabe, como no histórico.
+func dizerSoltas(ctx context.Context, l *leituraDaOperacao, termo string) {
+	l.tentar(ctx, "tarefas sem pasta", func(ctx context.Context) error {
+		if travado, err := travadoComONome(ctx, l, termo); err != nil || travado {
+			return err
+		}
+		ts, _, err := docliente.QueCitam(ctx, l.Banco, l.quem, termo, maxSoltas)
+		for _, t := range ts {
+			l.out.TarefasSoltas = append(l.out.TarefasSoltas, TarefaSolta{Titulo: cortarNome(segredo.Trocar(t.Titulo)), Status: t.Status,
+				Responsaveis: t.Responsaveis, Link: linkDaTarefa + t.TarefaID.String()})
+		}
+		return err
+	})
+}
+
+func travadoComONome(ctx context.Context, l *leituraDaOperacao, termo string) (bool, error) {
+	if l.admin() {
+		return false, nil
+	}
+	travados, err := controladoria.ClientesTravados(ctx, l.Banco, l.quem.TenantID)
+	if err != nil {
+		return false, err
+	}
+	nomes, err := controladoria.NomesDeClientes(ctx, l.Banco, l.quem.TenantID, travados)
+	for _, n := range nomes {
+		if casa(palavrasDoTermo(termo), n) {
+			return true, err
+		}
+	}
+	return false, err
+}
+
+// dizerPendenciasFora diz que a pendência de pasta não é tarefa e não está entre as paradas: calada, a lista de tarefas passa por tudo o
+// que está parado nas pastas (spec 117).
+func dizerPendenciasFora(ctx context.Context, l *leituraDaOperacao) {
+	l.tentar(ctx, "pendências das pastas", func(ctx context.Context) error {
+		ps, err := controladoria.PendenciasDasPastas(ctx, l.Banco, l.quem.TenantID, pgtype.UUID{})
+		if err == nil && len(ps) > 0 {
+			l.out.ForaDaqui = fmt.Sprintf("Aqui só há tarefas. As pastas dos clientes têm %d pendências abertas, de todo o escritório, a mais antiga desde %s: "+
+				"estão no assunto pendencias.", len(ps), ps[0].CriadoEm.In(fusoSP).Format(formatoDia))
+		}
+		return err
+	})
 }

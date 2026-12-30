@@ -28,7 +28,7 @@ func (l *leituraDaOperacao) verRiscos(ctx context.Context) {
 	donosLidos := !l.semDonos
 	var ts []tarefa.Aberta
 	temTarefas := l.tentar(ctx, leituraTarefas, func(ctx context.Context) (err error) {
-		ts, err = l.tarefas(ctx, pgtype.UUID{})
+		ts, err = l.tarefas(ctx)
 		return err
 	})
 	if donosLidos {

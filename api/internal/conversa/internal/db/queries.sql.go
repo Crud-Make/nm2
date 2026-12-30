@@ -1408,8 +1408,8 @@ WHERE c.tenant_id = $2
   AND (NOT $6::bool OR ur.direcao = 'entrada')
   AND (c.arquivada_em IS NOT NULL) = $7::bool
   AND ($8::text IS NULL OR tc.tipo_contato = $8::text)
-  AND ($9::text IS NULL OR c.previa ILIKE '%' || $9::text || '%'
-       OR ct.nome ILIKE '%' || $9::text || '%'
+  AND ($9::text IS NULL OR nome_normalizado(c.previa) LIKE '%' || nome_normalizado($9::text) || '%'
+       OR nome_normalizado(ct.nome) LIKE '%' || nome_normalizado($9::text) || '%'
        OR ($10::text IS NOT NULL AND ct.id_externo LIKE '%' || $10::text || '%'))
   AND ($11::text IS NULL OR c.atendimento = $11::text)
   AND ($12::uuid IS NULL OR c.assumida_por = $12::uuid)
@@ -1652,8 +1652,8 @@ WHERE c.tenant_id = $2
   AND (NOT $6::bool OR ur.direcao = 'entrada')
   AND (c.arquivada_em IS NOT NULL) = $7::bool
   AND ($8::text IS NULL OR tc.tipo_contato = $8::text)
-  AND ($9::text IS NULL OR c.previa ILIKE '%' || $9::text || '%'
-       OR ct.nome ILIKE '%' || $9::text || '%'
+  AND ($9::text IS NULL OR nome_normalizado(c.previa) LIKE '%' || nome_normalizado($9::text) || '%'
+       OR nome_normalizado(ct.nome) LIKE '%' || nome_normalizado($9::text) || '%'
        OR ($10::text IS NOT NULL AND ct.id_externo LIKE '%' || $10::text || '%'))
   AND ($11::uuid IS NULL OR c.canal_whatsapp_id = $11::uuid)
   AND ($12::text[] IS NULL
@@ -1984,8 +1984,8 @@ WHERE c.tenant_id = $2
        WHERE q.tenant_id = c.tenant_id AND q.conversa_id = c.id AND q.status IN ('aguardando_equipe', 'aguardando_cliente')))
   -- Filtro "Agente" (spec 029): usa idx_conversas_tenant_id_agente_id.
   AND ($15::uuid IS NULL OR c.agente_id = $15::uuid)
-  AND ($16::text IS NULL OR c.previa ILIKE '%' || $16::text || '%'
-       OR ct.nome ILIKE '%' || $16::text || '%'
+  AND ($16::text IS NULL OR nome_normalizado(c.previa) LIKE '%' || nome_normalizado($16::text) || '%'
+       OR nome_normalizado(ct.nome) LIKE '%' || nome_normalizado($16::text) || '%'
        OR ($17::text IS NOT NULL AND ct.id_externo LIKE '%' || $17::text || '%'))
   AND ((pa.faixa = 'critica') < $18::bool
        OR ((pa.faixa = 'critica') = $18::bool

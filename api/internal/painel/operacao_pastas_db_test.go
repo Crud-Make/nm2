@@ -238,7 +238,7 @@ func TestOperacao_CarteiraDeUmaPessoa(t *testing.T) {
 	conferir("admin vê a Ana", m.ver(t, "admin", OperacaoCarteira, "Ana", ""), [2]int{10, 2}, [2]int{2, 1}, [2]int{2, 1})
 	conferir("minha, do admin", m.ver(t, "admin", OperacaoCarteira, "eu", ""), [2]int{0, 2}, [2]int{0, 1}, [2]int{0, 1})
 	minha := m.ver(t, "ana", OperacaoCarteira, "eu", "")
-	conferir("minha, da Ana", minha, [2]int{10, 2}, [2]int{2, 1}, [2]int{2, 0})
+	conferir("minha, da Ana", minha, [2]int{10, 2}, [2]int{2, 1}, [2]int{2, 1})
 	var tela PendenciasDaEquipe
 	m.tela(t, "ana", "/v1/painel/pendencias-equipe", &tela)
 	naTela := slices.DeleteFunc(tela.Pessoas[0].Itens, func(it ItemPendente) bool { return it.Tipo != itemTarefa })
@@ -246,7 +246,7 @@ func TestOperacao_CarteiraDeUmaPessoa(t *testing.T) {
 		t.Errorf("tarefas da Ana = %d, na tela %d, visão %q", n, len(naTela), minha.Visao)
 	}
 	todos := m.ver(t, "ana", OperacaoCarteira, "", "")
-	conferirNomes(t, "tarefas do atendente", todos.parte(t, "tarefas abertas").Itens, "Vencida", "Sem prazo")
+	conferirNomes(t, "tarefas do atendente", todos.parte(t, "tarefas abertas").Itens, "De ninguém", "Vencida", "Sem prazo")
 	if p := todos.parte(t, "clientes"); p.Total != 12 || !strings.Contains(todos.Visao, "menos as tarefas dos colegas") {
 		t.Errorf("escritório para o atendente = %d, visão %q", p.Total, todos.Visao)
 	}
@@ -308,7 +308,7 @@ func TestOperacao_TermoSemNada(t *testing.T) {
 }
 
 // Nome escrito de ouvido, em qualquer assunto, diz qual é o cliente parecido; o que existe como foi escrito, e só não tem nada no assunto,
-// não vira outro, e a pasta arquivada é dita.
+// não vira outro.
 func TestOperacao_NomeParecidoNoAssunto(t *testing.T) {
 	m := montarHoje(t)
 	m.pendenciaDe(t, m.a, m.pasta(t, m.a, "Quitéria Umbuzeiro", nil, nil, false), "outro", "Assinar", 3, false)
@@ -318,7 +318,7 @@ func TestOperacao_NomeParecidoNoAssunto(t *testing.T) {
 	m.pendenciaDe(t, m.a, m.pasta(t, m.a, "Luis Arquivado", nil, nil, false), "outro", "Assinar", 3, false)
 	m.pasta(t, novoTenant(t, m.pool), "Teodora Catingueira", nil, nil, false)
 	for termo, parecido := range map[string]string{
-		"Quiteria Umbuseiro": "Quitéria Umbuzeiro", "Dona Quiteria Umbuseiro": "Quitéria Umbuzeiro", "Bras Fictício": "", "Luiz Arquivado": "arquivada a pasta de Luiz Arquivado",
+		"Quiteria Umbuseiro": "Quitéria Umbuzeiro", "Dona Quiteria Umbuseiro": "Quitéria Umbuzeiro", "Bras Fictício": "",
 		"Teodora Catinguera": "", // o parecido é de outro escritório
 	} {
 		v := m.ver(t, "admin", OperacaoPendencias, "todos", termo)
@@ -326,6 +326,16 @@ func TestOperacao_NomeParecidoNoAssunto(t *testing.T) {
 		if !tem || (aviso != "") != (parecido != "") || !strings.Contains(aviso, parecido) || len(v.NaoResponderam) > 0 {
 			t.Errorf("%q: vazio = %q, não responderam %v", termo, v.Vazio, v.NaoResponderam)
 		}
+	}
+}
+
+func TestOperacao_ArquivadaNoAssunto(t *testing.T) {
+	m := novaMesaOperacao(t)
+	m.pasta(t, m.a, "Luiz Arquivado", nil, nil, true)
+	m.pendenciaDe(t, m.a, m.pasta(t, m.a, "Luis Arquivado", nil, nil, false), "outro", "Assinar", 3, false)
+	v := m.ver(t, "admin", OperacaoPendencias, "todos", "Luiz Arquivado")
+	if v.Vazio != soArquivada || !strings.Contains(v.PastaArquivada, "arquivada a pasta de Luiz Arquivado") || len(v.NaoResponderam) > 0 {
+		t.Errorf("arquivada = %q, vazio = %q, não responderam %v", v.PastaArquivada, v.Vazio, v.NaoResponderam)
 	}
 }
 

@@ -61,9 +61,10 @@ var escaparLike = strings.NewReplacer(`\`, `\\`, "%", `\%`, "_", `\_`)
 const MaxPastas = 20
 
 // O CNJ leva à pasta pelo contato do cliente (o mesmo elo de ProcessoDoCliente) ou pelo anexo já ligado ao processo.
+// Quem saiu do escritório vem com a marca de PastaDoDossie, para não passar por quem cuida hoje.
 const sqlBuscarPasta = `SELECT id, nome, coalesce(cpf_cnpj, ''),
-	       coalesce((SELECT u.nome FROM usuarios u WHERE u.tenant_id = $1 AND u.id = advogado_id), ''),
-	       coalesce((SELECT u.nome FROM usuarios u WHERE u.tenant_id = $1 AND u.id = estagiario_id), '')
+	       coalesce((SELECT u.nome || CASE WHEN u.ativo THEN '' ELSE ' (saiu do escritório)' END FROM usuarios u WHERE u.tenant_id = $1 AND u.id = advogado_id), ''),
+	       coalesce((SELECT u.nome || CASE WHEN u.ativo THEN '' ELSE ' (saiu do escritório)' END FROM usuarios u WHERE u.tenant_id = $1 AND u.id = estagiario_id), '')
 	FROM clientes
 	WHERE tenant_id = $1 AND (arquivado_em IS NOT NULL) = $4
 	  AND (nome_normalizado(nome) LIKE '%' || nome_normalizado($2) || '%'

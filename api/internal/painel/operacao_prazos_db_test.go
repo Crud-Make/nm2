@@ -131,7 +131,7 @@ func TestOperacao_PrazosParaOAtendente(t *testing.T) {
 	m := montarPrazos(t)
 	periodo := PedidoDaOperacao{Assunto: OperacaoPrazos, De: m.dia(3), Ate: m.dia(5)}
 	todos := m.verPedido(t, "beto", periodo)
-	conferirNomes(t, "tarefas do Beto", todos.parte(t, "tarefas com prazo").Itens, "Do Beto")
+	conferirNomes(t, "tarefas do Beto", todos.parte(t, "tarefas com prazo").Itens, "De quem saiu", "Do Beto")
 	if todos.parte(t, "prazos de processo").Total != 3 || !strings.Contains(todos.Visao, "menos as tarefas e a agenda dos colegas") {
 		t.Errorf("escritório para o atendente = %+v", todos)
 	}

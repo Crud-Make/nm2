@@ -122,8 +122,8 @@ WHERE c.tenant_id = sqlc.arg(tenant_id)
   AND (NOT sqlc.arg(so_esperando)::bool OR ur.direcao = 'entrada')
   AND (c.arquivada_em IS NOT NULL) = sqlc.arg(arquivadas)::bool
   AND (sqlc.narg(tipo)::text IS NULL OR tc.tipo_contato = sqlc.narg(tipo)::text)
-  AND (sqlc.narg(busca)::text IS NULL OR c.previa ILIKE '%' || sqlc.narg(busca)::text || '%'
-       OR ct.nome ILIKE '%' || sqlc.narg(busca)::text || '%'
+  AND (sqlc.narg(busca)::text IS NULL OR nome_normalizado(c.previa) LIKE '%' || nome_normalizado(sqlc.narg(busca)::text) || '%'
+       OR nome_normalizado(ct.nome) LIKE '%' || nome_normalizado(sqlc.narg(busca)::text) || '%'
        OR (sqlc.narg(digitos)::text IS NOT NULL AND ct.id_externo LIKE '%' || sqlc.narg(digitos)::text || '%'))
   AND (sqlc.narg(atendimento)::text IS NULL OR c.atendimento = sqlc.narg(atendimento)::text)
   AND (sqlc.narg(assumida_por)::uuid IS NULL OR c.assumida_por = sqlc.narg(assumida_por)::uuid)
@@ -211,8 +211,8 @@ WHERE c.tenant_id = sqlc.arg(tenant_id)
        WHERE q.tenant_id = c.tenant_id AND q.conversa_id = c.id AND q.status IN ('aguardando_equipe', 'aguardando_cliente')))
   -- Filtro "Agente" (spec 029): usa idx_conversas_tenant_id_agente_id.
   AND (sqlc.narg(agente)::uuid IS NULL OR c.agente_id = sqlc.narg(agente)::uuid)
-  AND (sqlc.narg(busca)::text IS NULL OR c.previa ILIKE '%' || sqlc.narg(busca)::text || '%'
-       OR ct.nome ILIKE '%' || sqlc.narg(busca)::text || '%'
+  AND (sqlc.narg(busca)::text IS NULL OR nome_normalizado(c.previa) LIKE '%' || nome_normalizado(sqlc.narg(busca)::text) || '%'
+       OR nome_normalizado(ct.nome) LIKE '%' || nome_normalizado(sqlc.narg(busca)::text) || '%'
        OR (sqlc.narg(digitos)::text IS NOT NULL AND ct.id_externo LIKE '%' || sqlc.narg(digitos)::text || '%'))
   AND ((pa.faixa = 'critica') < sqlc.arg(cursor_critica)::bool
        OR ((pa.faixa = 'critica') = sqlc.arg(cursor_critica)::bool
@@ -274,8 +274,8 @@ WHERE c.tenant_id = sqlc.arg(tenant_id)
   AND (NOT sqlc.arg(so_esperando)::bool OR ur.direcao = 'entrada')
   AND (c.arquivada_em IS NOT NULL) = sqlc.arg(arquivadas)::bool
   AND (sqlc.narg(tipo)::text IS NULL OR tc.tipo_contato = sqlc.narg(tipo)::text)
-  AND (sqlc.narg(busca)::text IS NULL OR c.previa ILIKE '%' || sqlc.narg(busca)::text || '%'
-       OR ct.nome ILIKE '%' || sqlc.narg(busca)::text || '%'
+  AND (sqlc.narg(busca)::text IS NULL OR nome_normalizado(c.previa) LIKE '%' || nome_normalizado(sqlc.narg(busca)::text) || '%'
+       OR nome_normalizado(ct.nome) LIKE '%' || nome_normalizado(sqlc.narg(busca)::text) || '%'
        OR (sqlc.narg(digitos)::text IS NOT NULL AND ct.id_externo LIKE '%' || sqlc.narg(digitos)::text || '%'))
   AND (sqlc.narg(numero)::uuid IS NULL OR c.canal_whatsapp_id = sqlc.narg(numero)::uuid)
   AND (sqlc.narg(etiquetas)::text[] IS NULL
