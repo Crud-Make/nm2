@@ -89,6 +89,9 @@ func TestLembrar_GravaNaHoraSemCartaoEUmaVez(t *testing.T) {
 		if r.Erro || !strings.Contains(r.Conteudo, `"guardado":true`) || s.dono(t, passageiro, nil) != "pessoa" {
 			t.Fatalf("%s: resultado = %+v", dominio, r)
 		}
+		if !strings.Contains(r.Conteudo, "só o que nenhuma ferramenta confirmou como feito") { // a tarefa pode já ter sido criada (spec 117)
+			t.Errorf("%s: o que não foi feito = %s", dominio, r.Conteudo)
+		}
 		if n := s.contar(t, `SELECT count(*) FROM propostas_agente_interno WHERE tenant_id = $1`, s.e.tenant); n != 0 {
 			t.Errorf("%s: cartões = %d", dominio, n)
 		}
