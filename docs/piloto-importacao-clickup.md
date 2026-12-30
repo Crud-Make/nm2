@@ -23,7 +23,11 @@ Crie um espaço público `Teste NM` com texto inventado. Apague a lista que o Cl
 | Doc `Reservado`, dentro da lista `Fechada` | tem que ficar fora |
 | Doc `Só meu`, privado, dentro da lista `Aberta` | o ClickUp não informa que ele é privado: vai entrar junto com o `Modelo` |
 
-Dê à tarefa com anexo o nome `Cliente Teste NM`: ela serve para conferir a ligação com a pasta do cliente.
+Dê à tarefa com anexo o nome `Cliente Teste NM`: ela serve para conferir a ligação com a pasta do cliente. Mude o status dela uma vez.
+
+No comentário da outra tarefa, escreva `Acesso do portal, senha: Teste@123`. A senha é inventada: serve para provar que ela não entra no NM.
+
+O histórico de status só vem com o recurso ligado no ClickUp: Settings → ClickApps → **Total time in Status** (plano Business ou acima).
 
 ## 2. Subir
 
@@ -80,6 +84,8 @@ Em **Controladoria** → **Novo cliente**, cadastre um cliente inventado chamado
 | 9 | No relatório, veja **Pastas dos clientes** | a tarefa `Cliente Teste NM` ligada ao cliente; o anexo e os Docs `Modelo` e `Só meu` contados como retidos, porque o espaço nasce fechado; nada na pasta do cliente. Em **O que fica de fora**, o link do `Reservado` abre o Doc no ClickUp | |
 | 10 | Edite o espaço no ClickNM e desmarque **Privado** → **Trazer o que mudou** → **Importar agora** | o anexo e o Doc `Modelo` aparecem na pasta do cliente, uma vez só; `Reservado` continua fora. `Só meu` também aparece: é o limite conhecido, e serve para você decidir se aceita | |
 | 11 | Mude o texto do Doc `Modelo` no ClickUp → **Trazer o que mudou** → **Importar agora** | a pasta continua com um arquivo só, com o texto novo | |
+| 12 | Abra a tarefa do comentário com a senha e, no relatório, veja **Senhas retiradas** | no lugar de `Teste@123` aparece `[CREDENCIAL_REMOVIDA]`; o relatório diz em que tarefa havia, sem mostrar a senha | |
+| 13 | Abra a atividade da `Cliente Teste NM` | a troca de status está lá, com a data em que você a fez no ClickUp; com o recurso desligado, o relatório avisa que o histórico não veio | |
 
 A contagem não inclui os Docs nem as ligações às pastas dos clientes: eles só aparecem no relatório, depois de importar.
 
@@ -95,7 +101,7 @@ O passo 5 precisa de chave de IA, que o piloto não traz. Sem ela, anote "não t
 ## 7. Reprovar na hora
 
 Qualquer um destes reprova: item privado no NM; alguém vê o que não via no ClickUp; anexo ou Doc de espaço fechado na pasta do cliente; item duplicado; edição do NM perdida;
-total diferente da contagem sem explicação na tela; token visível depois de guardado.
+total diferente da contagem sem explicação na tela; token visível depois de guardado; senha do ClickUp visível no NM.
 
 ## 8. Devolver o resultado
 
@@ -103,7 +109,7 @@ Sem nome de cliente, título de tarefa, print com dado real nem token:
 
 ```
 Commit testado (git rev-parse --short HEAD):
-Teste NM, passos 1 a 11 (ok / falhou / não testado):
+Teste NM, passos 1 a 13 (ok / falhou / não testado):
 Espaço real: novos ___  bloqueados ___  pendentes ___  importados ___
 Tempo da contagem: ___ min para ___ tarefas
 Convidado sem acesso viu algo? (sim / não)
