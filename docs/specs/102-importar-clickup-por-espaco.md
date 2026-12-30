@@ -82,6 +82,18 @@
     porque a API não diz. A passagem é movimento da tarefa na data dela, e não na da importação. Rodar de novo não duplica. Com o recurso "Total time in
     Status" desligado no workspace, a importação segue e o relatório diz, uma vez só, que o histórico não veio e como ligar; ligado depois, "Reler tudo" o traz.
 
+## Material já exportado e importação direta (auditoria de 29/12/2026, item 4)
+
+| | Exportação que já está na base do Caco | Importação direta (esta spec) |
+|---|---|---|
+| Para quê | histórico pesquisável: o Caco lê, responde e cita o arquivo | registros de trabalho no NM: tarefa, responsável, prazo, comentário |
+| O que tem (medido em 29/12) | 519 arquivos indexados, 573 tarefas achadas pelo ID, 9.307 trechos, nenhum com padrão de senha | tudo que o token alcança, com ID, datas originais e histórico de status |
+| O que não tem | 13 arquivos sem texto (12 `.zip` e 1 `.ini`); nada do que mudou depois da exportação | o que está em "Limites conhecidos" |
+| Como atualiza | não atualiza | "Trazer o que mudou" lê só o que mudou |
+
+As duas ficam separadas: importar tarefa não manda texto à base do Caco (`indexarNoCaco` segue desligado), e a base não cria tarefa. O Caco junta as duas
+na resposta e diz de qual veio cada coisa.
+
 ## Limites conhecidos
 
 - A senha escrita sem "senha:", "chave:" e afins não é reconhecida. Às vezes sai algo que não é segredo ("chave: do portão"); o original segue no ClickUp.
