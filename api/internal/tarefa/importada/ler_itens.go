@@ -29,7 +29,8 @@ type anexoNoNM struct {
 	GravadoEm time.Time `json:"gravadoEm"`
 }
 
-// mudancaNoNM é uma linha do histórico gravado no NM (tarefas_historico, 0135:228), antes e depois como o JSON gravado.
+// mudancaNoNM é uma linha do histórico gravado no NM (tarefas_historico, 0135:228), antes e depois como o JSON gravado, com
+// o nome no lugar do id do status. A fonte pessoa sem autor é a passagem de status importada do ClickUp, que não diz quem.
 type mudancaNoNM struct {
 	Campo  string    `json:"campo"`
 	Antes  string    `json:"antes,omitempty"`

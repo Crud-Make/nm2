@@ -7533,10 +7533,14 @@ func (q *Queries) GravarValoresCamposEmLote(ctx context.Context, arg GravarValor
 }
 
 const historicoDoStatus = `-- name: HistoricoDoStatus :many
-SELECT antes, depois, em
-FROM tarefas_historico
-WHERE tenant_id = $1 AND tarefa_id = $2 AND campo = 'statusId'
-ORDER BY em, id
+SELECT h.antes, h.depois, h.em
+FROM tarefas_historico h
+WHERE h.tenant_id = $1 AND h.tarefa_id = $2 AND h.campo = 'statusId'
+  AND NOT (h.fonte = 'pessoa' AND h.autor_id IS NULL AND EXISTS (
+      SELECT 1 FROM tarefas_historico n
+      WHERE n.tenant_id = h.tenant_id AND n.tarefa_id = h.tarefa_id AND n.campo = 'statusId' AND n.em <= h.em
+        AND (n.fonte IN ('agente', 'automacao') OR (n.fonte = 'pessoa' AND n.autor_id IS NOT NULL))))
+ORDER BY h.em, h.id
 `
 
 type HistoricoDoStatusParams struct {
@@ -7550,7 +7554,8 @@ type HistoricoDoStatusRow struct {
 	Em     pgtype.Timestamptz
 }
 
-// As trocas de status da tarefa, mais antigas primeiro (tempo em status, item 18).
+// As trocas de status da tarefa, mais antigas primeiro (tempo em status, item 18). A passagem do ClickUp (pessoa sem autor,
+// ImportarPassagens) só vale até a primeira troca feita no próprio NM: dali em diante quem diz o status é o NM.
 func (q *Queries) HistoricoDoStatus(ctx context.Context, arg HistoricoDoStatusParams) ([]HistoricoDoStatusRow, error) {
 	rows, err := q.db.Query(ctx, historicoDoStatus, arg.TenantID, arg.TarefaID)
 	if err != nil {
@@ -7629,9 +7634,12 @@ func (q *Queries) HistoricoDosAlvos(ctx context.Context, arg HistoricoDosAlvosPa
 }
 
 const historicoRecente = `-- name: HistoricoRecente :many
-SELECT h.campo, coalesce(h.antes::text, '')::text AS antes, coalesce(h.depois::text, '')::text AS depois,
+SELECT h.campo, coalesce(to_jsonb(sa.nome)::text, h.antes::text, '')::text AS antes,
+       coalesce(to_jsonb(sd.nome)::text, h.depois::text, '')::text AS depois,
        coalesce(u.nome, '')::text AS autor, h.fonte, h.em, (count(*) OVER ())::integer AS total
 FROM tarefas_historico h LEFT JOIN usuarios u ON u.tenant_id = h.tenant_id AND u.id = h.autor_id
+LEFT JOIN status_tarefa sa ON sa.tenant_id = h.tenant_id AND h.campo = 'statusId' AND sa.id::text = h.antes #>> '{}'
+LEFT JOIN status_tarefa sd ON sd.tenant_id = h.tenant_id AND h.campo = 'statusId' AND sd.id::text = h.depois #>> '{}'
 WHERE h.tenant_id = $1 AND h.tarefa_id = $2 ORDER BY h.em DESC, h.id DESC LIMIT $3
 `
 
@@ -7651,6 +7659,7 @@ type HistoricoRecenteRow struct {
 	Total  int32
 }
 
+// O status sai com o nome, não com o id: é o modelo que lê. O id de status apagado e o nome que o ClickUp deu ficam como estão.
 func (q *Queries) HistoricoRecente(ctx context.Context, arg HistoricoRecenteParams) ([]HistoricoRecenteRow, error) {
 	rows, err := q.db.Query(ctx, historicoRecente, arg.TenantID, arg.TarefaID, arg.Limite)
 	if err != nil {
@@ -8313,6 +8322,72 @@ func (q *Queries) ImportarMetaPasta(ctx context.Context, arg ImportarMetaPastaPa
 	var i ImportarMetaPastaRow
 	err := row.Scan(&i.ID, &i.Criado)
 	return i, err
+}
+
+const importarPassagens = `-- name: ImportarPassagens :many
+WITH novas AS (
+    SELECT p.id, m.id_interno AS tarefa_id, to_jsonb(p.depois) AS depois, p.em
+    FROM (SELECT unnest($2::uuid[]) AS id, unnest($3::text[]) AS externo, unnest($4::text[]) AS depois,
+                 unnest($5::timestamptz[]) AS em) AS p
+    JOIN importacoes_mapa m ON m.tenant_id = $1 AND m.fonte = 'clickup' AND m.tipo = 'tarefa' AND m.id_externo = p.externo
+    JOIN tarefas t ON t.tenant_id = m.tenant_id AND t.id = m.id_interno
+    JOIN importacoes_bases b ON b.tenant_id = m.tenant_id AND b.fonte = m.fonte AND b.id_externo = m.id_externo
+    WHERE NOT EXISTS (SELECT 1 FROM importacoes_conflitos c WHERE c.tenant_id = m.tenant_id AND c.fonte = m.fonte
+        AND c.id_externo = m.id_externo AND c.resolvido_em IS NULL)
+), todas AS (
+    SELECT id, tarefa_id, depois, em, true AS nova FROM novas
+    UNION ALL
+    SELECT h.id, h.tarefa_id, h.depois, h.em, false FROM tarefas_historico h
+    WHERE h.tenant_id = $1 AND h.tarefa_id IN (SELECT tarefa_id FROM novas) AND h.campo = 'statusId'
+      AND h.fonte = 'pessoa' AND h.autor_id IS NULL
+), vizinhas AS (
+    SELECT id, tarefa_id, depois, em, nova, lag(depois) OVER ordem AS antes, lead(depois) OVER ordem AS seguinte,
+           lead(nova) OVER ordem AS seguinte_nova
+    FROM todas WINDOW ordem AS (PARTITION BY tarefa_id ORDER BY em, nova, id)
+)
+INSERT INTO tarefas_historico (tenant_id, id, tarefa_id, campo, antes, depois, fonte, em)
+SELECT $1, id, tarefa_id, 'statusId', antes, depois, 'pessoa', em FROM vizinhas
+WHERE nova AND antes IS DISTINCT FROM depois AND (seguinte IS DISTINCT FROM depois OR seguinte_nova)
+ON CONFLICT (tenant_id, id) DO NOTHING
+RETURNING id
+`
+
+type ImportarPassagensParams struct {
+	TenantID pgtype.UUID
+	Ids      []pgtype.UUID
+	Externos []string
+	Depois   []string
+	Ems      []pgtype.Timestamptz
+}
+
+// O histórico de status do ClickUp (spec 102, cenário 14): uma linha por passagem, com a data original, sem autor. depois é
+// o id do status no NM ou, se a lista não o tem mais, o nome dele; antes é a passagem anterior da tarefa. O id vem do
+// conteúdo e a mesma passagem lida com outros milissegundos é pulada: rodar de novo não duplica. Só entra na tarefa que o
+// importador gravou (tem base) e sem conflito aberto (cenário 10). Devolve os ids que entraram.
+func (q *Queries) ImportarPassagens(ctx context.Context, arg ImportarPassagensParams) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, importarPassagens,
+		arg.TenantID,
+		arg.Ids,
+		arg.Externos,
+		arg.Depois,
+		arg.Ems,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var id pgtype.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const importarPasta = `-- name: ImportarPasta :one
@@ -14218,6 +14293,25 @@ func (q *Queries) TarefasRaizDaLista(ctx context.Context, arg TarefasRaizDaLista
 		return nil, err
 	}
 	return items, nil
+}
+
+const temPassagemImportada = `-- name: TemPassagemImportada :one
+SELECT EXISTS (SELECT 1 FROM tarefas_historico
+               WHERE tenant_id = $1 AND tarefa_id = ANY($2::uuid[]) AND campo = 'statusId'
+                 AND fonte = 'pessoa' AND autor_id IS NULL)::boolean AS tem
+`
+
+type TemPassagemImportadaParams struct {
+	TenantID pgtype.UUID
+	Tarefas  []pgtype.UUID
+}
+
+// Diz se alguma das tarefas tem passagem de status vinda do ClickUp: só a ImportarPassagens grava pessoa sem autor.
+func (q *Queries) TemPassagemImportada(ctx context.Context, arg TemPassagemImportadaParams) (bool, error) {
+	row := q.db.QueryRow(ctx, temPassagemImportada, arg.TenantID, arg.Tarefas)
+	var tem bool
+	err := row.Scan(&tem)
+	return tem, err
 }
 
 const temSubtarefaAberta = `-- name: TemSubtarefaAberta :one

@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -12,6 +14,7 @@ import (
 
 	"github.com/Crud-Make/nm2/api/internal/tarefa/clickup"
 	"github.com/Crud-Make/nm2/api/internal/tarefa/internal/db"
+	"github.com/Crud-Make/nm2/api/internal/tarefa/passagem"
 )
 
 // grupoDoTipoClickUp traduz o tipo do status do ClickUp para o grupo do NM (spec 055-K).
@@ -108,4 +111,109 @@ func (e *execucao) gravarTags(ctx context.Context, tx pgx.Tx, espaco pgtype.UUID
 		}
 	}
 	return nil
+}
+
+// tentativasDoHistorico: a queda do ClickUp ao dar o histórico de status segue a repetição do job até esta tentativa
+// (~100 s de espera); dali em diante a página entra sem ele.
+const tentativasDoHistorico = 4
+
+// Os avisos do histórico de status no relatório: uma linha de cada, no máximo. Tipo status não segura o marco.
+const (
+	nomeDoHistorico = "Histórico de status"
+
+	historicoRecusado = "historico"
+	motivoRecusado    = "o ClickUp não entregou o histórico de status: ligue \"Total time in Status\" em ClickApps (plano Business ou " +
+		"acima) e use \"Reler tudo\" para trazê-lo"
+	historicoPendente = "historico-pendente"
+	motivoPendente    = "o ClickUp caiu ao entregar o histórico de status de parte das tarefas: a próxima rodada pede de novo"
+	historicoRemovido = "historico-removido"
+	motivoRemovido    = "passagens por status que a lista não tem mais: %d; na tarefa, aparecem como (removido)"
+)
+
+var errSemHistorico = errors.New("resposta sem o histórico de nenhuma tarefa da página")
+
+// gravarComHistorico grava a página e, na mesma transação, por quais status as tarefas dela passaram no ClickUp, lido
+// antes de abri-la (spec 102, cenário 14).
+func gravarComHistorico(ctx context.Context, e *execucao, p paginaImportacao, passo func(tx pgx.Tx) error) error {
+	lidas, err := lerPassagens(ctx, e, p)
+	if err != nil {
+		return err
+	}
+	return e.gravar(ctx, p.proximo, func(tx pgx.Tx) error {
+		if err := passo(tx); err != nil {
+			return err
+		}
+		var novas, removidas int
+		_, err := e.item(ctx, tx, falhaImportacao{Tipo: tipoMapaStatus, IDExterno: p.lista, Nome: nomeDoHistorico}, func(q *db.Queries) (err error) {
+			novas, removidas, err = passagem.Gravar(ctx, q, e.tenant, p.listaNM, lidas)
+			return err
+		})
+		for range novas {
+			e.relatorio.contar("historico", true)
+		}
+		somarRemovidas(e.relatorio, removidas)
+		return err
+	})
+}
+
+// lerPassagens pede o histórico de todas as tarefas da página: no incremental ela só traz as mudadas, e o "Reler tudo"
+// precisa também das outras. Sem ele a página entra do mesmo jeito, com um aviso só no relatório.
+func lerPassagens(ctx context.Context, e *execucao, p paginaImportacao) (map[string][]clickup.Passagem, error) {
+	if len(p.tarefas) == 0 {
+		return nil, nil
+	}
+	ps, err := e.cliente.Passagens(ctx, idsExternos(p.tarefas))
+	if err == nil && len(ps) > 0 {
+		return ps, nil
+	}
+	if err == nil {
+		err = errSemHistorico
+	}
+	if errParada := paraAPagina(ctx, e, err); errParada != nil {
+		return nil, fmt.Errorf("histórico de status: %w", errParada)
+	}
+	f := falhaImportacao{Tipo: tipoMapaStatus, IDExterno: historicoRecusado, Nome: nomeDoHistorico, Motivo: motivoRecusado}
+	if errors.Is(err, clickup.ErrForaDoAr) {
+		e.relerInteira(p.lista)
+		f.IDExterno, f.Motivo = historicoPendente, motivoPendente
+	}
+	if avisoDoHistorico(e.relatorio, f.IDExterno) < 0 {
+		e.relatorio.falhou(f)
+		slog.WarnContext(ctx, "tarefa: o ClickUp não entregou o histórico de status", "importacao", e.id.String(), "erro", err)
+	}
+	return nil, nil
+}
+
+// paraAPagina devolve o erro que segue a regra de sempre do job: prazo vencido, limite, token recusado e, nas primeiras
+// tentativas, a queda. A documentação não diz como o ClickUp recusa sem o recurso ligado; se for com o erro de token, o
+// token que ainda lista os workspaces mostra que a recusa é só do histórico.
+func paraAPagina(ctx context.Context, e *execucao, err error) error {
+	_, limite := errors.AsType[*clickup.ErrLimite](err)
+	switch {
+	case ctx.Err() != nil, limite, errors.Is(err, clickup.ErrForaDoAr) && e.tentativa < tentativasDoHistorico:
+		return err
+	case errors.Is(err, clickup.ErrTokenInvalido):
+		_, err := e.cliente.Workspaces(ctx)
+		return err
+	}
+	return nil
+}
+
+func avisoDoHistorico(r *relatorioImportacao, id string) int {
+	return slices.IndexFunc(r.Falhas, func(f falhaImportacao) bool { return f.Tipo == tipoMapaStatus && f.IDExterno == id })
+}
+
+// somarRemovidas soma na linha única do relatório, que é o que fica gravado entre uma página e outra.
+func somarRemovidas(r *relatorioImportacao, n int) {
+	if n == 0 {
+		return
+	}
+	i := avisoDoHistorico(r, historicoRemovido)
+	if i < 0 {
+		r.falhou(falhaImportacao{Tipo: tipoMapaStatus, IDExterno: historicoRemovido, Nome: nomeDoHistorico, Motivo: fmt.Sprintf(motivoRemovido, n)})
+		return
+	}
+	var antes int
+	_, _ = fmt.Sscanf(r.Falhas[i].Motivo, motivoRemovido, &antes) // o texto saiu daqui
+	r.Falhas[i].Motivo = fmt.Sprintf(motivoRemovido, antes+n)
 }

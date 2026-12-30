@@ -29,9 +29,9 @@ const (
 	cotaPorParte     = 60_000 // caracteres de texto de cada parte para o modelo (~15 mil tokens); o resto é contado
 )
 
-// avisoHistoricoClickUp: o importador grava só o status atual e o histórico da própria importação
-// (tarefa/clicknm_importar_tarefas.go:131), sem chamar time_in_status.
-const avisoHistoricoClickUp = "histórico de status do ClickUp não importado: o NM tem só o status atual e o histórico gravado no próprio NM"
+// avisoHistoricoClickUp sai só quando a tarefa não tem nenhuma passagem de status importada: o ClickUp não a entregou
+// (recurso "Total time in Status" desligado) ou a tarefa foi importada antes da spec 102, cenário 14.
+const avisoHistoricoClickUp = "a tarefa não tem nenhuma passagem de status importada do ClickUp: o NM tem só o status atual e o histórico gravado no próprio NM"
 
 // PorID é o registro único da tarefa pedida: o que o NM tem dela e o texto do acervo, cada parte com a origem.
 type PorID struct {
@@ -80,11 +80,30 @@ func Ler(ctx context.Context, pool *pgxpool.Pool, quem sessao.Identidade, id str
 	if len(nm) == 0 && len(textos) == 0 {
 		return PorID{}, tarefaEscondida(ctx, pool, tenant, id)
 	}
-	r := PorID{ID: id, LinkClickUp: "https://app.clickup.com/t/" + id, NoNM: nm, NoAcervo: textos, Avisos: []string{avisoHistoricoClickUp}}
+	r := PorID{ID: id, LinkClickUp: "https://app.clickup.com/t/" + id, NoNM: nm, NoAcervo: textos, Avisos: []string{}}
+	tem, err := temPassagem(ctx, pool, tenant, nm)
+	if err != nil {
+		return PorID{}, err
+	}
+	if !tem {
+		r.Avisos = append(r.Avisos, avisoHistoricoClickUp)
+	}
 	if len(nm) > 1 {
 		r.Avisos = append(r.Avisos, fmt.Sprintf("a tarefa está %d vezes no NM: importada pelo ClickNM e pela pasta do cliente", len(nm)))
 	}
 	return r, nil
+}
+
+func temPassagem(ctx context.Context, pool *pgxpool.Pool, tenant pgtype.UUID, ts []tarefaNoNM) (bool, error) {
+	ids := make([]pgtype.UUID, len(ts))
+	for i, t := range ts {
+		ids[i] = t.id
+	}
+	tem, err := db.New(pool).TemPassagemImportada(ctx, db.TemPassagemImportadaParams{TenantID: tenant, Tarefas: ids})
+	if err != nil {
+		return false, fmt.Errorf("histórico de status da tarefa: %w", err)
+	}
+	return tem, nil
 }
 
 // origensNoNM são os dois caminhos que gravam a tarefa do ClickUp no NM, na ordem da consulta.

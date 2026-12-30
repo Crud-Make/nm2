@@ -85,12 +85,23 @@ func (s *Servidor) acls(w http.ResponseWriter, r *http.Request) {
 var lugarDasListas = map[string][2]string{ListaID: {PastaID, EspacoID}, ListaSemPasta: {"", EspacoID},
 	ListaDoEspacoDois: {"", EspacoDois}, "9103": {"", EspacoID}}
 
-// tarefa responde GET /api/v2/task/{id}: procura nas páginas de tarefas, com as mudanças de Trocar.
+// tarefa responde GET /api/v2/task/{id}, com o lugar.
 func (s *Servidor) tarefa(w http.ResponseWriter, r *http.Request) {
 	if s.recusou(w, r) {
 		return
 	}
-	for lista, lugar := range lugarDasListas {
+	t, lista := acharTarefa(s, r.PathValue("id"))
+	if t == nil {
+		escreverFalha(w, falha{status: http.StatusNotFound})
+		return
+	}
+	t["list"] = map[string]any{"id": lista}
+	s.responderNoLugar(w, t, lista, lugarDasListas[lista])
+}
+
+// acharTarefa procura nas páginas de tarefas, com as mudanças de Trocar; nil = não existe.
+func acharTarefa(s *Servidor, id string) (tarefa map[string]any, lista string) {
+	for lista := range lugarDasListas {
 		for _, pagina := range []string{"0", "1"} {
 			nome, vazio := fixture("/list/"+lista+"/task", pagina)
 			corpo, err := fs.ReadFile(fixtures, "fixtures/"+nome)
@@ -104,16 +115,13 @@ func (s *Servidor) tarefa(w http.ResponseWriter, r *http.Request) {
 				panic(err)
 			}
 			for _, t := range p.Tasks {
-				if t["id"] != r.PathValue("id") {
-					continue
+				if t["id"] == id {
+					return t, lista
 				}
-				t["list"] = map[string]any{"id": lista}
-				s.responderNoLugar(w, t, lista, lugar)
-				return
 			}
 		}
 	}
-	escreverFalha(w, falha{status: http.StatusNotFound})
+	return nil, ""
 }
 
 // lugar responde GET /api/v2/list/{id} e /api/v2/folder/{id}; só a pasta PastaID existe.

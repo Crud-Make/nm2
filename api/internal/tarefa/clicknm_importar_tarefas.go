@@ -35,7 +35,7 @@ func importarTarefas(ctx context.Context, e *execucao) (bool, error) {
 	}
 	e.somarTotal("tarefa", len(p.tarefas))
 	p.proximo.Desde = e.desdeDoTempo(p)
-	return false, e.gravar(ctx, p.proximo, func(tx pgx.Tx) error {
+	return false, gravarComHistorico(ctx, e, p, func(tx pgx.Tx) error {
 		if slices.ContainsFunc(p.tarefas, func(t clickup.Tarefa) bool { return t.Pai != "" }) {
 			if err := travarArvore(ctx, db.New(tx), e.tenant); err != nil { // antes de qualquer linha
 				return err
