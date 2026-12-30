@@ -71,7 +71,10 @@ func blocoDoContexto(ctx context.Context, b db.DBTX, p db.PedidosAgenteInterno, 
 // aplicarMemoria grava uma operação do modelo já conferida: lembrar cria, atualizar cria a que substitui a antiga, esquecer
 // marca esquecida.
 func (n *Memorias) aplicarMemoria(ctx context.Context, tenant, usuario, origem pgtype.UUID, o operacaoDeMemoria) error {
-	q := db.New(n.pool)
+	return aplicarCom(ctx, db.New(n.pool), tenant, usuario, origem, o)
+}
+
+func aplicarCom(ctx context.Context, q *db.Queries, tenant, usuario, origem pgtype.UUID, o operacaoDeMemoria) error {
 	var id pgtype.UUID
 	if o.Acao != "lembrar" && id.Scan(o.ID) != nil {
 		return nil

@@ -2,6 +2,7 @@ package producao
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -120,7 +121,7 @@ func TestFundamentacao_SemArtigoChamaIAComBuscaOficial(t *testing.T) {
 	m := iateste.Novo(iateste.Passo{Resposta: ia.Resposta{Texto: "Pelo CC, art. 1.238.",
 		Citacoes: []ia.Citacao{{URL: "https://www.planalto.gov.br/cc", Titulo: "Código Civil"}}}})
 	f := NovoFundamentador(nil, m, (&tetoGravado{}).teto())
-	resp, fontes, motivo := f.responder(t.Context(), pgtype.UUID{}, "usucapião de navio", nil)
+	resp, fontes, motivo := f.responder(t.Context(), pgtype.UUID{}, semTarja{}, "usucapião de navio", nil)
 	if resp == "" || motivo != "" || len(fontes) != 1 {
 		t.Fatalf("resposta %q, motivo %q, fontes %v", resp, motivo, fontes)
 	}
@@ -130,10 +131,23 @@ func TestFundamentacao_SemArtigoChamaIAComBuscaOficial(t *testing.T) {
 	}
 }
 
+// Spec 115, item 12b: o nome cadastrado digitado em minúscula não sai, e volta na resposta.
+func TestFundamentacao_NomeCadastradoEmMinusculaNaoSai(t *testing.T) {
+	for final, sai := range map[byte]bool{1: false, 2: true} { // o 2 é outro escritório
+		m := iateste.Novo(iateste.Passo{Resposta: ia.Resposta{Texto: "[NOME_0001] tem direito.", Citacoes: []ia.Citacao{{URL: "https://www.planalto.gov.br/l", Titulo: "Lei"}}}})
+		f, escritorio := NovoFundamentador(nil, m, (&tetoGravado{}).teto()), pgtype.UUID{Bytes: [16]byte{15: final}, Valid: true}
+		const pergunta = "quiteria quixaba tem direito ao bpc?"
+		resp, _, motivo := f.responder(t.Context(), escritorio, comNomes("Quitéria Quixaba")(t.Context(), escritorio, pergunta), pergunta, nil)
+		if motivo != "" || strings.Contains(m.Pedidos()[0].Mensagens[0].Texto, "quixaba") != sai || strings.Contains(resp, "quiteria quixaba tem direito") == sai {
+			t.Errorf("escritório %d: saiu %q, voltou %q, motivo %q", final, m.Pedidos()[0].Mensagens[0].Texto, resp, motivo)
+		}
+	}
+}
+
 func TestFundamentacao_TetoNaoChamaIA(t *testing.T) {
 	m := iateste.Novo()
 	f := NovoFundamentador(nil, m, (&tetoGravado{estourado: true}).teto())
-	if _, fontes, motivo := f.responder(t.Context(), pgtype.UUID{}, "usucapião", nil); motivo != MotivoTeto || fontes == nil || len(m.Pedidos()) != 0 {
+	if _, fontes, motivo := f.responder(t.Context(), pgtype.UUID{}, semTarja{}, "usucapião", nil); motivo != MotivoTeto || fontes == nil || len(m.Pedidos()) != 0 {
 		t.Fatalf("motivo %q, pedidos %d", motivo, len(m.Pedidos()))
 	}
 }
@@ -180,5 +194,33 @@ func TestAjustar_PedidoTarjadoComBuscaOficial(t *testing.T) {
 	if !p.PesquisaWeb || !slices.Equal(p.DominiosWeb, ia.DominiosOficiais) || strings.Contains(txt, "529.982.247-25") ||
 		!strings.Contains(txt, "<pedido>\ncorrija o valor da causa") || !strings.Contains(p.Estavel, "mantenha todo o resto igual") {
 		t.Fatalf("pedido %+v", p)
+	}
+}
+
+// Item 9 da spec 093: em toda porta da Produção que chama a IA (e a internet por ela), o dado do cliente sai tarjado, venha
+// da pergunta, do histórico, do anexo e do nome dele, da pasta, da instrução ou do documento.
+func TestProducao_DadoDoClienteNaoSaiEmNenhumaPorta(t *testing.T) {
+	const nome, cpf = "Maria Souza Lima", "529.982.247-25"
+	dado, titulo := "Contrato de "+nome+", CPF "+cpf, "Contrato de "+nome
+	tarjador := func() Tarjador { return minutas.NovaTarja() }
+	id := pgtype.UUID{Bytes: [16]byte{1}, Valid: true}
+	modelo := iateste.Novo(iateste.Texto("ok"))
+	NovoFundamentador(nil, modelo, Teto{Estourado: func(context.Context, pgtype.UUID) bool { return false }, Somar: func(context.Context, pgtype.UUID, float64) {}}).
+		responder(t.Context(), id, comNomes()(t.Context(), id, dado), dado, nil)
+	for porta, p := range map[string]ia.Pedido{
+		"fundamentação": modelo.Pedidos()[0],
+		"ia jurídica": pedidoIAJuridica(Pergunta{Pergunta: dado, Anexo: dado, AnexoNome: titulo + ".pdf",
+			Historico: []MensagemIA{{Papel: ia.PapelUsuario, Texto: dado}, {Papel: ia.PapelAssistente, Texto: dado}}}, tarjador()),
+		"redigir": pedidoRedigir(PedidoRedigir{TipoDocumento: titulo, Area: titulo, Pedido: dado, ClienteID: id, ProcessoID: id, Anexos: []AnexoRedigir{{Nome: titulo + ".pdf", Texto: dado}}},
+			map[string]string{"cliente_nome": nome, "cliente_cpf_cnpj": cpf, "parte_contraria": nome}, nil, tarjador()),
+		"reescrever": pedidoReescrever(titulo, dado, dado, tarjador()),
+		"ajustar":    pedidoAjustar(Documento{Nome: titulo, Conteudo: dado}, dado, tarjador()),
+	} {
+		saiu, _ := json.Marshal(p)
+		for _, d := range []string{"Maria", "Souza", cpf} {
+			if strings.Contains(string(saiu), d) {
+				t.Errorf("%s: %q saiu para a IA: %s%v", porta, d, p.Volatil, p.Mensagens)
+			}
+		}
 	}
 }

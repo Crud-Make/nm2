@@ -3,10 +3,10 @@ package main
 import (
 	"context"
 	"errors"
-	"fmt"
 	"strings"
 	"testing"
 
+	"github.com/Crud-Make/nm2/api/internal/agente/equipe"
 	mcpleis "github.com/Crud-Make/nm2/api/internal/plataforma/leis"
 )
 
@@ -33,8 +33,13 @@ func TestTextoDaLei(t *testing.T) {
 	if got, _ = textoDaLei(ctx, leisFalsas{err: mcpleis.ErrFerramenta, pediu: &pediu}, "x", "", ""); got != leiNaoAchada {
 		t.Errorf("não achou = %q", got)
 	}
+	var regs []equipe.Registro
+	ctx = equipe.ComRegistro(ctx, func(_ context.Context, r equipe.Registro) { regs = append(regs, r) })
 	if got, _ = textoDaLei(ctx, leisFalsas{err: errors.New("timeout"), pediu: &pediu}, "x", "", ""); !strings.Contains(got, "não respondeu") {
 		t.Errorf("fora do ar = %q", got)
+	}
+	if len(regs) != 1 || regs[0].Ferramenta != "buscar_lei" || regs[0].Resultado != equipe.ResultadoErro {
+		t.Errorf("a falha ficou registrada como %+v, quer erro", regs)
 	}
 }
 
@@ -43,7 +48,7 @@ type recusaAPrimeira struct{ normas []any }
 
 func (r *recusaAPrimeira) Chamar(_ context.Context, _ string, args map[string]any) (string, error) {
 	if r.normas = append(r.normas, args["norma"]); len(r.normas) == 1 {
-		return "", fmt.Errorf("%w: Não entendi a referência", mcpleis.ErrFerramenta)
+		return "", mcpleis.Recusa{Motivo: "Não entendi a referência"}
 	}
 	return strings.Repeat("a", 1600), nil
 }
@@ -55,7 +60,8 @@ func TestTextoDaLei_NormaRecusadaECorte(t *testing.T) {
 	if err != nil || len(l.normas) != 2 || l.normas[1] != "Lei nº 13.105/2015" {
 		t.Fatalf("normas pedidas = %q, %v", l.normas, err)
 	}
-	if texto, aviso, _ := strings.Cut(got, "…"); texto != strings.Repeat("a", 1500) || !strings.Contains(aviso, "cortado") || !strings.Contains(aviso, "Cite a norma") {
-		t.Errorf("corte sem aviso: %d letras e %q", len(texto), aviso)
+	texto, aviso, _ := strings.Cut(got, "…\n</conteudo>")
+	if !strings.HasPrefix(texto, `<conteudo origem="legislação oficial">`) || strings.Count(texto, "a") < 1400 || !strings.Contains(aviso, "cortado") || !strings.Contains(aviso, "Cite a norma") {
+		t.Errorf("lei sem delimitador ou corte sem aviso: %d letras e %q", len(texto), aviso)
 	}
 }

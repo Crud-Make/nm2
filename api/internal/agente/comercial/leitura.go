@@ -24,7 +24,7 @@ type lead struct {
 
 func (v *vez) listarEtapas(ctx context.Context) ia.Resultado {
 	l, err := funil.ContagemPorEtapa(ctx, v.a.pool, v.p.Quem.TenantID)
-	return equipe.Devolver(ctx, ListarEtapasFunil.Nome, v.p.Quem.TenantID, l, err, "Não consegui ler o funil agora.")
+	return equipe.DevolverConteudo(ctx, ListarEtapasFunil.Nome, v.p.Quem.TenantID, "etapas do funil", l, err, "Não consegui ler o funil agora.")
 }
 
 func (v *vez) listarLeads(ctx context.Context, etapa string) ia.Resultado {
@@ -43,7 +43,7 @@ func (v *vez) listarLeads(ctx context.Context, etapa string) ia.Resultado {
 		return equipe.Recusar(ctx, ListarLeadsDaEtapa.Nome, t, "Não achei uma etapa só com esse nome; pergunte qual.")
 	}
 	c := achadas[0]
-	return equipe.Devolver(ctx, ListarLeadsDaEtapa.Nome, t, map[string]any{"total": c.Total, "leads": leads(cs, c.Cartoes),
+	return equipe.DevolverConteudo(ctx, ListarLeadsDaEtapa.Nome, t, "leads do funil", map[string]any{"total": c.Total, "leads": leads(cs, c.Cartoes),
 		"temMais": c.Total > int64(len(c.Cartoes)), "ordem": "quem entrou na etapa por último vem primeiro"}, nil, "")
 }
 
@@ -57,7 +57,7 @@ func (v *vez) verLead(ctx context.Context, nome string) ia.Resultado {
 	for _, c := range cs {
 		achados = append(achados, c.Cartoes...)
 	}
-	return equipe.Devolver(ctx, VerLead.Nome, t, map[string]any{"leads": leads(cs, achados),
+	return equipe.DevolverConteudo(ctx, VerLead.Nome, t, "leads do funil", map[string]any{"leads": leads(cs, achados),
 		"onde": "só leads em aberto nas etapas ligadas do funil; quem já é cliente, foi perdido ou não é lead não entra"}, nil, "")
 }
 

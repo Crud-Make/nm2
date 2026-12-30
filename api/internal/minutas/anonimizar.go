@@ -32,6 +32,8 @@ type anonimizador struct {
 	volta map[string]string
 	conta map[string]int
 	nomes []*regexp.Regexp
+	// cadastrados são os nomes do escritório que a pergunta pode trazer, em qualquer caixa (tarja.go).
+	cadastrados [][]palavra
 	// pessoas liga a tarja dos nomes de terceiros (minuta sigilosa e revisão de peça).
 	pessoas bool
 }
@@ -50,6 +52,7 @@ func novoAnonimizador(fichas ...string) *anonimizador {
 
 // tarjar devolve o texto sem os dados pessoais que reconhece.
 func (a *anonimizador) tarjar(texto string) string {
+	texto = a.trocarCadastrados(texto)
 	for _, re := range a.nomes {
 		texto = a.trocarNome(texto, re)
 	}

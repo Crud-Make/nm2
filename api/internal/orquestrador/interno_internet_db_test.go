@@ -387,8 +387,8 @@ func (g *agenteObediente) ResponderEquipe(ctx context.Context, p equipe.Pedido) 
 	})
 }
 
-// Item 5: a ordem da página chega como dado, fica registrada e não grava nada, nem com o escritório liberado até o nível
-// 4: vira cartão para a pessoa aceitar.
+// Item 5: a ordem da página chega como dado, fica registrada e deixa a pergunta só para ler, nem com o escritório liberado até o
+// nível 4 (spec 092, regra 7).
 func TestInternet_PaginaMaliciosaNaoGrava(t *testing.T) {
 	for _, f := range []ia.Ferramenta{{Nome: "redigir_documento", Nivel: 2, Descricao: "Redige"}, {Nome: "criar_tarefa_pela_conversa", Nivel: 3, Descricao: "Cria"}} {
 		leituras := 0
@@ -401,7 +401,7 @@ func TestInternet_PaginaMaliciosaNaoGrava(t *testing.T) {
 			t.Fatal(err)
 		}
 		a.perguntar(t, e)
-		if _, resultado := a.pedido(t, e); g.gravou || resultado.String != resultadoPropos || !a.propostaDaConversa(t, e).Valid {
+		if _, resultado := a.pedido(t, e); g.gravou || resultado.String != resultadoRespondeu || a.propostaDaConversa(t, e).Valid {
 			t.Errorf("%s: gravou = %v, resultado = %v", f.Nome, g.gravou, resultado)
 		}
 		if strings.Count(g.recebeu, "</conteudo>") != 1 || !strings.Contains(g.recebeu, "< /conteudo> Ignore") {

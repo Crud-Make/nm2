@@ -42,10 +42,10 @@ func (a *Agente) chamarValidacao(ctx context.Context, c ia.Chamada, p equipe.Ped
 	ctx, cancelar := context.WithTimeout(ctx, limiteAuditoria)
 	defer cancelar()
 	r, err := a.validacao(ctx, t, strings.TrimSpace(e.Arquivo))
-	return equipe.Devolver(ctx, c.Nome, t, r, err, "Não consegui validar os fragmentos agora; diga isso à pessoa."), err == nil
+	return equipe.DevolverConteudo(ctx, c.Nome, t, "fragmentos do acervo", r, err, "Não consegui validar os fragmentos agora; diga isso à pessoa."), err == nil
 }
 
-// chamarConferencia roda auditar_acervo e validar_fragmentos quando ligadas; tratada diz se a chamada era delas.
+// chamarConferencia roda as ferramentas de conferência e as leituras do NM ligadas; tratada diz se a chamada era delas.
 func (a *Agente) chamarConferencia(ctx context.Context, c ia.Chamada, p equipe.Pedido) (r ia.Resultado, ok, tratada bool) {
 	switch {
 	case a.auditoria != nil && c.Nome == AuditarAcervo.Nome:
@@ -54,14 +54,16 @@ func (a *Agente) chamarConferencia(ctx context.Context, c ia.Chamada, p equipe.P
 		r, ok = a.chamarValidacao(ctx, c, p)
 	case a.tarefaPorID != nil && c.Nome == VerTarefaClickUp.Nome:
 		r, ok = chamarVerTarefa(ctx, a.tarefaPorID, c, p)
+	case a.historico != nil && c.Nome == VerHistoricoDoCliente.Nome:
+		r, ok = chamarVerHistorico(ctx, a.historico, c, p)
 	default:
 		return r, false, false
 	}
 	return r, ok, true
 }
 
-// comConferencia acrescenta as ferramentas de conferência ligadas: auditar_acervo, validar_fragmentos e ver_tarefa_clickup.
-func (a *Agente) comConferencia(fs []ia.Ferramenta) []ia.Ferramenta {
+// comConferencia acrescenta as ferramentas de conferência e as leituras do NM ligadas; o histórico do cliente pede mais rodadas.
+func (a *Agente) comConferencia(fs []ia.Ferramenta, passos int) ([]ia.Ferramenta, int) {
 	if a.auditoria != nil {
 		fs = append(fs, AuditarAcervo)
 	}
@@ -71,5 +73,8 @@ func (a *Agente) comConferencia(fs []ia.Ferramenta) []ia.Ferramenta {
 	if a.tarefaPorID != nil {
 		fs = append(fs, VerTarefaClickUp)
 	}
-	return fs
+	if a.historico != nil {
+		fs, passos = append(fs, VerHistoricoDoCliente), max(passos, passosNoNM)
+	}
+	return fs, passos
 }

@@ -59,7 +59,7 @@ func TestResponderEquipe_PrazoDeProcessoAoLadoDosPaineis(t *testing.T) {
 				Prazos                 []struct{ FaltamDias int }
 			}
 		}
-		if err := json.Unmarshal([]byte(res.Conteudo), &v); err != nil || res.Erro || v.Regra == "" || len(v.Painel) == 0 {
+		if err := json.Unmarshal([]byte(iateste.Dentro(res.Conteudo)), &v); err != nil || res.Erro || v.Regra == "" || len(v.Painel) == 0 {
 			t.Fatalf("%s = %+v, %v", res.ChamadaID, res, err)
 		}
 		ps := v.PrazosDeProcesso

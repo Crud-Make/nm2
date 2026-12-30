@@ -31,7 +31,7 @@ func (v *vez) buscarContato(ctx context.Context, ch ia.Chamada) ia.Resultado {
 	for i, c := range as {
 		itens[i] = map[string]any{"nome": c.Nome, "canal": c.Canal, "link": "/contatos"}
 	}
-	return equipe.Devolver(ctx, ch.Nome, t, map[string]any{"contatos": itens, "temMais": len(as) == contato.MaxAchados}, err,
+	return equipe.DevolverConteudo(ctx, ch.Nome, t, "contatos", map[string]any{"contatos": itens, "temMais": len(as) == contato.MaxAchados}, err,
 		"Não consegui buscar os contatos agora.")
 }
 
@@ -46,7 +46,7 @@ func (v *vez) listarConversas(ctx context.Context, ch ia.Chamada) ia.Resultado {
 	}
 	pg, err := conversa.ListarConversas(ctx, v.a.pool, t, conversa.Filtro{Aba: e.Aba, Busca: e.Busca,
 		SoNaoLidas: e.SoNaoLidas, UsuarioID: v.p.Quem.UsuarioID, Limite: 20})
-	return equipe.Devolver(ctx, ch.Nome, t, map[string]any{"conversas": resumos(pg.Conversas), "temMais": pg.Proximo != "",
+	return equipe.DevolverConteudo(ctx, ch.Nome, t, "conversas", map[string]any{"conversas": resumos(pg.Conversas), "temMais": pg.Proximo != "",
 		"onde": "só conversas não arquivadas"}, err, "Não consegui ler as conversas agora.")
 }
 
@@ -96,7 +96,7 @@ func (v *vez) listarAutomacoes(ctx context.Context) ia.Resultado {
 	for i, r := range rs {
 		itens[i] = map[string]any{"automacaoId": r.ID.String(), "nome": r.Nome, "ligada": r.Ativa, "link": "/automacoes"}
 	}
-	return equipe.Devolver(ctx, ListarAutomacoes.Nome, t, map[string]any{"automacoes": itens}, err, "Não consegui ler as automações agora.")
+	return equipe.DevolverConteudo(ctx, ListarAutomacoes.Nome, t, "automações do escritório", map[string]any{"automacoes": itens}, err, "Não consegui ler as automações agora.")
 }
 
 // semPermissao não cita papel nem ferramenta: a pessoa pede a alguém da equipe (nm-connect, recusa-para-o-modelo.ts).

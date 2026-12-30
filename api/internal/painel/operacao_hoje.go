@@ -6,6 +6,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/Crud-Make/nm2/api/internal/agenda"
+	"github.com/Crud-Make/nm2/api/internal/controladoria"
 	"github.com/Crud-Make/nm2/api/internal/tarefa"
 )
 
@@ -62,11 +63,19 @@ func (l *leituraDaOperacao) eventosDeHoje(ctx context.Context) (eventos, reunioe
 			if err != nil {
 				return err
 			}
-			for _, t := range pg.Itens {
+			clientes := make([]pgtype.UUID, len(pg.Itens))
+			for i, t := range pg.Itens {
+				clientes[i] = idDe(t.ClienteID)
+			}
+			nomes, err := controladoria.NomesDeClientes(ctx, l.Banco, l.quem.TenantID, clientes)
+			if err != nil {
+				return err
+			}
+			for i, t := range pg.Itens {
 				if t.ConcluidaEm != nil || t.ArquivadaEm != nil {
 					continue
 				}
-				if it := itemDoEvento(t); t.Tipo == "reuniao" {
+				if it := itemDoEvento(t, nomes[clientes[i]]); t.Tipo == "reuniao" {
 					reunioes = append(reunioes, it)
 				} else {
 					eventos = append(eventos, it)
@@ -80,8 +89,8 @@ func (l *leituraDaOperacao) eventosDeHoje(ctx context.Context) (eventos, reunioe
 	return eventos, reunioes
 }
 
-func itemDoEvento(t tarefa.Tarefa) ItemOperacao {
-	it := ItemOperacao{Nome: t.Descricao, Motivos: []string{"marcada para hoje"}, tipos: []string{"marcada para hoje"},
+func itemDoEvento(t tarefa.Tarefa, cliente string) ItemOperacao {
+	it := ItemOperacao{Nome: t.Descricao, Cliente: cliente, Motivos: []string{"marcada para hoje"}, tipos: []string{"marcada para hoje"},
 		Link: "/tarefas?aberto=" + t.ID}
 	if t.Inicio != nil {
 		it.ordem, it.Quando = *t.Inicio, t.Inicio.In(fusoSP).Format(formatoHora)

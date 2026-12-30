@@ -35,7 +35,7 @@ func (a *Agente) consultarHonorarios(ctx context.Context, c ia.Chamada, p equipe
 	if e.SoAtrasados {
 		onde += "; só os que têm parcela vencida em aberto"
 	}
-	return equipe.Devolver(ctx, c.Nome, t, struct {
+	return equipe.DevolverConteudo(ctx, c.Nome, t, "honorários do escritório", struct {
 		Onde string `json:"onde"`
 		financeiro.HonorariosDaEquipe
 	}{onde, lidos}, err, "Não consegui ler os honorários agora.")

@@ -79,7 +79,7 @@ func (a *Agente) chamarLeitura(ctx context.Context, c ia.Chamada, p equipe.Pedid
 		if r, ok := erroDrive(ctx, c.Nome, t, err); ok {
 			return r, false
 		}
-		return equipe.Devolver(ctx, c.Nome, t, l, err, "Não consegui listar a pasta agora; diga isso à pessoa."), err == nil
+		return equipe.DevolverConteudo(ctx, c.Nome, t, "pasta do Drive "+id, l, err, "Não consegui listar a pasta agora; diga isso à pessoa."), err == nil
 	}
 	var e struct {
 		Documento string

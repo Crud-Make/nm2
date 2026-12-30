@@ -67,7 +67,7 @@ type BuscaJuris struct {
 // BuscarJurisprudencia pesquisa nos sites dos tribunais e devolve os julgados que a IA extraiu; nada é gravado.
 // O tema vai tarjado; dado pessoal que sobra é ErrDadoPessoalSobrou.
 func (m *Modulo) BuscarJurisprudencia(ctx context.Context, q Quem, b BuscaJuris, g Gasto) ([]Julgado, error) {
-	tema, err := m.temaParaBusca(ctx, q, b)
+	tema, anon, err := m.temaParaBusca(ctx, q, b)
 	if err != nil {
 		return nil, err
 	}
@@ -78,7 +78,7 @@ func (m *Modulo) BuscarJurisprudencia(ctx context.Context, q Quem, b BuscaJuris,
 		return nil, ErrIAFora{Motivo: "sem chave de ia"}
 	}
 	// Chamada externa fora de transação; o ia.OpenAI põe o prazo.
-	r, err := m.modelo.Conversar(ctx, ia.Pedido{
+	r, err := m.modelo.Conversar(pesquisando(ctx, "jurisprudência", q.TenantID, q.UsuarioID), ia.Pedido{
 		Modelo: ia.ModeloConversa, Estavel: instrucoesJuris, MaxTokens: maxTokensJuris,
 		PesquisaWeb: true, DominiosWeb: tribunais,
 		Mensagens: []ia.Mensagem{{Papel: ia.PapelUsuario, Texto: "Tema: " + tema}},
@@ -95,33 +95,36 @@ func (m *Modulo) BuscarJurisprudencia(ctx context.Context, q Quem, b BuscaJuris,
 	if err != nil {
 		return nil, fmt.Errorf("chamar modelo: %w", err)
 	}
-	achados := julgadosDaResposta(r.Texto)
+	achados := julgadosDaResposta(r.Texto, anon)
 	slog.InfoContext(ctx, "minutas: jurisprudência buscada", "tenant_id", q.TenantID.String(), "julgados", len(achados), "busca_falhou", r.BuscaFalhou)
 	return achados, nil
 }
 
-// temaParaBusca barra o pedido fora do limite e o sigiloso (spec 019, item 15) e devolve o tema tarjado.
-func (m *Modulo) temaParaBusca(ctx context.Context, q Quem, b BuscaJuris) (string, error) {
+// temaParaBusca barra o pedido fora do limite e o sigiloso (spec 019, item 15) e devolve o tema tarjado, com quem desfaz a tarja.
+func (m *Modulo) temaParaBusca(ctx context.Context, q Quem, b BuscaJuris) (string, *anonimizador, error) {
 	if n := utf8.RuneCountInString(strings.TrimSpace(b.Tema)); n < 3 || utf8.RuneCountInString(b.Tema) > maxTemaJuris || len(b.DocumentoIDs) > maxDocumentos {
-		return "", ErrPedidoInvalido
+		return "", nil, ErrPedidoInvalido
 	}
 	if b.Sigilosa {
-		return "", ErrJurisSigilosa
+		return "", nil, ErrJurisSigilosa
 	}
 	if len(b.DocumentoIDs) > 0 {
 		sig, err := db.New(m.pool).AlgumDocumentoSigiloso(ctx, db.AlgumDocumentoSigilosoParams{TenantID: q.TenantID, Ids: b.DocumentoIDs})
 		if err != nil {
-			return "", fmt.Errorf("conferir sigilo: %w", err)
+			return "", nil, fmt.Errorf("conferir sigilo: %w", err)
 		}
 		if sig {
-			return "", ErrJurisSigilosa
+			return "", nil, ErrJurisSigilosa
 		}
 	}
-	return novoAnonimizadorSigiloso().tarjarGuardado(b.Tema, "o tema")
+	anon := daPergunta(ctx, m.buscas.Nomes, q.TenantID, true, b.Tema)
+	tema, err := anon.tarjarGuardado(b.Tema, "o tema")
+	return tema, anon, err
 }
 
-// julgadosDaResposta lê o array JSON da resposta e fica só com os julgados válidos de site de tribunal.
-func julgadosDaResposta(texto string) []Julgado {
+// julgadosDaResposta lê o array JSON da resposta e fica só com os julgados válidos de site de tribunal; o nome que a tarja tirou
+// do tema volta na ementa.
+func julgadosDaResposta(texto string, anon *anonimizador) []Julgado {
 	saida := []Julgado{}
 	i, f := strings.Index(texto, "["), strings.LastIndex(texto, "]")
 	if i < 0 || f < i {
@@ -132,7 +135,7 @@ func julgadosDaResposta(texto string) []Julgado {
 		return saida
 	}
 	for _, j := range lidos {
-		j.Ementa = cortarRunas(strings.TrimSpace(j.Ementa), maxEmentaJulgado)
+		j.Ementa = cortarRunas(strings.TrimSpace(anon.devolver(j.Ementa)), maxEmentaJulgado)
 		if len(saida) < maxJulgados && julgadoValido(j) {
 			saida = append(saida, j)
 		}

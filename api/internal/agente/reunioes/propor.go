@@ -118,7 +118,8 @@ func umSo(opcoes []string, oque string, corte int) string {
 	if len(opcoes) == corte {
 		outros = " Pode haver outros além desses."
 	}
-	return "Há mais de um(a) " + oque + ": " + strings.Join(opcoes, "; ") + "." + outros + " Pergunte qual."
+	achados, _ := ia.Conteudo("agenda do escritório", strings.Join(opcoes, "; "))
+	return "Há mais de um(a) " + oque + ". Pergunte qual." + outros + "\n" + achados
 }
 
 // novaChave é a chave de idempotência da marcação (uuid v4).

@@ -225,6 +225,15 @@ UPDATE caco_memorias SET esquecida_em = now()
 WHERE tenant_id = sqlc.arg(tenant_id) AND (usuario_id = sqlc.arg(usuario_id) OR usuario_id IS NULL)
   AND origem_mensagem_id = sqlc.arg(mensagem_id) AND tipo IN ('correcao', 'acerto') AND esquecida_em IS NULL;
 
+-- name: MemoriasMexidasDesde :many
+-- Spec 115, item 6a: o que a pessoa guardou, trocou ou apagou das memórias dela desde @desde (o começo da ligação); o
+-- resumo da ligação não guarda de novo.
+SELECT texto FROM caco_memorias
+WHERE tenant_id = sqlc.arg(tenant_id) AND usuario_id = sqlc.arg(usuario_id)
+  AND GREATEST(criada_em, atualizada_em, esquecida_em) >= sqlc.arg(desde)::timestamptz
+ORDER BY criada_em, id
+LIMIT sqlc.arg(limite);
+
 -- Registro das ferramentas que o agente interno executou (spec 089, item 7): nunca a pergunta.
 
 -- name: GravarConsultaAgenteInterno :exec
@@ -304,13 +313,28 @@ VALUES (@tenant_id, @pedido_id, @usuario_id, 'recusada', @motivo::text)
 ON CONFLICT (tenant_id, pedido_id) DO UPDATE SET motivo = EXCLUDED.motivo
 WHERE pesquisas_web_caco.resultado = 'recusada';
 
--- name: ListarPesquisasWebCaco :many
--- Spec 115, item 11: as mais novas do tenant, para a direção.
-SELECT pedido_id, usuario_id, tema, resultado, motivo, buscas, enderecos, dur_ms, custo_centavos::float8 AS custo_centavos, criada_em
-FROM pesquisas_web_caco
-WHERE tenant_id = @tenant_id
-ORDER BY criada_em DESC, pedido_id DESC
+-- name: ListarPesquisasWeb :many
+-- Spec 115, itens 11 e 12b: as mais novas do tenant, as do chat e as dos documentos juntas, para a direção. O corte em cada
+-- uma é pelo índice (tenant_id, criada_em).
+(SELECT 'chat'::text AS origem, c.pedido_id AS id, c.usuario_id, c.tema, '{}'::text[] AS termos, c.resultado, c.motivo, c.buscas,
+        c.enderecos, c.dur_ms, c.custo_centavos::float8 AS custo_centavos, c.criada_em
+ FROM pesquisas_web_caco c
+ WHERE c.tenant_id = @tenant_id
+ ORDER BY c.criada_em DESC, c.pedido_id DESC
+ LIMIT 100)
+UNION ALL
+(SELECT d.origem, d.id, d.usuario_id, NULL, d.termos, d.resultado, NULL, d.buscas, d.enderecos, d.dur_ms, d.custo_centavos::float8, d.criada_em
+ FROM pesquisas_web_documentos d
+ WHERE d.tenant_id = @tenant_id
+ ORDER BY d.criada_em DESC, d.id DESC
+ LIMIT 100)
+ORDER BY criada_em DESC, id DESC
 LIMIT 100;
+
+-- name: GravarPesquisaWebDocumento :exec
+-- Spec 115, item 12b: uma linha por chamada ao provedor, depois da resposta; os termos chegam já tarjados.
+INSERT INTO pesquisas_web_documentos (tenant_id, usuario_id, origem, onde, termos, resultado, buscas, enderecos, dur_ms, custo_centavos)
+VALUES (@tenant_id, @usuario_id, @origem, @onde, @termos, @resultado, @buscas::bigint, @enderecos, @dur_ms::bigint, @custo_centavos::float8);
 
 -- name: ConcluirPesquisaWebCaco :exec
 UPDATE pesquisas_web_caco

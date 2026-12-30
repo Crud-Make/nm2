@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/ia/iateste"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/testebanco"
 	"github.com/Crud-Make/nm2/api/internal/processo"
@@ -29,7 +30,7 @@ func venceEm(t *testing.T, pool *pgxpool.Pool, e escritorio, dias int) {
 
 func ler1(t *testing.T, r ia.Resultado, v any) {
 	t.Helper()
-	if err := json.Unmarshal([]byte(r.Conteudo), v); err != nil || r.Erro {
+	if err := json.Unmarshal([]byte(iateste.Dentro(r.Conteudo)), v); err != nil || r.Erro {
 		t.Fatalf("%+v: %v", r, err)
 	}
 }

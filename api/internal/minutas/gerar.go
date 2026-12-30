@@ -65,7 +65,7 @@ func (m *Modulo) Gerar(ctx context.Context, tenant, minutaID pgtype.UUID) error 
 	if mi.Aderencia == AderenciaMolde {
 		return m.gerarMolde(ctx, mi, c, pl)
 	}
-	g, uso, err := m.etapasDo(mi)(ctx, tenant, minutaID, c, pl)
+	g, uso, err := m.etapasDo(mi)(pesquisando(ctx, "minuta", tenant, mi.CriadaPor), tenant, minutaID, c, pl)
 	if err == nil && pl.planejada && pl.aprovado == nil {
 		return m.aguardarRoteiro(ctx, tenant, minutaID, c, g.roteiro, uso)
 	}

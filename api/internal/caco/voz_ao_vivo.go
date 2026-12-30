@@ -21,7 +21,8 @@ import (
 )
 
 // VozAoVivo é a conversa por voz em tempo real com o Caco (spec 081): o navegador fala direto com a OpenAI pela chave
-// efêmera e chama as ferramentas por aqui. Escrita só por propor_acao e, depois do sim falado, confirmar_acao.
+// efêmera e chama as ferramentas por aqui. Escrita só por propor_acao e, depois do sim falado, confirmar_acao, e por lembrar, na
+// memória da própria pessoa.
 type VozAoVivo struct {
 	Persona   string // equipe.ContextoInterno
 	Nomes     func(ctx context.Context, tenant pgtype.UUID, ids []pgtype.UUID) (map[pgtype.UUID]string, error)
@@ -35,13 +36,14 @@ type VozAoVivo struct {
 	Leituras  []Leitura // Operação, Processos e Drive, as mesmas do Caco de texto
 	Acoes     map[string]AcaoDeVoz
 	Propostas *Propostas
+	Ligacoes  *Ligacoes // só a ferramenta lembrar usa
 	// Portao é o teto de autonomia e a suspensão do Caco no tenant (spec 092); nil vale teto 2, não suspenso.
 	Portao func(ctx context.Context, tenant pgtype.UUID) *equipe.Portao
 	// Registrar grava cada ferramenta que rodou ou foi negada (spec 092, regra 4); nil não grava.
 	Registrar func(ctx context.Context, quem sessao.Identidade, r equipe.Registro)
 }
 
-// Leitura é um grupo de ferramentas de leitura de outro agente, liberado a partir de um papel.
+// Leitura é um grupo de ferramentas de outro agente, liberado a partir de um papel: as de leitura e lembrar.
 type Leitura struct {
 	Papel       sessao.Papel
 	Ferramentas []ia.Ferramenta
@@ -130,118 +132,8 @@ func (v VozAoVivo) AbrirSessao(ctx context.Context, quem sessao.Identidade) (Ses
 	if err != nil {
 		return Sessao{}, fmt.Errorf("%w: %w", ErrSemVozAoVivo, err)
 	}
+	v.Ligacoes.abrir(quem)
 	return Sessao{ClientSecret: k.Valor, ExpiraEm: k.Expira, Modelo: fala.ModeloAoVivo, ConversaID: conversa}, nil
-}
-
-const regraDaOperacao = "Para saber como está o escritório (quem espera atendimento, tarefas atrasadas, processos que pedem atenção, quem responde por algo, o que é para hoje, riscos, pendências das pastas da Controladoria, documentos que faltam, próximas audiências), " +
-	"chame ver_operacao: diga o total de cada parte como veio, sem contar a lista, e de quem é a visão; não leia link em voz alta; o que vier em naoResponderam você diz que não conseguiu ler, nunca que é zero. "
-
-func (v VozAoVivo) regraDeEscrita() string {
-	if len(v.Acoes) == 0 {
-		return "Você só consulta: não cria, altera nem envia nada nesta conversa. "
-	}
-	return "Para criar prazo, tarefa, pendência ou pedir minuta, chame propor_acao; ela não grava nada. Leia sempre de volta, em voz alta, " +
-		"o que vai fazer (o resumo que ela devolver) e pergunte se confirma. Só chame confirmar_acao com o id depois que a pessoa disser sim; " +
-		"se disser não ou mudar algo, não confirme e proponha de novo. Nunca diga que fez antes de confirmar_acao responder. Fora disso, não altera nem envia nada. "
-}
-
-// Executar roda uma ferramenta de leitura no tenant de quem pediu, com prazo, e devolve o texto cortado para o modelo.
-func (v VozAoVivo) Executar(ctx context.Context, quem sessao.Identidade, nome string, args map[string]any) (string, error) {
-	ctx, cancelar := context.WithTimeout(ctx, prazoFerramenta)
-	defer cancelar()
-	r, err := v.executar(ctx, quem, nome, args)
-	if err == nil && ctx.Err() != nil {
-		return naoConsegui, nil
-	}
-	return Cortar(r, maxResultado), err
-}
-
-func (v VozAoVivo) executar(ctx context.Context, quem sessao.Identidade, nome string, args map[string]any) (string, error) {
-	if v.Registrar != nil {
-		ctx = equipe.ComRegistro(ctx, func(ctx context.Context, r equipe.Registro) { v.Registrar(ctx, quem, r) })
-	}
-	for _, f := range v.ferramentas(quem.Papel) {
-		if f.Nome != nome {
-			continue
-		}
-		if v.Portao != nil {
-			pt := v.Portao(ctx, quem.TenantID)
-			if pt.Suspenso {
-				equipe.Negar(ctx, nome, equipe.MotivoSuspenso, nil)
-				return "O Caco está suspenso pela administração; diga isso e não faça nada.", nil
-			}
-			ctx = equipe.ComPortao(ctx, pt)
-		}
-		// confirmar_acao é o aceite humano dito em voz depois de ouvir o resumo: o mesmo papel do clique no cartão.
-		if nome != "confirmar_acao" && !equipe.Permite(ctx, nome, v.nivel(nome)) {
-			equipe.Negar(ctx, nome, equipe.MotivoNivelBloqueado, nil)
-			return "Isso eu não posso fazer: está acima do que o escritório liberou para o Caco. Ofereça uma proposta.", nil
-		}
-		return v.executarPermitida(ctx, quem, nome, args)
-	}
-	return "", ErrFerramentaDesconhecida
-}
-
-// nivel é o nível da ferramenta da voz: as leituras fixas 1, propor_acao 2 e as leituras de outro agente o da definição.
-func (v VozAoVivo) nivel(nome string) int {
-	if nome == "propor_acao" {
-		return equipe.NivelAssistente
-	}
-	for _, f := range FerramentasAoVivo {
-		if f.Nome == nome {
-			return equipe.NivelConsultivo
-		}
-	}
-	for _, l := range v.Leituras {
-		for _, f := range l.Ferramentas {
-			if f.Nome == nome {
-				return f.Nivel
-			}
-		}
-	}
-	return 0
-}
-
-func (v VozAoVivo) executarPermitida(ctx context.Context, quem sessao.Identidade, nome string, args map[string]any) (string, error) {
-	a := Alvo{Tenant: quem.TenantID, Responsavel: quem.UsuarioID, Papel: quem.Papel}
-	switch nome {
-	case "buscar_acervo":
-		p, _ := args["pergunta"].(string)
-		if strings.TrimSpace(p) == "" {
-			return "Diga o que buscar.", nil
-		}
-		return v.Acervo(ctx, quem, p)
-	case "buscar_lei":
-		p, _ := args["pergunta"].(string)
-		n, _ := args["norma"].(string)
-		art, _ := args["artigo"].(string)
-		if strings.TrimSpace(p+n) == "" {
-			return "Diga a lei ou o artigo a buscar.", nil
-		}
-		return v.Lei(ctx, strings.TrimSpace(p), strings.TrimSpace(n), strings.TrimSpace(art))
-	case "propor_acao":
-		return v.propor(ctx, quem, args)
-	case "confirmar_acao":
-		id, _ := args["id"].(string)
-		return v.Propostas.confirmar(ctx, quem, id, time.Now(), v.ouviuOSim), nil
-	case "memorias":
-		assunto, _ := args["assunto"].(string)
-		ms, err := v.Memorias(ctx, a, assunto)
-		if len(ms) == 0 {
-			return "Nada guardado.", err
-		}
-		return "- " + strings.Join(ms, "\n- "), err
-	}
-	entrada, _ := json.Marshal(args) // veio de JSON
-	for _, l := range v.Leituras {
-		if r, ok := l.Executar(ctx, quem, nome, entrada); ok {
-			if r.Erro && ctx.Err() != nil {
-				return naoConsegui, nil
-			}
-			return r.Conteudo, nil
-		}
-	}
-	return "", ErrFerramentaDesconhecida
 }
 
 // Rotas entrega POST /v1/caco/voz/sessao (10/min) e POST /v1/caco/voz/ferramenta (60/min), com sessão e papel.

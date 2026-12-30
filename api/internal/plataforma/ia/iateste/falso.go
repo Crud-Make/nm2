@@ -4,6 +4,7 @@ package iateste
 import (
 	"context"
 	"errors"
+	"strings"
 	"sync"
 
 	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
@@ -72,3 +73,9 @@ func (f *Falso) Pedidos() []ia.Pedido {
 }
 
 var _ ia.Modelo = (*Falso)(nil)
+
+// Dentro tira o delimitador do conteúdo de fora (ia.Conteudo), para o teste ler o JSON que a ferramenta devolveu.
+func Dentro(conteudo string) string {
+	_, dentro, _ := strings.Cut(conteudo, "\">\n")
+	return strings.TrimSuffix(dentro, "\n</conteudo>")
+}

@@ -133,7 +133,7 @@ func (a *Agente) ResponderEquipe(ctx context.Context, p equipe.Pedido) (equipe.R
 	meu := &equipe.Portao{Teto: equipe.NivelConsultivo, Juntas: juntas}
 	instrucoes, ferramentas := prompt+regraSoLer, []ia.Ferramenta{Ferramenta(a.areas)}
 	if pt := equipe.DoPortao(ctx); pt != nil {
-		v.fora, meu.Suspenso = *pt, pt.Suspenso
+		v.fora, v.leuOrdem, meu.Suspenso = *pt, pt.LeuOrdem, pt.Suspenso
 		if propoem := a.quePropoem(); len(propoem) > 0 && pt.Teto >= equipe.NivelAssistente {
 			v.podeAgir, meu.Teto = true, equipe.NivelAssistente
 			instrucoes, ferramentas = prompt+regraComAcao, append(ferramentas, FerramentaDeAcao(propoem))
@@ -179,6 +179,7 @@ type vez struct {
 	rotulos     []string
 	fontes      []string
 	agiu        bool // uma ação por pergunta, tenha ou não saído cartão
+	leuOrdem    bool // uma área leu ordem para a IA: a pergunta inteira só lê (spec 092, regra 7)
 	acao        *equipe.Acao
 	proposta    *equipe.PropostaNova // a tarefa com dado faltando, que a pessoa completa no cartão
 }

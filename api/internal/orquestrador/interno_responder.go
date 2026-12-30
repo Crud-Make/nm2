@@ -257,8 +257,8 @@ func (a *pergunta) chamarArea(ctx context.Context, pe equipe.Pedido, principal s
 	if a.cliente.Valid {
 		pt.Cliente = a.cliente.String()
 	}
-	// página da internet não aciona gravação (spec 107, item 5); ação pedida junto de outras áreas sai em cartão (spec 111)
-	pt.SoPropoe = a.internet.saiu || a.escolha.acao
+	pt.SoPropoe = a.escolha.acao // ação pedida junto de outras áreas sai em cartão (spec 111)
+	a.internet.travar(pt, a.material)
 	resp, err := responder(equipe.ComPortao(a.comParcial(ctx, a.pedido, a.internet.parcial), pt), pe)
 	if resp.Acao == nil && pt.Proposta != nil {
 		resp.Acao = pt.Proposta

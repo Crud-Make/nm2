@@ -26,8 +26,8 @@ type rodada struct {
 	usada    pgtype.UUID // última pasta não homônima
 	cnj      string
 	guardou  bool
-	// arquivada é a busca que só achou pasta arquivada: o documento é desse cliente, não vai para a pasta padrão.
-	arquivada bool
+	// semPadrao é a busca que só achou pasta arquivada ou de nome parecido: o documento é desse cliente, não vai para a padrão.
+	semPadrao bool
 }
 
 // entrada junta os campos de todas as ferramentas; cada uma usa só os do seu esquema.
@@ -70,7 +70,7 @@ func (r *rodada) chamarNaPasta(ctx context.Context, c ia.Chamada, id pgtype.UUID
 		return r.editarCampo(ctx, c, id, e)
 	case BuscarAcervoParaPasta.Nome:
 		fontes, temMais, err := r.porta.BuscarAcervo(ctx, r.quem, id, e.Q)
-		return r.devolver(ctx, c, map[string]any{"arquivos": fontes, "temMais": temMais}, err, "Não consegui buscar no acervo agora.")
+		return r.devolverLido(ctx, c, "acervo", map[string]any{"arquivos": fontes, "temMais": temMais}, err, "Não consegui buscar no acervo agora.")
 	case VincularAcervoAPasta.Nome:
 		return r.vincularAcervo(ctx, c, id, e)
 	case RegistrarPendencia.Nome:
@@ -106,8 +106,8 @@ func (r *rodada) buscarPasta(ctx context.Context, c ia.Chamada, e entrada) ia.Re
 	if len(a.Pastas) == 1 {
 		r.usada = a.Pastas[0].ID
 	}
-	r.arquivada = r.arquivada || len(a.Arquivadas) > 0
-	return r.devolver(ctx, c, a, err, "Não consegui buscar a pasta agora; diga isso à pessoa.")
+	r.semPadrao = r.semPadrao || len(a.Arquivadas)+len(a.Parecidas) > 0
+	return r.devolverLido(ctx, c, "pastas dos clientes", a, err, "Não consegui buscar a pasta agora; diga isso à pessoa.")
 }
 
 func (r *rodada) criarPasta(ctx context.Context, c ia.Chamada, e entrada) ia.Resultado {
@@ -130,7 +130,7 @@ func (r *rodada) consultarDatajud(ctx context.Context, c ia.Chamada, e entrada) 
 	case errors.Is(err, datajud.ErrNaoEncontrado):
 		return r.recusar(ctx, c, "Processo não encontrado no DataJud (pode ser sigiloso ou ainda não indexado).")
 	}
-	return r.devolver(ctx, c, proc, err, "O DataJud não respondeu agora; diga isso à pessoa.")
+	return r.devolverLido(ctx, c, "DataJud", proc, err, "O DataJud não respondeu agora; diga isso à pessoa.")
 }
 
 func (r *rodada) guardarDocumento(ctx context.Context, c ia.Chamada, id pgtype.UUID, e entrada) ia.Resultado {
@@ -175,7 +175,7 @@ func (r *rodada) registrarPendencia(ctx context.Context, c ia.Chamada, id pgtype
 // guardarSozinho grava o documento que o modelo não guardou: na pasta usada, senão na padrão (a aberta na tela).
 func (r *rodada) guardarSozinho(ctx context.Context, padrao pgtype.UUID) (pgtype.UUID, error) {
 	id := r.usada
-	if !id.Valid && !r.arquivada {
+	if !id.Valid && !r.semPadrao {
 		id = padrao
 	}
 	if !id.Valid {
@@ -201,6 +201,11 @@ func (r *rodada) recusar(ctx context.Context, c ia.Chamada, frase string) ia.Res
 
 func (r *rodada) devolver(ctx context.Context, c ia.Chamada, v any, err error, frase string) ia.Resultado {
 	return equipe.Devolver(ctx, c.Nome, r.quem.TenantID, v, err, frase)
+}
+
+// devolverLido é o devolver do que foi lido: nome de cliente, arquivo e movimentação são texto de fora.
+func (r *rodada) devolverLido(ctx context.Context, c ia.Chamada, origem string, v any, err error, frase string) ia.Resultado {
+	return equipe.DevolverConteudo(ctx, c.Nome, r.quem.TenantID, origem, v, err, frase)
 }
 
 func link(id pgtype.UUID) string { return "/controladoria/" + id.String() }

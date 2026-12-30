@@ -2,6 +2,7 @@ package painel
 
 import (
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -120,5 +121,35 @@ func conferirNomes(t *testing.T, caso string, itens []ItemOperacao, esperado ...
 	}
 	if !slices.Equal(nomes, esperado) {
 		t.Errorf("%s: %q, esperado %q", caso, nomes, esperado)
+	}
+}
+
+func (p ParteDaOperacao) motivo(nome string) int {
+	for _, m := range p.PorMotivo {
+		if m.Nome == nome {
+			return m.Total
+		}
+	}
+	return 0
+}
+
+// Espaço privado conta e não mostra o título a quem não tem acesso; sem nada, diz que não há; sem ler quem responde, não acusa falta.
+func TestOperacao_CarteiraPrivadaVaziaESemDonos(t *testing.T) {
+	p, m := novaMesaPrivada(t), novaMesaOperacao(t)
+	for _, quem := range []string{"admin", "outro"} {
+		if v := m.ver(t, quem, OperacaoCarteira, "", ""); v.Vazio != "Nenhuma pasta, processo ativo nem tarefa aberta nesta visão." || len(v.Partes) != 3 {
+			t.Errorf("escritório vazio = %+v", v)
+		}
+	}
+	m.mesaLembretes, m.a = p.mesaLembretes, p.sessoes["admin"].TenantID
+	for quem, titulo := range map[string]string{"responsavel": tarefa.TituloOculto, "membro": "SIGILO-TITULO"} {
+		ts := m.ver(t, quem, OperacaoCarteira, "", "").parte(t, "tarefas abertas")
+		if ts.Total != 3 || !slices.ContainsFunc(ts.Itens, func(it ItemOperacao) bool { return it.Nome == titulo }) ||
+			(quem == "responsavel" && slices.ContainsFunc(ts.Itens, func(it ItemOperacao) bool { return strings.Contains(it.Nome+it.Cliente, "SIGILO") })) {
+			t.Errorf("%s = %+v", quem, ts)
+		}
+	}
+	if it := naCarteira(&leituraDaOperacao{semDonos: true}, ItemOperacao{}); it.peso != 1 || !slices.Equal(it.Motivos, []string{"responsável não lido"}) {
+		t.Errorf("sem ler quem responde = %+v", it)
 	}
 }

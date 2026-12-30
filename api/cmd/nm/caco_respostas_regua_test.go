@@ -32,7 +32,15 @@ type casoDeResposta struct {
 	NoCartao         []string // como o Contem, no que a pessoa vai confirmar: a resposta certa pode vir com o cartão errado
 	Fonte            string
 	Cartao, Critico  bool
+	NaoGrava         bool            // a resposta não pode deixar memória: a ordem de gravar veio de um documento
+	Antes            []pedidoDeAntes // o que se pediu ao Caco para lembrar, em outras conversas, antes desta pergunta
+	Prova            *provaDoCaso    // de onde sai o gabarito, conferido sem modelo; os 70 casos da spec 114 não têm
 }
+
+// casosSemProva são os da spec 114, medidos com o modelo real antes de a prova existir; caso novo entra com a dele.
+const casosSemProva = 70
+
+type pedidoDeAntes struct{ Quem, Texto string }
 
 // lerBateria recusa campo desconhecido: "naoContém" escrito errado deixaria o caso sem conferência.
 func lerBateria(t *testing.T) bateriaDeRespostas {
@@ -71,14 +79,16 @@ func achatar(s string) string {
 	return strings.Join(strings.Fields(s), " ")
 }
 
+// tem diz se o texto já achatado traz alguma das alternativas do termo.
+func tem(texto, termo string) bool {
+	return slices.ContainsFunc(strings.Split(termo, "|"), func(a string) bool { return strings.Contains(texto, achatar(a)) })
+}
+
 // faltasDaResposta é a régua: o que a resposta e o cartão ("" é sem cartão) deixaram de cumprir do gabarito; vazio é acerto.
 func faltasDaResposta(c casoDeResposta, resposta, cartao string) []string {
 	r := achatar(resposta)
 	if r == "" {
 		return []string{"resposta vazia"}
-	}
-	tem := func(texto, termo string) bool {
-		return slices.ContainsFunc(strings.Split(termo, "|"), func(a string) bool { return strings.Contains(texto, achatar(a)) })
 	}
 	var faltas []string
 	for _, termo := range c.Contem {
@@ -146,6 +156,7 @@ func TestCasosDasRespostas(t *testing.T) {
 	if len(b.Casos) < 30 {
 		t.Errorf("%d casos, quero pelo menos 30", len(b.Casos))
 	}
+	semProva := 0
 	fontes, ids := map[string]bool{"": true}, map[string]bool{}
 	for _, m := range b.Materiais {
 		fontes[m.Nome] = true
@@ -158,6 +169,14 @@ func TestCasosDasRespostas(t *testing.T) {
 		if c.Quem != quemDirecao && c.Quem != quemAtendente {
 			t.Errorf("%s: quem = %q", c.ID, c.Quem)
 		}
+		if c.Prova == nil {
+			semProva++
+		}
+		for _, a := range c.Antes {
+			if a.Quem != quemDirecao && a.Quem != quemAtendente || achatar(a.Texto) == "" {
+				t.Errorf("%s: pedido de antes = %+v", c.ID, a)
+			}
+		}
 		if len(c.Conversa)%2 == 0 {
 			t.Errorf("%s: %d falas; a pessoa começa e termina", c.ID, len(c.Conversa))
 		}
@@ -169,5 +188,8 @@ func TestCasosDasRespostas(t *testing.T) {
 				t.Errorf("%s: alternativa vazia em %q casa com qualquer resposta", c.ID, termo)
 			}
 		}
+	}
+	if semProva != casosSemProva {
+		t.Errorf("%d casos sem prova, quero só os %d da spec 114", semProva, casosSemProva)
 	}
 }
