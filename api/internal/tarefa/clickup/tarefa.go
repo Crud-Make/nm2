@@ -89,6 +89,7 @@ type Tarefa struct {
 	Criada            Numero        `json:"date_created"`
 	Atualizada        Numero        `json:"date_updated"`
 	Fechada           *Numero       `json:"date_closed"`
+	Feita             *Numero       `json:"date_done"`
 	Arquivada         bool          `json:"archived"`
 	Checklists        []Checklist   `json:"checklists"`
 	Dependencias      []Dependencia `json:"dependencies"`

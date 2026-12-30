@@ -115,7 +115,7 @@ func acharTarefa(s *Servidor, id string) (tarefa map[string]any, lista string) {
 				panic(err)
 			}
 			for _, t := range p.Tasks {
-				if t["id"] == id {
+				if t["id"] == id && deOrigem(t, lista) {
 					return t, lista
 				}
 			}

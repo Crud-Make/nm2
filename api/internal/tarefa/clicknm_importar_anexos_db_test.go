@@ -2,6 +2,8 @@ package tarefa
 
 import (
 	"context"
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/riverqueue/river"
@@ -51,6 +53,32 @@ func TestAnexoQueFalhouVoltaNaProximaRodada(t *testing.T) {
 				t.Fatalf("campos de arquivos com o anexo = %d, quer 1", n)
 			}
 		})
+	}
+}
+
+// Spec 102, cenário 17: o anexo grande, vazio ou recusado e a descrição cortada são apontados em toda rodada, mesmo sem a
+// tarefa mudar no ClickUp.
+func TestOQueNaoEntrouSegueNoRelatorio(t *testing.T) {
+	it := novaImportacaoTeste(t)
+	it.s.Trocar("tasks_9101_0.json", urlProcuracao, `"url":"{{BASE}}/anexos/status/200"`)
+	it.s.Trocar("tasks_9101_0.json", `"attachments":[`, `"attachments":[{"id":"a3","title":"fora.pdf","url":"https://fora.exemplo.test/fora.pdf"},`)
+	it.s.Trocar("tasks_9102_0.json", `"markdown_description":""`, `"markdown_description":"`+strings.Repeat(`- item\n`, maxBlocos+1)+`"`)
+	for rodada := range 3 {
+		if rodada > 0 {
+			it.retomar(t)
+		}
+		l, r := it.rodarAteOFim(t)
+		var fora []string
+		for _, f := range r.Falhas {
+			if f.Tipo == "anexo" || f.Tipo == "descricao" {
+				fora = append(fora, f.IDExterno+" "+f.Motivo)
+			}
+		}
+		slices.Sort(fora)
+		if quero := []string{"a1 anexo vazio no ClickUp", "a2 " + falhaAnexoGrande, "a3 endereço do anexo recusado",
+			"t4 descrição cortada no limite da descrição em blocos"}; !slices.Equal(fora, quero) || !l.SincronizadaAte.Valid {
+			t.Fatalf("rodada %d: fora = %q e marco %v; quer %q com o marco", rodada, fora, l.SincronizadaAte, quero)
+		}
 	}
 }
 

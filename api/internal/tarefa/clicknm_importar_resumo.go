@@ -147,7 +147,7 @@ func resumoDoClickUp(t clickup.Tarefa) map[string]string {
 		campoPrazo: prazo, campoInicio: dataOuNada(t.Inicio), campoEstimativa: dataOuNada(t.EstimativaMs), campoPontos: pontos,
 		campoTipo: tipoExterno(t), campoLista: t.Lista.ID, campoPai: t.Pai, campoTags: tags,
 		campoChecklists: checklistsCanonicos(t.Checklists), campoPersonaliz: camposCanonicos(t.Campos),
-		campoConcluidaEm: dataOuNada(t.Fechada),
+		campoConcluidaEm: dataOuNada(cmp.Or(t.Fechada, t.Feita)),
 	}
 	r := make(map[string]string, len(valores))
 	for campo, v := range valores {

@@ -1,6 +1,7 @@
 package tarefa
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -121,7 +122,12 @@ func (l *loteTarefas) gravarTarefa(ctx context.Context, tx pgx.Tx, t clickup.Tar
 	if err != nil {
 		return err
 	}
-	if lado, ok := lados[t.ID]; ok {
+	lado, ja := lados[t.ID]
+	if _, cortada := descricaoDoMarkdown(t.DescricaoMarkdown); cortada && (!ja || lado.viva) { // aponta mesmo sem mudança (cenário 17)
+		l.e.relerInteira(l.e.conferido.tarefas[t.ID].onde.Lista)
+		l.e.relatorio.falhou(falhaImportacao{Tipo: "descricao", IDExterno: t.ID, Nome: t.Nome, Motivo: "descrição cortada no limite da descrição em blocos"})
+	}
+	if ja {
 		if segue, err := l.e.seguirGravando(ctx, tx, t, lado); err != nil || !segue {
 			return err
 		}
@@ -204,10 +210,7 @@ func (l *loteTarefas) linha(ctx context.Context, q *db.Queries, t clickup.Tarefa
 		return db.ImportarTarefaParams{}, err
 	}
 	var rica []byte
-	if d, cortada := descricaoDoMarkdown(t.DescricaoMarkdown); d != nil {
-		if cortada {
-			l.e.relatorio.falhou(falhaImportacao{Tipo: "descricao", IDExterno: t.ID, Nome: t.Nome, Motivo: "descrição cortada no limite da descrição em blocos"})
-		}
+	if d, _ := descricaoDoMarkdown(t.DescricaoMarkdown); d != nil {
 		rica, _ = d.Valida()
 	}
 	pai, err := l.paiDe(ctx, q, t, antes)
@@ -218,7 +221,7 @@ func (l *loteTarefas) linha(ctx context.Context, q *db.Queries, t clickup.Tarefa
 	resp := l.pessoas(t.Responsaveis)
 	return db.ImportarTarefaParams{TenantID: l.e.tenant, Descricao: nomeDaTarefa(t.Nome), IDExterno: t.ID, Motivo: motivoImportada,
 		CriadaPor: l.e.equipe[emailChave(t.Criador.Email)], ListaID: l.lista, StatusID: status, Status: statusDoGrupo[l.grupos[status]],
-		ConcluidaEm: horaDoClickUp(t.Fechada), Prioridade: prioridadeDoClickUp(t.Prioridade), ResponsavelID: primeiroDe(resp),
+		ConcluidaEm: horaDoClickUp(cmp.Or(t.Fechada, t.Feita)), Prioridade: prioridadeDoClickUp(t.Prioridade), ResponsavelID: primeiroDe(resp),
 		Inicio: inicio, Prazo: prazo, PrazoComHora: prazoComHoraDoClickUp(t), EstimativaMin: estimativaDoClickUp(t.EstimativaMs),
 		Pontos: pontosDoClickUp(t.Pontos), TipoID: l.tipos[tipoExterno(t)], TarefaPaiID: pai, DescricaoRica: rica,
 		Ordem: ordem, CriadaEm: horaDoClickUp(&t.Criada), Fonte: FonteClickUp, ImportacaoID: l.e.id}, nil

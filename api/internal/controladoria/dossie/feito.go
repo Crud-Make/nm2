@@ -74,6 +74,8 @@ func (l *leitor) fatosDasTarefas(ctx context.Context) error {
 		}
 		if f.DaImportacao {
 			oQue += " (a data é a da importação, não a do fato)"
+		} else if f.NoClickUp {
+			oQue += " (concluída no ClickUp, que não diz por quem)"
 		}
 		fatos[i] = fato{Fato{hora(f.Em), tipo, f.Quem, oQue, linkDaTarefa + f.TarefaID.String(), f.IDClickUp}, f.Em, f.Providencia}
 	}

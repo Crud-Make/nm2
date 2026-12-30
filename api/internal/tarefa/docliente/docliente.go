@@ -23,8 +23,9 @@ type Feito struct {
 	Titulo, Texto string
 	Quem          string
 	Em            time.Time
-	DaImportacao  bool // a data é a da importação do Markdown, não a do fato
-	Providencia   bool // feito por pessoa, agente ou automação
+	DaImportacao  bool // a data é a da importação, não a do fato
+	NoClickUp     bool // concluída lá, na data de lá; a API não diz por quem
+	Providencia   bool // feito por pessoa, agente ou automação, no NM ou no ClickUp
 }
 
 // Feitos devolve, do mais novo ao mais velho, até teto providências e até teto gravações da importação, com o total. A
@@ -40,7 +41,7 @@ func Feitos(ctx context.Context, b tarefa.Banco, quem sessao.Identidade, cliente
 		total = int(l.Total)
 		autor, texto := autoria(l)
 		fs[i] = Feito{TarefaID: l.ID, IDClickUp: l.IDClickup, Comentario: l.Comentario, Titulo: l.Descricao, Texto: texto,
-			Quem: autor, Em: l.Em.Time, DaImportacao: l.DaImportacao, Providencia: l.Providencia}
+			Quem: autor, Em: l.Em.Time, DaImportacao: l.DaImportacao, NoClickUp: l.Fonte == "clickup", Providencia: l.Providencia}
 	}
 	return fs, total, nil
 }

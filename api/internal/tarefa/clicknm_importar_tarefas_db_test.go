@@ -2,6 +2,7 @@ package tarefa
 
 import (
 	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 
@@ -9,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Crud-Make/nm2/api/internal/plataforma/testebanco"
+	"github.com/Crud-Make/nm2/api/internal/tarefa/clickup"
 	"github.com/Crud-Make/nm2/api/internal/tarefa/clickup/clickupteste"
 	"github.com/Crud-Make/nm2/api/internal/tarefa/internal/db"
 )
@@ -195,4 +197,60 @@ func contarSQL(t *testing.T, pool *pgxpool.Pool, sql string, args ...any) int {
 		t.Fatal(err)
 	}
 	return n
+}
+
+// Spec 102, cenário 15: a tarefa em várias listas entra uma vez, pela de origem; se a de origem não foi escolhida, não entra.
+// O relatório aponta as duas sem o nome, uma vez cada, e não segura o marco.
+func TestTarefaEmMaisDeUmaListaEntraPelaDeOrigem(t *testing.T) {
+	it := novaImportacaoTeste(t)
+	it.s.Trocar("tasks_9102_0.json", `{"tasks":[`, `{"tasks":[
+		{"id":"t1","name":"Petição inicial — Silva","date_updated":"1730500000000","list":{"id":"9101"}},
+		{"id":"t1a","name":"Calcular custas","parent":"t1","date_updated":"1730500000000","list":{"id":"9101"}},
+		{"id":"t5","name":"Segredo de outra lista","date_updated":"1730500000000","list":{"id":"9201"}},`)
+	p := it.rodarPrevia(t)
+	conferirItem(t, p, itemDaPrevia{Tipo: tipoMapaTarefa, Novos: 4})
+	conferirItem(t, p, itemDaPrevia{Tipo: tipoSubtarefa, Novos: 1})
+	l, r := it.rodarConfirmada(t)
+	var apontadas []string
+	for _, f := range r.Falhas {
+		if f.Tipo == "outra_lista" {
+			apontadas = append(apontadas, f.IDExterno+f.Nome)
+		}
+	}
+	slices.Sort(apontadas)
+	if !slices.Equal(apontadas, []string{"t1", "t5"}) || !l.SincronizadaAte.Valid {
+		t.Fatalf("apontadas = %v e marco %v; quer t1 e t5, sem nome, e o marco", apontadas, l.SincronizadaAte)
+	}
+	if ts := it.tarefasNoNM(t); !slices.Equal(ts, []string{"t1", "t1a", "t2", "t3", "t4"}) || it.contar(t, `SELECT count(*) FROM tarefas t
+		JOIN listas l ON l.tenant_id = t.tenant_id AND l.id = t.lista_id WHERE t.tenant_id = $1 AND t.chave_origem = 't1' AND l.nome = 'Processos'`) != 1 {
+		t.Fatalf("tarefas = %v; quer a t1 só na lista de origem e sem a t5", ts)
+	}
+	it.semNome(t, "Segredo de outra lista")
+}
+
+// Spec 102, cenário 16: a conclusão tem a data do ClickUp (date_done, sem date_closed) e conta como providência sem autor; a
+// que não tem data nenhuma lá fica com a da importação e não conta.
+func TestConclusaoDoClickUpEProvidencia(t *testing.T) {
+	it := novaImportacaoTeste(t)
+	it.s.Trocar("tasks_9101_1.json", `"date_closed":"1730100000000"`, `"date_closed":null`)
+	it.s.Trocar("tasks_9101_1.json", `"date_closed":"1729900000000"`, `"date_closed":null`)
+	it.rodarAteOFim(t)
+	it.executar(t, `UPDATE tarefas SET cliente_id = $2 WHERE tenant_id = $1`, it.e.cliente)
+	fs, err := it.q.FeitosDoCliente(t.Context(), db.FeitosDoClienteParams{TenantID: it.e.tenant, ClienteID: it.e.cliente, VePrivado: true, Teto: 30})
+	if err != nil {
+		t.Fatal(err)
+	}
+	vistas := map[string]db.FeitosDoClienteRow{}
+	for _, f := range fs {
+		if !f.Comentario {
+			vistas[f.IDClickup] = f
+		}
+	}
+	t2, t3 := vistas["t2"], vistas["t3"]
+	if !t2.Em.Time.Equal(clickup.Numero(1730100000000).Hora()) || !t2.Providencia || t2.DaImportacao || t2.Fonte != "clickup" || t2.Quem != "" {
+		t.Errorf("com date_done = %+v; quer a data dela, providência do ClickUp sem autor", t2)
+	}
+	if t3.ID == t2.ID || t3.Providencia || !t3.DaImportacao {
+		t.Errorf("sem data nenhuma = %+v; quer a hora da importação, sem ser providência", t3)
+	}
 }

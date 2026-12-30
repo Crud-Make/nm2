@@ -54,7 +54,7 @@ func (it *importacaoTeste) mudancasDeT1(t *testing.T) mudancaDosLados {
 }
 
 func TestPessoaQueEntrouDepoisNaEquipe(t *testing.T) {
-	it := mudancaTeste{}.importar(t)
+	it := mudancaTeste{preparo: semAnexoGrande}.importar(t)
 	it.completa(t)
 	if m := it.mudancasDeT1(t); len(m.ClickUp)+len(m.NM) != 0 {
 		t.Fatalf("pessoa sem par gerou mudança: %+v", m)

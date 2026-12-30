@@ -79,6 +79,26 @@ func semAnexos(corpo []byte) []byte {
 	return saida
 }
 
+// soDeOrigem tira as tarefas que têm outra lista de origem: sem include_timl o ClickUp não as devolve.
+func soDeOrigem(corpo []byte, lista string) []byte {
+	var pagina struct {
+		Tasks    []map[string]any `json:"tasks"`
+		LastPage bool             `json:"last_page"`
+	}
+	if err := json.Unmarshal(corpo, &pagina); err != nil {
+		panic(err)
+	}
+	pagina.Tasks = slices.DeleteFunc(pagina.Tasks, func(t map[string]any) bool { return !deOrigem(t, lista) })
+	saida, _ := json.Marshal(pagina)
+	return saida
+}
+
+// deOrigem diz se a lista é a de origem da tarefa; a que não diz a lista é.
+func deOrigem(t map[string]any, lista string) bool {
+	l, ok := t["list"].(map[string]any)
+	return !ok || l["id"] == lista
+}
+
 // MudadasDesde devolve e esquece o date_updated_gt ("" = sem filtro) de cada pedido a /list/{id}/task, na ordem.
 func (s *Servidor) MudadasDesde() []string {
 	s.mu.Lock()

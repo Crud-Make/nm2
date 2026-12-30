@@ -94,6 +94,25 @@ func TestLer_ImportacaoNaoEProvidencia(t *testing.T) {
 	}
 }
 
+// Spec 102, cenário 16: a conclusão que a importação direta trouxe com a data do ClickUp é a última providência, sem autor; a
+// que ficou com a hora da importação (a mesma do histórico do sistema) não é.
+func TestLer_ConclusaoDoClickUpEProvidencia(t *testing.T) {
+	c := escritorio(t)
+	c.comHistorico(t)
+	c.gravar(t, `WITH t AS (INSERT INTO tarefas (tenant_id, cliente_id, descricao, origem, chave_origem, motivo, status, concluida_em, criada_em)
+			VALUES ($1, $2, 'Protocolar recurso', 'importacao', '86comdata', 'Importada', 'concluida', '2026-04-01T13:00:00Z', '2026-01-10T13:00:00Z'),
+				($1, $2, 'Sem data lá', 'importacao', '86semdata', 'Importada', 'concluida', '2026-12-02T13:00:00Z', '2026-01-10T13:00:00Z') RETURNING id)
+		INSERT INTO tarefas_historico (tenant_id, tarefa_id, campo, depois, fonte, em)
+		SELECT $1, id, 'status', '"concluida"', 'sistema', '2026-12-02T13:00:00Z' FROM t`, c.maria)
+	h := c.ler(t, c.admin, "Maria Souza")
+	if u := h.UltimaProvidencia; u == nil || u.Quando != "01/04/2026 10:00" || u.Quem != "" || u.OQue != "Protocolar recurso (concluída no ClickUp, que não diz por quem)" {
+		t.Errorf("última providência: %+v", u)
+	}
+	if f := h.Feito.Itens[0]; f.IDClickUp != "86semdata" || !strings.Contains(f.OQue, "a data é a da importação") {
+		t.Errorf("sem data no ClickUp: %+v", f)
+	}
+}
+
 // 30 gravações da importação mais novas não escondem a última providência, e o total conta o que ficou de fora.
 func TestLer_TetoDoFeito(t *testing.T) {
 	c := escritorio(t)

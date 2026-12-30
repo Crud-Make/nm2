@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -60,9 +61,10 @@ func (e *execucao) proximaPagina(ctx context.Context) (paginaImportacao, bool, e
 // lerPagina lê uma página da lista e tira as tarefas que não podem entrar (spec 102, cenário 9).
 func (e *execucao) lerPagina(ctx context.Context, onde lugarClickUp, pagina int, desde time.Time) ([]clickup.Tarefa, bool, error) {
 	ts, ultima, err := e.cliente.Tarefas(ctx, onde.Lista, pagina, desde)
+	avisa := e.cursor.Fase == faseTarefas || e.cursor.Fase == fasePrevia // as outras fases releem as mesmas páginas
 	if r, ok := errors.AsType[*clickup.ErrResposta](err); ok {
-		// a lista sumiu ou ficou sem acesso no ClickUp: segue para a próxima e avisa uma vez, na prévia e na fase de tarefas
-		if e.cursor.Fase == faseTarefas || e.cursor.Fase == fasePrevia {
+		// a lista sumiu ou ficou sem acesso no ClickUp: segue para a próxima
+		if avisa {
 			e.relatorio.falhou(falhaImportacao{Tipo: "lista", IDExterno: onde.Lista, Motivo: fmt.Sprintf("o ClickUp recusou a lista (%d)", r.Status),
 				semPerda: r.Status == http.StatusNotFound})
 		}
@@ -71,6 +73,18 @@ func (e *execucao) lerPagina(ctx context.Context, onde lugarClickUp, pagina int,
 	if err != nil {
 		return nil, false, fmt.Errorf("tarefas da lista: %w", err)
 	}
+	// a que está em várias listas só entra pela de origem, que pode ser privada: vai para o relatório sem o nome (cenário 15)
+	ts = slices.DeleteFunc(ts, func(t clickup.Tarefa) bool {
+		if t.Lista.ID == "" || string(t.Lista.ID) == onde.Lista {
+			return false
+		}
+		f := falhaImportacao{Tipo: "outra_lista", IDExterno: t.ID, TarefaIDExterno: t.ID,
+			Motivo: "está em mais de uma lista no ClickUp e só entra pela de origem"}
+		if avisa && t.Pai == "" && !slices.Contains(e.relatorio.Falhas, f) {
+			e.relatorio.falhou(f)
+		}
+		return true
+	})
 	livres, err := e.tarefasLivres(ctx, onde, ts)
 	return e.relatorio.anotarTarefas(livres...), ultima, err
 }

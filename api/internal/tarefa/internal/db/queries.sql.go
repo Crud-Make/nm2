@@ -6809,7 +6809,8 @@ const feitosDoCliente = `-- name: FeitosDoCliente :many
 WITH visiveis AS (
     SELECT t.id, t.descricao, t.status, t.criada_em, t.concluida_em, t.concluida_por,
            CASE WHEN t.origem = 'importacao' THEN regexp_replace(t.chave_origem, '^clickup:', '') ELSE '' END AS id_clickup,
-           (t.origem = 'importacao' AND t.chave_origem LIKE 'clickup:%') AS do_markdown
+           (t.origem = 'importacao' AND t.chave_origem LIKE 'clickup:%') AS do_markdown,
+           (t.origem = 'importacao' AND t.chave_origem NOT LIKE 'clickup:%') AS direta
     FROM tarefas t
     WHERE t.tenant_id = $1 AND t.cliente_id = $3
       AND (t.lista_id IS NULL OR $4::boolean
@@ -6822,8 +6823,11 @@ WITH visiveis AS (
 ), fatos AS (
     SELECT false AS comentario, v.id, v.id_clickup, v.descricao, ''::text AS texto, v.concluida_em AS em,
            coalesce(v.concluida_por, h.autor_id) AS autor_id,
-           CASE WHEN v.concluida_por IS NOT NULL THEN 'pessoa' ELSE coalesce(h.fonte, 'sistema') END AS fonte,
-           (v.do_markdown AND v.concluida_em = v.criada_em) AS da_importacao
+           CASE WHEN v.concluida_por IS NOT NULL THEN 'pessoa' WHEN v.direta AND h.fonte = 'sistema' THEN 'clickup'
+                ELSE coalesce(h.fonte, 'sistema') END AS fonte,
+           (v.do_markdown AND v.concluida_em = v.criada_em
+            OR v.direta AND EXISTS (SELECT 1 FROM tarefas_historico x WHERE x.tenant_id = $1 AND x.tarefa_id = v.id
+                                      AND x.em = v.concluida_em AND x.fonte = 'sistema')) AS da_importacao
     FROM visiveis v
     LEFT JOIN LATERAL (SELECT x.autor_id, x.fonte FROM tarefas_historico x
                        WHERE x.tenant_id = $1 AND x.tarefa_id = v.id AND x.campo IN ('status', 'statusId')
@@ -6872,9 +6876,10 @@ type FeitosDoClienteRow struct {
 
 // Spec 115, item 14b: as tarefas no histórico de um cliente (tarefa/docliente).
 // A tarefa concluída e o comentário das tarefas de um cliente. A de espaço privado que a pessoa não vê (055-A1) não entra
-// na linha nem no total. da_importacao é o que a importação do Markdown gravou com a hora dela, sem a data de verdade.
-// providencia é o que pessoa, agente ou automação fez; até @teto de cada lado, para o último não sumir atrás da
-// importação. total conta todos.
+// na linha nem no total. da_importacao é o que a importação gravou com a hora dela, sem a data de verdade: a do Markdown é a
+// da criação; a direta tem um histórico do sistema na mesma hora. Com a data do ClickUp, a conclusão tem a fonte clickup.
+// providencia é o que pessoa, agente ou automação fez, no NM ou no ClickUp; até @teto de cada lado, para o último não sumir
+// atrás da importação. total conta todos.
 func (q *Queries) FeitosDoCliente(ctx context.Context, arg FeitosDoClienteParams) ([]FeitosDoClienteRow, error) {
 	rows, err := q.db.Query(ctx, feitosDoCliente,
 		arg.TenantID,

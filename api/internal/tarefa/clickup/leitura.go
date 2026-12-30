@@ -89,7 +89,8 @@ func (c *Cliente) Tags(ctx context.Context, espacoID string) ([]Tag, error) {
 	return r.Tags, nil
 }
 
-// Tarefas lê uma página (a partir de 0, até 100 tarefas) da lista, com subtarefas e fechadas; ultima é o last_page.
+// Tarefas lê uma página (a partir de 0, até 100 tarefas) da lista, com subtarefas, fechadas e as que têm outra lista de
+// origem (include_timl, em Tarefa.Lista); ultima é o last_page.
 // mudadasDesde diferente de zero traz só as atualizadas depois dela (date_updated_gt em ms,
 // developer.clickup.com/reference/gettasks).
 func (c *Cliente) Tarefas(ctx context.Context, listaID string, pagina int, mudadasDesde time.Time) (tarefas []Tarefa, ultima bool, err error) {
@@ -97,6 +98,7 @@ func (c *Cliente) Tarefas(ctx context.Context, listaID string, pagina int, mudad
 		"page":                         {strconv.Itoa(pagina)},
 		"subtasks":                     {"true"},
 		"include_closed":               {"true"},
+		"include_timl":                 {"true"},
 		"include_markdown_description": {"true"},
 		"archived":                     {"false"},
 	}

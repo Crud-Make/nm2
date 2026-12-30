@@ -1,6 +1,7 @@
 package tarefa
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -124,7 +125,7 @@ func (e *execucao) textosNoClickUp(ctx context.Context, q *db.Queries, t clickup
 		campoPrazo:  dataParaLer(horaDoClickUp(t.Prazo), prazoComHoraDoClickUp(t).Bool),
 		campoInicio: dataParaLer(horaDoClickUp(t.Inicio), false), campoEstimativa: comUnidade(estimativaDoClickUp(t.EstimativaMs), " min"),
 		campoPontos: comUnidade(pontosDoClickUp(t.Pontos), ""), campoTipo: doNM[campoTipo], campoLista: doNM[campoLista],
-		campoPai: doNM[campoPai], campoTags: strings.Join(tags, ", "), campoConcluidaEm: dataParaLer(horaDoClickUp(t.Fechada), false),
+		campoPai: doNM[campoPai], campoTags: strings.Join(tags, ", "), campoConcluidaEm: dataParaLer(horaDoClickUp(cmp.Or(t.Fechada, t.Feita)), false),
 	}, nil
 }
 

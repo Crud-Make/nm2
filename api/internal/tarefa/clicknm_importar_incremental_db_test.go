@@ -96,6 +96,12 @@ func conferirFiltro(t *testing.T, it *importacaoTeste, quero string) {
 	}
 }
 
+// semAnexoGrande faz o vídeo da t1 caber: com ele a lista 9101 é relida inteira em toda rodada (cenário 17).
+func semAnexoGrande(it *importacaoTeste) {
+	it.s.Trocar("tasks_9101_0.json", `"size":115343360`, `"size":19`)
+	it.s.Trocar("tasks_9101_0.json", `/anexos/grande.mp4`, `/anexos/procuracao.pdf`)
+}
+
 // Cenário 2: dos dois espaços só entra o escolhido, sem metas, e o tempo de fora não vira falha.
 func TestImportarSoOEspacoEscolhido(t *testing.T) {
 	it := novaImportacaoTeste(t)
@@ -161,6 +167,7 @@ func TestOutraImportacaoDoMesmoEspacoNaoDuplica(t *testing.T) {
 // (cenário 10) e ainda assim traz o comentário novo, a mudada só no ClickUp atualiza, e a completa relê tudo sem regravar.
 func TestImportarSoOQueMudou(t *testing.T) {
 	it := novaImportacaoTeste(t)
+	semAnexoGrande(it)
 	anaNaEquipe(t, it)
 	primeira, _ := it.rodarAteOFim(t)
 	conferirFiltro(t, it, "")
@@ -211,6 +218,7 @@ const listaNova = `{"lists":[{"id":"9103","name":"Movida","orderindex":2,"archiv
 // tarefa movida para ela pode ter a data antiga).
 func TestFalhaDeTarefaSeguraOMarco(t *testing.T) {
 	it := novaImportacaoTeste(t)
+	semAnexoGrande(it)
 	anaNaEquipe(t, it)
 	primeira, _ := it.rodarAteOFim(t)
 	it.s.MudadasDesde()

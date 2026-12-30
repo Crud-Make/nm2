@@ -72,29 +72,26 @@ func (e *execucao) baixarAnexos(ctx context.Context, t clickup.Tarefa) ([]anexoB
 	return baixados, nil
 }
 
-// baixarAnexo devolve os bytes; o anexo que não veio vai para o relatório e volta nil, sem parar a importação. O que o
-// ClickUp deixou de entregar (e não o grande, recusado ou vazio) faz a próxima rodada reler a lista e tentar de novo.
+// baixarAnexo devolve os bytes; o anexo que não veio vai para o relatório e volta nil, sem parar a importação, e a próxima
+// rodada relê a lista e tenta de novo (spec 102, cenário 17).
+// shortcut: a lista com anexo que nunca entra é relida inteira em toda rodada; se a rodada ficar lenta, reler só a tarefa.
 func (e *execucao) baixarAnexo(ctx context.Context, tarefa string, a clickup.Anexo) ([]byte, error) {
 	falha := falhaImportacao{Tipo: "anexo", IDExterno: a.ID, Nome: a.Titulo, TarefaIDExterno: tarefa, Tamanho: max(a.Tamanho, 0)}
-	if a.Tamanho > clickup.MaxAnexo {
-		falha.Motivo = falhaAnexoGrande
-		e.bloquear("anexo", a.ID, motivoAnexoGrande, e.conferido.tarefas[tarefa].onde, 0)
-		e.relatorio.falhou(falha)
-		return nil, nil
+	onde, dados, err := e.conferido.tarefas[tarefa].onde, []byte(nil), clickup.ErrGrande
+	if a.Tamanho <= clickup.MaxAnexo {
+		dados, _, err = e.cliente.BaixarAnexo(ctx, a.URL)
 	}
-	dados, _, err := e.cliente.BaixarAnexo(ctx, a.URL)
 	_, recusa := errors.AsType[*clickup.ErrResposta](err)
 	switch {
 	case err != nil && ctx.Err() != nil: // acabou o prazo do job, não é falha do anexo
 		return nil, fmt.Errorf("baixar anexo: %w", err)
 	case errors.Is(err, clickup.ErrGrande):
-		e.bloquear("anexo", a.ID, motivoAnexoGrande, e.conferido.tarefas[tarefa].onde, 0)
+		e.bloquear("anexo", a.ID, motivoAnexoGrande, onde, 0)
 		falha.Motivo = falhaAnexoGrande
 	case errors.Is(err, clickup.ErrAnexoRecusado):
 		falha.Motivo = "endereço do anexo recusado"
 	case recusa, errors.Is(err, clickup.ErrForaDoAr):
 		falha.Motivo = "o ClickUp não entregou o anexo"
-		e.relerInteira(e.conferido.tarefas[tarefa].onde.Lista)
 	case err != nil:
 		return nil, fmt.Errorf("baixar anexo: %w", err)
 	case len(dados) == 0:
@@ -102,6 +99,7 @@ func (e *execucao) baixarAnexo(ctx context.Context, tarefa string, a clickup.Ane
 	default:
 		return dados, nil
 	}
+	e.relerInteira(onde.Lista)
 	e.relatorio.falhou(falha)
 	return nil, nil
 }

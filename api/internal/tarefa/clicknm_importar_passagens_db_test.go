@@ -77,6 +77,7 @@ func avisosDoHistorico(r relatorioImportacao) []string {
 
 func TestImportarHistoricoDeStatus(t *testing.T) {
 	it := novaImportacaoTeste(t)
+	semAnexoGrande(it)
 	it.s.PassouPor("t1", entrou("em análise", 5), entrou("novo", 0), entrou("Pronto", 3))
 	_, r := it.rodarAteOFim(t)
 	tres := []string{" > novo +0", "novo > pronto +3", "pronto > em análise +5"}
@@ -115,6 +116,7 @@ func TestHistoricoDeStatusDesligado(t *testing.T) {
 	for _, status := range []int{http.StatusOK, http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound} {
 		t.Run(fmt.Sprint(status), func(t *testing.T) {
 			it := novaImportacaoTeste(t)
+			semAnexoGrande(it)
 			it.s.SemHistorico(status)
 			l, r := it.rodarAteOFim(t)
 			as := avisosDoHistorico(r)
