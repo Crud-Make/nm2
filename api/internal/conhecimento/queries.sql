@@ -114,11 +114,16 @@ JOIN fontes_conhecimento f ON f.tenant_id = t.tenant_id AND f.id = t.fonte_id AN
 WHERE t.tenant_id = @tenant_id AND f.estado <> 'arquivada';
 
 -- name: ListarTrechosComPalavraDeCredencial :many
--- Pré-filtro largo por palavra; o código confere com o padrão de credencial e só conta (o valor nunca sai).
+-- Pré-filtro largo: rótulo, palavra com símbolo de senha, chave de serviço ou o que vem ao lado do login. O código
+-- confere com a máscara e só conta (o valor nunca sai); a bateria testdata/mascara.json prova que nada fica de fora.
 SELECT t.conteudo, f.nome AS fonte_nome
 FROM trechos_conhecimento t
 JOIN fontes_conhecimento f ON f.tenant_id = t.tenant_id AND f.id = t.fonte_id AND f.versao_ativa_id = t.versao_id
-WHERE t.tenant_id = @tenant_id AND f.estado <> 'arquivada' AND t.conteudo ~* '(senha|password|pass|token|chave|pin)';
+WHERE t.tenant_id = @tenant_id AND f.estado <> 'arquivada' AND (
+    t.conteudo ~* '(senha|pass|pwd|token|chave|pin|2fa|otp|c[oó]digo de |meu\s+inss|gov\.?br|bearer|basic|private key)'
+    OR t.conteudo ~ '[0-9][[:alnum:]]*[@#$!]|[[:alnum:]][@#!]+[[:alpha:]]*[0-9]|[[:alpha:]]{2}\$'
+    OR t.conteudo ~ '(eyJ|sk-|k_live_|k_test_|pk_|glpat-|AKIA|ASIA|gh[pousr]_|github_pat_|xox|AIza|EAA|://[^\s/:@]+:[^\s/@]+@)'
+    OR t.conteudo ~ '\d{3}\.\d{3}\.\d{3}-\d{2}\s*[/|–-]?\s*[[:alpha:]]+\d|\n[ \t>*_-]*[[:alpha:]]+\d{3,}\.?\s*(\n|$)');
 
 -- name: ContarInternasEmAgente :one
 -- Fontes internas ligadas a agente de atendimento: o vínculo é recusado, então tem de ser 0 (isolamento).

@@ -42,7 +42,5 @@ func normalizar(t string) string {
 	return t
 }
 
-// marcas conta os valores já trocados (o marcador do histórico e o da máscara de senha do acervo).
-func marcas(t string) int {
-	return strings.Count(t, removida) + strings.Count(t, "[protegida]")
-}
+// marcas conta os valores já trocados.
+func marcas(t string) int { return strings.Count(t, removida) }

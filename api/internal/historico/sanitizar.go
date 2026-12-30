@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/Crud-Make/nm2/api/internal/conhecimento"
+	"github.com/Crud-Make/nm2/api/internal/conhecimento/segredo"
 )
 
 const removida = conhecimento.CredencialRemovida
@@ -86,9 +87,9 @@ func mascarar(texto string) (string, bool) {
 	return limpo, entropia
 }
 
-// mascararBruto é o mascarar sem a normalização; a chave de serviço sai antes da máscara do acervo.
+// mascararBruto é o mascarar sem a normalização.
 func mascararBruto(texto string) (string, bool) {
-	return mascararPadroes(conhecimento.MascararCredenciais(trocar(chavesServico, texto)))
+	return mascararPadroes(conhecimento.MascararCredenciais(texto))
 }
 
 // trocar aplica os padrões na ordem.
@@ -101,7 +102,7 @@ func trocar(lista []troca, t string) string {
 
 // mascararPadroes é o mascarar sem a máscara do acervo, que troca "PIN-123" e serve mal a um ID.
 func mascararPadroes(t string) (string, bool) {
-	t = trocar(padroes, trocar(chavesServico, t))
+	t = trocar(padroes, segredo.TrocarChaves(t))
 	entropia := false
 	t = candidatoSegredo.ReplaceAllStringFunc(t, func(w string) string {
 		if !pareceSegredo(w) {
