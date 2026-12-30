@@ -108,11 +108,13 @@ func (s *avaliacaoNaBase) trocaDeMensagens(t *testing.T, resposta string) (id pg
 	return id
 }
 
-// avisos conta os recados de que a antiga continua valendo: todos e os da conversa de quem corrigiu.
-func (s *avaliacaoNaBase) avisos(t *testing.T) (n [2]int) {
+const ficou, saiu = "continua valendo", "tirei do ar"
+
+// avisos conta os recados do que houve com a regra antiga: todos e os da conversa de quem corrigiu.
+func (s *avaliacaoNaBase) avisos(t *testing.T, oQueHouve string) (n [2]int) {
 	t.Helper()
 	s.scan(t, `SELECT ARRAY[count(*), count(*) FILTER (WHERE EXISTS (SELECT 1 FROM chat_participantes p WHERE p.conversa_id = m.conversa_id AND p.usuario_id = $3))]::int[]
-		FROM chat_mensagens m WHERE tenant_id = $1 AND do_agente AND strpos(texto, $2) > 0 AND strpos(texto, 'Conhecimento') > 0`, &n, s.e.tenant, perguntaAntiga, s.e.usuario)
+		FROM chat_mensagens m WHERE tenant_id = $1 AND do_agente AND strpos(texto, $2) > 0 AND strpos(texto, $4) > 0`, &n, s.e.tenant, perguntaAntiga, s.e.usuario, oQueHouve)
 	return n
 }
 
@@ -121,9 +123,17 @@ func TestRegraMudada_PelaAvaliacaoTrocaAQueARespostaUsou(t *testing.T) {
 	msg := s.trocaDeMensagens(t, disseAAntiga)
 	s.avaliar(t, s.direcao, msg, -1, respostaNova)
 	s.valem(t, 0, 1)
-	if n := s.avisos(t); n != [2]int{} {
-		t.Errorf("a troca certa ainda avisou %v", n)
+	if f, sa := s.avisos(t, ficou), s.avisos(t, saiu); f != [2]int{} || sa != [2]int{1, 1} {
+		t.Errorf("recados de que a antiga ficou = %v, de que saiu = %v; quero só o de que saiu, a quem corrigiu", f, sa)
 	}
+}
+
+// O 👎 no resto da resposta não tira do ar a regra que ela repetiu certa.
+func TestRegraMudada_OErroNoRestoDaRespostaNaoTiraARegra(t *testing.T) {
+	s := novaRegraMudada(t)
+	msg := s.trocaDeMensagens(t, "Retornamos em 48 horas. A reunião geral é na sexta.\n\n**Fontes consultadas**\n- Correções do Caco\n- Manual")
+	s.avaliar(t, s.direcao, msg, -1, "A reunião geral é na segunda.")
+	s.valem(t, 1, 0)
 }
 
 // O 👎 que vira 👍 diz que a resposta estava certa: a correção sai e a regra de antes volta, menos a vencida e a que a direção já trocou
@@ -193,6 +203,53 @@ func TestRegraMudada_AMemoriaDaAvaliacaoSaiJunto(t *testing.T) {
 	}
 }
 
+// A mesma resposta certa, dada por mais de uma pessoa, é uma proposta só: quando ela deixa de valer, sai a memória que cada avaliação deixou.
+func TestRegraMudada_AMemoriaDeQuemRepetiuSaiJunto(t *testing.T) {
+	const naoSei, outra = "Não encontrei esse prazo.", "Em 36 horas."
+	for nome, c := range map[string]struct {
+		passos func(s *avaliacaoNaBase, segunda sessao.Identidade) error
+		sai    string
+	}{
+		"a direção repetiu e depois mudou": {func(s *avaliacaoNaBase, _ sessao.Identidade) error {
+			s.avaliar(t, s.direcao, s.trocaDeMensagens(t, naoSei), -1, respostaAntiga)
+			return s.base.AnotarCorrecao(t.Context(), s.direcao, conhecimento.Sugestao{Pergunta: perguntaNova, Resposta: respostaNova})
+		}, respostaAntiga},
+		"outra pessoa repetiu e a direção recusou": {func(s *avaliacaoNaBase, segunda sessao.Identidade) error {
+			s.avaliar(t, segunda, s.trocaDeMensagens(t, naoSei), -1, respostaAntiga)
+			return s.base.RecusarProposta(t.Context(), s.direcao, s.proposta(t, respostaAntiga), "errado")
+		}, respostaAntiga},
+		"quem repetiu mudou de ideia, e só a nova dela foi recusada": {func(s *avaliacaoNaBase, segunda sessao.Identidade) error {
+			msg := s.trocaDeMensagens(t, naoSei)
+			s.avaliar(t, segunda, msg, -1, respostaAntiga)
+			s.avaliar(t, segunda, msg, -1, outra)
+			return errors.Join(s.base.AprovarProposta(t.Context(), s.direcao, s.proposta(t, respostaAntiga), conhecimento.Decisao{}),
+				s.base.RecusarProposta(t.Context(), s.direcao, s.proposta(t, outra), "errado"))
+		}, outra},
+	} {
+		t.Run(nome, func(t *testing.T) {
+			s := novaAvaliacaoNaBase(t)
+			primeira, segunda := quem(s.e.tenant, s.e.outro), s.direcao
+			primeira.Papel, segunda.Papel = sessao.Atendente, sessao.Atendente
+			if _, err := s.base.Sugerir(t.Context(), primeira, conhecimento.Sugestao{Pergunta: perguntaNova, Resposta: respostaAntiga}); err != nil {
+				t.Fatal(err)
+			}
+			if err := c.passos(s, segunda); err != nil {
+				t.Fatal(err)
+			}
+			if n := s.contar(t, `SELECT count(*) FROM caco_memorias WHERE tenant_id = $1 AND esquecida_em IS NULL AND strpos(texto, 'Resposta certa: ' || $2) > 0`,
+				s.e.tenant, c.sai); n != 0 {
+				t.Errorf("%q já não vale e continua em %d memórias", c.sai, n)
+			}
+		})
+	}
+}
+
+func (s *avaliacaoNaBase) proposta(t *testing.T, resposta string) (id pgtype.UUID) {
+	t.Helper()
+	s.scan(t, `SELECT id FROM conhecimentos_propostos WHERE tenant_id = $1 AND estado = 'proposta' AND resposta_sugerida = $2`, &id, s.e.tenant, resposta)
+	return id
+}
+
 // Some a resposta certa do escritório e a de quem a sugeriu; ficam a do cliente, a que só diz o que errou e a de outra resposta do Caco.
 func TestEsquecerCorrecoes_SoAQueJaNaoVale(t *testing.T) {
 	s := novaMemoriaPrivada(t)
@@ -256,7 +313,7 @@ func TestRegraMudada_PelaAvaliacaoSemCertezaAvisaQuemCorrigiu(t *testing.T) {
 			s := novaRegraMudada(t)
 			s.avaliar(t, s.direcao, s.trocaDeMensagens(t, resposta), -1, respostaNova)
 			s.valem(t, 1, 1)
-			if n := s.avisos(t); n != [2]int{1, 1} {
+			if n := s.avisos(t, ficou); n != [2]int{1, 1} {
 				t.Errorf("recados de que a antiga continua valendo (todos, de quem corrigiu) = %v, quero só o de quem corrigiu", n)
 			}
 		})
@@ -327,6 +384,23 @@ func TestRegraMudada_AntigaQueJaSaiuNaoImpedeANova(t *testing.T) {
 	s.valem(t, 0, 1)
 	if s.naFAQ(t, "O sócio.") != 1 {
 		t.Error("a troca levou o que a direção pôs pela tela")
+	}
+}
+
+// Entre o cartão e o aceite, outra pessoa da direção trocou a mesma regra: as duas novas valem, e quem aceitou fica sabendo.
+func TestRegraMudada_TrocadaPorOutraPessoaAvisa(t *testing.T) {
+	s := novaRegraMudada(t)
+	a, _ := s.propor(t, s.direcao, perguntaAntiga)
+	if err := s.base.AnotarCorrecao(t.Context(), s.direcao, conhecimento.Sugestao{Pergunta: "Prazo de retorno ao cliente?", Resposta: "Em 36 horas.",
+		Substitui: perguntaAntiga}); err != nil {
+		t.Fatal(err)
+	}
+	s.indexar(t)
+	s.aceitar(t, s.direcao, a)
+	s.valem(t, 0, 1)
+	if n := s.contar(t, `SELECT count(*) FROM chat_mensagens WHERE tenant_id = $1 AND do_agente AND strpos(texto, $2) > 0 AND strpos(texto, 'Em 36 horas.') > 0`,
+		s.e.tenant, ficou); n != 1 {
+		t.Errorf("recados de que a outra regra continua valendo = %d, quero 1", n)
 	}
 }
 

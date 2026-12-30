@@ -143,10 +143,21 @@ func contarADirecao(ctx context.Context, s *Servico, quem sessao.Identidade, pro
 		cortarRunas(pergunta, 200)))
 }
 
-// contarParecidas avisa quem corrigiu, que é da direção, que a correção entrou e outra regra do assunto segue valendo: sem certeza de
-// qual delas a resposta usou, quem troca é a pessoa (spec 116, item 28).
-func contarParecidas(ctx context.Context, s *Servico, quem sessao.Identidade, proposta pgtype.UUID, pergunta string) {
+// contarDaTroca avisa quem corrigiu, que é da direção, do que houve com a regra de antes: a que saiu do ar era de outra pergunta ou, se
+// nenhuma saiu, as parecidas continuam valendo. Quem decide é a pessoa (spec 116, item 28).
+func contarDaTroca(ctx context.Context, s *Servico, quem sessao.Identidade, proposta pgtype.UUID, pergunta string, sairam []string) {
 	ctx = context.WithoutCancel(ctx)
+	var b strings.Builder
+	fmt.Fprintf(&b, "A resposta certa para %q já vale", cortarRunas(pergunta, 200))
+	if len(sairam) > 0 {
+		outra := slices.IndexFunc(sairam, func(p string) bool { return chaveDoTexto(p) != chaveDoTexto(pergunta) })
+		if outra < 0 {
+			return
+		}
+		fmt.Fprintf(&b, ", e tirei do ar o que eu respondia para %q. Se isso ainda vale, me ensine de novo.", cortarRunas(sairam[outra], 200))
+		mandarRecado(ctx, s, sessao.Identidade{TenantID: quem.TenantID}, proposta, []pgtype.UUID{quem.UsuarioID}, b.String())
+		return
+	}
 	_, parecidas, err := s.Ensinados(ctx, quem.TenantID, pergunta, "")
 	if err != nil {
 		slog.WarnContext(ctx, "conhecimento.parecidas_da_correcao", "tenant_id", quem.TenantID.String(), "proposta_id", proposta.String(), "erro", err)
@@ -154,40 +165,12 @@ func contarParecidas(ctx context.Context, s *Servico, quem sessao.Identidade, pr
 	if len(parecidas) == 0 {
 		return
 	}
-	var b strings.Builder
-	fmt.Fprintf(&b, "A resposta certa para %q já vale, mas continua valendo também o que aprendi antes e parece o mesmo assunto:", cortarRunas(pergunta, 200))
+	b.WriteString(", mas continua valendo também o que aprendi antes e parece o mesmo assunto:")
 	for _, p := range parecidas {
 		fmt.Fprintf(&b, "\n- %s %s", cortarRunas(p.Pergunta, 200), cortarRunas(p.Conteudo, 200))
 	}
 	fmt.Fprintf(&b, "\nSe a regra mudou, tire a antiga em Conhecimento, na fonte %q.", FonteCorrecoes)
 	mandarRecado(ctx, s, sessao.Identidade{TenantID: quem.TenantID}, proposta, []pgtype.UUID{quem.UsuarioID}, b.String())
-}
-
-// saiuDe diz de que ensinamento a resposta corrigida saiu, só sem dúvida: ela cita a FAQ, traz inteira a resposta de um e nem metade
-// da de outro. Palavra curta sem número não conta, e uma palavra sozinha não prova.
-func saiuDe(disse string, vigentes []db.EnsinamentosVigentesRow) (pergunta string) {
-	const numeros = "0123456789"
-	texto := " " + semPontuacao(disse) + " "
-	if !strings.Contains(texto, " "+semPontuacao(FonteCorrecoes)+" ") {
-		return ""
-	}
-	for _, v := range vigentes {
-		palavras := slices.DeleteFunc(strings.Fields(semPontuacao(v.Resposta)), func(p string) bool { return len(p) < 4 && !strings.ContainsAny(p, numeros) })
-		ditas := 0
-		for _, p := range palavras {
-			if strings.Contains(texto, " "+p+" ") {
-				ditas++
-			}
-		}
-		switch {
-		case ditas == 0 || 2*ditas < len(palavras):
-			continue
-		case pergunta != "", ditas < len(palavras), len(palavras) == 1 && !strings.ContainsAny(palavras[0], numeros):
-			return ""
-		}
-		pergunta = v.Pergunta
-	}
-	return pergunta
 }
 
 // mandarRecado escreve na conversa de cada pessoa com o Caco, menos na de quem agiu; o que se conta já está gravado, então a

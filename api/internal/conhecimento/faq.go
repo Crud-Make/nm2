@@ -2,12 +2,20 @@ package conhecimento
 
 import (
 	"regexp"
+	"slices"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/Crud-Make/nm2/api/internal/agente/equipe"
+	"github.com/Crud-Make/nm2/api/internal/conhecimento/internal/db"
 )
+
+const numeros = "0123456789"
 
 // marcadorFAQ casa "## Pergunta:", "## P:", "## Resposta:" e "## R:" no começo da linha (spec 022, cenário 1).
 var marcadorFAQ = regexp.MustCompile(`(?mi)^##[ \t]*(pergunta|p|resposta|r)[ \t]*:[ \t]*`)
+
+var reFrase = regexp.MustCompile(`[^.!?\n]+[.!?]?`)
 
 // parDaFAQ é uma pergunta com a resposta dela, sem os marcadores.
 type parDaFAQ struct{ pergunta, resposta string }
@@ -61,4 +69,63 @@ func par(pergunta, resposta string) []string {
 		partes[i] = cabeca + p
 	}
 	return partes
+}
+
+// saiuDe diz de que ensinamento a resposta corrigida saiu, só sem dúvida: ela cita a FAQ, traz inteira a resposta de um e nem metade
+// da de outro, e a correção é sobre ele. Uma palavra sozinha, sem número, não prova.
+func saiuDe(disse, certa string, vigentes []db.EnsinamentosVigentesRow) string {
+	if !strings.Contains(" "+semPontuacao(disse)+" ", " "+semPontuacao(FonteCorrecoes)+" ") {
+		return ""
+	}
+	pergunta, regra := "", ""
+	for _, v := range vigentes {
+		palavras, ditas := relevantes(v.Resposta), emComum(v.Resposta, disse)
+		switch {
+		case ditas == 0 || 2*ditas < len(palavras):
+			continue
+		case pergunta != "", ditas < len(palavras), len(palavras) == 1 && !strings.ContainsAny(palavras[0], numeros):
+			return ""
+		}
+		pergunta, regra = v.Pergunta, v.Pergunta+" "+v.Resposta
+	}
+	if pergunta == "" || !sobreARegra(disse, certa, regra) {
+		return ""
+	}
+	return pergunta
+}
+
+// sobreARegra diz se a correção é da parte da resposta que repetiu a regra, e não do resto: vale a frase com que ela mais se parece. A
+// pergunta que o Caco faz no fim não afirma nada, e a correção curta ("24h") só serve se não há resto.
+func sobreARegra(disse, certa, regra string) bool {
+	corpo, _, _ := strings.Cut(disse, equipe.RodapeFontes)
+	frases, maior := reFrase.FindAllString(corpo, -1), 0
+	for _, f := range frases {
+		maior = max(maior, emComum(f, regra))
+	}
+	daRegra, doResto := 0, -1
+	for _, f := range frases {
+		switch da, n := emComum(f, regra), emComum(f, certa); {
+		case da == maior, 2*da >= len(relevantes(f)):
+			daRegra = max(daRegra, n)
+		case !strings.HasSuffix(f, "?"):
+			doResto = max(doResto, n)
+		}
+	}
+	return doResto < daRegra
+}
+
+// relevantes são as palavras que dizem o assunto: as de quatro letras ou mais e as que têm número.
+func relevantes(t string) []string {
+	return slices.DeleteFunc(strings.Fields(semPontuacao(t)), func(p string) bool { return len(p) < 4 && !strings.ContainsAny(p, numeros) })
+}
+
+// emComum conta as palavras relevantes de a que também estão em b.
+func emComum(a, b string) (n int) {
+	deB := relevantes(b)
+	for _, p := range relevantes(a) {
+		if slices.Contains(deB, p) {
+			n++
+		}
+	}
+	return n
 }

@@ -1431,7 +1431,7 @@ func (q *Queries) LerFontesAgente(ctx context.Context, arg LerFontesAgenteParams
 }
 
 const lerProposta = `-- name: LerProposta :one
-SELECT tenant_id, id, pergunta, pergunta_chave, resposta_dada, resposta_sugerida, resposta_chave, resposta, autor_id, outros_autores, mensagem_id, estado, decidido_por, decidido_em, motivo, vale_ate, substituido_por, criado_em, atualizado_em FROM conhecimentos_propostos WHERE tenant_id = $1 AND id = $2
+SELECT tenant_id, id, pergunta, pergunta_chave, resposta_dada, resposta_sugerida, resposta_chave, resposta, autor_id, outros_autores, mensagem_id, estado, decidido_por, decidido_em, motivo, vale_ate, substituido_por, criado_em, atualizado_em, outras_mensagens FROM conhecimentos_propostos WHERE tenant_id = $1 AND id = $2
 `
 
 type LerPropostaParams struct {
@@ -1462,6 +1462,7 @@ func (q *Queries) LerProposta(ctx context.Context, arg LerPropostaParams) (Conhe
 		&i.SubstituidoPor,
 		&i.CriadoEm,
 		&i.AtualizadoEm,
+		&i.OutrasMensagens,
 	)
 	return i, err
 }
@@ -1681,7 +1682,7 @@ func (q *Queries) ListarParaRefragmentar(ctx context.Context, arg ListarParaRefr
 }
 
 const listarPropostas = `-- name: ListarPropostas :many
-SELECT tenant_id, id, pergunta, pergunta_chave, resposta_dada, resposta_sugerida, resposta_chave, resposta, autor_id, outros_autores, mensagem_id, estado, decidido_por, decidido_em, motivo, vale_ate, substituido_por, criado_em, atualizado_em FROM conhecimentos_propostos
+SELECT tenant_id, id, pergunta, pergunta_chave, resposta_dada, resposta_sugerida, resposta_chave, resposta, autor_id, outros_autores, mensagem_id, estado, decidido_por, decidido_em, motivo, vale_ate, substituido_por, criado_em, atualizado_em, outras_mensagens FROM conhecimentos_propostos
 WHERE tenant_id = $1 AND (estado IN ('proposta', 'vencida')) <> $2::boolean
 ORDER BY atualizado_em DESC, id DESC LIMIT 200
 `
@@ -1721,6 +1722,7 @@ func (q *Queries) ListarPropostas(ctx context.Context, arg ListarPropostasParams
 			&i.SubstituidoPor,
 			&i.CriadoEm,
 			&i.AtualizadoEm,
+			&i.OutrasMensagens,
 		); err != nil {
 			return nil, err
 		}
@@ -2027,9 +2029,9 @@ func (q *Queries) MarcarSituacao(ctx context.Context, arg MarcarSituacaoParams) 
 }
 
 const mensagensSemEnsinamento = `-- name: MensagensSemEnsinamento :many
-SELECT mensagem_id FROM conhecimentos_propostos
-WHERE tenant_id = $1 AND mensagem_id IS NOT NULL
-GROUP BY mensagem_id HAVING NOT bool_or(estado = 'proposta' OR (estado = 'aprovada' AND resposta = resposta_sugerida))
+SELECT m.id::uuid AS mensagem_id FROM conhecimentos_propostos p CROSS JOIN LATERAL unnest(array_append(p.outras_mensagens, p.mensagem_id)) AS m (id)
+WHERE p.tenant_id = $1 AND m.id IS NOT NULL
+GROUP BY m.id HAVING NOT bool_or(p.estado = 'proposta' OR (p.estado = 'aprovada' AND p.resposta = p.resposta_sugerida))
 `
 
 // As respostas do Caco cuja correção, com as palavras de quem corrigiu, não vale nem espera decisão; a reavaliada tem mais de uma.
@@ -2168,9 +2170,13 @@ func (q *Queries) RetirarEnsinamento(ctx context.Context, arg RetirarEnsinamento
 }
 
 const retirarSugestao = `-- name: RetirarSugestao :exec
-DELETE FROM conhecimentos_propostos
-WHERE tenant_id = $1 AND autor_id = $2 AND mensagem_id = $3 AND estado = 'proposta' AND outros_autores = '{}'
-  AND resposta_chave <> $4
+WITH solta AS (
+    UPDATE conhecimentos_propostos o SET outras_mensagens = array_remove(o.outras_mensagens, $3::uuid)
+    WHERE o.tenant_id = $1 AND $3::uuid = ANY (o.outras_mensagens) AND o.resposta_chave <> $4
+)
+DELETE FROM conhecimentos_propostos p
+WHERE p.tenant_id = $1 AND p.autor_id = $2 AND p.mensagem_id = $3 AND p.estado = 'proposta' AND p.outros_autores = '{}'
+  AND p.resposta_chave <> $4
 `
 
 type RetirarSugestaoParams struct {
@@ -2181,7 +2187,7 @@ type RetirarSugestaoParams struct {
 }
 
 // Reavaliar a mesma resposta do Caco troca a sugestão anterior da pessoa; a que outra pessoa também fez fica, e a que veio
-// igual de novo (@manter é a chave dela) também, para a direção não receber o mesmo recado.
+// igual de novo (@manter é a chave dela) também, para a direção não receber o mesmo recado. A que fica solta esta mensagem.
 func (q *Queries) RetirarSugestao(ctx context.Context, arg RetirarSugestaoParams) error {
 	_, err := q.db.Exec(ctx, retirarSugestao,
 		arg.TenantID,
@@ -2292,7 +2298,9 @@ VALUES ($1, $2, $3, $4, $5,
         $6, $7, $8)
 ON CONFLICT (tenant_id, pergunta_chave, resposta_chave) WHERE estado = 'proposta' DO UPDATE
 SET outros_autores = CASE WHEN p.autor_id = excluded.autor_id OR excluded.autor_id = ANY (p.outros_autores) THEN p.outros_autores
-        ELSE array_append(p.outros_autores, excluded.autor_id) END, atualizado_em = now()
+        ELSE array_append(p.outros_autores, excluded.autor_id) END,
+    outras_mensagens = CASE WHEN excluded.mensagem_id IS NULL OR p.mensagem_id = excluded.mensagem_id OR excluded.mensagem_id = ANY (p.outras_mensagens)
+        THEN p.outras_mensagens ELSE array_append(p.outras_mensagens, excluded.mensagem_id) END, atualizado_em = now()
 RETURNING id, (xmax = 0)::boolean AS nova
 `
 
@@ -2312,7 +2320,8 @@ type SugerirConhecimentoRow struct {
 	Nova bool
 }
 
-// A mesma correção de duas pessoas é uma proposta só (spec 112, item 9): a segunda entra em outros_autores.
+// A mesma correção de duas pessoas é uma proposta só (spec 112, item 9): a segunda entra em outros_autores, e a mensagem dela, em
+// outras_mensagens.
 func (q *Queries) SugerirConhecimento(ctx context.Context, arg SugerirConhecimentoParams) (SugerirConhecimentoRow, error) {
 	row := q.db.QueryRow(ctx, sugerirConhecimento,
 		arg.TenantID,

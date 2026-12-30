@@ -36,19 +36,18 @@ func (s *Servico) AnotarCorrecao(ctx context.Context, quem sessao.Identidade, g 
 
 // EnsinarNa leva à base, na transação de quem chama, a resposta certa que a pessoa deu: a da direção vale na hora, a dos
 // outros espera a decisão dela. Sem resposta certa, só retira o que a pessoa tinha ensinado pela mesma mensagem. foi diz se
-// entrou na base ou na fila. contar dá o recado, a quem já tinha sugerido o mesmo ou à direção que decide a proposta nova ou o que
-// fazer da regra parecida que o 👎 deixou valendo, e só pode rodar depois do commit; nil = ninguém a avisar.
+// entrou na base ou na fila. contar dá o recado, a quem já tinha sugerido o mesmo, à direção que decide a proposta nova ou a quem
+// corrigiu, do que houve com a regra de antes, e só pode rodar depois do commit; nil = ninguém a avisar.
 func (s *Servico) EnsinarNa(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, g Sugestao) (foi bool, contar func(), err error) {
 	if !quem.Papel.Alcanca(sessao.Admin) {
 		return proporNa(ctx, s, tx, quem, g)
 	}
 	g.Pergunta, g.Resposta = limparPar(g.Pergunta, g.Resposta)
 	var anotada db.ConhecimentosProposto
-	semTroca := false
-	mudar := func(tx pgx.Tx) (tiradas []string, err error) {
-		anotada, tiradas, err = anotarNa(ctx, tx, quem, g)
-		semTroca = len(tiradas) == 0
-		return tiradas, err
+	var sairam []string
+	mudar := func(tx pgx.Tx) (_ []string, err error) {
+		anotada, sairam, err = anotarNa(ctx, tx, quem, g)
+		return sairam, err
 	}
 	if g.Pergunta == "" || g.Resposta == "" { // recado do Caco corrigido sem pergunta antes também não forma par
 		ha, err := db.New(tx).EnsinouPelaMensagem(ctx, db.EnsinouPelaMensagemParams{TenantID: quem.TenantID, MensagemID: g.Mensagem, Quem: quem.UsuarioID})
@@ -65,10 +64,10 @@ func (s *Servico) EnsinarNa(ctx context.Context, tx pgx.Tx, quem sessao.Identida
 	}
 	return anotada.ID.Valid, func() {
 		contarAQuemSugeriu(ctx, s, quem, anotada, fraseDeAprovada(g.Pergunta))
-		if g.Mensagem.Valid && semTroca {
-			contarParecidas(ctx, s, quem, anotada.ID, g.Pergunta)
+		if anotada.ID.Valid && (g.Mensagem.Valid || len(sairam) == 0 && g.Substitui != "") { // o cartão só promete o que sai; não saiu, avisa
+			contarDaTroca(ctx, s, quem, anotada.ID, g.Pergunta, sairam)
 		}
-	}, retirarSugestao(ctx, tx, quem, g.Mensagem, "")
+	}, retirarSugestao(ctx, tx, quem, g.Mensagem, chaveDoTexto(g.Resposta))
 }
 
 // retirarNa tira do ar o que a pessoa ensinou pela mensagem e, no lugar, devolve o que isso tinha tirado. São duas queries: numa só, a
@@ -104,7 +103,7 @@ func anotarNa(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, g Sugestao
 		if err != nil {
 			return anotada, nil, fmt.Errorf("ler ensinamentos: %w", err)
 		}
-		g.Substitui = saiuDe(g.Disse, vigentes)
+		g.Substitui = saiuDe(g.Disse, g.Resposta, vigentes)
 	}
 	tiradas, err = aprovarNa(ctx, tx, quem, p.ID, Decisao{Pergunta: g.Pergunta, Resposta: g.Resposta, Substitui: g.Substitui, seValer: true})
 	return anotada, tiradas, err

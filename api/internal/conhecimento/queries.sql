@@ -460,21 +460,28 @@ JOIN fontes_conhecimento f ON f.tenant_id = b.tenant_id AND f.id = b.fonte_id
 WHERE b.tenant_id = sqlc.arg(tenant_id) AND f.estado <> 'arquivada';
 
 -- name: SugerirConhecimento :one
--- A mesma correção de duas pessoas é uma proposta só (spec 112, item 9): a segunda entra em outros_autores.
+-- A mesma correção de duas pessoas é uma proposta só (spec 112, item 9): a segunda entra em outros_autores, e a mensagem dela, em
+-- outras_mensagens.
 INSERT INTO conhecimentos_propostos AS p (tenant_id, pergunta, pergunta_chave, resposta_dada, resposta_sugerida, resposta_chave, autor_id, mensagem_id)
 VALUES (sqlc.arg(tenant_id), sqlc.arg(pergunta), sqlc.arg(pergunta_chave), sqlc.arg(resposta_dada), sqlc.arg(resposta_sugerida),
         sqlc.arg(resposta_chave), sqlc.arg(autor_id), sqlc.narg(mensagem_id))
 ON CONFLICT (tenant_id, pergunta_chave, resposta_chave) WHERE estado = 'proposta' DO UPDATE
 SET outros_autores = CASE WHEN p.autor_id = excluded.autor_id OR excluded.autor_id = ANY (p.outros_autores) THEN p.outros_autores
-        ELSE array_append(p.outros_autores, excluded.autor_id) END, atualizado_em = now()
+        ELSE array_append(p.outros_autores, excluded.autor_id) END,
+    outras_mensagens = CASE WHEN excluded.mensagem_id IS NULL OR p.mensagem_id = excluded.mensagem_id OR excluded.mensagem_id = ANY (p.outras_mensagens)
+        THEN p.outras_mensagens ELSE array_append(p.outras_mensagens, excluded.mensagem_id) END, atualizado_em = now()
 RETURNING id, (xmax = 0)::boolean AS nova;
 
 -- name: RetirarSugestao :exec
 -- Reavaliar a mesma resposta do Caco troca a sugestão anterior da pessoa; a que outra pessoa também fez fica, e a que veio
--- igual de novo (@manter é a chave dela) também, para a direção não receber o mesmo recado.
-DELETE FROM conhecimentos_propostos
-WHERE tenant_id = @tenant_id AND autor_id = @autor_id AND mensagem_id = @mensagem_id AND estado = 'proposta' AND outros_autores = '{}'
-  AND resposta_chave <> @manter;
+-- igual de novo (@manter é a chave dela) também, para a direção não receber o mesmo recado. A que fica solta esta mensagem.
+WITH solta AS (
+    UPDATE conhecimentos_propostos o SET outras_mensagens = array_remove(o.outras_mensagens, @mensagem_id::uuid)
+    WHERE o.tenant_id = @tenant_id AND @mensagem_id::uuid = ANY (o.outras_mensagens) AND o.resposta_chave <> @manter
+)
+DELETE FROM conhecimentos_propostos p
+WHERE p.tenant_id = @tenant_id AND p.autor_id = @autor_id AND p.mensagem_id = @mensagem_id AND p.estado = 'proposta' AND p.outros_autores = '{}'
+  AND p.resposta_chave <> @manter;
 
 -- name: EnsinouPelaMensagem :one
 -- Antes da trava das correções: a avaliação comum, sem nada no ar para retirar, não mexe na FAQ.
@@ -505,9 +512,9 @@ WHERE p.tenant_id = @tenant_id AND p.id IN (
 
 -- name: MensagensSemEnsinamento :many
 -- As respostas do Caco cuja correção, com as palavras de quem corrigiu, não vale nem espera decisão; a reavaliada tem mais de uma.
-SELECT mensagem_id FROM conhecimentos_propostos
-WHERE tenant_id = @tenant_id AND mensagem_id IS NOT NULL
-GROUP BY mensagem_id HAVING NOT bool_or(estado = 'proposta' OR (estado = 'aprovada' AND resposta = resposta_sugerida));
+SELECT m.id::uuid AS mensagem_id FROM conhecimentos_propostos p CROSS JOIN LATERAL unnest(array_append(p.outras_mensagens, p.mensagem_id)) AS m (id)
+WHERE p.tenant_id = @tenant_id AND m.id IS NOT NULL
+GROUP BY m.id HAVING NOT bool_or(p.estado = 'proposta' OR (p.estado = 'aprovada' AND p.resposta = p.resposta_sugerida));
 
 -- name: ListarPropostas :many
 -- A fila é o que espera decisão (proposta e vencida); o histórico, o resto.

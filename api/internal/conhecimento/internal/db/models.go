@@ -28,6 +28,7 @@ type ConhecimentosProposto struct {
 	SubstituidoPor   pgtype.UUID
 	CriadoEm         pgtype.Timestamptz
 	AtualizadoEm     pgtype.Timestamptz
+	OutrasMensagens  []pgtype.UUID
 }
 
 type FontesConhecimento struct {
