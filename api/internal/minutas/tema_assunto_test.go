@@ -12,7 +12,8 @@ func TestLimparTema_AssuntoAoLadoDoNomeCitado(t *testing.T) {
 		"Aviso Prévio", "Décimo Terceiro", "Medida Protetiva", "Habeas Corpus", "Busca e Apreensão", "Alienação Fiduciária", "Mandado de Segurança",
 		"Embargos de Declaração", "Retificação de Registro", "Vale-Transporte", "Tutela de Urgência", "Escritura de Imóvel", "Cadastro Único",
 		"Execução Fiscal", "Dano Estético", "Salário-Família", "Abono Salarial", "Aposentadoria por Tempo de Contribuição", "Auxílio-Acidente",
-		"União Estável", "Usucapião Extrajudicial", "Revisional de Juros", "Superendividamento", "Reforma Tributária", "Nome Social"}
+		"União Estável", "Usucapião Extrajudicial", "Revisional de Juros", "Superendividamento", "Reforma Tributária", "Nome Social",
+		"Morte Presumida", "Bem de Família", "Cota-Parte", "Pensão por Morte", "Banco de Horas", "Horas Extras", "Boa-Fé", "Direito Autoral", "Renovatória", "Vazamento de Dados"}
 	conversas := map[string]string{
 		"tarefa":         "cria a tarefa Caio Mandacaru %\nPreparei o cartão da tarefa Caio Mandacaru %.",
 		"primeiro nome":  "cria a tarefa Renata %",
