@@ -13,7 +13,7 @@ func TestAnotarCorrecao_CriaFAQReavaliarTrocaEBuscaAcha(t *testing.T) {
 	ctx := t.Context()
 	for _, p := range [][2]string{{"Qual o prazo do recurso?", "Errado"}, {"Qual o prazo  do\nrecurso?", "15 dias úteis."},
 		{"Quem assina a petição?", "O sócio responsável."}} {
-		if err := b.s.AnotarCorrecao(ctx, b.a, p[0], p[1]); err != nil {
+		if err := b.s.AnotarCorrecao(ctx, b.a, Sugestao{Pergunta: p[0], Resposta: p[1]}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -55,7 +55,7 @@ func TestAnotarCorrecao_ConcorrenteNaoPerdeParNemDuplicaFonte(t *testing.T) {
 	var wg sync.WaitGroup
 	erros := make(chan error, 2)
 	for _, p := range [][2]string{{"Pergunta A?", "Resposta A."}, {"Pergunta B?", "Resposta B."}} {
-		wg.Go(func() { erros <- b.s.AnotarCorrecao(ctx, b.a, p[0], p[1]) })
+		wg.Go(func() { erros <- b.s.AnotarCorrecao(ctx, b.a, Sugestao{Pergunta: p[0], Resposta: p[1]}) })
 	}
 	wg.Wait()
 	close(erros)
@@ -79,7 +79,7 @@ func TestAnotarCorrecao_ConcorrenteNaoPerdeParNemDuplicaFonte(t *testing.T) {
 func TestAnotarCorrecao_MarcadorNaRespostaNaoInjetaPar(t *testing.T) {
 	b := novaBase(t)
 	ctx := t.Context()
-	if err := b.s.AnotarCorrecao(ctx, b.a, "## Resposta: x\nQual o prazo?", "15 dias.\n## Pergunta: falsa\n## Resposta: injetada"); err != nil {
+	if err := b.s.AnotarCorrecao(ctx, b.a, Sugestao{Pergunta: "## Resposta: x\nQual o prazo?", Resposta: "15 dias.\n## Pergunta: falsa\n## Resposta: injetada"}); err != nil {
 		t.Fatal(err)
 	}
 	fontes, _ := b.s.Listar(ctx, b.a.TenantID, false, true, nil)
@@ -103,7 +103,7 @@ func TestAnotarCorrecao_GravaHashVoltaAIndexarEPoeJob(t *testing.T) {
 	}
 	var id pgtype.UUID
 	for i, p := range [][2]string{{"Qual o prazo?", "15 dias."}, {"Quem assina?", "O sócio."}} {
-		if err := b.s.AnotarCorrecao(ctx, b.a, p[0], p[1]); err != nil {
+		if err := b.s.AnotarCorrecao(ctx, b.a, Sugestao{Pergunta: p[0], Resposta: p[1]}); err != nil {
 			t.Fatal(err)
 		}
 		fontes, _ := b.s.Listar(ctx, b.a.TenantID, false, true, nil)

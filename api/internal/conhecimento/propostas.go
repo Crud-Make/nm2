@@ -27,10 +27,12 @@ const (
 // parecidosMaximo é quanto da base a direção vê ao lado da proposta.
 const parecidosMaximo = 5
 
-// Sugestao é o que alguém ensina ao Caco; Mensagem é a resposta dele que foi corrigida, inválida quando não há.
+// Sugestao é o que alguém ensina ao Caco; Mensagem é a resposta dele que foi corrigida, inválida quando não há. Substitui é a
+// pergunta já ensinada que a direção viu no cartão que sai; Disse é a resposta corrigida, só para achar de que ensinamento ela
+// saiu: não é gravada.
 type Sugestao struct {
-	Pergunta, RespostaDada, Resposta string
-	Mensagem                         pgtype.UUID
+	Pergunta, RespostaDada, Resposta, Substitui, Disse string
+	Mensagem                                           pgtype.UUID
 }
 
 // Proposta é o schema PropostaConhecimento do contrato.
@@ -96,7 +98,9 @@ func proporNa(ctx context.Context, s *Servico, tx pgx.Tx, quem sessao.Identidade
 	}
 	slog.InfoContext(ctx, "conhecimento.proposto", "tenant_id", quem.TenantID.String(), "nova", p.Nova)
 	if p.Nova {
-		contar = func() { contarADirecao(ctx, s, quem, p.ID, pergunta) }
+		contar = func() {
+			contarADirecao(ctx, s, quem, p.ID, fmt.Sprintf("Sugeriram uma resposta nova para %q. Aprove, ajuste ou recuse em Conhecimento.", cortarRunas(pergunta, 200)))
+		}
 	}
 	return true, contar, nil
 }
@@ -196,6 +200,48 @@ func (s *Servico) Parecidos(ctx context.Context, tenant, id pgtype.UUID) ([]Pare
 		itens = append(itens, q)
 	}
 	return itens, nil
+}
+
+// ErrNaoEnsinado é a troca pedida do que o Caco não aprendeu ou já não vale.
+var ErrNaoEnsinado = errors.New("conhecimento: a pergunta a substituir não é um ensinamento que vale")
+
+// Ensinados lê na FAQ, que é o que está no ar, o que a pergunta nova encontra (spec 116, item 28): saem o de mesma pergunta e o de
+// substitui; sem substitui que valha, parecidos são os outros do mesmo assunto.
+func (s *Servico) Ensinados(ctx context.Context, tenant pgtype.UUID, pergunta, substitui string) (saem, parecidos []Parecido, err error) {
+	faq, err := db.New(s.pool).FonteDasCorrecoes(ctx, db.FonteDasCorrecoesParams{TenantID: tenant, Nome: FonteCorrecoes})
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil, fmt.Errorf("ler correções: %w", err)
+	}
+	pares, _ := paresPorChave(faq.Texto)
+	var invalida error
+	if _, vale := pares[chaveDoTexto(substitui)]; substitui != "" && !vale {
+		invalida = ErrNaoEnsinado
+	}
+	tirar := func(pergunta string, para []Parecido) []Parecido {
+		chave := chaveDoTexto(pergunta)
+		p, vale := pares[chave]
+		if !vale {
+			return para
+		}
+		delete(pares, chave)
+		return append(para, Parecido{Fonte: FonteCorrecoes, Pergunta: p.pergunta, Conteudo: p.resposta})
+	}
+	saem = tirar(substitui, tirar(pergunta, nil))
+	if len(pares) == 0 || substitui != "" && invalida == nil {
+		return saem, nil, invalida
+	}
+	// Só na FAQ: nos primeiros da base inteira, o resto do material deixaria a regra antiga de fora.
+	b := busca{tenant: tenant, direcao: true, areas: AreasDe(ctx), pergunta: cortarRunas(pergunta, perguntaMaxima),
+		fontes: []pgtype.UUID{faq.ID}, limite: parecidosMaximo, fonteDe: map[string]pgtype.UUID{}}
+	r, err := s.buscarHibrido(ctx, &b)
+	if err != nil {
+		return saem, nil, errors.Join(invalida, fmt.Errorf("ensinamentos parecidos: %w", err))
+	}
+	for _, t := range r.Itens {
+		achada, _, _ := strings.Cut(strings.TrimPrefix(t.Conteudo, "Pergunta: "), "\nResposta: ")
+		parecidos = tirar(achada, parecidos)
+	}
+	return saem, parecidos, invalida
 }
 
 func cortarRunas(s string, n int) string {

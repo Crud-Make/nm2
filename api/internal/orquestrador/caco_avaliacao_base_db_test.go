@@ -127,7 +127,7 @@ func TestAvaliacao_ReavaliarTiraDoArACorrecaoDaDirecao(t *testing.T) {
 			s := novaAvaliacaoNaBase(t)
 			s.cliente(t, s.e.tenant, "Otávio Prado")
 			s.cliente(t, s.e.tenant, "Otávio Prado")
-			if err := s.base.AnotarCorrecao(t.Context(), s.direcao, "Quem assina?", "O sócio."); err != nil {
+			if err := s.base.AnotarCorrecao(t.Context(), s.direcao, conhecimento.Sugestao{Pergunta: "Quem assina?", Resposta: "O sócio."}); err != nil {
 				t.Fatal(err)
 			}
 			msg := s.respostaDoCaco(t, s.e, []string{})
@@ -153,7 +153,7 @@ func TestAvaliacao_ReavaliarTiraDoArACorrecaoDaDirecao(t *testing.T) {
 // O 👍 comum não espera a trava das correções, não regrava a FAQ e não põe job.
 func TestAvaliacao_PositivaSemNadaAnotadoNaoMexeNaBase(t *testing.T) {
 	s := novaAvaliacaoNaBase(t)
-	if err := s.base.AnotarCorrecao(t.Context(), s.direcao, "Quem assina?", "O sócio."); err != nil {
+	if err := s.base.AnotarCorrecao(t.Context(), s.direcao, conhecimento.Sugestao{Pergunta: "Quem assina?", Resposta: "O sócio."}); err != nil {
 		t.Fatal(err)
 	}
 	s.indexar(t)

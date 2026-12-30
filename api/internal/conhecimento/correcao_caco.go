@@ -21,11 +21,11 @@ import (
 const FonteCorrecoes = "Correções do Caco"
 
 // AnotarCorrecao grava a resposta certa da direção, que vale na hora: fica com autor, data e histórico, e troca o que já
-// foi ensinado para a mesma pergunta.
-func (s *Servico) AnotarCorrecao(ctx context.Context, quem sessao.Identidade, pergunta, resposta string) error {
+// foi ensinado para a mesma pergunta e o de g.Substitui.
+func (s *Servico) AnotarCorrecao(ctx context.Context, quem sessao.Identidade, g Sugestao) error {
 	var contar func()
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) (err error) {
-		_, contar, err = s.EnsinarNa(ctx, tx, quem, Sugestao{Pergunta: pergunta, Resposta: resposta})
+		_, contar, err = s.EnsinarNa(ctx, tx, quem, g)
 		return err
 	})
 	if err == nil && contar != nil {
@@ -36,16 +36,18 @@ func (s *Servico) AnotarCorrecao(ctx context.Context, quem sessao.Identidade, pe
 
 // EnsinarNa leva à base, na transação de quem chama, a resposta certa que a pessoa deu: a da direção vale na hora, a dos
 // outros espera a decisão dela. Sem resposta certa, só retira o que a pessoa tinha ensinado pela mesma mensagem. foi diz se
-// entrou na base ou na fila. contar dá o recado, a quem já tinha sugerido o mesmo ou à direção que decide a proposta nova, e
-// só pode rodar depois do commit; nil = ninguém a avisar.
+// entrou na base ou na fila. contar dá o recado, a quem já tinha sugerido o mesmo ou à direção que decide a proposta nova ou o que
+// fazer da regra parecida que o 👎 deixou valendo, e só pode rodar depois do commit; nil = ninguém a avisar.
 func (s *Servico) EnsinarNa(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, g Sugestao) (foi bool, contar func(), err error) {
 	if !quem.Papel.Alcanca(sessao.Admin) {
 		return proporNa(ctx, s, tx, quem, g)
 	}
 	g.Pergunta, g.Resposta = limparPar(g.Pergunta, g.Resposta)
 	var anotada db.ConhecimentosProposto
+	semTroca := false
 	mudar := func(tx pgx.Tx) (tiradas []string, err error) {
 		anotada, tiradas, err = anotarNa(ctx, tx, quem, g)
+		semTroca = len(tiradas) == 0
 		return tiradas, err
 	}
 	if g.Pergunta == "" || g.Resposta == "" { // recado do Caco corrigido sem pergunta antes também não forma par
@@ -67,7 +69,12 @@ func (s *Servico) EnsinarNa(ctx context.Context, tx pgx.Tx, quem sessao.Identida
 	if err = mudarCorrecoesNa(ctx, tx, s.enfileirar, quem.TenantID, quem.UsuarioID, mudar); err != nil {
 		return false, nil, err
 	}
-	return anotada.ID.Valid, func() { s.contarAQuemSugeriu(ctx, quem, anotada, fraseDeAprovada(g.Pergunta)) }, retirarSugestao(ctx, tx, quem, g.Mensagem, "")
+	return anotada.ID.Valid, func() {
+		contarAQuemSugeriu(ctx, s, quem, anotada, fraseDeAprovada(g.Pergunta))
+		if g.Mensagem.Valid && semTroca {
+			contarParecidas(ctx, s, quem, anotada.ID, g.Pergunta)
+		}
+	}, retirarSugestao(ctx, tx, quem, g.Mensagem, "")
 }
 
 // anotarNa grava e já aprova a correção da direção; devolve a linha de antes da aprovação, que diz quem mais tinha sugerido
@@ -81,7 +88,14 @@ func anotarNa(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, g Sugestao
 	if anotada, err = lerProposta(ctx, tx, quem.TenantID, p.ID); err != nil {
 		return anotada, nil, err
 	}
-	tiradas, err = aprovarNa(ctx, tx, quem, p.ID, Decisao{Pergunta: g.Pergunta, Resposta: g.Resposta})
+	if g.Disse != "" {
+		vigentes, err := db.New(tx).EnsinamentosVigentes(ctx, quem.TenantID)
+		if err != nil {
+			return anotada, nil, fmt.Errorf("ler ensinamentos: %w", err)
+		}
+		g.Substitui = saiuDe(g.Disse, vigentes)
+	}
+	tiradas, err = aprovarNa(ctx, tx, quem, p.ID, Decisao{Pergunta: g.Pergunta, Resposta: g.Resposta, Substitui: g.Substitui, seValer: true})
 	return anotada, tiradas, err
 }
 
@@ -215,7 +229,9 @@ func limparPar(pergunta, resposta string) (string, string) {
 }
 
 // chaveDoTexto é igual para textos que só diferem em acento, caixa, espaço e pontuação.
-func chaveDoTexto(t string) string {
+func chaveDoTexto(t string) string { return hashDe([]byte(semPontuacao(t))) }
+
+func semPontuacao(t string) string {
 	limpo := strings.Map(func(r rune) rune {
 		switch {
 		case unicode.IsLetter(r), unicode.IsNumber(r):
@@ -225,5 +241,5 @@ func chaveDoTexto(t string) string {
 		}
 		return ' '
 	}, norm.NFD.String(strings.ToLower(t)))
-	return hashDe([]byte(strings.Join(strings.Fields(limpo), " ")))
+	return strings.Join(strings.Fields(limpo), " ")
 }

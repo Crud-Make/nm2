@@ -101,6 +101,7 @@ func (a *Avaliacao) aprender(ctx context.Context, tx pgx.Tx, quem sessao.Identid
 	if err != nil {
 		return false, nil, err
 	}
+	sugestao.Disse = m.Texto
 	disse := m.Texto
 	if dono == (donoDaAvaliacao{}) { // a do escritório todos leem
 		disse = sugestao.RespostaDada
