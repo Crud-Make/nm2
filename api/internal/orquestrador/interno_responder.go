@@ -212,7 +212,7 @@ func (a *pergunta) juntarMaterial(ctx context.Context, base func(context.Context
 
 // responderLivre é a pergunta fora dos domínios: chat livre com a memória do escritório.
 func (a *pergunta) responderLivre(ctx context.Context) saida {
-	s := a.conversaLivre(a.comParcial(ctx, a.pedido, a.internet.parcial), a.pedido, a.quem, a.conversa, equipe.QuemPergunta(a.conta)+a.material+a.internet.bloco, a.custo, !a.internet.saiu)
+	s := a.conversaLivre(a.comParcial(ctx, a.pedido, a.internet.parcial), a.pedido, a.quem, a.conversa, equipe.QuemPergunta(a.conta)+a.material+a.internet.bloco, a.custo, a.lembrar())
 	return a.internet.aplicar(s.conferida(a.conversa, a.leitura), time.Now())
 }
 
@@ -224,13 +224,13 @@ func (a *pergunta) responderPelaArea(ctx context.Context, acervoPronto func(cont
 		return saida{resultado: resultadoFalhou, texto: textoFalhou, custo: a.custo}
 	}
 	identidade += blocoDoContexto(ctx, a.pool, a.pedido, a.quem, a.conversa) // o que o Caco lembra para a pergunta (spec 078)
-	pe := equipe.Pedido{Quem: a.quem, Conta: a.conta, Mensagens: a.conversa, Agora: time.Now(), Identidade: identidade, ClienteID: a.cliente, Base: a.material + a.internet.bloco}
+	pe := equipe.Pedido{Quem: a.quem, Conta: a.conta, Mensagens: a.conversa, Agora: time.Now(), Identidade: identidade, ClienteID: a.cliente, Base: a.material + a.internet.bloco, Lembrar: a.lembrar()}
 	principal := a.agentes.principalDe(a.escolha.principal, a.registros)
 	resp, err := a.chamarArea(ctx, pe, principal, acervoPronto)
 	s := a.semCartaoDeCaso(ctx, a.pedido, saidaDoDominio(resp, err))
 	s.dominio, s.ferramentas, s.custo = a.dominio, resp.Ferramentas, a.custo+resp.Uso.CustoCentavos
 	if vazio := acervoVazio(s, a.dominio); vazio != "" && len(a.internet.fontes) > 0 { // o acervo não responde sem trecho seu
-		s = a.conversaLivre(a.comParcial(ctx, a.pedido, a.internet.parcial), a.pedido, a.quem, a.conversa, equipe.QuemPergunta(a.conta)+vazio+a.internet.bloco, s.custo, false)
+		s = a.conversaLivre(a.comParcial(ctx, a.pedido, a.internet.parcial), a.pedido, a.quem, a.conversa, equipe.QuemPergunta(a.conta)+vazio+a.internet.bloco, s.custo, nil)
 		s.dominio, s.ferramentas, s.texto = a.dominio, resp.Ferramentas, comAviso(resp.Aviso, s.texto)
 	}
 	s.aviso = resp.Aviso

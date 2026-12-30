@@ -80,33 +80,37 @@ func daPasta(it ItemPendente, advogado, estagiario pgtype.UUID) []paraPessoa {
 func itensDeDocumentos(ds []controladoria.DocumentoFaltando) []paraPessoa {
 	var out []paraPessoa
 	for _, d := range ds {
-		id := d.ClienteID
-		it := ItemPendente{Tipo: itemDocumento, ID: d.ClienteID, Titulo: tituloDocumentos(d.Rotulos), Detalhe: d.Modelos,
-			Faltando:  d.Rotulos[:min(len(d.Rotulos), maxFaltando)],
-			ClienteID: &id, ClienteNome: d.ClienteNome, Destino: "/controladoria/" + d.ClienteID.String() + "?aba=barema",
-			criado: d.Desde}
-		out = append(out, daPasta(it, d.AdvogadoID, d.EstagiarioID)...)
+		out = append(out, daPasta(itemDosDocumentos(d), d.AdvogadoID, d.EstagiarioID)...)
 	}
 	return out
+}
+
+func itemDosDocumentos(d controladoria.DocumentoFaltando) ItemPendente {
+	return ItemPendente{Tipo: itemDocumento, ID: d.ClienteID, Titulo: tituloDocumentos(d.Rotulos), Detalhe: d.Modelos,
+		Faltando:  d.Rotulos[:min(len(d.Rotulos), maxFaltando)],
+		ClienteID: &d.ClienteID, ClienteNome: d.ClienteNome, Destino: "/controladoria/" + d.ClienteID.String() + "?aba=barema",
+		criado: d.Desde}
 }
 
 func itensDePendencias(ps []controladoria.PendenciaDaPasta) []paraPessoa {
 	var out []paraPessoa
 	for _, p := range ps {
-		id := p.ClienteID
-		detalhe := tipoLegivel[p.Tipo]
-		if detalhe == "" {
-			detalhe = p.Tipo
-		}
-		titulo := strings.TrimSpace(p.Descricao)
-		if titulo == "" {
-			titulo = detalhe
-		}
-		it := ItemPendente{Tipo: itemPendencia, ID: p.ID, Titulo: titulo, Detalhe: detalhe, ClienteID: &id,
-			ClienteNome: p.ClienteNome, Destino: "/controladoria/" + p.ClienteID.String() + "?aba=pendencias", criado: p.CriadoEm}
-		out = append(out, daPasta(it, p.AdvogadoID, p.EstagiarioID)...)
+		out = append(out, daPasta(itemDaPendencia(p), p.AdvogadoID, p.EstagiarioID)...)
 	}
 	return out
+}
+
+func itemDaPendencia(p controladoria.PendenciaDaPasta) ItemPendente {
+	detalhe := tipoLegivel[p.Tipo]
+	if detalhe == "" {
+		detalhe = p.Tipo
+	}
+	titulo := strings.TrimSpace(p.Descricao)
+	if titulo == "" {
+		titulo = detalhe
+	}
+	return ItemPendente{Tipo: itemPendencia, ID: p.ID, Titulo: titulo, Detalhe: detalhe, ClienteID: &p.ClienteID,
+		ClienteNome: p.ClienteNome, Destino: "/controladoria/" + p.ClienteID.String() + "?aba=pendencias", criado: p.CriadoEm}
 }
 
 // itensDeTarefas endereça a tarefa a cada responsável.

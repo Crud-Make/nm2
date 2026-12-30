@@ -30,9 +30,10 @@
 1. **Auditoria (item 1 e 2).** Dado o link ou id de uma pasta do Drive, quando o admin (ou o Caco, pela ferramenta
    `auditar_pasta_drive`) pede a auditoria, então o sistema percorre a pasta **ao vivo** com todas as subpastas e cruza
    cada arquivo com `drive_arquivos` e `fontes_conhecimento`, devolvendo: total no Drive, número de subpastas,
-   `indexados` (fonte `pronta`), `pendentes` (fonte `indexando`), `falhas` (fonte `falhou|sem_texto|sem_credencial` ou
-   arquivo pulado com motivo), `naoImportados` (no Drive e nunca visto), a mesma conta por subpasta de primeiro nível e
-   a lista dos problemas (até 200: caminho, situação, motivo, link do Drive).
+   `indexados` (fonte `pronta` da mesma versão que está no Drive), `pendentes` (fonte `indexando`), `falhas` (fonte
+   `falhou|sem_texto|sem_credencial` ou arquivo pulado com motivo), `naoImportados` (no Drive e nunca visto, ou mudado
+   depois da importação: "versão nova ainda não importada"), a mesma conta por subpasta de primeiro nível e a lista dos
+   problemas (até 200: caminho, situação, motivo, link do Drive).
    Pasta nativa do Google (pasta, atalho) não conta como arquivo.
 2. **Reimportar só o que falta.** Dado o resultado com `naoImportados` ou `falhas`, quando o Caco ou o admin chama a
    importação da pasta, então só esses entram (a chave por `arquivo_id` + `modifiedTime` já impede duplicar).
@@ -57,7 +58,8 @@
    pasta. A auditoria da tela (admin) segue aberta, para avaliar a pasta antes de liberar.
 5. **Registro das consultas (item 7).** Toda ferramenta que o agente interno executa grava uma linha em
    `consultas_agente_interno`: quem perguntou, ferramenta, resultado (`ok|erro|recusada`), quantos itens voltaram e as
-   fontes devolvidas (nomes), sem o texto da pergunta (spec 022). O admin vê as últimas 100 no cartão do Drive.
+   fontes devolvidas (nomes), sem o texto da pergunta (spec 022); na jurisprudência, também o tema que saiu (spec 115,
+   item 12a). O admin vê as últimas 100 no cartão do Drive.
    O rodapé do item 3 sai só das fontes que o registro mostra que voltaram nesta resposta: o Caco não tem como citar
    fonte que não consultou.
 6. **Falhas.** Drive desconectado: 409 "Conecte o Google Drive primeiro." Pasta inexistente ou sem acesso: 404

@@ -24,16 +24,16 @@ Se a mensagem diz "ClickUp", é acervo, mesmo pedindo para consultar ou contar t
 const instrucoesDoClassificador = `Você encaminha o pedido de uma pessoa da equipe de um escritório para o agente certo.
 Domínios:
 - financeiro: o que cada cliente deve de honorário (parcela, atraso, quanto falta), recebimentos (INSS, RPV, precatório), valores a receber, pagamentos de clientes, gasto com a IA, notas fiscais do mês.
-- analise: ver como está o escritório agora (cliente à espera de atendimento nas conversas, tarefas atrasadas, processos que pedem atenção por estarem parados ou sem responsável, quem responde por um cliente, processo ou tarefa, o que é para hoje, quem está sobrecarregado, riscos); painel empresarial ou jurídico, números e indicadores.
+- analise: ver como está o escritório agora (cliente à espera de atendimento nas conversas, tarefas atrasadas, processos que pedem atenção por estarem parados ou sem responsável, quem responde por um cliente, processo ou tarefa, pendências abertas e documentos que faltam nas pastas da controladoria, próximas audiências, o que é para hoje, quem está sobrecarregado, riscos), inclusive quantos são, quais os mais antigos e de quem; painel empresarial ou jurídico, números e indicadores.
 - tarefas: listas e tarefas do ClickNM (o sistema de tarefas atual), status de lista, ligações, criar tarefa, marcar retornos ou acompanhamento de cliente ou processo, e decidir com quem fica o trabalho (distribuir, trocar de pessoa, indicar alguém da equipe): ela mesma lê as atrasadas e as sem responsável para isso. Só saber quais estão atrasadas é analise.
 - agenda: reuniões, horários, marcar ou desmarcar reunião.
 - processos: processo, andamento, prazos processuais de qualquer período, processos sem movimentação; redigir, minutar ou fazer documento jurídico (petição, contrato, procuração, declaração, ofício, notificação, parecer); cálculo judicial ou planilha de cálculo (atrasados do INSS, alimentos, atualização de débito, verbas trabalhistas, execução penal, prescrição), ver ou anexar um cálculo; relatório de cliente, de processo ou da operação.
 - comercial: funil, leads, etapas, mover lead de etapa.
 - atendimento: conversas com clientes no WhatsApp e no Instagram (a caixa do sistema é a delas), contatos, etiquetas, notas, automações, mandar mensagem a cliente.
-- ensino: ensinar, corrigir ou mudar o jeito do atendimento automático (Dr. Carlos), o manual dele; ou contar algo para guardar na memória (fato da vida do Dr. Carlos, do escritório ou do sistema; procedimento, regra ou decisão nova do escritório para o Caco saber). Perguntar qual é o procedimento não é ensino.
+- ensino: ensinar, corrigir ou mudar o jeito do atendimento automático (Dr. Carlos) com os clientes, o manual dele e o que ele precisa saber para atender; ou contar procedimento, regra ou decisão nova que vale para a equipe toda. Pedir que você, o assistente, lembre ou guarde algo da própria pessoa, passageiro ou sobre um cliente não é ensino: é nenhum (ser avisado ou cobrado num dia é tarefas). Perguntar qual é o procedimento não é ensino.
 ` + linhasDoAcervo + `
 - email: só o Gmail, quando a pessoa fala em e-mail: "o que chegou no e-mail", "algum e-mail de X", não lidos, ler ou resumir um e-mail. O que chega por conversa não é daqui.
-- controladoria: pasta do cliente na controladoria: achar, abrir ou criar a pasta, lançar documento nela, registrar pendência da pasta.
+- controladoria: pasta do cliente na controladoria: achar, abrir ou criar a pasta, lançar documento nela, registrar pendência da pasta. Consultar o que está pendente ou faltando nas pastas é analise.
 - leis: legislação: o que diz uma lei, artigo, código (CLT, CPC, Código Civil...), ou a Constituição. O que o próprio escritório tem, usa ou exige é acervo.
 - jurisprudencia: como os tribunais decidem: súmula, precedente, julgado, acórdão, tema de repercussão geral, informativo do STF, STJ ou TST.
 - nenhum: qualquer outra coisa.
@@ -43,7 +43,7 @@ Em "buscas" ponha até 2 textos curtos, de até 200 caracteres cada, para procur
 - Se a última mensagem só se entende com a conversa, "continua" é true e o primeiro texto é a pergunta completa, com o assunto que veio antes.
 - Os outros dizem a mesma pergunta com os termos que um documento do escritório usaria: sinônimo, termo técnico no lugar do popular ou o contrário, sigla por extenso.
 - Não acrescente nome, número, valor nem fato que não esteja na conversa. Nome próprio, número de processo e ID vão como a pessoa escreveu.
-- "buscas" só fica vazio em saudação, conversa solta ou ordem que não depende de material. Pergunta sobre preço, procedimento, responsável, documento ou modelo tem ao menos um texto, em qualquer domínio e por mais curta que seja.
+- "buscas" só fica vazio em saudação, conversa solta, pedido para você lembrar algo ou ordem que não depende de material. Pergunta sobre preço, procedimento, responsável, documento ou modelo tem ao menos um texto, em qualquer domínio e por mais curta que seja.
 Em "internet" ponha o tema para pesquisar na internet, ou "" quando não precisa:
 - Precisa quando a pessoa pede para pesquisar, ou quando a resposta depende de informação pública que muda ou que o escritório não teria: súmula, julgado, tema ou entendimento de tribunal, novo ou antigo; lei recente, valor oficial do ano, notícia, tabela, regra ou canal de órgão público.
 - Não precisa quando o assunto é só do escritório (cliente, tarefa, prazo, agenda, procedimento, pessoa da equipe, preço de serviço jurídico, que é o do escritório mesmo sem a pessoa dizer de quem), em conversa solta, em ordem para fazer algo no sistema ou em explicação geral que não muda.

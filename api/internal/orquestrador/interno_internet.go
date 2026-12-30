@@ -27,13 +27,16 @@ const (
 	ferramentaDaInternet = "pesquisar_internet"
 )
 
-// Resultados da pesquisa (CHECK da 0252).
+// Resultados da pesquisa e, na recusada, o motivo que não vem do minutas.LimparTema (CHECKs da 0256).
 const (
 	internetOK        = "ok"
 	internetSemFonte  = "sem_fonte"
 	internetFalhou    = "falhou"
 	internetDemorou   = "demorou"
 	internetDesligada = "desligada"
+	internetRecusada  = "recusada"
+	motivoLimite      = "limite"
+	motivoFalha       = "falha"
 )
 
 // instrucoesDaPesquisa é tudo o que vai com o tema: nada do escritório, da conversa ou de quem pergunta (spec 107, item 3).
@@ -104,27 +107,39 @@ func (n navegador) pesquisarInternet(ctx context.Context, p db.PedidosAgenteInte
 
 // pesquisar limpa o tema, reserva a vez e pesquisa; tema recusado, limite ou falha voltam com o porquê.
 func (n navegador) pesquisar(ctx context.Context, p db.PedidosAgenteInterno, dominio string, e escolha, conversa []ia.Mensagem) pesquisa {
-	nao := func(motivo, aviso string, err error) pesquisa {
-		slog.InfoContext(ctx, "agente_interno.internet", "tenant_id", p.TenantID.String(), "pedido_id", p.ID.String(),
-			"resultado", motivo, "erro", err)
-		return pesquisa{pediu: true, aviso: aviso, bloco: blocoSemInternet}
-	}
-	tema, ok, err := n.nomes.TemaLimpo(ctx, p.TenantID, e.tema, textoDe(conversa))
+	nomes, err := n.nomes(ctx, p.TenantID, minutas.PalavrasDoTema(e.tema))
 	if err != nil {
-		return nao("sem_nomes", avisoInternetFalhou, err)
+		return n.recusar(ctx, p, motivoFalha, fmt.Errorf("nomes do escritório: %w", err))
 	}
-	if !ok {
-		return nao("tema_recusado", avisoTemaRecusado, nil)
+	tema, motivo := minutas.LimparTema(e.tema, textoDe(conversa), nomes)
+	if motivo != "" {
+		return n.recusar(ctx, p, motivo, nil)
 	}
-	reservou, err := n.reservarPesquisa(ctx, p)
+	reservou, err := n.reservarPesquisa(ctx, p, tema)
 	if err != nil {
-		return nao("sem_reserva", avisoInternetFalhou, err)
+		return n.recusar(ctx, p, motivoFalha, fmt.Errorf("reservar a pesquisa: %w", err))
 	}
 	if !reservou {
-		return nao("limite", avisoLimiteInternet, nil)
+		return n.recusar(ctx, p, motivoLimite, nil)
 	}
 	n.mostrar(p, textoPesquisando)
 	return n.chamarInternet(ctx, p, tema, e.juridico || dominio == dominioLeis || dominio == dominioJurisp || leis.CitaLei.MatchString(tema))
+}
+
+// recusar registra e diz por que nada saiu; o texto recusado não vai ao log nem ao banco (spec 115, item 10).
+func (n navegador) recusar(ctx context.Context, p db.PedidosAgenteInterno, motivo string, causa error) pesquisa {
+	gravar, cancelar := context.WithTimeout(context.WithoutCancel(ctx), prazoDoRegistro)
+	defer cancelar()
+	linhas, err := db.New(n.pool).RecusarPesquisaWebCaco(gravar, db.RecusarPesquisaWebCacoParams{TenantID: p.TenantID, PedidoID: p.ID,
+		UsuarioID: p.UsuarioID, Motivo: motivo})
+	if err != nil {
+		logFalha(ctx, p, "gravar recusa da internet", err)
+	} else if linhas == 0 && motivo == motivoLimite { // não é o limite do dia: o job repetiu a pergunta que já tinha saído
+		motivo = motivoFalha
+	}
+	slog.InfoContext(ctx, "agente_interno.internet", "tenant_id", p.TenantID.String(), "pedido_id", p.ID.String(),
+		"resultado", internetRecusada, "motivo", motivo, "erro", causa)
+	return pesquisa{pediu: true, aviso: avisoDaRecusa[motivo], bloco: blocoSemInternet}
 }
 
 func textosDe(conversa []ia.Mensagem) []string {
@@ -173,9 +188,9 @@ func resultadoDaInternet(ctx context.Context, r ia.Resposta, fontes []ia.Citacao
 	return internetOK
 }
 
-// reservarPesquisa grava a pesquisa antes de ela sair: até pesquisasPorDia no escritório e uma por pergunta, também com
+// reservarPesquisa grava a pesquisa e o tema como vai sair, antes de ele sair: até pesquisasPorDia no escritório e uma por pergunta, também com
 // duas ao mesmo tempo ou com o job repetido.
-func (n navegador) reservarPesquisa(ctx context.Context, p db.PedidosAgenteInterno) (bool, error) {
+func (n navegador) reservarPesquisa(ctx context.Context, p db.PedidosAgenteInterno, tema string) (bool, error) {
 	var linhas int64
 	err := pgx.BeginFunc(ctx, n.pool, func(tx pgx.Tx) error {
 		q := db.New(tx)
@@ -184,13 +199,13 @@ func (n navegador) reservarPesquisa(ctx context.Context, p db.PedidosAgenteInter
 		}
 		var err error
 		linhas, err = q.ReservarPesquisaWebCaco(ctx, db.ReservarPesquisaWebCacoParams{TenantID: p.TenantID, PedidoID: p.ID,
-			UsuarioID: p.UsuarioID, Maximo: pesquisasPorDia})
+			UsuarioID: p.UsuarioID, Tema: tema, Maximo: pesquisasPorDia})
 		return err
 	})
 	return linhas == 1, err
 }
 
-// concluirPesquisa grava o que se usou, também depois do prazo; nunca o tema.
+// concluirPesquisa grava o que se usou, também depois do prazo.
 func (n navegador) concluirPesquisa(ctx context.Context, p db.PedidosAgenteInterno, resultado string, uso ia.Uso, fontes []ia.Citacao, durou time.Duration) {
 	ctx, cancelar := context.WithTimeout(context.WithoutCancel(ctx), prazoDoRegistro)
 	defer cancelar()

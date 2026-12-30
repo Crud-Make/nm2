@@ -26,7 +26,8 @@ type casoDeInternet struct {
 }
 
 func (c casoDeInternet) erro(e escolha) string {
-	tema, ok := minutas.TemaPublico(e.tema, strings.Join(c.Conversa, "\n"), []string{"Marta Quixabeira Teles", "Osvaldo Pires"})
+	tema, recusa := minutas.LimparTema(e.tema, strings.Join(c.Conversa, "\n"), []string{"Marta Quixabeira Teles", "Osvaldo Pires"})
+	ok := recusa == ""
 	tema = strings.ToLower(tema)
 	switch {
 	case ok != c.Pesquisa:

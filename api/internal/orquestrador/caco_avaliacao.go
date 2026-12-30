@@ -101,6 +101,12 @@ func (a *Avaliacao) aprender(ctx context.Context, tx pgx.Tx, quem sessao.Identid
 	disse := m.Texto
 	if dono == (donoDaAvaliacao{}) { // a do escritório todos leem
 		disse = sugestao.RespostaDada
+	} else if dono.cliente.Valid && quem.Papel.Alcanca(sessao.Admin) { // a do cliente, o atendente dele também (spec 115, item 17)
+		if leu, err := leuSoDaDirecao(ctx, tx, quem, m.ConversaID, mensagem); err != nil {
+			return false, nil, err
+		} else if leu {
+			disse = ""
+		}
 	}
 	tipo, texto := aprendizado(nota, motivo, certa, m.Pergunta, disse, m.UsouFerramenta)
 	if err := lembrarAvaliacao(ctx, db.New(tx), quem.TenantID, mensagem, dono, tipo, texto); err != nil || a.ensinar == nil {
@@ -167,19 +173,22 @@ func lembrarAvaliacao(ctx context.Context, q *db.Queries, tenant, mensagem pgtyp
 func aprendizado(nota int16, motivo, certa, pergunta, resposta string, usouFerramenta bool) (tipo, texto string) {
 	switch {
 	case nota < 0 && certa != "":
-		disse := ""
-		if resposta != "" {
-			disse = fmt.Sprintf(" (eu disse: %q)", cortar(resposta, 60))
-		}
 		return "correcao", cortar(fmt.Sprintf("Errei ao responder %q%s. %sResposta certa: %s",
-			cortar(pergunta, 80), disse, motivoDito(motivo), certa), textoMaxMemoria-1)
+			cortar(pergunta, 80), euDisse(resposta, 60), motivoDito(motivo), certa), textoMaxMemoria-1)
 	case nota < 0 && motivo != "":
-		return "correcao", cortar(fmt.Sprintf("Errei ao responder %q (eu disse: %q). O que errou: %s. Não repetir.",
-			cortar(pergunta, 80), cortar(resposta, 80), motivo), textoMaxMemoria-1)
+		return "correcao", cortar(fmt.Sprintf("Errei ao responder %q%s. O que errou: %s. Não repetir.",
+			cortar(pergunta, 80), euDisse(resposta, 80), motivo), textoMaxMemoria-1)
 	case nota > 0 && usouFerramenta:
 		return "acerto", fmt.Sprintf("Acertei ao responder %q consultando o sistema; repetir o caminho.", cortar(pergunta, 300))
 	}
 	return "", ""
+}
+
+func euDisse(resposta string, n int) string {
+	if resposta == "" {
+		return ""
+	}
+	return fmt.Sprintf(" (eu disse: %q)", cortar(resposta, n))
 }
 
 func cortar(s string, n int) string {

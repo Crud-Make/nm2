@@ -28,6 +28,7 @@ type ConsultaAgenteInterno struct {
 	Itens      int32     `json:"itens"`
 	Fontes     []string  `json:"fontes"`
 	Motivo     string    `json:"motivo,omitempty"`
+	Enviado    string    `json:"enviado,omitempty"` // o tema que saiu para o tribunal (spec 115, item 12a)
 }
 
 // resultadosConsulta são os valores aceitos no filtro resultado.
@@ -44,7 +45,7 @@ func ListarConsultas(ctx context.Context, pool *pgxpool.Pool, tenant pgtype.UUID
 	cs := make([]ConsultaAgenteInterno, 0, len(rs))
 	for _, r := range rs {
 		cs = append(cs, ConsultaAgenteInterno{CriadaEm: r.CriadaEm.Time, Usuario: r.Usuario, Ferramenta: r.Ferramenta,
-			Resultado: r.Resultado, Itens: r.Itens, Fontes: r.Fontes, Motivo: r.Motivo})
+			Resultado: r.Resultado, Itens: r.Itens, Fontes: r.Fontes, Motivo: r.Motivo, Enviado: r.Enviado})
 	}
 	return cs, nil
 }

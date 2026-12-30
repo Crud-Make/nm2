@@ -14,6 +14,7 @@ const (
 	pendente     = "pendente"
 	falha        = "falha"
 	naoImportado = "nao_importado"
+	versaoNova   = "versão nova ainda não importada"
 )
 
 // registro é o que a base sabe de um arquivo do Drive: a versão tratada, o motivo do pulo e o estado da fonte.
@@ -24,7 +25,8 @@ type registro struct {
 	estado     string
 }
 
-// classificar diz a situação de um arquivo do Drive pela base (spec 089, item 1).
+// classificar diz a situação de um arquivo do Drive pela base (spec 089, item 1). A versão se compara como em precisa: o que
+// sai aqui como versão nova é o que a importação traz.
 func classificar(r *registro, noDrive time.Time) (situacao, motivo string) {
 	switch {
 	case r == nil:
@@ -36,12 +38,15 @@ func classificar(r *registro, noDrive time.Time) (situacao, motivo string) {
 	}
 	switch r.estado {
 	case "pronta":
+		if !r.modificado.Equal(noDrive) {
+			return naoImportado, versaoNova
+		}
 		return indexado, ""
 	case "indexando":
 		return pendente, ""
 	case "arquivada":
 		if !r.modificado.Equal(noDrive) {
-			return naoImportado, "versão nova ainda não importada"
+			return naoImportado, versaoNova
 		}
 		return falha, "fonte arquivada na base"
 	}

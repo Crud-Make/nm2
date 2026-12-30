@@ -78,7 +78,8 @@ function Tabela({ itens }: { itens: ConsultaAgenteInterno[] }) {
             <th className="py-1 pr-4 font-medium">Resultado</th>
             <th className="py-1 pr-4 font-medium">Motivo</th>
             <th className="py-1 pr-4 text-right font-medium">Itens</th>
-            <th className="py-1 font-medium">Fontes</th>
+            <th className="py-1 pr-4 font-medium">Fontes</th>
+            <th className="py-1 font-medium">Enviado ao tribunal</th>
           </tr>
         </thead>
         <tbody>
@@ -94,9 +95,10 @@ function Tabela({ itens }: { itens: ConsultaAgenteInterno[] }) {
               <td className="py-1 pr-4 text-right tabular-nums">
                 {c.itens.toLocaleString("pt-BR")}
               </td>
-              <td className="py-1">
+              <td className="py-1 pr-4">
                 <Fontes fontes={c.fontes} />
               </td>
+              <td className="py-1">{c.enviado ?? "—"}</td>
             </tr>
           ))}
         </tbody>

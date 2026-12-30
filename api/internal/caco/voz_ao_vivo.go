@@ -133,7 +133,7 @@ func (v VozAoVivo) AbrirSessao(ctx context.Context, quem sessao.Identidade) (Ses
 	return Sessao{ClientSecret: k.Valor, ExpiraEm: k.Expira, Modelo: fala.ModeloAoVivo, ConversaID: conversa}, nil
 }
 
-const regraDaOperacao = "Para saber como está o escritório (quem espera atendimento, tarefas atrasadas, processos que pedem atenção, quem responde por algo, o que é para hoje, riscos), " +
+const regraDaOperacao = "Para saber como está o escritório (quem espera atendimento, tarefas atrasadas, processos que pedem atenção, quem responde por algo, o que é para hoje, riscos, pendências das pastas da Controladoria, documentos que faltam, próximas audiências), " +
 	"chame ver_operacao: diga o total de cada parte como veio, sem contar a lista, e de quem é a visão; não leia link em voz alta; o que vier em naoResponderam você diz que não conseguiu ler, nunca que é zero. "
 
 func (v VozAoVivo) regraDeEscrita() string {

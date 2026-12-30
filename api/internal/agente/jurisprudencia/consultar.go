@@ -72,24 +72,58 @@ func soOsTermos(tema string) string {
 	return strings.Join(termos, " ")
 }
 
-func (c *Consulta) chamar(ctx context.Context, tenant pgtype.UUID, ferramenta string, args map[string]any, conversa string) (string, error) {
-	if q, _ := args["query"].(string); strings.TrimSpace(q) == "" {
-		delete(args, "query")
-	} else {
-		tema, ok, err := c.limpar(ctx, tenant, q, conversa)
-		if err != nil {
-			return "", fmt.Errorf("limpar o tema: %w", err)
-		}
-		if !ok {
-			return "", ErrTemaRecusado
-		}
-		args["query"] = soOsTermos(tema)
+// chamar limpa o tema, consulta e deixa no registro do pedido o que saiu, como saiu (spec 115, item 12a); nome é a ferramenta do Caco.
+func (c *Consulta) chamar(ctx context.Context, tenant pgtype.UUID, nome, ferramenta string, args map[string]any, conversa string) (string, error) {
+	if err := c.soOTema(ctx, tenant, args, conversa); err != nil {
+		registrar(ctx, nome, nil, err)
+		return "", err
+	}
+	saiu, err := json.Marshal(map[string]any{"ferramenta": ferramenta, "argumentos": args})
+	if err != nil {
+		return "", fmt.Errorf("registrar o que sai: %w", err)
 	}
 	texto, err := c.cli.Chamar(ctx, ferramenta, args)
 	if err == nil && strings.HasPrefix(texto, "Nenhum") {
-		return "", ErrVoltouVazia
+		texto, err = "", ErrVoltouVazia
 	}
+	registrar(ctx, nome, saiu, err)
 	return texto, err
+}
+
+// soOTema troca, em args, o texto pelo tema limpo; com erro, nada pode sair.
+func (c *Consulta) soOTema(ctx context.Context, tenant pgtype.UUID, args map[string]any, conversa string) error {
+	q, _ := args["query"].(string)
+	if strings.TrimSpace(q) == "" {
+		delete(args, "query")
+		return nil
+	}
+	tema, ok, err := c.limpar(ctx, tenant, q, conversa)
+	if err != nil {
+		return fmt.Errorf("limpar o tema: %w", err)
+	}
+	if !ok {
+		return ErrTemaRecusado
+	}
+	args["query"] = soOsTermos(tema)
+	return nil
+}
+
+// registrar grava a consulta com o que saiu; vazio é nada ter saído. Com erro na chamada, o tema pode já ter chegado ao tribunal, e
+// por isso fica. A que a resposta de outra área encerrou não é erro (spec 115, item 12).
+func registrar(ctx context.Context, nome string, saiu json.RawMessage, err error) {
+	r := equipe.Registro{Ferramenta: nome, Resultado: equipe.ResultadoOk, Parametros: saiu}
+	encerrada := errors.Is(context.Cause(ctx), context.Canceled)
+	switch {
+	case err == nil:
+		r.Itens = 1
+	case errors.Is(err, ErrTemaRecusado):
+		r.Resultado = equipe.ResultadoRecusada
+	case encerrada && len(saiu) == 0:
+		return
+	case !encerrada:
+		r.Resultado = equipe.ResultadoErro
+	}
+	equipe.Anotar(ctx, r)
 }
 
 // executar atende a ferramenta do modelo; campo fora do esquema não sai.
@@ -107,7 +141,7 @@ func (c *Consulta) executar(ctx context.Context, p equipe.Pedido, ch ia.Chamada)
 	for _, m := range p.Mensagens {
 		conversa.WriteString(m.Texto + "\n")
 	}
-	texto, err := c.chamar(ctx, p.Quem.TenantID, nome, args, conversa.String())
+	texto, err := c.chamar(ctx, p.Quem.TenantID, ch.Nome, nome, args, conversa.String())
 	frase := naoConsultou
 	switch {
 	case errors.Is(err, ErrTemaRecusado):
@@ -115,7 +149,7 @@ func (c *Consulta) executar(ctx context.Context, p equipe.Pedido, ch ia.Chamada)
 	case errors.Is(err, ErrVoltouVazia):
 		frase = naoProva
 	}
-	return equipe.Devolver(ctx, ch.Nome, p.Quem.TenantID, texto, err, frase)
+	return equipe.Devolver(equipe.ComRegistro(ctx, nil), ch.Nome, p.Quem.TenantID, texto, err, frase) // chamar já registrou
 }
 
 func foraDoEsquema(campo string, v any) bool {
@@ -141,7 +175,7 @@ func (c *Consulta) Trechos(ctx context.Context, tenant pgtype.UUID, pergunta, co
 	if t == "" {
 		t = "stj"
 	}
-	texto, err := c.chamar(ctx, tenant, "jurisprudencia_buscar_jurisprudencia_"+t, map[string]any{"query": pergunta, "tamanho": 5}, conversa)
+	texto, err := c.chamar(ctx, tenant, buscarJuris.Nome, "jurisprudencia_buscar_jurisprudencia_"+t, map[string]any{"query": pergunta, "tamanho": 5}, conversa)
 	if err != nil || strings.TrimSpace(texto) == "" {
 		return nil, err
 	}

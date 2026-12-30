@@ -1,0 +1,77 @@
+// Package pesquisas mostra à direção o que o Caco pesquisou na internet, ou recusou (spec 115, item 11).
+package pesquisas
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/Crud-Make/nm2/api/internal/orquestrador/internal/db"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/limite"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/rota"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
+)
+
+// Nomes é a porta do módulo usuario: o nome de cada pessoa pelo id.
+type Nomes = func(ctx context.Context, tenant pgtype.UUID, ids []pgtype.UUID) (map[pgtype.UUID]string, error)
+
+// Pesquisa é o CacoPesquisa do contrato; o id é o da pergunta, que tem uma pesquisa só.
+type Pesquisa struct {
+	ID            string    `json:"id"`
+	Quem          string    `json:"quem"`
+	Tema          string    `json:"tema,omitempty"`
+	Resultado     string    `json:"resultado"`
+	Motivo        string    `json:"motivo,omitempty"`
+	Buscas        int32     `json:"buscas"`
+	Fontes        []string  `json:"fontes"`
+	DurMs         int32     `json:"durMs"`
+	CustoCentavos float64   `json:"custoCentavos"`
+	CriadaEm      time.Time `json:"criadaEm"`
+}
+
+// Listar devolve as 100 mais novas do tenant com o nome de quem perguntou.
+func Listar(ctx context.Context, pool *pgxpool.Pool, nomes Nomes, tenant pgtype.UUID) ([]Pesquisa, error) {
+	linhas, err := db.New(pool).ListarPesquisasWebCaco(ctx, tenant)
+	if err != nil {
+		return nil, fmt.Errorf("listar pesquisas na internet: %w", err)
+	}
+	ids := make([]pgtype.UUID, len(linhas))
+	for i, l := range linhas {
+		ids[i] = l.UsuarioID
+	}
+	quem, err := nomes(ctx, tenant, ids)
+	if err != nil {
+		return nil, fmt.Errorf("nomes de quem pesquisou: %w", err)
+	}
+	out := make([]Pesquisa, len(linhas))
+	for i, l := range linhas {
+		out[i] = Pesquisa{ID: l.PedidoID.String(), Quem: quem[l.UsuarioID], Tema: l.Tema.String, Resultado: l.Resultado, Motivo: l.Motivo.String,
+			Buscas: l.Buscas, Fontes: l.Enderecos, DurMs: l.DurMs, CustoCentavos: l.CustoCentavos, CriadaEm: l.CriadaEm.Time}
+	}
+	return out, nil
+}
+
+// Rotas entrega GET /v1/caco/pesquisas, só para o administrador.
+func Rotas(v sessao.Validador, pool *pgxpool.Pool, nomes Nomes) []rota.Rota {
+	h := func(w http.ResponseWriter, r *http.Request) {
+		quem, _ := sessao.Ler(r.Context())
+		itens, err := Listar(r.Context(), pool, nomes, quem.TenantID)
+		if err != nil {
+			slog.ErrorContext(r.Context(), "caco: pesquisas na internet", "tenant_id", quem.TenantID.String(), "erro", err)
+			sessao.Problema(w, http.StatusInternalServerError, "erro interno")
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		if err := json.NewEncoder(w).Encode(map[string]any{"itens": itens}); err != nil {
+			slog.WarnContext(r.Context(), "caco: escrever pesquisas", "erro", err) // cliente que já foi embora
+		}
+	}
+	return []rota.Rota{{Metodo: http.MethodGet, Caminho: "/v1/caco/pesquisas",
+		Handler: sessao.Proteger(v, sessao.Admin, limite.Novo(120, time.Minute), h)}}
+}

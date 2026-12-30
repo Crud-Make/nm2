@@ -33,12 +33,12 @@ var ferramentasParaTodos = map[string]bool{
 	"listar_reunioes_do_periodo": true, "ler_horarios_livres": true, "propor_marcar_reuniao": true, "propor_desmarcar_reuniao": true,
 	"buscar_processos": true, "ver_processo": true, "ler_prazos_em_aberto": true, "listar_processos_parados": true,
 	"propor_concluir_prazo": true, "calcular_prazo": true, "fazer_calculo": true, "listar_tipos_de_calculo": true,
-	"buscar_pasta": true, "criar_pasta": true, "propor_conhecimento": true, ferramentaDaInternet: true,
+	"buscar_pasta": true, "criar_pasta": true, "propor_conhecimento": true, "lembrar": true, ferramentaDaInternet: true,
 	"consultar_area": true, // as ferramentas que a área usou também ficam no pedido
 }
 
 // ficaComAPessoa diz se a operação que iria ao escritório ou a um cliente tem de ficar com quem falou: a do escritório dita
-// por quem não é da direção ou depois de ler dado só dela, e a que veio de tarefa privada.
+// por quem não é da direção, a da direção depois de ler dado só dela e a que veio de tarefa privada.
 func ficaComAPessoa(ctx context.Context, b db.DBTX, quem sessao.Identidade, conversa, ate pgtype.UUID, m memoriaLida, o operacaoDeMemoria) (bool, error) {
 	doEscritorio := o.Escritorio || o.Acao == "atualizar" && m.DoEscritorio
 	deCliente := o.clienteID.Valid && (o.Acao == "lembrar" || o.Acao == "atualizar")
@@ -49,7 +49,7 @@ func ficaComAPessoa(ctx context.Context, b db.DBTX, quem sessao.Identidade, conv
 		return true, nil
 	}
 	privada, err := origemPrivada(ctx, b, quem.TenantID, conversa, ate, o.Texto)
-	if privada || err != nil || deCliente {
+	if privada || err != nil || !quem.Papel.Alcanca(sessao.Admin) { // só a direção lê dado só dela
 		return privada, err
 	}
 	return leuSoDaDirecao(ctx, b, quem, conversa, ate)

@@ -28,12 +28,15 @@ const servidor = setupServer(
   http.get("*/v1/caco/memorias", () => HttpResponse.json({ itens })),
 );
 beforeAll(() => servidor.listen({ onUnhandledRequest: "bypass" }));
-afterEach(() => cleanup());
+afterEach(() => {
+  cleanup();
+  servidor.resetHandlers();
+});
 afterAll(() => servidor.close());
 
 function montar() {
   render(
-    <QueryClientProvider client={new QueryClient()}>
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <PainelDoCaco />
     </QueryClientProvider>,
   );
@@ -79,5 +82,80 @@ describe("PainelDoCaco", () => {
     fireEvent.click(screen.getByText("Salvar"));
     await waitFor(() => expect(screen.getAllByRole("alert").map((a) => a.textContent)).toEqual([motivo, motivo]));
     vi.unstubAllGlobals();
+  });
+});
+
+const pesquisa = (id: number, resto: object) => ({
+  id: `0193a5c0-0000-7000-8000-00000000001${id}`,
+  quem: "Bia",
+  resultado: "ok",
+  buscas: 1,
+  fontes: [],
+  durMs: 8400,
+  custoCentavos: 2.5,
+  criadaEm: "2026-03-12T12:00:00Z",
+  ...resto,
+});
+
+function comoAdmin(responder: () => Response) {
+  servidor.use(
+    http.get("*/v1/eu", () => HttpResponse.json({ papel: "admin" })),
+    http.get("*/v1/caco/config", () => HttpResponse.json({ ligado: false, horaInicio: 8, horaFim: 18 })),
+    http.get("*/v1/caco/pesquisas", responder),
+  );
+}
+
+describe("O que o Caco pesquisou na internet", () => {
+  it("quem não é administrador não vê nem consulta", async () => {
+    const consultou = vi.fn(() => HttpResponse.json({ itens: [] }));
+    servidor.use(http.get("*/v1/caco/pesquisas", consultou));
+    montar();
+    await screen.findByText("Fecha às 18h");
+    expect(screen.queryByText("O que o Caco pesquisou na internet")).toBeNull();
+    expect(consultou).not.toHaveBeenCalled();
+  });
+
+  it("mostra tema, quem, quando, resultado, tempo e custo; o endereço que não é http não vira link", async () => {
+    const fontes = ["https://exemplo.gov.br/regra", "javascript:alert(1)"];
+    comoAdmin(() => HttpResponse.json({ itens: [pesquisa(1, { tema: "carência do salário-maternidade", fontes })] }));
+    montar();
+    const l = await linha("carência do salário-maternidade");
+    expect(l.getByText(/Bia/).textContent?.replaceAll("\u00a0", " ")).toBe(
+      "Bia · 12/03/2026 09:00 · Achou resposta · 8,4 s · US$ 0,025",
+    );
+    fireEvent.click(l.getByText("Fontes (2)"));
+    const links = l.getAllByRole("link");
+    expect(links.map((a) => a.getAttribute("href"))).toEqual(["https://exemplo.gov.br/regra"]);
+    expect(links[0]?.getAttribute("target")).toBe("_blank");
+    expect(links[0]?.getAttribute("rel")).toContain("noreferrer");
+    expect(l.getByText("javascript:alert(1)")).toBeTruthy();
+  });
+
+  it("a recusada diz o motivo, a antiga diz que o tema não foi registrado e a que demorou não finge custo zero", async () => {
+    const vazia = { durMs: 0, custoCentavos: 0 };
+    comoAdmin(() =>
+      HttpResponse.json({
+        itens: [
+          pesquisa(1, { ...vazia, resultado: "recusada", motivo: "limite" }),
+          pesquisa(2, {}),
+          pesquisa(3, { ...vazia, tema: "teto do INSS", resultado: "demorou", durMs: 25000 }),
+        ],
+      }),
+    );
+    montar();
+    const recusada = await linha("O limite de pesquisas do escritório foi atingido");
+    expect(recusada.getByText("Bia · 12/03/2026 09:00 · Não saiu para a internet")).toBeTruthy();
+    expect(screen.getByText("Tema não registrado")).toBeTruthy();
+    expect((await linha("teto do INSS")).getByText(/Passou do tempo · 25 s · custo não informado$/)).toBeTruthy();
+  });
+
+  it("vazio e erro têm texto próprio", async () => {
+    comoAdmin(() => HttpResponse.json({ itens: [] }));
+    montar();
+    expect(await screen.findByText("O Caco ainda não pesquisou na internet.")).toBeTruthy();
+    cleanup();
+    comoAdmin(() => HttpResponse.json({ title: "erro", status: 500 }, { status: 500 }));
+    montar();
+    expect((await screen.findByRole("alert")).textContent).toContain("Não foi possível ler as pesquisas.");
   });
 });

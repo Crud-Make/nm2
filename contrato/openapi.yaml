@@ -47,6 +47,21 @@ components:
         podeDesfazer: { type: boolean }
         desfeitaEm: { type: string, format: date-time }
         criadaEm: { type: string, format: date-time }
+    CacoPesquisa:
+      type: object
+      description: "pesquisa na internet que o Caco fez ou recusou (spec 115)"
+      required: [id, quem, resultado, buscas, fontes, durMs, custoCentavos, criadaEm]
+      properties:
+        id: { type: string, format: uuid }
+        quem: { type: string, description: "nome de quem perguntou" }
+        tema: { type: string, maxLength: 200, description: "o texto exatamente como saiu, já limpo; ausente quando nada saiu ou a pesquisa é anterior à spec 115" }
+        resultado: { type: string, enum: [iniciada, ok, sem_fonte, falhou, demorou, desligada, recusada] }
+        motivo: { type: string, enum: [dado_do_escritorio, sem_assunto, limite, falha], description: "só na recusada: por que não saiu; nunca o texto" }
+        buscas: { type: integer, minimum: 0 }
+        fontes: { type: array, maxItems: 5, items: { type: string } }
+        durMs: { type: integer, minimum: 0 }
+        custoCentavos: { type: number, minimum: 0 }
+        criadaEm: { type: string, format: date-time }
     CacoConfig:
       type: object
       required: [ligado, horaInicio, horaFim]
@@ -1643,7 +1658,7 @@ components:
         indexados: { type: integer, description: "fonte pronta na base" }
         pendentes: { type: integer, description: "fonte ainda indexando" }
         falhas: { type: integer, description: "fonte falhou, sem texto ou sem credencial, ou arquivo pulado com motivo" }
-        naoImportados: { type: integer, description: "no Drive e nunca visto pela sincronização" }
+        naoImportados: { type: integer, description: "no Drive e nunca visto pela sincronização, ou com versão nova ainda não importada" }
     AuditoriaDrive:
       allOf:
         - $ref: "#/components/schemas/ContagemAuditoriaDrive"
@@ -1697,6 +1712,7 @@ components:
         itens: { type: integer }
         fontes: { type: array, items: { type: string } }
         motivo: { type: string, enum: [sem_acesso, nivel_bloqueado, instrucao_em_conteudo, suspenso], description: "spec 092: por que a consulta foi negada; ausente quando não foi" }
+        enviado: { type: string, description: "spec 115, item 12a: o tema que saiu para o tribunal, como saiu; ausente quando nada saiu" }
     PropostaAgenteInterno:
       type: object
       description: tarefa ou ação que o agente da equipe montou da frase da pessoa; só quem pediu decide (spec 057, cenário 3; spec 063, itens 6 e 7)
@@ -5865,6 +5881,31 @@ paths:
                 properties:
                   itens: { type: array, items: { $ref: "#/components/schemas/CacoAcao" } }
         "401": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/caco/pesquisas:
+    get:
+      operationId: listarCacoPesquisas
+      summary: O que o Caco pesquisou na internet, ou recusou, mais novas primeiro (spec 115)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-tenant: sessao
+      x-externos: []
+      x-papel: admin
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0, itens-max: 100 }
+      x-agente: nao
+      x-agente-motivo: "registro para a direção auditar; o Caco escreve, a tela só mostra"
+      responses:
+        "200":
+          description: Pesquisas
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [itens]
+                properties:
+                  itens: { type: array, maxItems: 100, items: { $ref: "#/components/schemas/CacoPesquisa" } }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
   /v1/controladoria/novidades:
     get:
@@ -19484,7 +19525,7 @@ paths:
       x-papel: atendente
       x-limites: { rate-limit: "120/min por sessao", corpo-max: 0, itens-max: 500 }
       x-agente: nao
-      x-agente-motivo: "o Caco registra pendência pela ferramenta interna registrar_pendencia (domínio controladoria); listar é a tela"
+      x-agente-motivo: "o Caco registra pendência pela ferramenta interna registrar_pendencia (domínio controladoria) e lista as abertas pela ver_operacao"
       responses:
         "200":
           description: Pendências
