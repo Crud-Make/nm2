@@ -23,6 +23,9 @@ const (
 	tipoMapaDoc       = "doc"
 	tipoMapaPaginaDoc = "pagina_doc"
 	mimePaginaDoc     = "text/plain"
+
+	docsForaDaMemoria   = "memoria-travada"
+	motivoForaDaMemoria = "entrou no NM e ficou fora da memória do Caco por cliente com o processamento travado: %d Docs"
 )
 
 // docsDoClickUp é a página da busca de Docs lida nesta rodada: o cursor que a trouxe, os Docs e o cursor seguinte.
@@ -101,11 +104,18 @@ func (e *execucao) importarDoc(ctx context.Context, d clickup.Doc, proximo curso
 		return e.gravar(ctx, proximo, nil)
 	}
 	e.relatorio.anotarPaginas(d, paginas)
-	if err := e.guardarPaginas(ctx, d, paginas, cliente); err != nil {
+	travado, err := docTravado(ctx, e, d, cliente)
+	if err != nil {
+		return err
+	}
+	if err := e.guardarPaginas(ctx, d, paginas, cliente, travado); err != nil {
 		return err
 	}
 	if err := e.levarAPasta(ctx, d, paginas, cliente); err != nil {
 		return err
+	}
+	if travado { // só aqui: guardarPaginas grava com o cursor deste Doc, e a repetição do passo contaria de novo
+		somarNoAviso(e.relatorio, falhaImportacao{Tipo: tipoMapaDoc, IDExterno: docsForaDaMemoria, Nome: "Memória do Caco"}, motivoForaDaMemoria, 1)
 	}
 	e.somarTotal(tipoMapaDoc, 1)
 	e.contagem(tipoMapaDoc).Feitos++
@@ -114,13 +124,15 @@ func (e *execucao) importarDoc(ctx context.Context, d clickup.Doc, proximo curso
 
 // guardarPaginas guarda em midias e no mapa as páginas novas ou mudadas desde a última gravação. A memória vai antes: se o
 // job cair, a página ainda conta como mudada e volta a ser mandada.
-func (e *execucao) guardarPaginas(ctx context.Context, d clickup.Doc, paginas []clickup.PaginaDoc, cliente pgtype.UUID) error {
+func (e *execucao) guardarPaginas(ctx context.Context, d clickup.Doc, paginas []clickup.PaginaDoc, cliente pgtype.UUID, travado bool) error {
 	mudadas, err := e.paginasMudadas(ctx, paginas)
 	if err != nil || len(mudadas) == 0 {
 		return err
 	}
-	if err := e.memorizarPaginas(ctx, d, mudadas, cliente); err != nil {
-		return err
+	if !travado {
+		if err := e.memorizarPaginas(ctx, d, mudadas, cliente); err != nil {
+			return err
+		}
 	}
 	var velhas []pgtype.UUID
 	err = e.gravar(ctx, e.cursor, func(tx pgx.Tx) error {

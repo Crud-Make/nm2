@@ -1,0 +1,119 @@
+package tarefa
+
+import (
+	"errors"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/Crud-Make/nm2/api/internal/tarefa/clickup"
+	"github.com/Crud-Make/nm2/api/internal/tarefa/clickup/clickupteste"
+	"github.com/Crud-Make/nm2/api/internal/tarefa/internal/db"
+)
+
+// Spec 102, cenário 25: o Doc do lugar que tem tarefa de cliente com o processamento travado não vai à memória do Caco.
+
+// outroCliente põe na lista 9101 uma tarefa de um segundo cliente do escritório.
+func (it *importacaoTeste) outroCliente(t *testing.T) pgtype.UUID {
+	t.Helper()
+	var id pgtype.UUID
+	if err := it.pool.QueryRow(t.Context(), `INSERT INTO clientes (tenant_id, nome) VALUES ($1, 'Cliente Fictício') RETURNING id`, it.e.tenant).Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	r := criar(t, db.New(it.pool), it.e, db.CriarTarefaParams{ClienteID: id})
+	it.executar(t, `UPDATE tarefas SET lista_id = (SELECT id_interno FROM importacoes_mapa WHERE tenant_id = $1 AND tipo = 'lista' AND id_externo = '9101')
+		WHERE tenant_id = $1 AND id = $2`, r.ID)
+	return id
+}
+
+// naMemoria são os Docs que foram à memória, pelo começo do nome da página.
+func (p *pastaFalsaDocs) naMemoria() []string {
+	var docs []string
+	for _, m := range p.memorias {
+		doc, _, _ := strings.Cut(m.Nome, " · ")
+		if !slices.Contains(docs, doc) {
+			docs = append(docs, doc)
+		}
+	}
+	return docs
+}
+
+func TestDocDeClienteTravadoNaoVaiAMemoria(t *testing.T) {
+	const daLista, doEspaco, arquivado = "Petição inicial", "Manual do escritório", "Acordo antigo"
+	aviso := func(n string) string {
+		return "entrou no NM e ficou fora da memória do Caco por cliente com o processamento travado: " + n + " Docs"
+	}
+	for nome, c := range map[string]struct {
+		preparar func(t *testing.T, it *importacaoTeste, p *pastaFalsaDocs)
+		memoria  []string
+		aviso    string
+	}{
+		// a tarefa da lista também é do espaço: o Doc do espaço cai junto
+		"um cliente só, travado": {func(_ *testing.T, it *importacaoTeste, p *pastaFalsaDocs) {
+			p.travados = map[pgtype.UUID]bool{it.e.cliente: true}
+		}, nil, aviso("3")},
+		"dois clientes, um travado": {func(t *testing.T, it *importacaoTeste, p *pastaFalsaDocs) {
+			p.travados = map[pgtype.UUID]bool{it.outroCliente(t): true}
+		}, nil, aviso("3")},
+		"três clientes, só o último travado": {func(t *testing.T, it *importacaoTeste, p *pastaFalsaDocs) {
+			it.outroCliente(t)
+			p.travados = map[pgtype.UUID]bool{it.outroCliente(t): true}
+		}, nil, aviso("3")},
+		"dois clientes autorizados": {func(t *testing.T, it *importacaoTeste, _ *pastaFalsaDocs) { it.outroCliente(t) },
+			[]string{daLista, doEspaco, arquivado}, ""},
+		"um cliente autorizado": {func(*testing.T, *importacaoTeste, *pastaFalsaDocs) {}, []string{daLista, doEspaco, arquivado}, ""},
+	} {
+		t.Run(nome, func(t *testing.T) {
+			it, nova, p := fasesDeDocs(t, clickupteste.Novo(t))
+			c.preparar(t, it, p)
+			for rodada := range 2 {
+				e := nova()
+				rodarFase(t, e, faseDocs, importarDocs)
+				if docs := p.naMemoria(); !slices.Equal(docs, c.memoria) {
+					t.Fatalf("rodada %d: memória = %q, quer %q", rodada, docs, c.memoria)
+				}
+				var avisos string
+				for _, f := range e.relatorio.Falhas {
+					avisos += f.Tipo + " " + f.Motivo
+				}
+				if quero := strings.TrimSpace("doc " + c.aviso); (c.aviso == "") != (avisos == "") || (c.aviso != "" && avisos != quero) {
+					t.Errorf("rodada %d: relatório = %q, quer %q", rodada, avisos, quero)
+				}
+			}
+			if n := it.contar(t, `SELECT count(*) FROM importacoes_mapa WHERE tenant_id = $1 AND tipo = 'pagina_doc'`); n != 4 {
+				t.Errorf("páginas guardadas no NM = %d, quer as 4", n)
+			}
+		})
+	}
+}
+
+// Sem conseguir ler a trava, nada vai à memória e a fase para, para o job tentar de novo.
+func TestErroNaTravaNaoMandaDocAMemoria(t *testing.T) {
+	it, nova, p := fasesDeDocs(t, clickupteste.Novo(t))
+	it.outroCliente(t) // dois clientes: antes, a trava nem era lida
+	p.erroNaTrava = errors.New("banco fora do ar")
+	if _, err := importarDocs(t.Context(), nova()); !errors.Is(err, p.erroNaTrava) || len(p.memorias) != 0 {
+		t.Fatalf("erro = %v e %d memórias; quer o erro da trava e nada mandado", err, len(p.memorias))
+	}
+}
+
+// A subtarefa não herda o cliente travado da tarefa de cima: o Doc dela também não vai como interno.
+func TestDocDaSubtarefaDeClienteTravadoNaoVaiAMemoria(t *testing.T) {
+	srv := clickupteste.Novo(t)
+	it, nova, p := fasesDeDocs(t, srv)
+	docEm(srv, clickup.PaiTarefa, "t1a")
+	it.executar(t, `INSERT INTO importacoes_mapa (tenant_id, importacao_id, fonte, tipo, id_externo, id_interno)
+		SELECT $1, $2, 'clickup', 'tarefa', 't1a', $3`, it.id, func() pgtype.UUID {
+		sub := criar(t, db.New(it.pool), it.e, db.CriarTarefaParams{})
+		it.executar(t, `UPDATE tarefas s SET lista_id = p.lista_id, tarefa_pai_id = p.id FROM tarefas p
+			WHERE s.tenant_id = $1 AND s.id = $2 AND p.tenant_id = $1 AND p.cliente_id IS NOT NULL`, sub.ID)
+		return sub.ID
+	}())
+	p.travados = map[pgtype.UUID]bool{it.e.cliente: true}
+	rodarFase(t, nova(), faseDocs, importarDocs)
+	if len(p.memorias) != 0 {
+		t.Fatalf("memória = %q, quer nada", p.naMemoria())
+	}
+}
