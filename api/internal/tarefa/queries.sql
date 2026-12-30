@@ -4002,7 +4002,7 @@ ORDER BY x.em DESC, x.fato_id DESC;
 -- não entra na linha nem no total.
 SELECT t.id, t.descricao AS titulo,
        (coalesce(s.nome, t.status) || CASE WHEN t.arquivada_em IS NULL THEN '' ELSE ' (arquivada)' END)::text AS status,
-       ARRAY(SELECT u.nome FROM usuarios u
+       ARRAY(SELECT u.nome || CASE WHEN u.ativo THEN '' ELSE ' (saiu do escritório)' END FROM usuarios u
              WHERE u.tenant_id = t.tenant_id
                AND (u.id = t.responsavel_id OR u.id IN (SELECT r.usuario_id FROM tarefas_responsaveis r
                                                         WHERE r.tenant_id = t.tenant_id AND r.tarefa_id = t.id))
@@ -4026,10 +4026,11 @@ ORDER BY t.criada_em DESC, t.id DESC
 LIMIT @teto;
 
 -- name: ComplementoDasAbertas :many
--- O ID do ClickUp e o nome dos responsáveis (o principal e os outros) das tarefas pedidas.
+-- O ID do ClickUp e o nome dos responsáveis (o principal e os outros) das tarefas pedidas; quem saiu do escritório vem marcado, como
+-- na pasta (controladoria, PastaDoDossie; spec 116, item 34).
 SELECT t.id,
        (CASE WHEN t.origem = 'importacao' THEN regexp_replace(t.chave_origem, '^clickup:', '') ELSE '' END)::text AS id_clickup,
-       ARRAY(SELECT u.nome FROM usuarios u
+       ARRAY(SELECT u.nome || CASE WHEN u.ativo THEN '' ELSE ' (saiu do escritório)' END FROM usuarios u
              WHERE u.tenant_id = t.tenant_id
                AND (u.id = t.responsavel_id OR u.id IN (SELECT r.usuario_id FROM tarefas_responsaveis r
                                                         WHERE r.tenant_id = t.tenant_id AND r.tarefa_id = t.id))
@@ -4110,7 +4111,7 @@ WITH RECURSIVE arvore AS (
 SELECT t.id, a.nivel::integer AS nivel, t.descricao AS titulo, coalesce(s.nome, t.status)::text AS status, t.prazo,
        (t.status = 'concluida')::boolean AS concluida, (t.arquivada_em IS NOT NULL)::boolean AS arquivada,
        (CASE WHEN t.origem = 'importacao' AND t.concluida_em = t.criada_em THEN NULL ELSE t.concluida_em END)::timestamptz AS concluida_em,
-       ARRAY(SELECT u.nome FROM usuarios u
+       ARRAY(SELECT u.nome || CASE WHEN u.ativo THEN '' ELSE ' (saiu do escritório)' END FROM usuarios u
              WHERE u.tenant_id = t.tenant_id
                AND (u.id = t.responsavel_id OR u.id IN (SELECT r.usuario_id FROM tarefas_responsaveis r
                                                         WHERE r.tenant_id = t.tenant_id AND r.tarefa_id = t.id))
@@ -4163,7 +4164,8 @@ SELECT id FROM tarefas WHERE tenant_id = @tenant_id AND id = ANY(@ids::uuid[]) A
 -- nulo, de todas, também as sem cliente (spec 116, item 21); a tarefa mais antiga primeiro e o item de dentro logo abaixo do de
 -- cima. A tarefa de espaço privado que a pessoa não vê (055-A1) e a de cliente em travados não entram nem no total.
 SELECT t.id AS tarefa_id, t.descricao AS tarefa, c.nome AS checklist, coalesce(p.texto, '')::text AS dentro_de, i.texto,
-       coalesce(u.nome, '')::text AS responsavel, (count(*) OVER ())::integer AS total,
+       coalesce(u.nome || CASE WHEN u.ativo THEN '' ELSE ' (saiu do escritório)' END, '')::text AS responsavel,
+       (count(*) OVER ())::integer AS total,
        t.criada_em, t.cliente_id, coalesce(cl.nome, '')::text AS cliente_nome,
        ARRAY(SELECT x.u FROM (SELECT t.responsavel_id AS u
                               UNION SELECT r.usuario_id FROM tarefas_responsaveis r

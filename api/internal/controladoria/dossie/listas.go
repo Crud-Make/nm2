@@ -3,6 +3,7 @@ package dossie
 import (
 	"context"
 	"fmt"
+	"slices"
 
 	"github.com/Crud-Make/nm2/api/internal/audiencia"
 	"github.com/Crud-Make/nm2/api/internal/controladoria/internal/db"
@@ -158,10 +159,37 @@ func (l *leitor) processos(ctx context.Context) error {
 	return nil
 }
 
+func (l *leitor) advogadosQueSairam(ctx context.Context, as []audiencia.Audiencia) ([]string, error) {
+	var ids []string
+	for _, a := range as {
+		if a.Advogado != nil {
+			ids = append(ids, a.Advogado.ID)
+		}
+	}
+	sairam, err := db.New(l.pool).QuemSaiu(ctx, db.QuemSaiuParams{TenantID: l.quem.TenantID, Ids: ids})
+	if err != nil {
+		return nil, fmt.Errorf("advogados que saíram do escritório: %w", err)
+	}
+	return sairam, nil
+}
+
+func daAudiencia(a audiencia.Audiencia) Audiencia {
+	item := Audiencia{Quando: hora(a.DataHora), Tipo: audiencia.RotuloDoTipo(a.Tipo), Titulo: seguro("", a.Titulo),
+		Processo: a.NumeroProcesso, Local: seguro("", a.Local), Link: linkDaAudiencia + a.ID}
+	if a.Advogado != nil {
+		item.Advogado = a.Advogado.Nome
+	}
+	return item
+}
+
 // audiencias separa a mesma leitura: a que vem vai para a lista e a que passou, para o feito. A cancelada e a
 // redesignada ficam fora das duas.
 func (l *leitor) audiencias(ctx context.Context) error {
 	as, err := audiencia.DoCliente(ctx, l.pool, l.quem.TenantID, l.cliente)
+	if err != nil {
+		return err
+	}
+	sairam, err := l.advogadosQueSairam(ctx, as)
 	if err != nil {
 		return err
 	}
@@ -172,12 +200,11 @@ func (l *leitor) audiencias(ctx context.Context) error {
 		if !realizada && a.Status != "agendada" {
 			continue
 		}
-		item := Audiencia{Quando: hora(a.DataHora), Tipo: audiencia.RotuloDoTipo(a.Tipo), Titulo: seguro("", a.Titulo),
-			Processo: a.NumeroProcesso, Local: seguro("", a.Local), Link: linkDaAudiencia + a.ID}
-		if a.Advogado != nil {
-			item.Advogado = a.Advogado.Nome
-		}
+		item := daAudiencia(a)
 		if !realizada && !a.DataHora.Before(l.agora) {
+			if a.Advogado != nil && slices.Contains(sairam, a.Advogado.ID) {
+				item.Advogado += " (saiu do escritório)" // a marca de PastaDoDossie
+			}
 			proximas = append(proximas, item)
 			continue
 		}

@@ -508,7 +508,8 @@ DELETE FROM grupos_clientes WHERE tenant_id = @tenant_id AND id = @id;
 
 -- name: DadosDosCandidatos :many
 -- Spec 115, item 14b: o que separa os homônimos. A linha do cliente travado só vem para a direção (spec 094).
-SELECT c.id, coalesce(c.cpf_cnpj, '')::text AS cpf, c.criado_em, coalesce(u.nome, '')::text AS advogado
+SELECT c.id, coalesce(c.cpf_cnpj, '')::text AS cpf, c.criado_em,
+       coalesce(u.nome || CASE WHEN u.ativo THEN '' ELSE ' (saiu do escritório)' END, '')::text AS advogado
 FROM clientes c
 LEFT JOIN usuarios u ON u.tenant_id = c.tenant_id AND u.id = c.advogado_id
 WHERE c.tenant_id = @tenant_id AND c.id = ANY(@ids::uuid[]) AND (c.processamento_autorizado OR @direcao::boolean);
@@ -567,13 +568,19 @@ SELECT tenant_id, id FROM clientes WHERE arquivado_em IS NULL ORDER BY tenant_id
 -- Spec 115, item 14b: o histórico de um cliente (controladoria/dossie).
 
 -- name: PastaDoDossie :one
--- A pasta pelo id, também a arquivada (VerPasta só lê a ativa), com o nome de quem cuida.
+-- A pasta pelo id, também a arquivada (VerPasta só lê a ativa), com o nome de quem cuida; quem saiu do escritório vem marcado, para
+-- não passar por quem cuida hoje (spec 116, item 34; a mesma marca nas tarefas do cliente, em tarefa/queries.sql).
 SELECT c.id, c.nome, c.status, c.criado_em, c.arquivado_em, c.processamento_autorizado,
-       coalesce(adv.nome, '')::text AS advogado_nome, coalesce(est.nome, '')::text AS estagiario_nome
+       coalesce(adv.nome || CASE WHEN adv.ativo THEN '' ELSE ' (saiu do escritório)' END, '')::text AS advogado_nome,
+       coalesce(est.nome || CASE WHEN est.ativo THEN '' ELSE ' (saiu do escritório)' END, '')::text AS estagiario_nome
 FROM clientes c
 LEFT JOIN usuarios adv ON adv.tenant_id = c.tenant_id AND adv.id = c.advogado_id
 LEFT JOIN usuarios est ON est.tenant_id = c.tenant_id AND est.id = c.estagiario_id
 WHERE c.tenant_id = @tenant_id AND c.id = @cliente_id;
+
+-- name: QuemSaiu :many
+-- Spec 116, item 34: das pessoas dadas, as que saíram do escritório.
+SELECT id::text AS id FROM usuarios WHERE tenant_id = @tenant_id AND id::text = ANY(@ids::text[]) AND NOT ativo;
 
 -- name: FatosDaPasta :many
 -- Mudança na pasta, pendência resolvida e documento recebido, cada fato uma vez: o evento de anexo, o documento_guardado

@@ -3200,7 +3200,7 @@ func (q *Queries) ComentariosRecentes(ctx context.Context, arg ComentariosRecent
 const complementoDasAbertas = `-- name: ComplementoDasAbertas :many
 SELECT t.id,
        (CASE WHEN t.origem = 'importacao' THEN regexp_replace(t.chave_origem, '^clickup:', '') ELSE '' END)::text AS id_clickup,
-       ARRAY(SELECT u.nome FROM usuarios u
+       ARRAY(SELECT u.nome || CASE WHEN u.ativo THEN '' ELSE ' (saiu do escritório)' END FROM usuarios u
              WHERE u.tenant_id = t.tenant_id
                AND (u.id = t.responsavel_id OR u.id IN (SELECT r.usuario_id FROM tarefas_responsaveis r
                                                         WHERE r.tenant_id = t.tenant_id AND r.tarefa_id = t.id))
@@ -3220,7 +3220,8 @@ type ComplementoDasAbertasRow struct {
 	Responsaveis []string
 }
 
-// O ID do ClickUp e o nome dos responsáveis (o principal e os outros) das tarefas pedidas.
+// O ID do ClickUp e o nome dos responsáveis (o principal e os outros) das tarefas pedidas; quem saiu do escritório vem marcado, como
+// na pasta (controladoria, PastaDoDossie; spec 116, item 34).
 func (q *Queries) ComplementoDasAbertas(ctx context.Context, arg ComplementoDasAbertasParams) ([]ComplementoDasAbertasRow, error) {
 	rows, err := q.db.Query(ctx, complementoDasAbertas, arg.TenantID, arg.Ids)
 	if err != nil {
@@ -8711,7 +8712,8 @@ func (q *Queries) InserirHistorico(ctx context.Context, arg InserirHistoricoPara
 
 const itensAbertosDoCliente = `-- name: ItensAbertosDoCliente :many
 SELECT t.id AS tarefa_id, t.descricao AS tarefa, c.nome AS checklist, coalesce(p.texto, '')::text AS dentro_de, i.texto,
-       coalesce(u.nome, '')::text AS responsavel, (count(*) OVER ())::integer AS total,
+       coalesce(u.nome || CASE WHEN u.ativo THEN '' ELSE ' (saiu do escritório)' END, '')::text AS responsavel,
+       (count(*) OVER ())::integer AS total,
        t.criada_em, t.cliente_id, coalesce(cl.nome, '')::text AS cliente_nome,
        ARRAY(SELECT x.u FROM (SELECT t.responsavel_id AS u
                               UNION SELECT r.usuario_id FROM tarefas_responsaveis r
@@ -12783,7 +12785,7 @@ WITH RECURSIVE arvore AS (
 SELECT t.id, a.nivel::integer AS nivel, t.descricao AS titulo, coalesce(s.nome, t.status)::text AS status, t.prazo,
        (t.status = 'concluida')::boolean AS concluida, (t.arquivada_em IS NOT NULL)::boolean AS arquivada,
        (CASE WHEN t.origem = 'importacao' AND t.concluida_em = t.criada_em THEN NULL ELSE t.concluida_em END)::timestamptz AS concluida_em,
-       ARRAY(SELECT u.nome FROM usuarios u
+       ARRAY(SELECT u.nome || CASE WHEN u.ativo THEN '' ELSE ' (saiu do escritório)' END FROM usuarios u
              WHERE u.tenant_id = t.tenant_id
                AND (u.id = t.responsavel_id OR u.id IN (SELECT r.usuario_id FROM tarefas_responsaveis r
                                                         WHERE r.tenant_id = t.tenant_id AND r.tarefa_id = t.id))
@@ -14008,7 +14010,7 @@ func (q *Queries) TarefasRaizDaLista(ctx context.Context, arg TarefasRaizDaLista
 const tarefasSemClienteQueCitam = `-- name: TarefasSemClienteQueCitam :many
 SELECT t.id, t.descricao AS titulo,
        (coalesce(s.nome, t.status) || CASE WHEN t.arquivada_em IS NULL THEN '' ELSE ' (arquivada)' END)::text AS status,
-       ARRAY(SELECT u.nome FROM usuarios u
+       ARRAY(SELECT u.nome || CASE WHEN u.ativo THEN '' ELSE ' (saiu do escritório)' END FROM usuarios u
              WHERE u.tenant_id = t.tenant_id
                AND (u.id = t.responsavel_id OR u.id IN (SELECT r.usuario_id FROM tarefas_responsaveis r
                                                         WHERE r.tenant_id = t.tenant_id AND r.tarefa_id = t.id))

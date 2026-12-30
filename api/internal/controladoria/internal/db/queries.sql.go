@@ -567,7 +567,8 @@ func (q *Queries) CriarModeloBarema(ctx context.Context, arg CriarModeloBaremaPa
 }
 
 const dadosDosCandidatos = `-- name: DadosDosCandidatos :many
-SELECT c.id, coalesce(c.cpf_cnpj, '')::text AS cpf, c.criado_em, coalesce(u.nome, '')::text AS advogado
+SELECT c.id, coalesce(c.cpf_cnpj, '')::text AS cpf, c.criado_em,
+       coalesce(u.nome || CASE WHEN u.ativo THEN '' ELSE ' (saiu do escritório)' END, '')::text AS advogado
 FROM clientes c
 LEFT JOIN usuarios u ON u.tenant_id = c.tenant_id AND u.id = c.advogado_id
 WHERE c.tenant_id = $1 AND c.id = ANY($2::uuid[]) AND (c.processamento_autorizado OR $3::boolean)
@@ -2061,7 +2062,8 @@ func (q *Queries) PastaAtiva(ctx context.Context, arg PastaAtivaParams) (bool, e
 const pastaDoDossie = `-- name: PastaDoDossie :one
 
 SELECT c.id, c.nome, c.status, c.criado_em, c.arquivado_em, c.processamento_autorizado,
-       coalesce(adv.nome, '')::text AS advogado_nome, coalesce(est.nome, '')::text AS estagiario_nome
+       coalesce(adv.nome || CASE WHEN adv.ativo THEN '' ELSE ' (saiu do escritório)' END, '')::text AS advogado_nome,
+       coalesce(est.nome || CASE WHEN est.ativo THEN '' ELSE ' (saiu do escritório)' END, '')::text AS estagiario_nome
 FROM clientes c
 LEFT JOIN usuarios adv ON adv.tenant_id = c.tenant_id AND adv.id = c.advogado_id
 LEFT JOIN usuarios est ON est.tenant_id = c.tenant_id AND est.id = c.estagiario_id
@@ -2085,7 +2087,8 @@ type PastaDoDossieRow struct {
 }
 
 // Spec 115, item 14b: o histórico de um cliente (controladoria/dossie).
-// A pasta pelo id, também a arquivada (VerPasta só lê a ativa), com o nome de quem cuida.
+// A pasta pelo id, também a arquivada (VerPasta só lê a ativa), com o nome de quem cuida; quem saiu do escritório vem marcado, para
+// não passar por quem cuida hoje (spec 116, item 34; a mesma marca nas tarefas do cliente, em tarefa/queries.sql).
 func (q *Queries) PastaDoDossie(ctx context.Context, arg PastaDoDossieParams) (PastaDoDossieRow, error) {
 	row := q.db.QueryRow(ctx, pastaDoDossie, arg.TenantID, arg.ClienteID)
 	var i PastaDoDossieRow
@@ -2204,6 +2207,36 @@ func (q *Queries) PendenciasAbertasPorPasta(ctx context.Context, arg PendenciasA
 			return nil, err
 		}
 		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const quemSaiu = `-- name: QuemSaiu :many
+SELECT id::text AS id FROM usuarios WHERE tenant_id = $1 AND id::text = ANY($2::text[]) AND NOT ativo
+`
+
+type QuemSaiuParams struct {
+	TenantID pgtype.UUID
+	Ids      []string
+}
+
+// Spec 116, item 34: das pessoas dadas, as que saíram do escritório.
+func (q *Queries) QuemSaiu(ctx context.Context, arg QuemSaiuParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, quemSaiu, arg.TenantID, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
