@@ -119,8 +119,9 @@ WHERE tenant_id = sqlc.arg(tenant_id) AND id = sqlc.arg(id) AND esquecida_em IS 
   AND (usuario_id = sqlc.arg(usuario_id) OR usuario_id IS NULL AND (cliente_id IS NULL OR cliente_id = sqlc.narg(cliente_id)));
 
 -- name: ListarCacoMemoriasContexto :many
--- As da pessoa, as do escritório e as do cliente da conversa (nulo = nenhuma de cliente), as do cliente primeiro, depois
--- por recência. A do cliente com processamento travado, só a direção (spec 116, item 19), aqui e nas três leituras de baixo.
+-- As da pessoa, as do escritório, as do cliente da conversa (nulo = nenhuma de cliente) e as que ela mesma mandou lembrar de outro
+-- cliente (a origem é um pedido dela, spec 116, item 17); as do cliente da conversa primeiro, depois por recência. A do cliente com
+-- processamento travado, só a direção (item 19), aqui e nas três leituras de baixo.
 -- Em páginas: o Go tira as que citam tarefa privada que quem lê não vê e segue até encher o limite.
 SELECT sqlc.embed(m), COALESCE(c.nome, '')::text AS cliente_nome
 FROM caco_memorias m
@@ -128,13 +129,16 @@ LEFT JOIN clientes c ON c.tenant_id = m.tenant_id AND c.id = m.cliente_id AND c.
      AND (c.processamento_autorizado OR sqlc.arg(direcao)::boolean)
 WHERE m.tenant_id = sqlc.arg(tenant_id) AND m.esquecida_em IS NULL
   AND (m.usuario_id = sqlc.arg(usuario_id)
-       OR m.usuario_id IS NULL AND (m.cliente_id IS NULL OR c.id = sqlc.narg(cliente_id)))
-ORDER BY m.cliente_id IS NOT NULL DESC, m.atualizada_em DESC, m.id DESC
+       OR m.usuario_id IS NULL AND (m.cliente_id IS NULL OR c.id = sqlc.narg(cliente_id) OR c.id IS NOT NULL AND EXISTS (
+           SELECT 1 FROM pedidos_agente_interno p
+           WHERE p.tenant_id = m.tenant_id AND p.mensagem_id = m.origem_mensagem_id AND p.usuario_id = sqlc.arg(usuario_id))))
+ORDER BY m.cliente_id IS NOT DISTINCT FROM sqlc.narg(cliente_id) AND m.cliente_id IS NOT NULL DESC, m.atualizada_em DESC, m.id DESC
 LIMIT sqlc.arg(limite) OFFSET sqlc.arg(pular);
 
 -- name: BuscarCacoMemorias :many
 -- Mesmos donos da ListarCacoMemoriasContexto, sem limite de idade: qualquer palavra da pergunta (OU), sem acento e sem
--- caixa (índice 0253), a que casa mais primeiro. q nulo (pergunta só de stopword) não acha nenhuma.
+-- caixa (índice 0253), a que casa mais primeiro e a de outro cliente depois das outras. q nulo (pergunta só de stopword) não acha
+-- nenhuma.
 WITH consulta AS (
     SELECT NULLIF(replace(plainto_tsquery('portuguese', translate(lower(sqlc.arg(pergunta)::text),
         'áàâãäéèêëíìîïóòôõöúùûüç', 'aaaaaeeeeiiiiooooouuuuc'))::text, '&', '|'), '')::tsquery AS q
@@ -146,9 +150,11 @@ LEFT JOIN clientes c ON c.tenant_id = m.tenant_id AND c.id = m.cliente_id AND c.
      AND (c.processamento_autorizado OR sqlc.arg(direcao)::boolean)
 WHERE m.tenant_id = sqlc.arg(tenant_id) AND m.esquecida_em IS NULL
   AND (m.usuario_id = sqlc.arg(usuario_id)
-       OR m.usuario_id IS NULL AND (m.cliente_id IS NULL OR c.id = sqlc.narg(cliente_id)))
+       OR m.usuario_id IS NULL AND (m.cliente_id IS NULL OR c.id = sqlc.narg(cliente_id) OR c.id IS NOT NULL AND EXISTS (
+           SELECT 1 FROM pedidos_agente_interno p
+           WHERE p.tenant_id = m.tenant_id AND p.mensagem_id = m.origem_mensagem_id AND p.usuario_id = sqlc.arg(usuario_id))))
   AND to_tsvector('portuguese', translate(lower(m.texto), 'áàâãäéèêëíìîïóòôõöúùûüç', 'aaaaaeeeeiiiiooooouuuuc')) @@ k.q
-ORDER BY ts_rank(to_tsvector('portuguese', translate(lower(m.texto),
+ORDER BY m.cliente_id IS NOT NULL AND m.cliente_id IS DISTINCT FROM sqlc.narg(cliente_id), ts_rank(to_tsvector('portuguese', translate(lower(m.texto),
     'áàâãäéèêëíìîïóòôõöúùûüç', 'aaaaaeeeeiiiiooooouuuuc')), k.q) DESC, m.atualizada_em DESC, m.id DESC
 LIMIT sqlc.arg(limite) OFFSET sqlc.arg(pular);
 

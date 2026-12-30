@@ -37,8 +37,12 @@ func lembrando(texto, resto string) []iateste.Passo {
 // pedirParaLembrar manda uma fala nova na conversa e devolve o que a ferramenta disse ao modelo.
 func (s *memoriaPrivada) pedirParaLembrar(t *testing.T, dominio string, passos ...iateste.Passo) ia.Resultado {
 	t.Helper()
-	s.scan(t, `INSERT INTO chat_mensagens (tenant_id, conversa_id, autor_id, texto, criada_em) VALUES ($1, $2, $3, 'lembra disso', now() + interval '2 seconds')
-		RETURNING id`, &s.e.mensagem, s.e.tenant, s.e.conversa, s.e.usuario)
+	return s.pedirDizendo(t, dominio, "lembra disso", passos...)
+}
+
+func (s *memoriaPrivada) pedirDizendo(t *testing.T, dominio, fala string, passos ...iateste.Passo) ia.Resultado {
+	t.Helper()
+	s.e.mensagem = s.falar(t, false, 2, fala)
 	s.modelo = iateste.Novo(append([]iateste.Passo{classificou(dominio, 0.9)}, append(passos, iateste.Texto("ok"))...)...)
 	s.n.modelo = s.modelo
 	s.comEnsino(t)

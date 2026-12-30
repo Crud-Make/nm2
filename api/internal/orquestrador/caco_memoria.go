@@ -37,6 +37,11 @@ type memoriaLida struct {
 
 func (m memoriaLida) pessoal() bool { return !m.DoEscritorio && !m.ClienteID.Valid }
 
+// deOutro diz se o que se disse do cliente dado não cabe nesta memória: o nome dele foi dito, ou ela é de outro cliente.
+func (m memoriaLida) deOutro(cliente pgtype.UUID, citou bool) bool {
+	return cliente != m.ClienteID && (citou || cliente.Valid && m.ClienteID.Valid)
+}
+
 // etiqueta diz ao Caco o tipo, de quem é e de quando é a memória.
 func (m memoriaLida) etiqueta() string {
 	dono := "pessoa"
@@ -83,9 +88,20 @@ type operacaoDeMemoria struct {
 	Texto      string `json:"texto,omitempty"`
 	Escritorio bool   `json:"escritorio,omitempty"`
 	Cliente    bool   `json:"cliente,omitempty"` // é sobre um cliente; qual, quem diz é o código (clienteID)
+	Pessoal    bool   `json:"pessoal,omitempty"` // é só de quem falou, mesmo citando cliente (spec 116, item 16)
 
 	clienteID  pgtype.UUID
 	semCliente bool // é sobre um cliente que não deu para identificar
+}
+
+// soDaPessoa diz se a operação cria uma memória dela sem tocar em m, que é do cliente ou do escritório.
+func (o operacaoDeMemoria) soDaPessoa(m memoriaLida) bool {
+	return o.Pessoal && (o.Acao == "lembrar" || o.Acao == "atualizar" && !m.pessoal())
+}
+
+// repete diz se a atualização não muda nada; o mesmo texto na memória de outro cliente não é a mesma memória.
+func (o operacaoDeMemoria) repete(m memoriaLida, cliente pgtype.UUID) bool {
+	return o.Acao == "atualizar" && o.Texto == m.Texto && o.Tipo == m.Tipo && !m.deOutro(cliente, false)
 }
 
 // acaoRepetir é a atualização que não mudou nada: só renova a data da memória.
@@ -95,12 +111,14 @@ const instrucoesDaMemoria = `Você cuida da memória do Caco, o assistente do es
 Leia o que a pessoa disse ao Caco e a lista do que ele já lembra (cada item com id). Uma resposta do Caco só aparece quando a
 pessoa mandou guardar o que ele disse: tire dela só o que a pessoa pediu.
 Devolva SÓ um JSON: {"operacoes":[...]} com no máximo 5 itens, cada um:
-- {"acao":"lembrar","tipo":"fato|preferencia|combinado|pendencia","texto":"...","escritorio":false,"cliente":false} para algo novo e duradouro
+- {"acao":"lembrar","tipo":"fato|preferencia|combinado|pendencia","texto":"...","escritorio":false,"cliente":false,"pessoal":false} para algo novo e duradouro
   que a pessoa contou, decidiu ou pediu, ou que ela pediu para lembrar, mesmo passageiro (escritorio=true só quando vale para todo o escritório; nunca com título, conteúdo ou prazo de tarefa, que pode ser
   de espaço privado: nesse caso, escritorio=false;
   cliente=true quando o fato, a preferência ou a decisão é sobre um cliente do escritório: escreva o nome completo dele no texto se apareceu na troca,
-  e nunca use escritorio=true);
-- {"acao":"atualizar","id":"<id>","tipo":"...","texto":"..."} quando a troca repete, corrige ou contradiz um item (a mais nova vale;
+  e nunca use escritorio=true;
+  pessoal=true quando é só de quem falou, mesmo citando um cliente: o que ela tem de fazer, o que ela acha ou o que ela pediu só para ela;
+  o fato, a preferência e a decisão do cliente continuam com pessoal=false);
+- {"acao":"atualizar","id":"<id>","tipo":"...","texto":"...","pessoal":false} quando a troca repete, corrige ou contradiz um item (a mais nova vale;
   não ponha dado de tarefa num item [escritório]);
   Decisão nova sobre o mesmo assunto de um item é atualizar, não lembrar;
 - {"acao":"esquecer","id":"<id>"} quando a pessoa pede para esquecer ou diz que não é mais assim.

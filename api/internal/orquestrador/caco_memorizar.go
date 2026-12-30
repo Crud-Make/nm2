@@ -59,7 +59,7 @@ func (n *Memorias) Memorizar(ctx context.Context, r eventos.Recebido) error {
 	if err != nil {
 		return err
 	}
-	ops, uso, err := extrairMemorias(ctx, n.modelo, falas, lembradas)
+	ops, uso, err := extrairMemorias(ctx, n.modelo, falas, cliente, lembradas)
 	n.teto.somarDe(ctx, r.TenantID, "memoria_caco", uso.CustoCentavos)
 	if err != nil {
 		slog.WarnContext(ctx, "caco.memoria_falhou", "tenant_id", r.TenantID.String(), "erro", err)
@@ -86,23 +86,16 @@ func (n *Memorias) naoMemoriza(ctx context.Context, tenant, pedido pgtype.UUID) 
 	return lembrou, err
 }
 
-func ultimaDaPessoa(falas []chat.Fala) string {
-	for _, f := range slices.Backward(falas) {
-		if !f.DoAgente {
-			return f.Texto
-		}
-	}
-	return ""
-}
-
-// extrairMemorias chama o modelo rápido com a troca e o que já é lembrado.
-func extrairMemorias(ctx context.Context, modelo ia.Modelo, falas []chat.Fala, lembradas []memoriaLida) ([]operacaoDeMemoria, ia.Uso, error) {
+// extrairMemorias chama o modelo rápido com a troca e o que já é lembrado; cliente é o da conversa.
+func extrairMemorias(ctx context.Context, modelo ia.Modelo, falas []chat.Fala, cliente pgtype.UUID, lembradas []memoriaLida) ([]operacaoDeMemoria, ia.Uso, error) {
 	ctx, cancelar := context.WithTimeout(ctx, prazoMemorizar)
 	defer cancelar()
 	var b strings.Builder
 	fmt.Fprintf(&b, "%s\n\n## Já lembrado\n", equipe.Agora(time.Now()))
 	for _, m := range lembradas {
-		m.Cliente = "da conversa" // nome é dado do cadastro: não entra onde uma ordem escrita nele viraria memória
+		if m.Cliente = "da conversa"; m.ClienteID != cliente { // nome é dado do cadastro: não entra onde uma ordem escrita nele viraria memória
+			m.Cliente = "de outra conversa"
+		}
 		fmt.Fprintf(&b, "- id=%s %s %s\n", m.ID, m.etiqueta(), m.Texto)
 	}
 	b.WriteString("\n## O que a pessoa disse\n")
@@ -122,6 +115,11 @@ func extrairMemorias(ctx context.Context, modelo ia.Modelo, falas []chat.Fala, l
 		return nil, resp.Uso, fmt.Errorf("modelo da memória: %w", err)
 	}
 	ops, err := lerOperacoes(resp.Texto)
+	if reSoPraMim.MatchString(ultimaDaPessoa(falas)) {
+		for i := range ops {
+			ops[i].Pessoal = true
+		}
+	}
 	return ops, resp.Uso, err
 }
 
@@ -207,7 +205,7 @@ func (n *Memorias) gravarDasFalas(ctx context.Context, quem sessao.Identidade, c
 	if err != nil {
 		return nil, err
 	}
-	ops, uso, err := extrairMemorias(ctx, n.modelo, falas, lembradas)
+	ops, uso, err := extrairMemorias(ctx, n.modelo, falas, cliente, lembradas)
 	n.teto.somarDe(ctx, quem.TenantID, "memoria_caco", uso.CustoCentavos)
 	if err != nil {
 		return nil, err
@@ -218,6 +216,10 @@ func (n *Memorias) gravarDasFalas(ctx context.Context, quem sessao.Identidade, c
 	guardadas := make([]equipe.MemoriaGuardada, 0, len(ops))
 	err = eventos.EmTransacao(ctx, n.pool, func(tx pgx.Tx) error {
 		for _, o := range ops {
+			if o.Acao == acaoRepetir && o.clienteID.Valid {
+				// shortcut: volta só a quem pediu por último (item 17); guardar todos os pedidos se dois mandarem lembrar o mesmo
+				o.Acao = "atualizar"
+			}
 			if err := aplicarCom(ctx, db.New(tx), quem.TenantID, quem.UsuarioID, ate, o); err != nil {
 				return err
 			}

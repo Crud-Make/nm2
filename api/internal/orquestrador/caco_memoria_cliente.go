@@ -42,6 +42,19 @@ func clienteDe(ctx context.Context, b db.DBTX, tenant, pasta pgtype.UUID, texto 
 	return id, citou, nil
 }
 
+// agoraDoCliente devolve o cliente que a pessoa disse ser o da memória dela, pelo nome inteiro; a que já dizia ficou com ela por vir
+// de dado privado e não sai (spec 116, item 8).
+func (n *Memorias) agoraDoCliente(ctx context.Context, tenant, cliente pgtype.UUID, citou bool, m memoriaLida) (pgtype.UUID, error) {
+	if !citou {
+		return pgtype.UUID{}, nil
+	}
+	_, dizia, err := clienteDe(ctx, n.pool, tenant, pgtype.UUID{}, m.Texto, nil)
+	if err != nil || dizia {
+		return pgtype.UUID{}, err
+	}
+	return cliente, nil
+}
+
 // anotarCliente grava no pedido o cliente de que a pergunta fala, para a resposta, o job da memória e a avaliação usarem o
 // mesmo. A pergunta de continuação ("e o que decidimos com ela?") e o nome curto valem pela forma completa, que traz o nome
 // já dito. Falha não derruba a resposta: segue sem memória de cliente.

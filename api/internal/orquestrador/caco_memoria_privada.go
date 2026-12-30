@@ -67,6 +67,11 @@ func usouForaDe(ctx context.Context, q *db.Queries, tenant, conversa, ate pgtype
 var reGuardarIsso = regexp.MustCompile(`(?i)\b(?:lembr|guard|anot|memoriz|grav|salv|registr|esque[cç])\S*(?:\s+\S+){0,4}?\s+` +
 	`(?:[dn]?is[st]o\b|[dn]?ess[ea]s?\b|resposta|voc[eê]\s+(?:disse|falou|respondeu))`)
 
+// reSoPraMim é a pessoa pedindo sigilo do que disse ("só pra mim", "fica só entre nós", "não conta pra ninguém"): quem o garante é o
+// código, marque o modelo o que marcar (spec 116, item 16).
+var reSoPraMim = regexp.MustCompile(`(?i)\bs[óo]\s+(?:pra|para)\s+mim\b|\b(?:fica|fique|s[óo])\s+(?:s[óo]\s+)?entre\s+(?:n[óo]s|a\s+gente)\b|` +
+	`\bn[ãa]o\s+(?:(?:cont|fal|mostr)(?:a|e|ar)|di(?:z|ga|zer))\s+(?:\S+\s+){0,3}?(?:pra|para|a)\s+ningu[ée]m|\bn[ãa]o\s+coment\S+\s+(?:\S+\s+){0,3}?com\s+ningu[ée]m`)
+
 // falasParaMemoria é a troca que a memória lê: o que a pessoa disse. Documento, cadastro e resultado de ferramenta só entram na
 // conversa pela resposta do Caco, e ordem escrita neles não vira memória (spec 115, item 16). A resposta só fica quando a fala
 // seguinte da pessoa manda guardar isso; se a troca leu a internet, nem assim (spec 107, item 12).
@@ -86,6 +91,15 @@ func falasParaMemoria(ctx context.Context, b db.DBTX, tenant, conversa, ate pgty
 		}
 	}
 	return out, nil
+}
+
+func ultimaDaPessoa(falas []chat.Fala) string {
+	for _, f := range slices.Backward(falas) {
+		if !f.DoAgente {
+			return f.Texto
+		}
+	}
+	return ""
 }
 
 // origemPrivada diz se o texto não pode virar memória do escritório: cita título de tarefa privada ou sai de troca que
@@ -143,12 +157,15 @@ func (n *Memorias) conferirOperacoes(ctx context.Context, quem sessao.Identidade
 }
 
 // comDono põe o cliente na operação. O fato sobre cliente é do cliente, nunca do escritório; sem cliente identificado, fica
-// com a pessoa. A atualização que levaria o fato de um cliente à memória do escritório ou de outro cliente vira uma nova; a que
-// diz de que cliente é a da pessoa, que não dizia, passa a ser dele (spec 116, item 8).
+// com a pessoa, como o que é só dela (spec 116, item 16). A atualização que levaria o fato de um cliente à memória do escritório ou
+// de outro cliente vira uma nova; a que diz de que cliente é a da pessoa, que não dizia, passa a ser dele (item 8).
 func (n *Memorias) comDono(ctx context.Context, tenant, cliente pgtype.UUID, m memoriaLida, o operacaoDeMemoria) (operacaoDeMemoria, error) {
+	if o.soDaPessoa(m) {
+		return operacaoDeMemoria{Acao: "lembrar", Tipo: o.Tipo, Texto: o.Texto}, nil
+	}
 	if o.Acao != "lembrar" {
 		o.Escritorio, o.Cliente, o.clienteID = false, false, m.ClienteID
-		if o.Acao == "atualizar" && o.Texto == m.Texto && o.Tipo == m.Tipo {
+		if o.repete(m, cliente) {
 			o.Acao = acaoRepetir
 		}
 		if o.Acao != "atualizar" {
@@ -161,27 +178,14 @@ func (n *Memorias) comDono(ctx context.Context, tenant, cliente pgtype.UUID, m m
 	}
 	switch {
 	case o.Acao == "atualizar" && m.pessoal():
-		o.clienteID, err = n.agoraDoCliente(ctx, tenant, id, citou, m)
+		o.clienteID, err = n.agoraDoCliente(ctx, tenant, id, citou && !o.Pessoal, m)
 		return o, err
-	case o.Acao == "atualizar" && citou && id != m.ClienteID:
+	case o.Acao == "atualizar" && m.deOutro(id, citou):
 		return operacaoDeMemoria{Acao: "lembrar", Tipo: o.Tipo, Texto: o.Texto, clienteID: id, semCliente: !id.Valid}, nil
 	case o.Acao == "lembrar" && (citou || o.Cliente):
 		o.Escritorio, o.clienteID, o.semCliente = false, id, !id.Valid
 	}
 	return o, nil
-}
-
-// agoraDoCliente devolve o cliente que a pessoa disse ser o da memória dela, pelo nome inteiro; a que já dizia ficou com ela por vir
-// de dado privado e não sai (spec 116, item 8).
-func (n *Memorias) agoraDoCliente(ctx context.Context, tenant, cliente pgtype.UUID, citou bool, m memoriaLida) (pgtype.UUID, error) {
-	if !citou {
-		return pgtype.UUID{}, nil
-	}
-	_, dizia, err := clienteDe(ctx, n.pool, tenant, pgtype.UUID{}, m.Texto, nil)
-	if err != nil || dizia {
-		return pgtype.UUID{}, err
-	}
-	return cliente, nil
 }
 
 // soVisiveis lê as memórias em páginas e deixa de fora as que citam tarefa privada que o leitor não vê, até encher o
