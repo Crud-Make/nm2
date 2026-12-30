@@ -42,6 +42,15 @@ func AlgumaSoDaDirecao(ctx context.Context, b db.DBTX, tenant pgtype.UUID, nomes
 	return so, nil
 }
 
+// TemTarefaRestrita diz se quem lê uma tarefa pelo ID pode receber da base um texto que outros não recebem.
+func TemTarefaRestrita(ctx context.Context, b db.DBTX, tenant pgtype.UUID) (bool, error) {
+	tem, err := db.New(b).TemTarefaRestrita(ctx, tenant)
+	if err != nil {
+		return false, fmt.Errorf("conferir texto de tarefa restrito: %w", err)
+	}
+	return tem, nil
+}
+
 // MarcarRestrita marca ou desmarca a fonte como só da direção; vale também para a importada e não reindexa.
 func (s *Servico) MarcarRestrita(ctx context.Context, tenant, id pgtype.UUID, restrita bool) (Fonte, error) {
 	f, err := db.New(s.pool).MarcarRestritaDirecao(ctx, db.MarcarRestritaDirecaoParams{TenantID: tenant, ID: id, Restrita: restrita})

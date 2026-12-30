@@ -31,6 +31,8 @@ const (
 type TitulosPrivados struct {
 	frases, curtos map[string]struct{}
 	ordenados      []string
+	// TemEspaco e TemTarefa dizem o que há de privado, também o título curto demais para o índice.
+	TemEspaco, TemTarefa bool
 }
 
 // TitulosOcultosDe lê os títulos das tarefas de espaço privado que quem lê não vê (055-A1): nenhum para admin e gestor.
@@ -52,8 +54,9 @@ func TitulosPrivadosDo(ctx context.Context, b Banco, tenant pgtype.UUID) (*Titul
 }
 
 func indexarTitulos(ts []string) *TitulosPrivados {
-	t := &TitulosPrivados{frases: make(map[string]struct{}, len(ts)), curtos: map[string]struct{}{}}
+	t := &TitulosPrivados{frases: make(map[string]struct{}, len(ts)), curtos: map[string]struct{}{}, TemEspaco: len(ts) > 0}
 	for _, titulo := range ts {
+		t.TemTarefa = t.TemTarefa || titulo != ""
 		ps := Palavras(titulo)
 		chave := chaveDe(ps)
 		switch n := utf8.RuneCountInString(chave); {

@@ -92,6 +92,7 @@ type operacaoDeMemoria struct {
 
 	clienteID  pgtype.UUID
 	semCliente bool // é sobre um cliente que não deu para identificar
+	antigaFica bool // corrigia a de todos ou a do cliente, que não mudou
 }
 
 // soDaPessoa diz se a operação cria uma memória dela sem tocar em m, que é do cliente ou do escritório.
@@ -102,6 +103,11 @@ func (o operacaoDeMemoria) soDaPessoa(m memoriaLida) bool {
 // repete diz se a atualização não muda nada; o mesmo texto na memória de outro cliente não é a mesma memória.
 func (o operacaoDeMemoria) repete(m memoriaLida, cliente pgtype.UUID) bool {
 	return o.Acao == "atualizar" && o.Texto == m.Texto && o.Tipo == m.Tipo && !m.deOutro(cliente, false)
+}
+
+// corrige diz se a operação troca o que m diz.
+func (o operacaoDeMemoria) corrige(m memoriaLida) bool {
+	return o.Acao == "atualizar" && o.Texto != m.Texto
 }
 
 // acaoRepetir é a atualização que não mudou nada: só renova a data da memória.
