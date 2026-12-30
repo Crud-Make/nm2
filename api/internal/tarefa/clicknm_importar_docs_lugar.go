@@ -170,9 +170,9 @@ func clientesDoLugar(ctx context.Context, q *db.Queries, p db.ClientesDoLugarImp
 }
 
 // docTravado diz se o Doc fica fora da memória do Caco, até como material interno, porque o lugar dele tem tarefa de cliente
-// com o processamento travado, ligada ou não (spec 102, cenário 25). A subtarefa não herda o cliente travado, então as de cima
-// contam.
-func docTravado(ctx context.Context, e *execucao, d clickup.Doc) (bool, error) {
+// com o processamento travado, ligada ou não, ou porque ele mesmo cita um (spec 102, cenário 25). A subtarefa não herda o
+// cliente travado, então as de cima contam.
+func docTravado(ctx context.Context, e *execucao, d clickup.Doc, paginas []clickup.PaginaDoc) (bool, error) {
 	if !e.indexar || e.pasta == nil {
 		return false, nil
 	}
@@ -191,6 +191,34 @@ func docTravado(ctx context.Context, e *execucao, d clickup.Doc) (bool, error) {
 		}
 		if ok, err := e.pasta.Autorizado(ctx, e.tenant, c); err != nil || !ok {
 			return true, err
+		}
+	}
+	return citaTravado(ctx, e, d, paginas)
+}
+
+// citaTravado diz se o título do Doc, uma página dele ou o nome do lugar (com a lista, a pasta dela) aponta cliente com o
+// processamento travado, como a vinculos vê na tarefa.
+func citaTravado(ctx context.Context, e *execucao, d clickup.Doc, paginas []clickup.PaginaDoc) (bool, error) {
+	pai, citam := string(d.Pai.ID), []CandidatoPasta{{NomeTarefa: d.Nome}}
+	for _, l := range [][2]string{{paisDeDoc[d.Pai.Tipo].mapa, pai}, {tipoMapaPasta, e.lugarDaLista(pai).Pasta}} {
+		nomes, err := db.New(e.banco).NomesImportados(ctx, db.NomesImportadosParams{TenantID: e.tenant, Fonte: FonteClickUp, Tipo: l[0], IdsExternos: l[1:]})
+		if err != nil {
+			return true, fmt.Errorf("nome do lugar do Doc: %w", err)
+		}
+		for _, n := range nomes {
+			citam = append(citam, CandidatoPasta{NomeLista: n.Nome})
+		}
+	}
+	for _, p := range paginas {
+		citam = append(citam, CandidatoPasta{NomeTarefa: p.Nome, Textos: []string{p.Conteudo}})
+	}
+	for _, c := range citam {
+		id, err := e.pasta.Identificar(ctx, e.tenant, c)
+		if err != nil {
+			return true, fmt.Errorf("identificar cliente do Doc: %w", err)
+		}
+		if id.Travado {
+			return true, nil
 		}
 	}
 	return false, nil

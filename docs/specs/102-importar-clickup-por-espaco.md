@@ -110,7 +110,8 @@ Os cenários 15 a 20 fecham o que a conferência independente de 30/12/2026 acho
 24. **Subitem de checklist.** Dado o item que o ClickUp devolve dentro de outro (`children`), então entra debaixo dele, igual ao que vem solto com `parent`, sem duplicar.
 25. **Doc de cliente travado.** Dado o Doc cujo lugar tem tarefa de cliente com processamento travado, então ele não vai à memória do Caco, nem como material interno; o
     relatório diz quantos ficaram de fora por isso. Vale também para a tarefa que o NM não ligou a ninguém porque o nome, o CPF/CNPJ ou a lista dela apontam um
-    cliente travado, sozinho ou em dúvida com outro (spec 100, item 19).
+    cliente travado, sozinho ou em dúvida com outro (spec 100, item 19); e para o Doc que aponta um deles no próprio título, no nome ou no texto de uma página, ou no nome do
+    lugar onde está (o da pasta conta também para o Doc de uma lista dela).
 26. **Pasta ou lista que mudou de espaço.** Dada a pasta ou a lista que foi para outro espaço no ClickUp, quando se traz o que mudou, então ela nasce no espaço novo do NM e as
     tarefas dela vão junto, com status, etiquetas e campos do lugar novo; nada do lugar fechado entra no aberto, nem o comentário da tarefa que ficou em conflito. A antiga fica
     no NM só com o que não veio do ClickUp, e o relatório aponta, com o link. A prévia a conta como nova. Repetir não muda nada.
