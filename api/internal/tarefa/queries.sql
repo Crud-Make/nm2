@@ -2210,7 +2210,8 @@ ORDER BY nome, id;
 -- name: NomesImportados :many
 -- O nome no NM dos espaços, pastas e listas já importados; o apagado no NM não volta, nem a pasta ou lista que está em
 -- espaço que não é o @espaco_externo (a importação os recria).
-SELECT m.id_externo, coalesce(e.nome, p.nome, l.nome)::text AS nome
+SELECT m.id_externo, coalesce(e.nome, p.nome, l.nome)::text AS nome,
+    (coalesce(e.arquivado_em, p.arquivado_em, l.arquivado_em) IS NOT NULL)::boolean AS arquivado
 FROM importacoes_mapa m
 LEFT JOIN espacos e ON m.tipo = 'espaco' AND e.tenant_id = m.tenant_id AND e.id = m.id_interno
 LEFT JOIN pastas p ON m.tipo = 'pasta' AND p.tenant_id = m.tenant_id AND p.id = m.id_interno
@@ -2240,18 +2241,24 @@ ON CONFLICT (tenant_id, fonte, tipo, id_externo) DO UPDATE
 -- só entra na criação: a que a pessoa mudou no NM fica.
 
 -- name: ImportarEspaco :one
--- Nasce sempre privado e a importação nunca o abre: atualizar só fecha o que é privado no ClickUp (spec 102).
+-- Nasce sempre privado e a importação nunca o abre: atualizar só fecha o que é privado no ClickUp (spec 102). Arquivado
+-- segue o ClickUp, como o nome (cenário 27); mudou_arquivo diz que estava ao contrário no NM (ou nem estava).
 WITH mapa AS (
     SELECT id_interno FROM importacoes_mapa
     WHERE tenant_id = @tenant_id::uuid AND fonte = @fonte::text AND tipo = 'espaco' AND id_externo = @id_externo::text
+), antes AS (
+    SELECT arquivado_em IS NOT NULL AS arquivado FROM espacos
+    WHERE tenant_id = @tenant_id::uuid AND id = (SELECT id_interno FROM mapa)
 ), atualizado AS (
     UPDATE espacos SET nome = @nome::text, cor = @cor::text, privado = espacos.privado OR @privado::boolean,
+        arquivado_em = CASE WHEN @arquivado::boolean THEN coalesce(espacos.arquivado_em, now()) END,
         atualizado_em = now()
     WHERE tenant_id = @tenant_id::uuid AND id = (SELECT id_interno FROM mapa)
     RETURNING id
 ), novo AS (
-    INSERT INTO espacos (tenant_id, nome, cor, privado, ordem, criado_por)
-    SELECT @tenant_id::uuid, @nome::text, @cor::text, true, @ordem::text, sqlc.narg(criado_por)::uuid
+    INSERT INTO espacos (tenant_id, nome, cor, privado, ordem, criado_por, arquivado_em)
+    SELECT @tenant_id::uuid, @nome::text, @cor::text, true, @ordem::text, sqlc.narg(criado_por)::uuid,
+        CASE WHEN @arquivado::boolean THEN now() END
     WHERE NOT EXISTS (SELECT 1 FROM atualizado)
     RETURNING id
 ), linha AS (
@@ -2262,7 +2269,8 @@ WITH mapa AS (
     ON CONFLICT (tenant_id, fonte, tipo, id_externo) DO UPDATE
         SET id_interno = excluded.id_interno, importacao_id = excluded.importacao_id, atualizado_em = now()
 )
-SELECT id, criado::boolean AS criado FROM linha;
+SELECT id, criado::boolean AS criado,
+    ((SELECT arquivado FROM antes) IS DISTINCT FROM @arquivado::boolean)::boolean AS mudou_arquivo FROM linha;
 
 -- name: SincronizarMembrosImportados :exec
 -- Os membros do espaço seguem o ClickUp sem mexer em quem foi posto à mão no NM (spec 102): o mapa espaco_membro
@@ -2291,18 +2299,23 @@ ON CONFLICT (tenant_id, fonte, tipo, id_externo) DO UPDATE
 
 -- name: ImportarPasta :one
 -- Espaço de outro tenant falha na FK composta (23503). A que mudou de espaço nasce de novo no lugar certo, e a antiga fica
--- (mudou; spec 102, cenário 26).
+-- (mudou; spec 102, cenário 26). Arquivada segue o ClickUp, como no ImportarEspaco.
 WITH mapa AS (
     SELECT id_interno FROM importacoes_mapa
     WHERE tenant_id = @tenant_id::uuid AND fonte = @fonte::text AND tipo = 'pasta' AND id_externo = @id_externo::text
+), antes AS (
+    SELECT arquivado_em IS NOT NULL AS arquivado FROM pastas
+    WHERE tenant_id = @tenant_id::uuid AND id = (SELECT id_interno FROM mapa) AND espaco_id = @espaco_id::uuid
 ), atualizado AS (
     UPDATE pastas SET nome = @nome::text, cor = @cor::text, status_proprios = @status_proprios::boolean,
+        arquivado_em = CASE WHEN @arquivada::boolean THEN coalesce(pastas.arquivado_em, now()) END,
         atualizado_em = now()
     WHERE tenant_id = @tenant_id::uuid AND id = (SELECT id_interno FROM mapa) AND espaco_id = @espaco_id::uuid
     RETURNING id
 ), novo AS (
-    INSERT INTO pastas (tenant_id, espaco_id, nome, cor, status_proprios, ordem)
-    SELECT @tenant_id::uuid, @espaco_id::uuid, @nome::text, @cor::text, @status_proprios::boolean, @ordem::text
+    INSERT INTO pastas (tenant_id, espaco_id, nome, cor, status_proprios, ordem, arquivado_em)
+    SELECT @tenant_id::uuid, @espaco_id::uuid, @nome::text, @cor::text, @status_proprios::boolean, @ordem::text,
+        CASE WHEN @arquivada::boolean THEN now() END
     WHERE NOT EXISTS (SELECT 1 FROM atualizado)
     RETURNING id
 ), linha AS (
@@ -2314,23 +2327,28 @@ WITH mapa AS (
         SET id_interno = excluded.id_interno, importacao_id = excluded.importacao_id, atualizado_em = now()
 )
 SELECT id, criado::boolean AS criado, (criado AND EXISTS (SELECT 1 FROM pastas x WHERE x.tenant_id = @tenant_id::uuid
-    AND x.id = (SELECT id_interno FROM mapa)))::boolean AS mudou FROM linha;
+    AND x.id = (SELECT id_interno FROM mapa)))::boolean AS mudou,
+    ((SELECT arquivado FROM antes) IS DISTINCT FROM @arquivada::boolean)::boolean AS mudou_arquivo FROM linha;
 
 -- name: ImportarLista :one
 -- Pasta de outro espaço ou tenant falha na FK composta (23503). Não move a lista de pasta ao atualizar; a que
--- mudou de espaço é como a pasta.
+-- mudou de espaço é como a pasta, e arquivada também.
 WITH mapa AS (
     SELECT id_interno FROM importacoes_mapa
     WHERE tenant_id = @tenant_id::uuid AND fonte = @fonte::text AND tipo = 'lista' AND id_externo = @id_externo::text
+), antes AS (
+    SELECT arquivado_em IS NOT NULL AS arquivado FROM listas
+    WHERE tenant_id = @tenant_id::uuid AND id = (SELECT id_interno FROM mapa) AND espaco_id = @espaco_id::uuid
 ), atualizado AS (
     UPDATE listas SET nome = @nome::text, cor = @cor::text, status_proprios = @status_proprios::boolean,
+        arquivado_em = CASE WHEN @arquivada::boolean THEN coalesce(listas.arquivado_em, now()) END,
         atualizado_em = now()
     WHERE tenant_id = @tenant_id::uuid AND id = (SELECT id_interno FROM mapa) AND espaco_id = @espaco_id::uuid
     RETURNING id
 ), novo AS (
-    INSERT INTO listas (tenant_id, espaco_id, pasta_id, nome, cor, status_proprios, ordem)
+    INSERT INTO listas (tenant_id, espaco_id, pasta_id, nome, cor, status_proprios, ordem, arquivado_em)
     SELECT @tenant_id::uuid, @espaco_id::uuid, sqlc.narg(pasta_id)::uuid, @nome::text, @cor::text,
-        @status_proprios::boolean, @ordem::text
+        @status_proprios::boolean, @ordem::text, CASE WHEN @arquivada::boolean THEN now() END
     WHERE NOT EXISTS (SELECT 1 FROM atualizado)
     RETURNING id
 ), linha AS (
@@ -2342,7 +2360,8 @@ WITH mapa AS (
         SET id_interno = excluded.id_interno, importacao_id = excluded.importacao_id, atualizado_em = now()
 )
 SELECT id, criado::boolean AS criado, (criado AND EXISTS (SELECT 1 FROM listas x WHERE x.tenant_id = @tenant_id::uuid
-    AND x.id = (SELECT id_interno FROM mapa)))::boolean AS mudou FROM linha;
+    AND x.id = (SELECT id_interno FROM mapa)))::boolean AS mudou,
+    ((SELECT arquivado FROM antes) IS DISTINCT FROM @arquivada::boolean)::boolean AS mudou_arquivo FROM linha;
 
 -- name: ImportarCampo :one
 -- O tipo e o dono não mudam ao atualizar. Nome repetido no dono: 23505 em uq_campos_nome (vai para o relatório).
@@ -2446,7 +2465,7 @@ SELECT id, criado::boolean AS criado FROM linha;
 WITH tarefa AS (
     INSERT INTO tarefas (tenant_id, descricao, origem, chave_origem, motivo, criada_por, lista_id, status_id, status,
                          concluida_em, prioridade, responsavel_id, inicio, prazo, prazo_com_hora, estimativa_min,
-                         pontos, tipo_id, tarefa_pai_id, descricao_rica, ordem, criada_em)
+                         pontos, tipo_id, tarefa_pai_id, descricao_rica, ordem, criada_em, arquivada_em)
     VALUES (@tenant_id::uuid, @descricao::text, 'importacao', @id_externo::text, @motivo::text,
             sqlc.narg(criada_por)::uuid, @lista_id::uuid, @status_id::uuid, @status::text,
             CASE WHEN @status::text = 'concluida' THEN coalesce(sqlc.narg(concluida_em)::timestamptz, now()) END,
@@ -2454,9 +2473,10 @@ WITH tarefa AS (
             sqlc.narg(prazo)::timestamptz, coalesce(sqlc.narg(prazo_com_hora)::boolean, true),
             sqlc.narg(estimativa_min)::int, sqlc.narg(pontos)::int, sqlc.narg(tipo_id)::uuid,
             sqlc.narg(tarefa_pai_id)::uuid, sqlc.narg(descricao_rica)::jsonb, @ordem::text,
-            coalesce(sqlc.narg(criada_em)::timestamptz, now()))
+            coalesce(sqlc.narg(criada_em)::timestamptz, now()), CASE WHEN @arquivada::boolean THEN now() END)
     ON CONFLICT (tenant_id, origem, chave_origem) DO UPDATE SET
         descricao      = excluded.descricao,
+        arquivada_em   = CASE WHEN @arquivada::boolean THEN coalesce(tarefas.arquivada_em, now()) END,
         lista_id       = excluded.lista_id,
         status_id      = excluded.status_id,
         status         = excluded.status,
@@ -2581,7 +2601,8 @@ SELECT m.id_externo, m.id_interno, m.atualizado_em AS importada_em, b.origem, b.
             FROM tarefas_campos_valores v WHERE v.tenant_id = t.tenant_id AND v.tarefa_id = t.id
                 AND EXISTS (SELECT 1 FROM importacoes_mapa mc WHERE mc.tenant_id = v.tenant_id AND mc.fonte = m.fonte
                     AND mc.tipo = 'campo' AND mc.id_interno = v.campo_id)),
-        'concluidaEm', extract(epoch FROM t.concluida_em))::jsonb AS atual
+        'concluidaEm', extract(epoch FROM t.concluida_em),
+        'arquivada', CASE WHEN t.arquivada_em IS NOT NULL THEN true END)::jsonb AS atual
 FROM importacoes_mapa m
 LEFT JOIN tarefas t ON t.tenant_id = m.tenant_id AND t.id = m.id_interno
 LEFT JOIN listas l ON l.tenant_id = t.tenant_id AND l.id = t.lista_id
@@ -2644,7 +2665,8 @@ LIMIT @limite;
 -- name: TextosDaTarefaNoNM :one
 -- O lado do NM do conflito, com nomes no lugar dos ids.
 SELECT t.descricao, t.descricao_rica, t.prioridade, t.prazo, t.prazo_com_hora, t.inicio, t.estimativa_min, t.pontos,
-    t.concluida_em, coalesce(s.nome, '')::text AS status, coalesce(tt.nome, '')::text AS tipo,
+    t.concluida_em, (t.arquivada_em IS NOT NULL)::boolean AS arquivada, coalesce(s.nome, '')::text AS status,
+    coalesce(tt.nome, '')::text AS tipo,
     coalesce(l.nome, '')::text AS lista, coalesce(p.descricao, '')::text AS pai,
     ARRAY(SELECT u.nome FROM tarefas_responsaveis r JOIN usuarios u ON u.tenant_id = r.tenant_id AND u.id = r.usuario_id
         WHERE r.tenant_id = t.tenant_id AND r.tarefa_id = t.id ORDER BY u.nome)::text[] AS responsaveis,

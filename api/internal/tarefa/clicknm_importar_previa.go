@@ -118,26 +118,27 @@ func (e *execucao) previaDoEspaco(ctx context.Context) error {
 
 // contarEstrutura separa o novo do que já está no NM e anota os gestores que passariam a ver o espaço.
 func (e *execucao) contarEstrutura(ctx context.Context, l espacoLido, lugares []lugarClickUp) error {
-	espaco, pastas, listas := map[string]string{string(l.espaco.ID): l.espaco.Nome}, map[string]string{}, map[string]string{}
+	espaco, pastas, listas := map[string]nomeLido{string(l.espaco.ID): {l.espaco.Nome, l.espaco.Arquivado}}, map[string]nomeLido{}, map[string]nomeLido{}
 	for _, p := range l.pastas {
-		pastas[string(p.pasta.ID)] = p.pasta.Nome
+		pastas[string(p.pasta.ID)] = nomeLido{p.pasta.Nome, p.pasta.Arquivada}
 	}
 	for _, ls := range l.listas() {
-		listas[string(ls.ID)] = ls.Nome
+		listas[string(ls.ID)] = nomeLido{ls.Nome, ls.Arquivada}
 	}
-	if _, err := e.contarNomes(ctx, tipoMapaEspaco, "", espaco); err != nil {
-		return err
-	}
-	if _, err := e.contarNomes(ctx, tipoMapaPasta, string(l.espaco.ID), pastas); err != nil {
-		return err
-	}
-	noNM, err := e.contarNomes(ctx, tipoMapaLista, string(l.espaco.ID), listas)
+	mudouEspaco, err := e.contarNomes(ctx, tipoMapaEspaco, "", espaco)
 	if err != nil {
 		return err
 	}
-	for i := range lugares {
-		_, ja := noNM[lugares[i].Lista]
-		lugares[i].Nova = !ja
+	mudouPasta, err := e.contarNomes(ctx, tipoMapaPasta, string(l.espaco.ID), pastas)
+	if err != nil {
+		return err
+	}
+	mudouLista, err := e.contarNomes(ctx, tipoMapaLista, string(l.espaco.ID), listas)
+	if err != nil {
+		return err
+	}
+	for i, l := range lugares {
+		lugares[i].Nova = mudouEspaco[l.Espaco] || mudouPasta[l.Pasta] || mudouLista[l.Lista]
 	}
 	fora, err := e.gestoresFora(ctx, l.espaco.Membros)
 	for _, nome := range fora {
@@ -148,8 +149,15 @@ func (e *execucao) contarEstrutura(ctx context.Context, l espacoLido, lugares []
 	return err
 }
 
-// contarNomes conta pelo nome: sem par no espaço do NM é novo, com outro nome é a atualizar. Devolve os nomes que o NM tem.
-func (e *execucao) contarNomes(ctx context.Context, tipo, espaco string, nomes map[string]string) (map[string]string, error) {
+// nomeLido é o que se compara com o NM no espaço, na pasta e na lista.
+type nomeLido struct {
+	nome      string
+	arquivado bool
+}
+
+// contarNomes conta pelo nome: sem par no espaço do NM é novo; com outro nome, ou arquivado só de um lado, é a atualizar. Devolve
+// os novos e os arquivados só de um lado, como o mudou_arquivo da gravação.
+func (e *execucao) contarNomes(ctx context.Context, tipo, espaco string, nomes map[string]nomeLido) (map[string]bool, error) {
 	ids := make([]string, 0, len(nomes))
 	for id := range nomes {
 		ids = append(ids, id)
@@ -159,23 +167,24 @@ func (e *execucao) contarNomes(ctx context.Context, tipo, espaco string, nomes m
 	if err != nil {
 		return nil, fmt.Errorf("nomes de %s: %w", tipo, err)
 	}
-	noNM := make(map[string]string, len(linhas))
+	noNM := make(map[string]nomeLido, len(linhas))
 	for _, l := range linhas {
-		noNM[l.IDExterno] = l.Nome
+		noNM[l.IDExterno] = nomeLido{l.Nome, l.Arquivado}
 	}
-	it := e.previa.item(tipo)
-	for id, nome := range nomes {
+	it, mudou := e.previa.item(tipo), map[string]bool{}
+	for id, lido := range nomes {
 		atual, ja := noNM[id]
+		mudou[id] = !ja || atual.arquivado != lido.arquivado
 		switch {
 		case !ja:
 			it.Novos++
-		case atual != nome:
+		case atual != lido:
 			it.AAtualizar++
 		default:
 			it.SemMudanca++
 		}
 	}
-	return noNM, nil
+	return mudou, nil
 }
 
 // concluirPrevia para em aguardando com a contagem; nada foi importado, então não publica evento.

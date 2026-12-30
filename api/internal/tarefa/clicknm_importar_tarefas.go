@@ -233,7 +233,7 @@ func (l *loteTarefas) linha(ctx context.Context, q *db.Queries, t clickup.Tarefa
 		ConcluidaEm: horaDoClickUp(cmp.Or(t.Fechada, t.Feita)), Prioridade: prioridadeDoClickUp(t.Prioridade), ResponsavelID: primeiroDe(resp),
 		Inicio: inicio, Prazo: prazo, PrazoComHora: prazoComHoraDoClickUp(t), EstimativaMin: estimativaDoClickUp(t.EstimativaMs),
 		Pontos: pontosDoClickUp(t.Pontos), TipoID: l.tipos[tipoExterno(t)], TarefaPaiID: pai, DescricaoRica: rica,
-		Ordem: ordem, CriadaEm: horaDoClickUp(&t.Criada), Fonte: FonteClickUp, ImportacaoID: l.e.id}, nil
+		Ordem: ordem, CriadaEm: horaDoClickUp(&t.Criada), Arquivada: t.Arquivada, Fonte: FonteClickUp, ImportacaoID: l.e.id}, nil
 }
 
 // tagsDe casa as tags da tarefa pelo nome no espaço; a que não existe fica de fora.

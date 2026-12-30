@@ -25,21 +25,20 @@ func tipoDaTarefa(t clickup.Tarefa) string {
 	return tipoMapaTarefa
 }
 
-// previaDaPagina conta uma página da lista com o filtro que a gravação vai usar: a lista que ainda não está no NM ela lê
-// inteira.
+// previaDaPagina conta uma página da lista com o filtro que a gravação vai usar: a lista Nova ela lê inteira.
 func (e *execucao) previaDaPagina(ctx context.Context, onde lugarClickUp) error {
 	desde := e.mudadasDesde(onde.Lista)
 	if onde.Nova {
 		desde = time.Time{}
 	}
-	proximo, ultima := cursorImportacao{Fase: fasePrevia, Pagina: e.cursor.Pagina + 1}, true
+	proximo := fimDaLista(e.cursor)
 	livre, err := e.listaLivre(ctx, onde)
 	if err != nil {
 		return err
 	}
 	var ts []clickup.Tarefa
 	if livre {
-		if ts, ultima, err = e.lerPagina(ctx, onde, e.cursor.Pagina, desde); err != nil {
+		if ts, proximo, err = e.lerPagina(ctx, onde, e.cursor, desde); err != nil {
 			return err
 		}
 	}
@@ -47,7 +46,7 @@ func (e *execucao) previaDaPagina(ctx context.Context, onde lugarClickUp) error 
 	if err != nil {
 		return err
 	}
-	if ultima {
+	if proximo.Pagina == listaAcabou {
 		proximo.Pagina = 0
 		e.previa.ProximaVez++
 		e.contagem(tipoMapaLista).Feitos++

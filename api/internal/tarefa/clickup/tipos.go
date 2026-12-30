@@ -112,6 +112,7 @@ type Pasta struct {
 	Oculta            bool     `json:"hidden"`
 	Status            []Status `json:"statuses"`
 	PastaPai          ID       `json:"parent_folder"`
+	Arquivada         bool     `json:"archived"`
 }
 
 // Lista é uma list do ClickUp, com ou sem pasta.

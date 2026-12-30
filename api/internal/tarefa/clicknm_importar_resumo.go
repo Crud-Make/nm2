@@ -34,12 +34,13 @@ const (
 	campoChecklists   = "checklists"
 	campoPersonaliz   = "camposPersonalizados"
 	campoConcluidaEm  = "concluidaEm"
+	campoArquivada    = "arquivada"
 )
 
 // camposDaTarefa são todos, na ordem do contrato.
 var camposDaTarefa = []string{campoTitulo, campoDescricao, campoStatus, campoPrioridade, campoResponsaveis, campoObservadores,
 	campoPrazo, campoInicio, campoEstimativa, campoPontos, campoTipo, campoLista, campoPai, campoTags, campoChecklists,
-	campoPersonaliz, campoConcluidaEm}
+	campoPersonaliz, campoConcluidaEm, campoArquivada}
 
 // Extras da origem, que a comparação ignora: o que as fases seguintes ainda vão gravar, as ligações já feitas (a que
 // alguém desfez no NM não volta), as pessoas que não estavam na equipe e, só no conflito, o título do ClickUp.
@@ -61,7 +62,8 @@ const (
 var campoDoHistorico = map[string]string{"descricao": campoTitulo, "descricaoRica": campoDescricao, "status": campoStatus,
 	"statusId": campoStatus, "prioridade": campoPrioridade, "responsaveis": campoResponsaveis, "observadores": campoObservadores,
 	"prazo": campoPrazo, "prazoComHora": campoPrazo, "inicio": campoInicio, "estimativaMin": campoEstimativa,
-	"pontos": campoPontos, "tipo": campoTipo, "tipoId": campoTipo, "listaId": campoLista, "tarefaPaiId": campoPai, "tags": campoTags}
+	"pontos": campoPontos, "tipo": campoTipo, "tipoId": campoTipo, "listaId": campoLista, "tarefaPaiId": campoPai, "tags": campoTags,
+	"arquivadaEm": campoArquivada}
 
 // camposDoHistorico são os campos do contrato mudados no histórico; o que a importação não grava fica de fora.
 func camposDoHistorico(nomes []string) []string {
@@ -136,9 +138,12 @@ func resumoDoClickUp(t clickup.Tarefa) map[string]string {
 	if d := dataOuNada(t.Prazo); d != nil {
 		prazo = []any{d, t.PrazoComHora != nil && *t.PrazoComHora}
 	}
-	var pontos any
+	var pontos, arquivada any
 	if t.Pontos != nil {
 		pontos = *t.Pontos
+	}
+	if t.Arquivada { // a ativa fica vazia, como na base gravada antes do campo
+		arquivada = true
 	}
 	valores := map[string]any{
 		campoTitulo: t.Nome, campoDescricao: strings.TrimSpace(t.DescricaoMarkdown), campoPrioridade: prioridade,
@@ -147,7 +152,7 @@ func resumoDoClickUp(t clickup.Tarefa) map[string]string {
 		campoPrazo: prazo, campoInicio: dataOuNada(t.Inicio), campoEstimativa: dataOuNada(t.EstimativaMs), campoPontos: pontos,
 		campoTipo: tipoExterno(t), campoLista: []clickup.ID{t.Lista.ID, t.Espaco.ID}, campoPai: t.Pai, campoTags: tags,
 		campoChecklists: checklistsCanonicos(t.Checklists), campoPersonaliz: camposCanonicos(t.Campos),
-		campoConcluidaEm: dataOuNada(cmp.Or(t.Fechada, t.Feita)),
+		campoConcluidaEm: dataOuNada(cmp.Or(t.Fechada, t.Feita)), campoArquivada: arquivada,
 	}
 	r := make(map[string]string, len(valores))
 	for campo, v := range valores {

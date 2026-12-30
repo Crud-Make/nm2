@@ -196,6 +196,12 @@ func TestDocAoLadoDeTarefaDeClienteTravado(t *testing.T) {
 			append(t3("Carla Nunes"), [3]string{"tasks_9101_1.json", "Reunião com o cliente Silva", "Ana Maria Souza"}), []string{"t3"}, []string{"t2"}, []string{"ClickUp"}},
 		"em outra lista, só o Doc do espaço fica de fora": {[]string{travada}, [][3]string{{"tasks_9102_0.json", "Triagem de novo contato", "Carla Nunes"}},
 			[]string{"t4"}, nil, []string{daLista, arquivado}},
+		"só o título do Doc cita":         {[]string{travada}, [][3]string{{"docs_9001.json", daLista, "Carla Nunes"}}, nil, nil, []string{doEspaco, arquivado}},
+		"só o título da página cita":      {[]string{travada}, [][3]string{{"doc_pages_d1-100.json", "Provas", "Carla Nunes"}}, nil, nil, []string{doEspaco, arquivado}},
+		"só o texto do Doc cita":          {[]string{travada}, [][3]string{{"doc_pages_d1-100.json", "- Contrato", "- CPF 111.444.777-35"}}, nil, nil, []string{doEspaco, arquivado}},
+		"só a pasta da lista do Doc cita": {[]string{travada}, [][3]string{{"folders_7001.json", `"name":"Clientes"`, `"name":"Carla Nunes"`}}, nil, nil, []string{doEspaco}},
+		"só a pasta do Doc cita": {[]string{travada}, [][3]string{{"folders_7001.json", `"name":"Clientes"`, `"name":"Carla Nunes"`},
+			{"docs_9001.json", `{"id": "9101", "type": 6}`, `{"id": "8001", "type": 5}`}}, nil, nil, []string{doEspaco}},
 		"sem cliente travado, nada muda": {[]string{"Carla Nunes|111.444.777-35"}, t3("Carla Nunes"),
 			nil, []string{"t3"}, []string{"ClickUp", daLista, doEspaco, arquivado}},
 	} {

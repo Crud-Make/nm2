@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 
 	"github.com/Crud-Make/nm2/api/internal/tarefa/clickup"
 )
@@ -29,6 +30,7 @@ func (e *execucao) lerEspaco(ctx context.Context, esp clickup.Espaco) (espacoLid
 		return lido, err
 	}
 	for _, p := range pastas {
+		p.Arquivada = pastaArquivada(pastas, p)
 		if err := e.lerPasta(ctx, &lido, id, p); err != nil {
 			return lido, err
 		}
@@ -37,7 +39,7 @@ func (e *execucao) lerEspaco(ctx context.Context, esp clickup.Espaco) (espacoLid
 	if err != nil {
 		return lido, fmt.Errorf("ler listas sem pasta: %w", err)
 	}
-	if lido.semPasta, err = e.listasLivres(ctx, lugarClickUp{Espaco: id}, soltas); err != nil {
+	if lido.semPasta, err = e.listasLivres(ctx, lugarClickUp{Espaco: id, Arquivado: esp.Arquivado}, soltas); err != nil {
 		return lido, err
 	}
 	if e.nomes == nil {
@@ -74,6 +76,18 @@ func soParaContar(ls []clickup.Lista, err error) ([]clickup.Lista, error) {
 	return ls, nil
 }
 
+// pastaArquivada diz se a pasta, ou uma de cima dela, está arquivada: no NM a subpasta fica direto no espaço.
+func pastaArquivada(pastas []clickup.Pasta, p clickup.Pasta) bool {
+	for range pastas { // no máximo uma volta por pasta
+		i := slices.IndexFunc(pastas, func(de clickup.Pasta) bool { return de.ID == p.PastaPai })
+		if p.Arquivada || i < 0 {
+			break
+		}
+		p = pastas[i]
+	}
+	return p.Arquivada
+}
+
 func (e *execucao) lerPasta(ctx context.Context, lido *espacoLido, espaco string, p clickup.Pasta) error {
 	id := string(p.ID)
 	motivo, err := e.motivoDaPasta(ctx, espaco, id)
@@ -90,7 +104,7 @@ func (e *execucao) lerPasta(ctx context.Context, lido *espacoLido, espaco string
 	if err != nil {
 		return fmt.Errorf("ler listas da pasta: %w", err)
 	}
-	livres, err := e.listasLivres(ctx, lugarClickUp{Espaco: espaco, Pasta: id}, ls)
+	livres, err := e.listasLivres(ctx, lugarClickUp{Espaco: espaco, Pasta: id, Arquivado: lido.espaco.Arquivado || p.Arquivada}, ls)
 	if err != nil {
 		return err
 	}
@@ -101,8 +115,9 @@ func (e *execucao) lerPasta(ctx context.Context, lido *espacoLido, espaco string
 // listasLivres tira as listas bloqueadas e anota o lugar das que entram, para as fases seguintes.
 func (e *execucao) listasLivres(ctx context.Context, onde lugarClickUp, ls []clickup.Lista) ([]clickup.Lista, error) {
 	var livres []clickup.Lista
+	arquivado := onde.Arquivado
 	for _, l := range ls {
-		onde.Lista = string(l.ID)
+		onde.Lista, onde.Arquivado = string(l.ID), arquivado || l.Arquivada
 		motivo, err := e.motivoDoItem(ctx, clickup.TipoLista, onde.Lista)
 		if err != nil {
 			return nil, err

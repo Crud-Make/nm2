@@ -109,6 +109,10 @@ func (l *ladoDaTarefa) mudanca(t clickup.Tarefa, equipe map[string]pgtype.UUID) 
 	var m mudancaDosLados
 	if l.origem != nil {
 		m = mudancaDosLados{ClickUp: camposDiferentes(l.origem, resumoDoClickUp(t)), NM: camposDiferentes(l.nm, l.atual)}
+		if slices.Contains(m.ClickUp, campoArquivada) && slices.Contains(m.NM, campoArquivada) { // é sim ou não: mudou nos dois, ficou igual
+			arquivada := func(campo string) bool { return campo == campoArquivada }
+			m.ClickUp, m.NM = slices.DeleteFunc(m.ClickUp, arquivada), slices.DeleteFunc(m.NM, arquivada)
+		}
 	}
 	switch {
 	case !l.viva:

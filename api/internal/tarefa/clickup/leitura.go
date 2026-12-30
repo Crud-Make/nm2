@@ -3,6 +3,7 @@ package clickup
 import (
 	"context"
 	"net/url"
+	"slices"
 	"strconv"
 	"time"
 )
@@ -10,7 +11,24 @@ import (
 // TamanhoPaginaComentarios é quantos comentários o ClickUp devolve por página.
 const TamanhoPaginaComentarios = 25
 
-var semArquivados = url.Values{"archived": {"false"}}
+// ativosEArquivados lê os ativos e depois os arquivados, sem repetir: a documentação não diz se archived=true traz só os
+// arquivados (developer.clickup.com/reference/getspaces, getfolders, getlists).
+func ativosEArquivados[T any](id func(T) ID, ler func(archived url.Values) ([]T, error)) ([]T, error) {
+	todos, err := ler(url.Values{"archived": {"false"}})
+	if err != nil {
+		return nil, err
+	}
+	arquivados, err := ler(url.Values{"archived": {"true"}})
+	if err != nil {
+		return nil, err
+	}
+	for _, a := range arquivados {
+		if !slices.ContainsFunc(todos, func(t T) bool { return id(t) == id(a) }) {
+			todos = append(todos, a)
+		}
+	}
+	return todos, nil
+}
 
 // Workspaces lista os workspaces (teams) que o token alcança; serve também para validar o token.
 func (c *Cliente) Workspaces(ctx context.Context) ([]Workspace, error) {
@@ -23,48 +41,46 @@ func (c *Cliente) Workspaces(ctx context.Context) ([]Workspace, error) {
 	return r.Teams, nil
 }
 
-// Espacos lista os espaços não arquivados do workspace.
+// Espacos lista os espaços do workspace, os arquivados por último.
 func (c *Cliente) Espacos(ctx context.Context, workspaceID string) ([]Espaco, error) {
-	var r struct {
-		Spaces []Espaco `json:"spaces"`
-	}
-	if err := c.obter(ctx, "/team/"+url.PathEscape(workspaceID)+"/space", semArquivados, &r); err != nil {
-		return nil, err
-	}
-	return r.Spaces, nil
+	return ativosEArquivados(func(e Espaco) ID { return e.ID }, func(archived url.Values) ([]Espaco, error) {
+		var r struct {
+			Spaces []Espaco `json:"spaces"`
+		}
+		err := c.obter(ctx, "/team/"+url.PathEscape(workspaceID)+"/space", archived, &r)
+		return r.Spaces, err
+	})
 }
 
-// Pastas lista as pastas não arquivadas do espaço (subpastas vêm na mesma lista, com PastaPai).
+// Pastas lista as pastas do espaço, as arquivadas por último (subpastas vêm na mesma lista, com PastaPai).
 func (c *Cliente) Pastas(ctx context.Context, espacoID string) ([]Pasta, error) {
-	var r struct {
-		Folders []Pasta `json:"folders"`
-	}
-	if err := c.obter(ctx, "/space/"+url.PathEscape(espacoID)+"/folder", semArquivados, &r); err != nil {
-		return nil, err
-	}
-	return r.Folders, nil
+	return ativosEArquivados(func(p Pasta) ID { return p.ID }, func(archived url.Values) ([]Pasta, error) {
+		var r struct {
+			Folders []Pasta `json:"folders"`
+		}
+		err := c.obter(ctx, "/space/"+url.PathEscape(espacoID)+"/folder", archived, &r)
+		return r.Folders, err
+	})
 }
 
-// Listas lista as listas não arquivadas da pasta.
+// Listas lista as listas da pasta, as arquivadas por último.
 func (c *Cliente) Listas(ctx context.Context, pastaID string) ([]Lista, error) {
-	var r struct {
-		Lists []Lista `json:"lists"`
-	}
-	if err := c.obter(ctx, "/folder/"+url.PathEscape(pastaID)+"/list", semArquivados, &r); err != nil {
-		return nil, err
-	}
-	return r.Lists, nil
+	return listasDe(ctx, c, "/folder/"+url.PathEscape(pastaID)+"/list")
 }
 
-// ListasSemPasta lista as listas não arquivadas que ficam direto no espaço.
+// ListasSemPasta lista as listas que ficam direto no espaço, as arquivadas por último.
 func (c *Cliente) ListasSemPasta(ctx context.Context, espacoID string) ([]Lista, error) {
-	var r struct {
-		Lists []Lista `json:"lists"`
-	}
-	if err := c.obter(ctx, "/space/"+url.PathEscape(espacoID)+"/list", semArquivados, &r); err != nil {
-		return nil, err
-	}
-	return r.Lists, nil
+	return listasDe(ctx, c, "/space/"+url.PathEscape(espacoID)+"/list")
+}
+
+func listasDe(ctx context.Context, c *Cliente, caminho string) ([]Lista, error) {
+	return ativosEArquivados(func(l Lista) ID { return l.ID }, func(archived url.Values) ([]Lista, error) {
+		var r struct {
+			Lists []Lista `json:"lists"`
+		}
+		err := c.obter(ctx, caminho, archived, &r)
+		return r.Lists, err
+	})
 }
 
 // Campos lista os campos personalizados acessíveis na lista.
@@ -92,15 +108,15 @@ func (c *Cliente) Tags(ctx context.Context, espacoID string) ([]Tag, error) {
 // Tarefas lê uma página (a partir de 0, até 100 tarefas) da lista, com subtarefas, fechadas e as que têm outra lista de
 // origem (include_timl, em Tarefa.Lista); ultima é o last_page.
 // mudadasDesde diferente de zero traz só as atualizadas depois dela (date_updated_gt em ms,
-// developer.clickup.com/reference/gettasks).
-func (c *Cliente) Tarefas(ctx context.Context, listaID string, pagina int, mudadasDesde time.Time) (tarefas []Tarefa, ultima bool, err error) {
+// developer.clickup.com/reference/gettasks). arquivadas pede as arquivadas, que não vêm junto com as outras.
+func (c *Cliente) Tarefas(ctx context.Context, listaID string, pagina int, mudadasDesde time.Time, arquivadas bool) (tarefas []Tarefa, ultima bool, err error) {
 	consulta := url.Values{
 		"page":                         {strconv.Itoa(pagina)},
 		"subtasks":                     {"true"},
 		"include_closed":               {"true"},
 		"include_timl":                 {"true"},
 		"include_markdown_description": {"true"},
-		"archived":                     {"false"},
+		"archived":                     {strconv.FormatBool(arquivadas)},
 	}
 	if !mudadasDesde.IsZero() {
 		consulta.Set("date_updated_gt", strconv.FormatInt(mudadasDesde.UnixMilli(), 10))

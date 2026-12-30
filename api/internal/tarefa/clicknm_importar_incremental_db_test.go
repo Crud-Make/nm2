@@ -247,8 +247,8 @@ func TestFalhaDeTarefaSeguraOMarco(t *testing.T) {
 	for _, f := range it.s.MudadasDesde() {
 		filtros[f]++
 	}
-	// a prévia e 3 fases: a 9103 inteira (1 página), a 9101 (2 páginas) e a 9102 desde o marco parado
-	if filtros[""] != 4 || filtros[msDoMarco(primeira.SincronizadaAte)] != 12 || len(filtros) != 2 {
+	// a prévia e 3 fases, com as ativas e as arquivadas: a 9103 inteira (1 página), a 9101 (2 páginas) e a 9102 desde o marco parado
+	if filtros[""] != 8 || filtros[msDoMarco(primeira.SincronizadaAte)] != 24 || len(filtros) != 2 {
 		t.Fatalf("filtros da terceira rodada = %v, quer a lista nova inteira e o resto desde o marco parado", filtros)
 	}
 	if !terceira.SincronizadaAte.Time.After(primeira.SincronizadaAte.Time) {

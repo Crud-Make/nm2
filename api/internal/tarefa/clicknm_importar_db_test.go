@@ -106,7 +106,7 @@ func conferirEstrutura(t *testing.T, it *importacaoTeste) {
 func TestImportarRetomaDoCursorDepoisDaQueda(t *testing.T) {
 	it := novaImportacaoTeste(t)
 	it.pularPrevia(t)
-	it.t.falharNo = 9 // os 8 primeiros leem e conferem o espaço; o 9º são os campos, já com a estrutura gravada
+	it.t.falharNo = 13 // os 12 primeiros leem e conferem o espaço, ativos e arquivados; o 13º são os campos, já com a estrutura gravada
 	if err := it.rodar(t, 1); err == nil {
 		t.Fatal("queda no meio devia devolver erro para o River tentar de novo")
 	}

@@ -8308,29 +8308,36 @@ const importarEspaco = `-- name: ImportarEspaco :one
 
 WITH mapa AS (
     SELECT id_interno FROM importacoes_mapa
-    WHERE tenant_id = $1::uuid AND fonte = $2::text AND tipo = 'espaco' AND id_externo = $3::text
+    WHERE tenant_id = $2::uuid AND fonte = $3::text AND tipo = 'espaco' AND id_externo = $4::text
+), antes AS (
+    SELECT arquivado_em IS NOT NULL AS arquivado FROM espacos
+    WHERE tenant_id = $2::uuid AND id = (SELECT id_interno FROM mapa)
 ), atualizado AS (
-    UPDATE espacos SET nome = $4::text, cor = $5::text, privado = espacos.privado OR $6::boolean,
+    UPDATE espacos SET nome = $5::text, cor = $6::text, privado = espacos.privado OR $7::boolean,
+        arquivado_em = CASE WHEN $1::boolean THEN coalesce(espacos.arquivado_em, now()) END,
         atualizado_em = now()
-    WHERE tenant_id = $1::uuid AND id = (SELECT id_interno FROM mapa)
+    WHERE tenant_id = $2::uuid AND id = (SELECT id_interno FROM mapa)
     RETURNING id
 ), novo AS (
-    INSERT INTO espacos (tenant_id, nome, cor, privado, ordem, criado_por)
-    SELECT $1::uuid, $4::text, $5::text, true, $7::text, $8::uuid
+    INSERT INTO espacos (tenant_id, nome, cor, privado, ordem, criado_por, arquivado_em)
+    SELECT $2::uuid, $5::text, $6::text, true, $8::text, $9::uuid,
+        CASE WHEN $1::boolean THEN now() END
     WHERE NOT EXISTS (SELECT 1 FROM atualizado)
     RETURNING id
 ), linha AS (
     SELECT id, false AS criado FROM atualizado UNION ALL SELECT id, true FROM novo
 ), gravado AS (
     INSERT INTO importacoes_mapa (tenant_id, fonte, tipo, id_externo, id_interno, importacao_id)
-    SELECT $1::uuid, $2::text, 'espaco', $3::text, id, $9::uuid FROM linha
+    SELECT $2::uuid, $3::text, 'espaco', $4::text, id, $10::uuid FROM linha
     ON CONFLICT (tenant_id, fonte, tipo, id_externo) DO UPDATE
         SET id_interno = excluded.id_interno, importacao_id = excluded.importacao_id, atualizado_em = now()
 )
-SELECT id, criado::boolean AS criado FROM linha
+SELECT id, criado::boolean AS criado,
+    ((SELECT arquivado FROM antes) IS DISTINCT FROM $1::boolean)::boolean AS mudou_arquivo FROM linha
 `
 
 type ImportarEspacoParams struct {
+	Arquivado    bool
 	TenantID     pgtype.UUID
 	Fonte        string
 	IDExterno    string
@@ -8343,16 +8350,19 @@ type ImportarEspacoParams struct {
 }
 
 type ImportarEspacoRow struct {
-	ID     pgtype.UUID
-	Criado bool
+	ID           pgtype.UUID
+	Criado       bool
+	MudouArquivo bool
 }
 
 // As Importar* abaixo são um upsert pelo mapa num comando só: o id externo já mapeado atualiza a linha; sem mapa (ou
 // com a linha apagada no NM) cria e grava o mapa. criado separa a nova da atualizada (contagens do relatório). A ordem
 // só entra na criação: a que a pessoa mudou no NM fica.
-// Nasce sempre privado e a importação nunca o abre: atualizar só fecha o que é privado no ClickUp (spec 102).
+// Nasce sempre privado e a importação nunca o abre: atualizar só fecha o que é privado no ClickUp (spec 102). Arquivado
+// segue o ClickUp, como o nome (cenário 27); mudou_arquivo diz que estava ao contrário no NM (ou nem estava).
 func (q *Queries) ImportarEspaco(ctx context.Context, arg ImportarEspacoParams) (ImportarEspacoRow, error) {
 	row := q.db.QueryRow(ctx, importarEspaco,
+		arg.Arquivado,
 		arg.TenantID,
 		arg.Fonte,
 		arg.IDExterno,
@@ -8364,7 +8374,7 @@ func (q *Queries) ImportarEspaco(ctx context.Context, arg ImportarEspacoParams) 
 		arg.ImportacaoID,
 	)
 	var i ImportarEspacoRow
-	err := row.Scan(&i.ID, &i.Criado)
+	err := row.Scan(&i.ID, &i.Criado, &i.MudouArquivo)
 	return i, err
 }
 
@@ -8438,66 +8448,79 @@ func (q *Queries) ImportarItemChecklist(ctx context.Context, arg ImportarItemChe
 const importarLista = `-- name: ImportarLista :one
 WITH mapa AS (
     SELECT id_interno FROM importacoes_mapa
-    WHERE tenant_id = $1::uuid AND fonte = $2::text AND tipo = 'lista' AND id_externo = $3::text
+    WHERE tenant_id = $1::uuid AND fonte = $3::text AND tipo = 'lista' AND id_externo = $4::text
+), antes AS (
+    SELECT arquivado_em IS NOT NULL AS arquivado FROM listas
+    WHERE tenant_id = $1::uuid AND id = (SELECT id_interno FROM mapa) AND espaco_id = $5::uuid
 ), atualizado AS (
-    UPDATE listas SET nome = $4::text, cor = $5::text, status_proprios = $6::boolean,
+    UPDATE listas SET nome = $6::text, cor = $7::text, status_proprios = $8::boolean,
+        arquivado_em = CASE WHEN $2::boolean THEN coalesce(listas.arquivado_em, now()) END,
         atualizado_em = now()
-    WHERE tenant_id = $1::uuid AND id = (SELECT id_interno FROM mapa) AND espaco_id = $7::uuid
+    WHERE tenant_id = $1::uuid AND id = (SELECT id_interno FROM mapa) AND espaco_id = $5::uuid
     RETURNING id
 ), novo AS (
-    INSERT INTO listas (tenant_id, espaco_id, pasta_id, nome, cor, status_proprios, ordem)
-    SELECT $1::uuid, $7::uuid, $8::uuid, $4::text, $5::text,
-        $6::boolean, $9::text
+    INSERT INTO listas (tenant_id, espaco_id, pasta_id, nome, cor, status_proprios, ordem, arquivado_em)
+    SELECT $1::uuid, $5::uuid, $9::uuid, $6::text, $7::text,
+        $8::boolean, $10::text, CASE WHEN $2::boolean THEN now() END
     WHERE NOT EXISTS (SELECT 1 FROM atualizado)
     RETURNING id
 ), linha AS (
     SELECT id, false AS criado FROM atualizado UNION ALL SELECT id, true FROM novo
 ), gravado AS (
     INSERT INTO importacoes_mapa (tenant_id, fonte, tipo, id_externo, id_interno, importacao_id)
-    SELECT $1::uuid, $2::text, 'lista', $3::text, id, $10::uuid FROM linha
+    SELECT $1::uuid, $3::text, 'lista', $4::text, id, $11::uuid FROM linha
     ON CONFLICT (tenant_id, fonte, tipo, id_externo) DO UPDATE
         SET id_interno = excluded.id_interno, importacao_id = excluded.importacao_id, atualizado_em = now()
 )
 SELECT id, criado::boolean AS criado, (criado AND EXISTS (SELECT 1 FROM listas x WHERE x.tenant_id = $1::uuid
-    AND x.id = (SELECT id_interno FROM mapa)))::boolean AS mudou FROM linha
+    AND x.id = (SELECT id_interno FROM mapa)))::boolean AS mudou,
+    ((SELECT arquivado FROM antes) IS DISTINCT FROM $2::boolean)::boolean AS mudou_arquivo FROM linha
 `
 
 type ImportarListaParams struct {
 	TenantID       pgtype.UUID
+	Arquivada      bool
 	Fonte          string
 	IDExterno      string
+	EspacoID       pgtype.UUID
 	Nome           string
 	Cor            string
 	StatusProprios bool
-	EspacoID       pgtype.UUID
 	PastaID        pgtype.UUID
 	Ordem          string
 	ImportacaoID   pgtype.UUID
 }
 
 type ImportarListaRow struct {
-	ID     pgtype.UUID
-	Criado bool
-	Mudou  bool
+	ID           pgtype.UUID
+	Criado       bool
+	Mudou        bool
+	MudouArquivo bool
 }
 
 // Pasta de outro espaço ou tenant falha na FK composta (23503). Não move a lista de pasta ao atualizar; a que
-// mudou de espaço é como a pasta.
+// mudou de espaço é como a pasta, e arquivada também.
 func (q *Queries) ImportarLista(ctx context.Context, arg ImportarListaParams) (ImportarListaRow, error) {
 	row := q.db.QueryRow(ctx, importarLista,
 		arg.TenantID,
+		arg.Arquivada,
 		arg.Fonte,
 		arg.IDExterno,
+		arg.EspacoID,
 		arg.Nome,
 		arg.Cor,
 		arg.StatusProprios,
-		arg.EspacoID,
 		arg.PastaID,
 		arg.Ordem,
 		arg.ImportacaoID,
 	)
 	var i ImportarListaRow
-	err := row.Scan(&i.ID, &i.Criado, &i.Mudou)
+	err := row.Scan(
+		&i.ID,
+		&i.Criado,
+		&i.Mudou,
+		&i.MudouArquivo,
+	)
 	return i, err
 }
 
@@ -8774,63 +8797,77 @@ func (q *Queries) ImportarPassagens(ctx context.Context, arg ImportarPassagensPa
 const importarPasta = `-- name: ImportarPasta :one
 WITH mapa AS (
     SELECT id_interno FROM importacoes_mapa
-    WHERE tenant_id = $1::uuid AND fonte = $2::text AND tipo = 'pasta' AND id_externo = $3::text
+    WHERE tenant_id = $1::uuid AND fonte = $3::text AND tipo = 'pasta' AND id_externo = $4::text
+), antes AS (
+    SELECT arquivado_em IS NOT NULL AS arquivado FROM pastas
+    WHERE tenant_id = $1::uuid AND id = (SELECT id_interno FROM mapa) AND espaco_id = $5::uuid
 ), atualizado AS (
-    UPDATE pastas SET nome = $4::text, cor = $5::text, status_proprios = $6::boolean,
+    UPDATE pastas SET nome = $6::text, cor = $7::text, status_proprios = $8::boolean,
+        arquivado_em = CASE WHEN $2::boolean THEN coalesce(pastas.arquivado_em, now()) END,
         atualizado_em = now()
-    WHERE tenant_id = $1::uuid AND id = (SELECT id_interno FROM mapa) AND espaco_id = $7::uuid
+    WHERE tenant_id = $1::uuid AND id = (SELECT id_interno FROM mapa) AND espaco_id = $5::uuid
     RETURNING id
 ), novo AS (
-    INSERT INTO pastas (tenant_id, espaco_id, nome, cor, status_proprios, ordem)
-    SELECT $1::uuid, $7::uuid, $4::text, $5::text, $6::boolean, $8::text
+    INSERT INTO pastas (tenant_id, espaco_id, nome, cor, status_proprios, ordem, arquivado_em)
+    SELECT $1::uuid, $5::uuid, $6::text, $7::text, $8::boolean, $9::text,
+        CASE WHEN $2::boolean THEN now() END
     WHERE NOT EXISTS (SELECT 1 FROM atualizado)
     RETURNING id
 ), linha AS (
     SELECT id, false AS criado FROM atualizado UNION ALL SELECT id, true FROM novo
 ), gravado AS (
     INSERT INTO importacoes_mapa (tenant_id, fonte, tipo, id_externo, id_interno, importacao_id)
-    SELECT $1::uuid, $2::text, 'pasta', $3::text, id, $9::uuid FROM linha
+    SELECT $1::uuid, $3::text, 'pasta', $4::text, id, $10::uuid FROM linha
     ON CONFLICT (tenant_id, fonte, tipo, id_externo) DO UPDATE
         SET id_interno = excluded.id_interno, importacao_id = excluded.importacao_id, atualizado_em = now()
 )
 SELECT id, criado::boolean AS criado, (criado AND EXISTS (SELECT 1 FROM pastas x WHERE x.tenant_id = $1::uuid
-    AND x.id = (SELECT id_interno FROM mapa)))::boolean AS mudou FROM linha
+    AND x.id = (SELECT id_interno FROM mapa)))::boolean AS mudou,
+    ((SELECT arquivado FROM antes) IS DISTINCT FROM $2::boolean)::boolean AS mudou_arquivo FROM linha
 `
 
 type ImportarPastaParams struct {
 	TenantID       pgtype.UUID
+	Arquivada      bool
 	Fonte          string
 	IDExterno      string
+	EspacoID       pgtype.UUID
 	Nome           string
 	Cor            string
 	StatusProprios bool
-	EspacoID       pgtype.UUID
 	Ordem          string
 	ImportacaoID   pgtype.UUID
 }
 
 type ImportarPastaRow struct {
-	ID     pgtype.UUID
-	Criado bool
-	Mudou  bool
+	ID           pgtype.UUID
+	Criado       bool
+	Mudou        bool
+	MudouArquivo bool
 }
 
 // Espaço de outro tenant falha na FK composta (23503). A que mudou de espaço nasce de novo no lugar certo, e a antiga fica
-// (mudou; spec 102, cenário 26).
+// (mudou; spec 102, cenário 26). Arquivada segue o ClickUp, como no ImportarEspaco.
 func (q *Queries) ImportarPasta(ctx context.Context, arg ImportarPastaParams) (ImportarPastaRow, error) {
 	row := q.db.QueryRow(ctx, importarPasta,
 		arg.TenantID,
+		arg.Arquivada,
 		arg.Fonte,
 		arg.IDExterno,
+		arg.EspacoID,
 		arg.Nome,
 		arg.Cor,
 		arg.StatusProprios,
-		arg.EspacoID,
 		arg.Ordem,
 		arg.ImportacaoID,
 	)
 	var i ImportarPastaRow
-	err := row.Scan(&i.ID, &i.Criado, &i.Mudou)
+	err := row.Scan(
+		&i.ID,
+		&i.Criado,
+		&i.Mudou,
+		&i.MudouArquivo,
+	)
 	return i, err
 }
 
@@ -8897,7 +8934,7 @@ const importarTarefa = `-- name: ImportarTarefa :one
 WITH tarefa AS (
     INSERT INTO tarefas (tenant_id, descricao, origem, chave_origem, motivo, criada_por, lista_id, status_id, status,
                          concluida_em, prioridade, responsavel_id, inicio, prazo, prazo_com_hora, estimativa_min,
-                         pontos, tipo_id, tarefa_pai_id, descricao_rica, ordem, criada_em)
+                         pontos, tipo_id, tarefa_pai_id, descricao_rica, ordem, criada_em, arquivada_em)
     VALUES ($1::uuid, $2::text, 'importacao', $3::text, $4::text,
             $5::uuid, $6::uuid, $7::uuid, $8::text,
             CASE WHEN $8::text = 'concluida' THEN coalesce($9::timestamptz, now()) END,
@@ -8905,9 +8942,10 @@ WITH tarefa AS (
             $13::timestamptz, coalesce($14::boolean, true),
             $15::int, $16::int, $17::uuid,
             $18::uuid, $19::jsonb, $20::text,
-            coalesce($21::timestamptz, now()))
+            coalesce($21::timestamptz, now()), CASE WHEN $22::boolean THEN now() END)
     ON CONFLICT (tenant_id, origem, chave_origem) DO UPDATE SET
         descricao      = excluded.descricao,
+        arquivada_em   = CASE WHEN $22::boolean THEN coalesce(tarefas.arquivada_em, now()) END,
         lista_id       = excluded.lista_id,
         status_id      = excluded.status_id,
         status         = excluded.status,
@@ -8930,7 +8968,7 @@ WITH tarefa AS (
     RETURNING id, (xmax = 0) AS criado
 ), gravado AS (
     INSERT INTO importacoes_mapa (tenant_id, fonte, tipo, id_externo, id_interno, importacao_id)
-    SELECT $1::uuid, $22::text, 'tarefa', $3::text, id, $23::uuid FROM tarefa
+    SELECT $1::uuid, $23::text, 'tarefa', $3::text, id, $24::uuid FROM tarefa
     ON CONFLICT (tenant_id, fonte, tipo, id_externo) DO UPDATE
         SET id_interno = excluded.id_interno, importacao_id = excluded.importacao_id, atualizado_em = now()
 )
@@ -8959,6 +8997,7 @@ type ImportarTarefaParams struct {
 	DescricaoRica []byte
 	Ordem         string
 	CriadaEm      pgtype.Timestamptz
+	Arquivada     bool
 	Fonte         string
 	ImportacaoID  pgtype.UUID
 }
@@ -8995,6 +9034,7 @@ func (q *Queries) ImportarTarefa(ctx context.Context, arg ImportarTarefaParams) 
 		arg.DescricaoRica,
 		arg.Ordem,
 		arg.CriadaEm,
+		arg.Arquivada,
 		arg.Fonte,
 		arg.ImportacaoID,
 	)
@@ -9439,7 +9479,8 @@ SELECT m.id_externo, m.id_interno, m.atualizado_em AS importada_em, b.origem, b.
             FROM tarefas_campos_valores v WHERE v.tenant_id = t.tenant_id AND v.tarefa_id = t.id
                 AND EXISTS (SELECT 1 FROM importacoes_mapa mc WHERE mc.tenant_id = v.tenant_id AND mc.fonte = m.fonte
                     AND mc.tipo = 'campo' AND mc.id_interno = v.campo_id)),
-        'concluidaEm', extract(epoch FROM t.concluida_em))::jsonb AS atual
+        'concluidaEm', extract(epoch FROM t.concluida_em),
+        'arquivada', CASE WHEN t.arquivada_em IS NOT NULL THEN true END)::jsonb AS atual
 FROM importacoes_mapa m
 LEFT JOIN tarefas t ON t.tenant_id = m.tenant_id AND t.id = m.id_interno
 LEFT JOIN listas l ON l.tenant_id = t.tenant_id AND l.id = t.lista_id
@@ -11994,7 +12035,8 @@ func (q *Queries) NomesDosAvisosDeComentario(ctx context.Context, arg NomesDosAv
 }
 
 const nomesImportados = `-- name: NomesImportados :many
-SELECT m.id_externo, coalesce(e.nome, p.nome, l.nome)::text AS nome
+SELECT m.id_externo, coalesce(e.nome, p.nome, l.nome)::text AS nome,
+    (coalesce(e.arquivado_em, p.arquivado_em, l.arquivado_em) IS NOT NULL)::boolean AS arquivado
 FROM importacoes_mapa m
 LEFT JOIN espacos e ON m.tipo = 'espaco' AND e.tenant_id = m.tenant_id AND e.id = m.id_interno
 LEFT JOIN pastas p ON m.tipo = 'pasta' AND p.tenant_id = m.tenant_id AND p.id = m.id_interno
@@ -12016,6 +12058,7 @@ type NomesImportadosParams struct {
 type NomesImportadosRow struct {
 	IDExterno string
 	Nome      string
+	Arquivado bool
 }
 
 // O nome no NM dos espaços, pastas e listas já importados; o apagado no NM não volta, nem a pasta ou lista que está em
@@ -12035,7 +12078,7 @@ func (q *Queries) NomesImportados(ctx context.Context, arg NomesImportadosParams
 	var items []NomesImportadosRow
 	for rows.Next() {
 		var i NomesImportadosRow
-		if err := rows.Scan(&i.IDExterno, &i.Nome); err != nil {
+		if err := rows.Scan(&i.IDExterno, &i.Nome, &i.Arquivado); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -15397,7 +15440,8 @@ func (q *Queries) TempoPorPessoa(ctx context.Context, arg TempoPorPessoaParams) 
 
 const textosDaTarefaNoNM = `-- name: TextosDaTarefaNoNM :one
 SELECT t.descricao, t.descricao_rica, t.prioridade, t.prazo, t.prazo_com_hora, t.inicio, t.estimativa_min, t.pontos,
-    t.concluida_em, coalesce(s.nome, '')::text AS status, coalesce(tt.nome, '')::text AS tipo,
+    t.concluida_em, (t.arquivada_em IS NOT NULL)::boolean AS arquivada, coalesce(s.nome, '')::text AS status,
+    coalesce(tt.nome, '')::text AS tipo,
     coalesce(l.nome, '')::text AS lista, coalesce(p.descricao, '')::text AS pai,
     ARRAY(SELECT u.nome FROM tarefas_responsaveis r JOIN usuarios u ON u.tenant_id = r.tenant_id AND u.id = r.usuario_id
         WHERE r.tenant_id = t.tenant_id AND r.tarefa_id = t.id ORDER BY u.nome)::text[] AS responsaveis,
@@ -15428,6 +15472,7 @@ type TextosDaTarefaNoNMRow struct {
 	EstimativaMin pgtype.Int4
 	Pontos        pgtype.Int4
 	ConcluidaEm   pgtype.Timestamptz
+	Arquivada     bool
 	Status        string
 	Tipo          string
 	Lista         string
@@ -15451,6 +15496,7 @@ func (q *Queries) TextosDaTarefaNoNM(ctx context.Context, arg TextosDaTarefaNoNM
 		&i.EstimativaMin,
 		&i.Pontos,
 		&i.ConcluidaEm,
+		&i.Arquivada,
 		&i.Status,
 		&i.Tipo,
 		&i.Lista,

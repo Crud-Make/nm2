@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -93,7 +94,9 @@ func novaImportacaoTeste(t *testing.T) *importacaoTeste {
 	pool := testebanco.Pool(t)
 	it := &importacaoTeste{pool: pool, q: db.New(pool), e: novoEscritorio(t, pool), s: clickupteste.Novo(t), c: cifraDeTeste(t)}
 	it.t = &transporteContado{base: it.s.Client().Transport}
-	semDormir := clickup.ComRelogio(time.Now, func(_ context.Context, _ time.Duration) error { return nil })
+	var dormido atomic.Int64 // o relógio anda o que o cliente dormiria: parado, passar do teto por minuto gira até a hora de verdade
+	semDormir := clickup.ComRelogio(func() time.Time { return time.Now().Add(time.Duration(dormido.Load())) },
+		func(_ context.Context, d time.Duration) error { dormido.Add(int64(d)); return nil })
 	cliente := func(token string) *clickup.Cliente {
 		return it.s.Cliente(token, clickup.ComHTTP(&http.Client{Transport: it.t}), semDormir)
 	}

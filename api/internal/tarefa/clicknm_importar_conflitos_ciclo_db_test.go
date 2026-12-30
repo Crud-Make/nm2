@@ -41,7 +41,7 @@ func TestReimportarSemMudancaNaoGravaNada(t *testing.T) {
 	if n := contarSQL(t, it.pool, `SELECT count(*) FROM tarefas WHERE tenant_id = $1 AND atualizada_em > $2`, it.e.tenant, corte); n != 0 {
 		t.Fatalf("%d tarefas regravadas sem mudança", n)
 	}
-	ts, _, err := it.s.Cliente(clickupteste.Token).Tarefas(t.Context(), clickupteste.ListaID, 0, time.Time{})
+	ts, _, err := it.s.Cliente(clickupteste.Token).Tarefas(t.Context(), clickupteste.ListaID, 0, time.Time{}, false)
 	if err != nil {
 		t.Fatal(err)
 	}

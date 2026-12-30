@@ -3,6 +3,7 @@ package clickup_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"strings"
 	"sync"
@@ -55,6 +56,26 @@ func igual[T comparable](t *testing.T, nome string, obtido, quero T) {
 	}
 }
 
+// O arquivado vem junto, por último e uma vez só, mesmo se archived=true repetir os ativos.
+func TestEstruturaTrazOsArquivados(t *testing.T) {
+	srv := clickupteste.Novo(t)
+	srv.MudarArquivo(func(arquivado, pedido bool) bool { return pedido || !arquivado })
+	const velho = `{"id":"1","name":"Antigo","archived":true},`
+	srv.Trocar("spaces_9001.json", `"spaces":[`, `"spaces":[`+velho)
+	srv.Trocar("folders_7001.json", `"folders":[`, `"folders":[`+velho)
+	srv.Trocar("lists_folder_8001.json", `"lists":[`, `"lists":[`+velho)
+	srv.Trocar("lists_space_7001.json", `"lists":[`, `"lists":[`+velho)
+	c, ctx := srv.Cliente(clickupteste.Token), t.Context()
+	espacos := deve(c.Espacos(ctx, clickupteste.WorkspaceID))(t)
+	igual(t, "espaços", fmt.Sprint(len(espacos), espacos[1].Arquivado), "2 true")
+	pastas := deve(c.Pastas(ctx, clickupteste.EspacoID))(t)
+	igual(t, "pastas", fmt.Sprint(len(pastas), pastas[1].Arquivada), "2 true")
+	listas := deve(c.Listas(ctx, clickupteste.PastaID))(t)
+	igual(t, "listas", fmt.Sprint(len(listas), listas[1].Arquivada), "2 true")
+	soltas := deve(c.ListasSemPasta(ctx, clickupteste.EspacoID))(t)
+	igual(t, "listas sem pasta", fmt.Sprint(len(soltas), soltas[1].Arquivada), "2 true")
+}
+
 func TestEstruturaDoWorkspace(t *testing.T) {
 	srv := clickupteste.Novo(t)
 	c := srv.Cliente(clickupteste.Token)
@@ -84,7 +105,7 @@ func todasAsTarefas(t *testing.T, c *clickup.Cliente, listaID string) []clickup.
 	t.Helper()
 	var todas []clickup.Tarefa
 	for pagina := 0; ; pagina++ {
-		tarefas, ultima, err := c.Tarefas(t.Context(), listaID, pagina, time.Time{})
+		tarefas, ultima, err := c.Tarefas(t.Context(), listaID, pagina, time.Time{}, false)
 		if err != nil {
 			t.Fatalf("página %d: %v", pagina, err)
 		}
