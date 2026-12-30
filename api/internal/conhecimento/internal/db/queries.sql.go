@@ -2373,6 +2373,20 @@ func (q *Queries) TemFontes(ctx context.Context, arg TemFontesParams) (bool, err
 	return exists, err
 }
 
+const temTarefaRestrita = `-- name: TemTarefaRestrita :one
+SELECT EXISTS (SELECT 1 FROM fontes_conhecimento f
+               JOIN trechos_conhecimento t ON t.tenant_id = f.tenant_id AND t.versao_id = f.versao_ativa_id AND t.tarefa_id IS NOT NULL
+               WHERE f.tenant_id = $1 AND f.estado <> 'arquivada' AND (f.restrita_direcao OR cardinality(f.areas) > 0))
+`
+
+// Diz se a base tem texto de tarefa do ClickUp numa fonte de área ou só da direção (spec 116, item 29).
+func (q *Queries) TemTarefaRestrita(ctx context.Context, tenantID pgtype.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, temTarefaRestrita, tenantID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const tenantsComVencidos = `-- name: TenantsComVencidos :many
 SELECT DISTINCT tenant_id FROM conhecimentos_propostos
 WHERE estado = 'aprovada' AND vale_ate < (now() AT TIME ZONE 'America/Sao_Paulo')::date

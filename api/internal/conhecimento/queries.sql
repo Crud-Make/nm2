@@ -576,6 +576,12 @@ SELECT id FROM usuarios WHERE tenant_id = @tenant_id AND papel = 'admin' AND ati
 -- name: TemFonteSoDaDirecao :one
 SELECT EXISTS (SELECT 1 FROM fontes_conhecimento WHERE tenant_id = @tenant_id AND nome = ANY(@nomes::text[]) AND restrita_direcao);
 
+-- name: TemTarefaRestrita :one
+-- Diz se a base tem texto de tarefa do ClickUp numa fonte de área ou só da direção (spec 116, item 29).
+SELECT EXISTS (SELECT 1 FROM fontes_conhecimento f
+               JOIN trechos_conhecimento t ON t.tenant_id = f.tenant_id AND t.versao_id = f.versao_ativa_id AND t.tarefa_id IS NOT NULL
+               WHERE f.tenant_id = @tenant_id AND f.estado <> 'arquivada' AND (f.restrita_direcao OR cardinality(f.areas) > 0));
+
 -- name: PastaDoRemetente :one
 SELECT id FROM clientes WHERE tenant_id = @tenant_id AND arquivado_em IS NULL AND lower(email) = @email::text LIMIT 1;
 

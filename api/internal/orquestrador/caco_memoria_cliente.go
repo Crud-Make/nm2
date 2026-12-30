@@ -93,11 +93,17 @@ const avisoDaSenha = "; a senha dita não foi guardada: diga que senha não fica
 // avisoDoTravado acompanha o dono quando a memória é de cliente travado e quem pediu não a recebe de volta (spec 116, item 19).
 const avisoDoTravado = ", mas ele está com o processamento travado e só a direção recebe a memória dele: diga isso"
 
+// avisoDaAntiga acompanha a correção que ficou só com a pessoa: a memória do cliente ou do escritório não mudou (spec 116, item 29).
+const avisoDaAntiga = "a antiga, do cliente ou do escritório, continua valendo para os outros: diga isso"
+
 // dizerGuardada é o que a resposta diz da memória gravada: o texto, de quem ficou e o que a pessoa precisa saber.
 func dizerGuardada(o operacaoDeMemoria, lembradas []memoriaLida, travados []pgtype.UUID) equipe.MemoriaGuardada {
 	g := equipe.MemoriaGuardada{Texto: o.Texto, De: donoDaOperacao(o, lembradas)}
 	if slices.Contains(travados, o.clienteID) {
 		g.De += avisoDoTravado
+	}
+	if o.antigaFica {
+		g.Aviso = avisoDaAntiga
 	}
 	if strings.Contains(o.Texto, segredo.Marca) {
 		g.De += avisoDaSenha

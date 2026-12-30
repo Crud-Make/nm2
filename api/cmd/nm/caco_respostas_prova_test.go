@@ -173,8 +173,8 @@ func (p provador) tema(t *testing.T, c casoDeResposta) string {
 	return depois
 }
 
-// memoria guarda os pedidos como o lembrar guardaria e devolve o que chega a quem pergunta, em conversa nova. Dos pessoais só vale o
-// último, que corrige os outros.
+// memoria guarda os pedidos como o lembrar guardaria e devolve o que chega a quem pergunta, em conversa nova. Do mesmo cliente, e
+// dos pessoais, só vale o último, que corrige os outros.
 func (p provador) memoria(t *testing.T, c casoDeResposta) string {
 	t.Helper()
 	quem := p.pessoas[c.Quem]
@@ -182,11 +182,12 @@ func (p provador) memoria(t *testing.T, c casoDeResposta) string {
 	pastas, fechar := abrirPastas(t, p.pool, quem.TenantID, c.Antes)
 	defer fechar()
 	for i, a := range c.Antes {
+		if slices.ContainsFunc(c.Antes[i+1:], func(b pedidoDeAntes) bool { return b.Cliente == a.Cliente }) {
+			continue
+		}
 		dono, pasta := p.pessoas[a.Quem].UsuarioID, pastas[a.Cliente]
 		if pasta.Valid {
 			dono = pgtype.UUID{}
-		} else if i < len(c.Antes)-1 {
-			continue
 		}
 		pedido := perguntaGravada(t, p.pool, p.pessoas[a.Quem], a.Texto) // a origem é o pedido: por ela a do cliente volta a quem pediu
 		novoID(t, p.pool, `WITH pa AS (INSERT INTO pedidos_agente_interno (tenant_id, usuario_id, conversa_id, mensagem_id) VALUES ($1, $5, $6, $7) RETURNING mensagem_id)

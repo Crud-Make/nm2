@@ -3811,11 +3811,12 @@ LIMIT 2;
 
 -- name: TitulosDeEspacoPrivado :many
 -- Memória do Caco (078): o título de toda tarefa, aberta ou não, em espaço privado de que a pessoa não é membro. Sem
--- usuário, os de todos os espaços privados. Admin e gestor veem tudo e não chamam (decidido no Go).
-SELECT t.descricao
+-- usuário, os de todos os espaços privados. Admin e gestor veem tudo e não chamam (decidido no Go). O espaço ou a lista sem
+-- tarefa vem com título vazio: o nome deles também é restrito (spec 116, item 29).
+SELECT coalesce(t.descricao, '')::text AS descricao
 FROM espacos e
-JOIN listas l ON l.tenant_id = e.tenant_id AND l.espaco_id = e.id
-JOIN tarefas t ON t.tenant_id = l.tenant_id AND t.lista_id = l.id
+LEFT JOIN listas l ON l.tenant_id = e.tenant_id AND l.espaco_id = e.id
+LEFT JOIN tarefas t ON t.tenant_id = l.tenant_id AND t.lista_id = l.id
 WHERE e.tenant_id = @tenant_id AND e.privado
   AND NOT EXISTS (SELECT 1 FROM espacos_membros m
                   WHERE m.tenant_id = e.tenant_id AND m.espaco_id = e.id AND m.usuario_id = @usuario_id);
