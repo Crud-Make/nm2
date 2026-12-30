@@ -96,6 +96,34 @@ func TestHistorico_SemTrechoValeODadoDoNM(t *testing.T) {
 	}
 }
 
+// Quem não é admin recebe do cliente com processamento travado só o aviso (spec 094): é material, então vale a resposta do modelo,
+// e não o "não achei". Os campos vão ao modelo na ordem da leitura, porque a voz corta o fim.
+func TestHistorico_ClienteTravadoVoltaSoOAviso(t *testing.T) {
+	const aviso = "cliente com processamento travado: o histórico dele é só da direção"
+	type pasta struct {
+		Nome     string `json:"nome"`
+		Restrito string `json:"restrito"`
+	}
+	h := &historicoFixo{volta: struct {
+		Pasta pasta    `json:"pasta"`
+		Feito []string `json:"feito"`
+	}{Pasta: pasta{"Maria da Silva", aviso}}}
+	m := iateste.Novo(pedeHistorico("Maria da Silva"), iateste.Texto("O histórico da Maria da Silva é só da direção."))
+	r, err := New(buscaCom(), m).ComHistoricoDoCliente(h.ler).ResponderEquipe(t.Context(), perguntaSobreMaria())
+	if err != nil || r.Texto != "O histórico da Maria da Silva é só da direção." {
+		t.Fatalf("texto = %q, %v", r.Texto, err)
+	}
+	d := devolvido(t, m).Conteudo
+	if !strings.Contains(d, aviso) || strings.Index(d, `"pasta"`) > strings.Index(d, `"feito"`) {
+		t.Errorf("devolvido = %s", d)
+	}
+	for _, campo := range []string{"pasta.restrito", "pasta.processamentoTravado"} {
+		if !strings.Contains(VerHistoricoDoCliente.Descricao, campo) {
+			t.Errorf("a ferramenta não explica %s", campo)
+		}
+	}
+}
+
 // Com trecho na base e sem Drive, a segunda busca sai do pedido, mas o NM continua à mão: histórico, a tarefa inteira que ele
 // aponta e a resposta, com o rodapé dos trechos.
 func TestHistorico_ComTrechoALeituraDoNMContinua(t *testing.T) {

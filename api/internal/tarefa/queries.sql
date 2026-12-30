@@ -3947,3 +3947,22 @@ SELECT coalesce(
     (SELECT substr(t.chave_origem, length('clickup:') + 1) FROM tarefas t
      WHERE t.tenant_id = @tenant_id AND t.id = @id AND t.origem = 'importacao' AND t.chave_origem LIKE 'clickup:%'),
     '')::text AS id_externo;
+
+-- name: NomesDoHistorico :many
+-- Spec 115, item 14c: o nome do que o histórico da tarefa guarda só pelo id (status, lista, tipo, tag, anexo, tarefa e
+-- campo personalizado), numa ida só. O que não volta foi apagado ou é de outro tenant. tipo e config só vêm no campo.
+SELECT s.id, s.nome, ''::text AS tipo, '{}'::jsonb AS config
+FROM status_tarefa s WHERE s.tenant_id = @tenant_id AND s.id = ANY(@ids::uuid[])
+UNION ALL
+SELECT l.id, l.nome, '', '{}' FROM listas l WHERE l.tenant_id = @tenant_id AND l.id = ANY(@ids::uuid[]) AND l.apagado_em IS NULL
+UNION ALL
+SELECT p.id, p.nome, '', '{}' FROM tipos_tarefa p WHERE p.tenant_id = @tenant_id AND p.id = ANY(@ids::uuid[])
+UNION ALL
+SELECT g.id, g.nome, '', '{}' FROM tags_tarefa g WHERE g.tenant_id = @tenant_id AND g.id = ANY(@ids::uuid[])
+UNION ALL
+SELECT a.id, a.nome, '', '{}' FROM tarefas_anexos a WHERE a.tenant_id = @tenant_id AND a.id = ANY(@ids::uuid[])
+UNION ALL
+SELECT t.id, t.descricao, '', '{}' FROM tarefas t WHERE t.tenant_id = @tenant_id AND t.id = ANY(@ids::uuid[])
+UNION ALL
+SELECT c.id, c.nome, c.tipo, c.config FROM campos c
+WHERE c.tenant_id = @tenant_id AND c.id = ANY(@ids::uuid[]) AND c.apagado_em IS NULL;

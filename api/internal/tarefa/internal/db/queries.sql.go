@@ -10852,6 +10852,63 @@ func (q *Queries) NomesDeEspacos(ctx context.Context, arg NomesDeEspacosParams) 
 	return items, nil
 }
 
+const nomesDoHistorico = `-- name: NomesDoHistorico :many
+SELECT s.id, s.nome, ''::text AS tipo, '{}'::jsonb AS config
+FROM status_tarefa s WHERE s.tenant_id = $1 AND s.id = ANY($2::uuid[])
+UNION ALL
+SELECT l.id, l.nome, '', '{}' FROM listas l WHERE l.tenant_id = $1 AND l.id = ANY($2::uuid[]) AND l.apagado_em IS NULL
+UNION ALL
+SELECT p.id, p.nome, '', '{}' FROM tipos_tarefa p WHERE p.tenant_id = $1 AND p.id = ANY($2::uuid[])
+UNION ALL
+SELECT g.id, g.nome, '', '{}' FROM tags_tarefa g WHERE g.tenant_id = $1 AND g.id = ANY($2::uuid[])
+UNION ALL
+SELECT a.id, a.nome, '', '{}' FROM tarefas_anexos a WHERE a.tenant_id = $1 AND a.id = ANY($2::uuid[])
+UNION ALL
+SELECT t.id, t.descricao, '', '{}' FROM tarefas t WHERE t.tenant_id = $1 AND t.id = ANY($2::uuid[])
+UNION ALL
+SELECT c.id, c.nome, c.tipo, c.config FROM campos c
+WHERE c.tenant_id = $1 AND c.id = ANY($2::uuid[]) AND c.apagado_em IS NULL
+`
+
+type NomesDoHistoricoParams struct {
+	TenantID pgtype.UUID
+	Ids      []pgtype.UUID
+}
+
+type NomesDoHistoricoRow struct {
+	ID     pgtype.UUID
+	Nome   string
+	Tipo   string
+	Config []byte
+}
+
+// Spec 115, item 14c: o nome do que o histórico da tarefa guarda só pelo id (status, lista, tipo, tag, anexo, tarefa e
+// campo personalizado), numa ida só. O que não volta foi apagado ou é de outro tenant. tipo e config só vêm no campo.
+func (q *Queries) NomesDoHistorico(ctx context.Context, arg NomesDoHistoricoParams) ([]NomesDoHistoricoRow, error) {
+	rows, err := q.db.Query(ctx, nomesDoHistorico, arg.TenantID, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []NomesDoHistoricoRow
+	for rows.Next() {
+		var i NomesDoHistoricoRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Nome,
+			&i.Tipo,
+			&i.Config,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const nomesDosAvisosDeComentario = `-- name: NomesDosAvisosDeComentario :many
 SELECT x.tipo::text AS tipo, u.nome
 FROM (SELECT 'mencao' AS tipo, m.id AS usuario_id

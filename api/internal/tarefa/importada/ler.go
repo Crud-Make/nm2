@@ -33,10 +33,11 @@ const (
 // (tarefa/clicknm_importar_tarefas.go:131), sem chamar time_in_status.
 const avisoHistoricoClickUp = "histórico de status do ClickUp não importado: o NM tem só o status atual e o histórico gravado no próprio NM"
 
-// PorID é o registro único da tarefa pedida: o que o NM tem dela e o texto do acervo, cada parte com a origem.
+// PorID é o registro único da tarefa pedida: o que o NM tem dela e o texto do acervo, cada parte com a origem. O ID é o do
+// ClickUp, vazio na que nasceu no NM; o UUID do NM só vai dentro do link, para não parar na resposta.
 type PorID struct {
-	ID          string          `json:"id"`
-	LinkClickUp string          `json:"linkClickUp,omitempty"` // vazio na que nasceu no NM
+	ID          string          `json:"id,omitempty"`
+	LinkClickUp string          `json:"linkClickUp,omitempty"`
 	NoNM        []tarefaNoNM    `json:"noNM,omitempty"`
 	NoAcervo    []textoNoAcervo `json:"noAcervo,omitempty"`
 	Avisos      []string        `json:"avisos"`
