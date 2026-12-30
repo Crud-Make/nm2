@@ -42,6 +42,7 @@ type provador struct {
 	m         modulos
 	pessoas   map[string]sessao.Identidade
 	lista     string
+	feito     string // o status de concluída: a lista só diz o id dele, e na prova ele vira o nome
 	materiais []materialDaBateria
 }
 
@@ -51,6 +52,7 @@ func TestCasosComGabaritoProvadoSemModelo(t *testing.T) {
 	p := provador{cfg: configDeTeste(t), pool: pool, pessoas: escritorioFicticio(t, pool), materiais: bateria.Materiais}
 	p.m = modulosDaProducao(t, p.cfg, pool)
 	p.lista = novoID(t, pool, `SELECT id FROM listas WHERE tenant_id = $1 AND entrada`, p.pessoas[quemDirecao].TenantID).String()
+	p.feito = novoID(t, pool, `SELECT id FROM status_tarefa WHERE tenant_id = $1 AND grupo = 'fechado'`, p.pessoas[quemDirecao].TenantID).String()
 	for _, c := range bateria.Casos {
 		if c.Prova == nil {
 			continue
@@ -133,7 +135,7 @@ func (p provador) usar(t *testing.T, quem sessao.Identidade, ferramenta, entrada
 	if r.Erro {
 		t.Fatalf("%s recusou %s: %s", ferramenta, entrada, r.Conteudo)
 	}
-	return r.Conteudo
+	return strings.ReplaceAll(r.Conteudo, p.feito, "Feito")
 }
 
 // tema devolve o tema como sairia para a internet, que tem de ser o mesmo da conversa nova (spec 115, item 7).
