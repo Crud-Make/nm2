@@ -90,13 +90,21 @@ var palavrasDaLei string
 // daLei é o que a norma federal escreve em minúscula e o Censo não tem como nome de gente, uma palavra por linha; a linha de
 // duas é a expressão com uma que também é sobrenome ("plano saude"). Sai de scripts/gera-palavras-da-lei.py e só serve ao
 // semAssunto: o tema longo segue pela lista fechada, e o nome cadastrado sai mesmo sendo palavra da lei.
-var daLei = func() map[string]bool {
+var daLei = linhas(palavrasDaLei)
+
+//go:embed nomes_da_lei.txt
+var nomesDaLei string
+
+// nomeNoCenso é a palavra da norma que é nome ou sobrenome de muita gente ("cota", "urbano"); sai do mesmo script.
+var nomeNoCenso = linhas(nomesDaLei)
+
+func linhas(texto string) map[string]bool {
 	m := map[string]bool{}
-	for linha := range strings.SplitSeq(strings.TrimSpace(palavrasDaLei), "\n") {
+	for linha := range strings.SplitSeq(strings.TrimSpace(texto), "\n") {
 		m[linha] = true
 	}
 	return m
-}()
+}
 
 func semPlural(base string) string { return strings.TrimSuffix(base, "s") }
 
@@ -141,6 +149,34 @@ func semAssunto(ps, citado []palavra) []palavra {
 		}
 	}
 	return nome
+}
+
+// tirarDoPapel marca o nome que a conversa cita pelo papel, com ou sem primeiro nome conhecido: "a cliente Nilza Cota".
+func tirarDoPapel(ps, ditas, citado []palavra) {
+	if !identifica(citado) {
+		return
+	}
+	tirarIgual(ps, citado) // inteiro, como foi dito, sai mesmo sendo só palavra da lei: "o réu Varejo Azul"
+	tirarNome(ps, ditas, semAssunto(ps, citado))
+	tirarSobrenomeComum(ps, citado[1:], identifica(citado[:1]) && !daLei[citado[0].base])
+}
+
+// tirarSobrenomeComum marca no tema o sobrenome que é palavra comum: a que o Censo tem como nome e que o trecho traz depois
+// de um primeiro nome (aberto é ele já ter vindo) e antes do assunto. De "Tereza Cota" sai "cota" e fica "cota-parte".
+func tirarSobrenomeComum(ps, trecho []palavra, aberto bool) {
+	nele, noTema := expressoes(trecho), expressoes(ps)
+	for k, c := range trecho {
+		switch {
+		case ehPrimeiroNome(c):
+			aberto = true
+		case daLei[c.base] || len(nele[k]) > 0:
+			aberto = false
+		case aberto && comum(c.base) && nomeNoCenso[c.base]:
+			for i := range ps {
+				ps[i].sai = ps[i].sai || ps[i].base == c.base && len(noTema[i]) == 0
+			}
+		}
+	}
 }
 
 func comum(base string) bool { return comuns[base] || comuns[strings.TrimSuffix(base, "s")] }
