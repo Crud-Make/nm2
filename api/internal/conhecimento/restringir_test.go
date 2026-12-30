@@ -2,12 +2,17 @@ package conhecimento
 
 import (
 	"context"
+	"errors"
 	"slices"
+	"strings"
 	"testing"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/Crud-Make/nm2/api/internal/agente"
+	"github.com/Crud-Make/nm2/api/internal/controladoria"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/embedding"
 )
 
 // Fonte restrita à direção: só a busca com ComDirecao a recebe; o atendimento nunca, mesmo vinculada; a listagem a
@@ -94,5 +99,63 @@ func TestFontePorArea(t *testing.T) {
 	}
 	if _, err := b.s.MarcarAreas(ctx, b.b.TenantID, jur, nil); err == nil {
 		t.Error("outro escritório trocou as áreas")
+	}
+}
+
+// Spec 116, item 1a: fora da direção, nenhuma busca traz a fonte do cliente travado nem a tarefa do ClickUp dele, por pergunta,
+// por reformulação ou pelo ID; o resto da base segue, e autorizado de novo todos leem.
+func TestBuscar_ClienteTravadoSoParaADirecao(t *testing.T) {
+	b := novaBase(t)
+	ctx, tenant := t.Context(), b.a.TenantID
+	b.indexada(t, b.a, "Exportação.md", tipoDocumento, tarefaEVizinha)
+	daPasta := b.indexada(t, b.a, "Ficha", tipoDocumento, "Honorários da Maria: ver a tarefa 86adx58y4.")
+	if _, err := b.pool.Exec(ctx, `WITH c AS (INSERT INTO clientes (tenant_id, nome, processamento_autorizado) VALUES ($1, 'Maria Fictícia', false) RETURNING id),
+		ta AS (INSERT INTO tarefas (tenant_id, descricao, origem, chave_origem, motivo, cliente_id)
+			SELECT $1, 'Aposentadoria', 'importacao', 'clickup:86adx58y4', 'Importada', id FROM c)
+		UPDATE fontes_conhecimento SET cliente_id = (SELECT id FROM c) WHERE id = $2`, tenant, daPasta); err != nil {
+		t.Fatal(err)
+	}
+	equipe := ComAreas(ctx, []string{"juridico"})
+	conferir := func(quando string, quem context.Context, veMaria, veJoao bool, perguntas ...string) {
+		t.Helper()
+		for _, p := range perguntas {
+			comOutras, ref := ComReformulacao(quem, false)
+			ref.Entregar("", []string{"honorários combinados"})
+			for _, c := range []context.Context{quem, comOutras} {
+				r, err := b.s.BuscarComDocumentos(c, tenant, pgtype.UUID{}, p, 10)
+				tem := func(nome string) bool {
+					return slices.ContainsFunc(r.Itens, func(i Trecho) bool { return strings.Contains(i.Conteudo, nome) })
+				}
+				if err != nil || tem("Maria") != veMaria || tem("João") != veJoao {
+					t.Errorf("%s, %q: %+v (%v)", quando, p, r.Itens, err)
+				}
+			}
+		}
+	}
+	conferir("equipe", equipe, false, true, "honorários", "86adx58y4 honorários")
+	conferir("direção", ComDirecao(ctx), true, true, "honorários")
+	conferir("direção pelo ID", ComDirecao(ctx), true, false, "86adx58y4")
+	b.falso.err = embedding.ErrSemChave // só por palavra
+	conferir("equipe sem o provedor", equipe, false, true, "honorários")
+	b.falso.err = nil
+	if _, err := b.pool.Exec(ctx, "UPDATE clientes SET processamento_autorizado = true WHERE tenant_id = $1", tenant); err != nil {
+		t.Fatal(err)
+	}
+	conferir("autorizado de novo", equipe, true, true, "honorários")
+}
+
+type bancoFora struct{ controladoria.Banco }
+
+func (bancoFora) Query(context.Context, string, ...any) (pgx.Rows, error) {
+	return nil, errors.New("banco fora")
+}
+
+// Sem saber quem está travado a busca falha, em vez de devolver tudo; a direção não depende da trava.
+func TestLerTravados_BancoFora(t *testing.T) {
+	if _, err := LerTravados(t.Context(), bancoFora{}, pgtype.UUID{}, false); err == nil {
+		t.Error("a trava não lida passou por ninguém travado")
+	}
+	if _, err := LerTravados(t.Context(), bancoFora{}, pgtype.UUID{}, true); err != nil {
+		t.Errorf("a direção leu a trava: %v", err)
 	}
 }

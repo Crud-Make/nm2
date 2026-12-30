@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/Crud-Make/nm2/api/internal/agente/acervo"
+	"github.com/Crud-Make/nm2/api/internal/conhecimento"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/testebanco"
 	"github.com/Crud-Make/nm2/api/internal/tarefa/importada/importadateste"
@@ -88,5 +89,22 @@ func TestVerTarefa_ClienteTravado(t *testing.T) {
 	importadateste.Gravar(t, pool, `UPDATE clientes SET processamento_autorizado = true WHERE tenant_id = $1`, tenant)
 	if v, err := Ler(t.Context(), pool, gestor, "86adx58y4"); err != nil || len(v.NoNM) != 1 {
 		t.Errorf("autorizado de novo: %+v, %v", v, err)
+	}
+}
+
+// Tarefa que não está no NM e só tem texto numa fonte da pasta de cliente travado: fora da direção é sem acesso (spec 116, item 1a).
+func TestVerTarefa_SoNaFonteDoClienteTravado(t *testing.T) {
+	pool := testebanco.Pool(t)
+	tenant, ana := importadateste.EscritorioDoClickUp(t, pool)
+	importadateste.FonteComTrechos(t, pool, tenant, ana, "ClickUp · rosa.md", "", "86adx58y4", "[Tarefa 86adx58y4] CNIS\n#### CNIS\nPedir.")
+	importadateste.Gravar(t, pool, `WITH c AS (INSERT INTO clientes (tenant_id, nome, processamento_autorizado) VALUES ($1, 'Rosa Lima', false) RETURNING id)
+		UPDATE fontes_conhecimento SET cliente_id = (SELECT id FROM c) WHERE tenant_id = $1`, tenant)
+	gestor := sessao.Identidade{TenantID: tenant, Papel: sessao.Gestor}
+	if v, err := Ler(t.Context(), pool, gestor, "86adx58y4"); !errors.Is(err, acervo.ErrTarefaSemAcesso) || len(v.NoAcervo) != 0 {
+		t.Errorf("fora da direção leu %+v, %v", v, err)
+	}
+	admin := sessao.Identidade{TenantID: tenant, Papel: sessao.Admin}
+	if v, err := Ler(conhecimento.ComDirecao(t.Context()), pool, admin, "86adx58y4"); err != nil || len(v.NoAcervo) != 1 {
+		t.Errorf("a direção leu %+v, %v", v, err)
 	}
 }
