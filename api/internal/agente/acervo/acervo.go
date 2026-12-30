@@ -7,7 +7,6 @@ import (
 	"context"
 	"encoding/json"
 	"slices"
-	"strings"
 	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5/pgtype"
@@ -117,19 +116,6 @@ const SemAcervo = "Não encontrei isso no acervo. Confirme com quem cuida do ass
 // SemBusca é a resposta fixa quando a busca falhou e nada veio: dizer que o acervo não tem seria falso.
 const SemBusca = "Não consegui consultar o acervo agora, então não sei dizer se a resposta está lá. Tente de novo em instantes; se continuar, avise quem administra o NM."
 
-// anteriorVale completa o SemAcervo quando a conversa já tem resposta com fonte: a busca vazia não a desmente.
-const anteriorVale = " Isso não muda o que já respondi nesta conversa com fonte."
-
-// semAcervo é o SemAcervo desta conversa.
-func semAcervo(mensagens []ia.Mensagem) string {
-	for _, m := range mensagens {
-		if m.Papel == ia.PapelAssistente && strings.Contains(m.Texto, equipe.RodapeFontes) {
-			return SemAcervo + anteriorVale
-		}
-	}
-	return SemAcervo
-}
-
 // semCredencial troca o valor de toda credencial do trecho antes de chegar ao modelo (guardrail, não só prompt); a
 // indexação já grava mascarado, isto cobre o trecho antigo e o documento lido ao vivo.
 var semCredencial = conhecimento.MascararCredenciais
@@ -210,6 +196,7 @@ func (a *Agente) responder(ctx context.Context, p equipe.Pedido, pv previa) (equ
 	if achou && a.drive == nil { // com trechos, a segunda busca sai do pedido: custava ~8 s antes da primeira palavra
 		ferramentas, passos = a.leiturasDoNM()
 	}
+	p, passos = comLeiturasVistas(p, ferramentas, passos, func(l equipe.Lida) { achou, pv.naoLeu = achou || l.Achou, l.NaoLeu })
 	pedido := equipe.Pedir(prompt, ferramentas, p)
 	pedido.MaxTokens = maxTokens
 	pedido.Esforco = ia.EsforcoBaixo // o raciocínio longo entre buscas custava 17 s
@@ -233,6 +220,7 @@ func (a *Agente) responder(ctx context.Context, p equipe.Pedido, pv previa) (equ
 	}
 	ctx, cancelar := context.WithTimeout(ctx, equipe.Timeout)
 	defer cancelar()
+	pedido, chamar = p.ComLeituras(pedido, chamar)
 	texto, uso, usadas, err := equipe.Laco(ctx, a.modelo, pedido, chamar, passos)
 	if err == nil {
 		texto = pv.fechar(texto, achou, p.Mensagens)

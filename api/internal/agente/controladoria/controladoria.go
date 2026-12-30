@@ -159,7 +159,8 @@ func (a *Agente) LancarDocumento(ctx context.Context, p equipe.Pedido, doc Docum
 		r.vistas[p.ClienteID] = true
 		p.Mensagens = append([]ia.Mensagem{{Papel: ia.PapelUsuario, Texto: "Pasta aberta na tela (cliente padrão): " + p.ClienteID.String()}}, p.Mensagens...)
 	}
-	resp, err := equipe.Rodar(ctx, a.modelo, equipe.Pedir(prompt, a.ferramentas(doc), p), r.chamar)
+	ped, chamar := p.ComLeituras(equipe.Pedir(prompt, a.ferramentas(doc), p), r.chamar)
+	resp, err := equipe.Rodar(ctx, a.modelo, ped, chamar)
 	if len(doc.Dados) == 0 || r.guardou {
 		return resp, r.usada, err
 	}

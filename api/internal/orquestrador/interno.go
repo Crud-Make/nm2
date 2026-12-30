@@ -110,6 +110,8 @@ type Agentes struct {
 	Leis                                              AgenteDeDominio // nil com o leis-mcp desligado (spec 080)
 	Jurisprudencia                                    AgenteDeDominio // nil com o mcp-brasil desligado (spec 082)
 	Registros                                         AgenteDeDominio // nil sem o módulo historico (spec 094)
+
+	Leituras []equipe.LeituraComum // as do escritório inteiro, oferecidas às áreas que atendem a equipe (spec 117, item 3)
 }
 
 // de devolve o agente do domínio; nil quando ele não existe ou está desligado.

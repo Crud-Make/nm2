@@ -224,7 +224,7 @@ func (a *pergunta) responderPelaArea(ctx context.Context, acervoPronto func(cont
 		return saida{resultado: resultadoFalhou, texto: textoFalhou, custo: a.custo}
 	}
 	identidade += blocoDoContexto(ctx, a.pool, a.pedido, a.quem, a.conversa) // o que o Caco lembra para a pergunta (spec 078)
-	pe := equipe.Pedido{Quem: a.quem, Conta: a.conta, Mensagens: a.conversa, Agora: time.Now(), Identidade: identidade, ClienteID: a.cliente, Base: a.material + a.internet.bloco, Lembrar: a.lembrar()}
+	pe := equipe.Pedido{Quem: a.quem, Conta: a.conta, Mensagens: a.conversa, Agora: time.Now(), Identidade: identidade, ClienteID: a.cliente, Base: a.material + a.internet.bloco, Lembrar: a.lembrar(), Leituras: a.agentes.Leituras}
 	principal := a.agentes.principalDe(a.escolha.principal, a.registros)
 	resp, err := a.chamarArea(ctx, pe, principal, acervoPronto)
 	s := a.semCartaoDeCaso(ctx, a.pedido, saidaDoDominio(resp, err))

@@ -59,7 +59,8 @@ func (c *Conversa) ResponderEquipe(ctx context.Context, p equipe.Pedido) (equipe
 	if pt := equipe.DoPortao(ctx); pt != nil {
 		pt.Conferir = v.conferirAlvo
 	}
-	r, err := equipe.Rodar(ctx, c.modelo, pedir(p), v.chamar)
+	ped, chamar := p.ComLeituras(pedir(p), v.chamar)
+	r, err := equipe.Rodar(ctx, c.modelo, ped, chamar)
 	r.Proposta, r.TarefaCriada, r.Acao = v.proposta, v.criada, v.acao
 	return r, err
 }

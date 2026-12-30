@@ -18,6 +18,13 @@ Para marcar ou desmarcar, chame a ferramenta de proposta uma vez, com o nome do 
 pessoa, no cartão. Se a ferramenta disser que há mais de um cliente ou reunião, pergunte qual; nunca escolha.
 ` + equipe.Regras
 
+// regraDaAgendaInteira vai junto só com a leitura da operação (spec 117, item 3): a reunião da conversa é uma parte da agenda.
+const regraDaAgendaInteira = `
+O que a pessoa, um colega ou a equipe tem marcado, na agenda ou de compromisso num dia ou período vem de ver_operacao, assunto prazos,
+com de e ate e em pessoa eu, o nome ou todos: ela já traz as reuniões. Diga também o que ela avisa que quem perguntou não pode ver, e a
+quem pedir. listar_reunioes_do_periodo é só para a reunião com um cliente.
+`
+
 // semAcesso volta ao modelo quando quem pediu não tem o papel das rotas da agenda.
 const semAcesso = "Isso não dá para fazer por aqui com o acesso de quem pediu; sugira pedir a alguém da equipe."
 
@@ -41,7 +48,12 @@ func New(ag *agenda.Modulo, m ia.Modelo) *Agente { return &Agente{agenda: ag, mo
 // ResponderEquipe responde com a agenda do tenant de quem perguntou; o que grava volta só como resp.Acao.
 func (a *Agente) ResponderEquipe(ctx context.Context, p equipe.Pedido) (equipe.Resposta, error) {
 	v := &vez{a: a, p: p}
-	r, err := equipe.Rodar(ctx, a.modelo, equipe.Pedir(prompt, Ferramentas, p), v.chamar)
+	instrucoes := prompt
+	if len(p.Leituras) > 0 {
+		instrucoes += regraDaAgendaInteira
+	}
+	ped, chamar := p.ComLeituras(equipe.Pedir(instrucoes, Ferramentas, p), v.chamar)
+	r, err := equipe.Rodar(ctx, a.modelo, ped, chamar)
 	r.Acao = v.acao
 	return r, err
 }
