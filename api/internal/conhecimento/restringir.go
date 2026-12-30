@@ -33,13 +33,13 @@ func LerTravados(ctx context.Context, b controladoria.Banco, tenant pgtype.UUID,
 	return t, err
 }
 
-// AlgumaSoDaDirecao diz se alguma das fontes, pelo nome que a busca devolve, é só da direção.
-func AlgumaSoDaDirecao(ctx context.Context, b db.DBTX, tenant pgtype.UUID, nomes []string) (bool, error) {
-	so, err := db.New(b).TemFonteSoDaDirecao(ctx, db.TemFonteSoDaDirecaoParams{TenantID: tenant, Nomes: nomes})
+// AlgumaRestrita diz se alguma das fontes, pelo nome que a busca devolve, é só da direção ou de uma área.
+func AlgumaRestrita(ctx context.Context, b db.DBTX, tenant pgtype.UUID, nomes []string) (bool, error) {
+	tem, err := db.New(b).TemFonteRestrita(ctx, db.TemFonteRestritaParams{TenantID: tenant, Nomes: nomes})
 	if err != nil {
-		return false, fmt.Errorf("conferir fontes da direção: %w", err)
+		return false, fmt.Errorf("conferir fontes restritas: %w", err)
 	}
-	return so, nil
+	return tem, nil
 }
 
 // TemTarefaRestrita diz se quem lê uma tarefa pelo ID pode receber da base um texto que outros não recebem.

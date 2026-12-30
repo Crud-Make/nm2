@@ -85,7 +85,7 @@ func soltas(ctx context.Context, b db.DBTX, quem sessao.Identidade) map[string]b
 }
 
 // ficaComAPessoa diz se a operação que iria ao escritório ou a um cliente tem de ficar com quem falou: a do escritório dita
-// por quem não é da direção, a da direção depois de ler dado só dela e a que veio de tarefa privada.
+// por quem não é da direção, a da direção depois de ler dado só dela, a que veio de tarefa privada e a de quem leu fonte de uma área.
 func ficaComAPessoa(ctx context.Context, b db.DBTX, quem sessao.Identidade, conversa, ate pgtype.UUID, m memoriaLida, o operacaoDeMemoria) (bool, error) {
 	doEscritorio := o.Escritorio || o.Acao == "atualizar" && m.DoEscritorio
 	deCliente := o.clienteID.Valid && (o.Acao == "lembrar" || o.Acao == "atualizar")
@@ -97,23 +97,31 @@ func ficaComAPessoa(ctx context.Context, b db.DBTX, quem sessao.Identidade, conv
 	}
 	livres := soltas(ctx, b, quem)
 	privada, err := origemPrivada(ctx, b, quem.TenantID, conversa, ate, livres, o.Texto)
-	if privada || err != nil || !quem.Papel.Alcanca(sessao.Admin) { // só a direção lê dado só dela
+	if privada || err != nil {
 		return privada, err
 	}
-	return leuSoDaDirecao(ctx, b, quem, conversa, ate, livres)
+	if quem.Papel.Alcanca(sessao.Admin) { // só a direção lê dado só dela
+		return leuSoDaDirecao(ctx, b, quem, conversa, ate, livres)
+	}
+	return leuFonteRestrita(ctx, b, quem, conversa, ate)
 }
 
-// leuSoDaDirecao diz se a conversa até a mensagem dada pode ter trazido dado só da direção: pela ferramenta do pedido ou pela
-// fonte marcada que a base devolveu, também na busca antecipada, que não fica no pedido.
+// leuSoDaDirecao diz se a conversa até a mensagem dada pode ter trazido dado que nem toda a equipe vê: pela ferramenta do pedido ou pela
+// fonte restrita.
 func leuSoDaDirecao(ctx context.Context, b db.DBTX, quem sessao.Identidade, conversa, ate pgtype.UUID, soltas map[string]bool) (bool, error) {
-	q := db.New(b)
-	if leu, err := usouForaDe(ctx, q, quem.TenantID, conversa, ate, ferramentasParaTodos, soltas); leu || err != nil {
+	if leu, err := usouForaDe(ctx, db.New(b), quem.TenantID, conversa, ate, ferramentasParaTodos, soltas); leu || err != nil {
 		return leu, err
 	}
-	fontes, err := q.FontesLidasNaTroca(ctx, db.FontesLidasNaTrocaParams{TenantID: quem.TenantID, UsuarioID: quem.UsuarioID,
+	return leuFonteRestrita(ctx, b, quem, conversa, ate)
+}
+
+// leuFonteRestrita diz se a base devolveu na conversa até a mensagem dada uma fonte só da direção ou de uma área (spec 116, item 29),
+// também na busca antecipada, que não fica no pedido.
+func leuFonteRestrita(ctx context.Context, b db.DBTX, quem sessao.Identidade, conversa, ate pgtype.UUID) (bool, error) {
+	fontes, err := db.New(b).FontesLidasNaTroca(ctx, db.FontesLidasNaTrocaParams{TenantID: quem.TenantID, UsuarioID: quem.UsuarioID,
 		ConversaID: conversa, Ate: ate, Limite: falasDaOrigem})
 	if err != nil {
 		return false, fmt.Errorf("fontes da troca: %w", err)
 	}
-	return conhecimento.AlgumaSoDaDirecao(ctx, b, quem.TenantID, fontes)
+	return conhecimento.AlgumaRestrita(ctx, b, quem.TenantID, fontes)
 }

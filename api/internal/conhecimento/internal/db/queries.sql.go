@@ -2375,17 +2375,18 @@ func (q *Queries) TarefasNoAcervo(ctx context.Context, tenantID pgtype.UUID) ([]
 	return items, nil
 }
 
-const temFonteSoDaDirecao = `-- name: TemFonteSoDaDirecao :one
-SELECT EXISTS (SELECT 1 FROM fontes_conhecimento WHERE tenant_id = $1 AND nome = ANY($2::text[]) AND restrita_direcao)
+const temFonteRestrita = `-- name: TemFonteRestrita :one
+SELECT EXISTS (SELECT 1 FROM fontes_conhecimento WHERE tenant_id = $1 AND nome = ANY($2::text[]) AND (restrita_direcao OR cardinality(areas) > 0))
 `
 
-type TemFonteSoDaDirecaoParams struct {
+type TemFonteRestritaParams struct {
 	TenantID pgtype.UUID
 	Nomes    []string
 }
 
-func (q *Queries) TemFonteSoDaDirecao(ctx context.Context, arg TemFonteSoDaDirecaoParams) (bool, error) {
-	row := q.db.QueryRow(ctx, temFonteSoDaDirecao, arg.TenantID, arg.Nomes)
+// Só da direção ou de uma área: o que veio dela nem toda a equipe pode ler.
+func (q *Queries) TemFonteRestrita(ctx context.Context, arg TemFonteRestritaParams) (bool, error) {
+	row := q.db.QueryRow(ctx, temFonteRestrita, arg.TenantID, arg.Nomes)
 	var exists bool
 	err := row.Scan(&exists)
 	return exists, err

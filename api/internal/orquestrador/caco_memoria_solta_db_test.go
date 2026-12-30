@@ -222,6 +222,52 @@ func TestMemoriaSolta_NoPolegarParaBaixo(t *testing.T) {
 	}
 }
 
+// A fonte de uma área que a busca antecipada trouxe, sem ferramenta nenhuma no pedido, também prende: a memória fica com quem leu. No 👎 da
+// equipe também; no da direção a correção é do cliente, sem o que o Caco respondeu (spec 115, item 17).
+func TestMemoriaSolta_FonteDeAreaPrende(t *testing.T) {
+	for nome, c := range map[string]struct {
+		papel               sessao.Papel
+		fonte               string
+		lembrada, doPolegar string
+		repeteOQueRespondeu bool
+	}{
+		"equipe, de área":   {sessao.Atendente, "Tabela.md", "pessoa", "pessoa", true},
+		"equipe, de todos":  {sessao.Atendente, "Manual.md", "cliente", "cliente", true},
+		"direção, de área":  {sessao.Admin, "Tabela.md", "pessoa", "cliente", false},
+		"direção, de todos": {sessao.Admin, "Manual.md", "cliente", "cliente", true},
+	} {
+		t.Run(nome, func(t *testing.T) {
+			s := novaMemoriaPrivada(t)
+			s.semEspacoPrivado(t)
+			q := quem(s.e.tenant, s.e.usuario)
+			if q.Papel = c.papel; c.papel == sessao.Admin {
+				s.promover(t)
+			}
+			s.mudar(t, `INSERT INTO fontes_conhecimento (tenant_id, nome, tipo, texto, hash_conteudo, criada_por, areas)
+				VALUES ($1, 'Tabela.md', 'faq', 'x', 'a', $2, '{financeiro}'), ($1, 'Manual.md', 'faq', 'y', 'b', $2, '{}')`, s.e.tenant, s.e.usuario)
+			jandira := s.cliente(t, s.e.tenant, "Jandira Umbuzeiro")
+			antiga := s.guardarDoCliente(t, s.e.tenant, jandira, antesDaJandira)
+			msg := s.respostaDoCaco(t, s.e, []string{})
+			s.mudar(t, `INSERT INTO consultas_agente_interno (tenant_id, usuario_id, ferramenta, resultado, itens, fontes)
+				VALUES ($1, $2, 'consultar_acervo', 'ok', 1, ARRAY[$3])`, s.e.tenant, s.e.usuario, c.fonte)
+			s.pedirDizendo(t, dominioNenhum, "não, a Jandira Umbuzeiro é às 15h", iateste.Chamadas(pedeParaLembrar("x", "")),
+				leuDasFalas("atualizar", agoraDaJandira, `,"id":"`+antiga.String()+`"`))
+			donos := map[pgtype.UUID]string{jandira: "cliente"}
+			if dono := s.dono(t, agoraDaJandira, donos); dono != c.lembrada {
+				t.Errorf("a memória ficou com %s, quer %s", dono, c.lembrada)
+			}
+			if _, err := s.avaliacao(anotaNaBase(new(int))).AvaliarResposta(t.Context(), q, msg, -1, "", "a Jandira Umbuzeiro só pode às 16h"); err != nil {
+				t.Fatal(err)
+			}
+			var correcao string
+			s.scan(t, `SELECT texto FROM caco_memorias WHERE tenant_id = $1 AND tipo = 'correcao'`, &correcao, s.e.tenant)
+			if dono := s.dono(t, correcao, donos); dono != c.doPolegar || strings.Contains(correcao, "eu disse") != c.repeteOQueRespondeu {
+				t.Errorf("a correção ficou com %s, quer %s: %q", dono, c.doPolegar, correcao)
+			}
+		})
+	}
+}
+
 // Nome escrito errado aqui prenderia à toa sem ninguém ver.
 func TestMemoriaSolta_SoFerramentaQueExiste(t *testing.T) {
 	existe := map[string]bool{acervo.VerHistoricoDoCliente.Nome: true, acervo.VerTarefaClickUp.Nome: true, analise.VerOperacao.Nome: true}

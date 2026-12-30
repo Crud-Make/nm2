@@ -139,7 +139,7 @@ func (d donoDaAvaliacao) destino(foi bool) string {
 }
 
 // donoDaCorrecao diz de quem é o que se aprende: do cliente de que a pergunta ou a correção fala, menos o que pode ter vindo
-// de tarefa privada; sem cliente, do escritório quando é resposta certa da direção que não cita um caso; no resto, da pessoa.
+// de tarefa privada ou, na equipe, de fonte restrita; sem cliente, do escritório quando é resposta certa da direção que não cita um caso; no resto, da pessoa.
 func donoDaCorrecao(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, mensagem pgtype.UUID, m db.MensagemDoCacoParaAvaliarRow, motivo, certa string) (donoDaAvaliacao, error) {
 	pessoa := donoDaAvaliacao{usuario: quem.UsuarioID}
 	cliente, citou, err := clienteDe(ctx, tx, quem.TenantID, m.ClienteID, m.Pergunta+"\n"+motivo+"\n"+certa, nil) // o nome curto o chat já anotou
@@ -147,7 +147,11 @@ func donoDaCorrecao(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, mens
 		return pessoa, err
 	}
 	if cliente.Valid {
-		if privada, err := origemPrivada(ctx, tx, quem.TenantID, m.ConversaID, mensagem, soltas(ctx, tx, quem), m.Pergunta, m.Texto, motivo, certa); privada || err != nil {
+		privada, err := origemPrivada(ctx, tx, quem.TenantID, m.ConversaID, mensagem, soltas(ctx, tx, quem), m.Pergunta, m.Texto, motivo, certa)
+		if !privada && err == nil && !quem.Papel.Alcanca(sessao.Admin) { // a da direção é dele, sem o que o Caco respondeu (aprender)
+			privada, err = leuFonteRestrita(ctx, tx, quem, m.ConversaID, mensagem)
+		}
+		if privada || err != nil {
 			return pessoa, err
 		}
 		return donoDaAvaliacao{cliente: cliente}, nil
