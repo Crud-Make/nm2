@@ -119,11 +119,15 @@ func Devolver(ctx context.Context, ferramenta string, tenant pgtype.UUID, v any,
 	return ia.Resultado{Conteudo: string(b)}
 }
 
-// DevolverConteudo é o Devolver da ferramenta de leitura (documento, e-mail, conversa): o JSON vai ao modelo dentro do
-// delimitador <conteudo> e, se o texto traz ordem para a IA, grava também negada (instrucao_em_conteudo), segue tratando
-// como dado e o resto da pergunta só lê (spec 092, regra 7).
+// DevolverConteudo é o Devolver da ferramenta que lê texto escrito por gente ou por servidor de fora: o JSON vai ao modelo
+// delimitado (spec 092, regra 7).
 func DevolverConteudo(ctx context.Context, ferramenta string, tenant pgtype.UUID, origem string, v any, err error, frase string) ia.Resultado {
-	r := Devolver(ctx, ferramenta, tenant, v, err, frase)
+	return Delimitar(ctx, ferramenta, tenant, origem, Devolver(ctx, ferramenta, tenant, v, err, frase))
+}
+
+// Delimitar põe o que a ferramenta leu dentro do <conteudo>; se o texto traz ordem para a IA, grava também negada
+// (instrucao_em_conteudo), segue tratando como dado e o resto da pergunta só lê (NegarOrdem).
+func Delimitar(ctx context.Context, ferramenta string, tenant pgtype.UUID, origem string, r ia.Resultado) ia.Resultado {
 	if r.Erro {
 		return r
 	}
@@ -131,7 +135,7 @@ func DevolverConteudo(ctx context.Context, ferramenta string, tenant pgtype.UUID
 	r.Conteudo, ordem = ia.Conteudo(origem, r.Conteudo)
 	if ordem {
 		slog.WarnContext(ctx, "agente_interno.ferramenta", "ferramenta", ferramenta, "tenant_id", tenant.String(), "resultado", "instrucao_em_conteudo")
-		NegarOrdem(ctx, ferramenta, []string{origem})
+		NegarOrdem(ctx, ferramenta, []string{origem}, r.Conteudo)
 	}
 	return r
 }
@@ -141,5 +145,8 @@ func DevolverConteudo(ctx context.Context, ferramenta string, tenant pgtype.UUID
 func Recusar(ctx context.Context, ferramenta string, tenant pgtype.UUID, frase string) ia.Resultado {
 	slog.InfoContext(ctx, "agente_interno.ferramenta", "ferramenta", ferramenta, "tenant_id", tenant.String(), "resultado", "recusada")
 	anotar(ctx, Registro{Ferramenta: ferramenta, Resultado: ResultadoRecusada, Fontes: []string{}})
+	if ia.OrdemParaIA.MatchString(frase) { // no nome de gente que a recusa repete ("mais de um casa com isso")
+		NegarOrdem(ctx, ferramenta, []string{}, frase)
+	}
 	return ia.Resultado{Conteudo: frase, Erro: true}
 }
