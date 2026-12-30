@@ -6,6 +6,8 @@ import (
 	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	"golang.org/x/text/unicode/norm"
 )
 
 var (
@@ -46,10 +48,46 @@ func recursoPublico(campos []string, i int) bool {
 	return antes >= 0 && numeroDeRecurso.MatchString(aparado(campos[i])) && classeDeRecurso.MatchString(aparado(campos[antes]))
 }
 
+// comuns são palavras de assunto público que não são nome de gente: a conversa que as escreve com maiúscula ("o segurado
+// Especial", a tarefa "Ana Pedir Prazo de Horas Extras") não as tira do tema (spec 115, item 7). No singular e sem acento;
+// a que também é nome ou sobrenome ("saúde", "seguro", "morais", "dias") fica de fora.
+// shortcut: lista fechada, e a palavra fora dela que a conversa cita num nome ainda sai; crescer se a recusa por
+// dado_do_escritorio aparecer em pergunta pública.
+var comuns = conjunto(`acao acoes acidente acordo adicional administrativo administrativa agravo alimento aliquota aluguel ambiental
+	ano aplicacao aposentado aposentada aposentadoria apelacao atividade atraso atrasado atual audiencia autonomo auxilio aviso banco
+	bancario bancaria beneficio calculo cancelamento carencia carteira cartorio certidao citacao civel cobranca coletivo coletiva
+	compra concessao concurso condominio conjuge consulta consumidor contestacao contrato contribuicao contribuicoes credito crime
+	criminal crianca cumprimento custa dano data decadencia decisao decisoes defesa deficiencia deficiente demissao demitido demitida
+	dependente desconto despejo despesa direito divida divorcio documento doenca domestico domestica eletronico eletronica embargo
+	emprego empregado empregada empregador empresa emprestimo especial estabilidade estadual execucao extra extrajudicial falta
+	familia familiar federal feriado ferias financiamento fiscal funcionario garantia gestante gratuidade heranca honorario hora idade
+	idoso idosa imovel imoveis imposto incapacidade indenizacao indenizacoes indevido indevida insalubridade intimacao inventario
+	isencao jornada judicial juizado juro justica legal legislacao licenca licitacao limite liminar locacao maternidade medicamento
+	medico medica medida mensalidade minimo moral morte multa municipal nacional negativacao noturno obrigacao pagamento pagar parcela
+	parcelamento partilha paternidade pedido pedir pensao pensionista percentual periculosidade pericia periodo permanente prazo
+	prescricao prestacao previdencia previdenciario previdenciaria prisao procedimento processo processual professor professora prova
+	publico publica receber reclamacao reconhecimento recuperacao recurso recursal reducao registro regra reintegracao requerimento
+	requisito rescisao rescisoria responsabilidade restituicao retroativo revisao rural salario sentenca servico servidor servidora
+	sindicato social sucessao suspensao tabela taxa tempo temporario temporaria teto trabalhador trabalhadora trabalhista trabalho
+	tributo tributario tributaria tutela usucapiao valor veiculo verba vinculo voo`)
+
+func comum(base string) bool { return comuns[base] || comuns[strings.TrimSuffix(base, "s")] }
+
+// identifica diz se há no trecho palavra que pode ser de alguém: nem ligação nem comum.
+func identifica(ps []palavra) bool {
+	return slices.ContainsFunc(ps, func(p palavra) bool { return !ligacoes[p.base] && !comum(p.base) })
+}
+
 // tirarSemCadastro marca o nome próprio e o logradouro que o tema escreve com maiúscula, e os que a conversa cita, de
 // qualquer jeito que o tema os escreva.
 func tirarSemCadastro(ps, ditas []palavra) {
-	for _, t := range append(nomesProprios(ps), enderecos(ps)...) {
+	noTema := enderecos(ps) // antes dos nomes: "avenida Maria Souza" sai com a avenida
+	for _, t := range nomesProprios(ps) {
+		for i := t[0]; i <= t[1]; i++ {
+			ps[i].sai = !comum(ps[i].base)
+		}
+	}
+	for _, t := range noTema {
 		for i := t[0]; i <= t[1]; i++ {
 			ps[i].sai = true
 		}
@@ -63,13 +101,34 @@ func tirarSemCadastro(ps, ditas []palavra) {
 		if citado[0].comeca && !ehPrimeiroNome(citado[0]) { // "Pesquise Maria Souza": o verbo não é da pessoa
 			citado = citado[1:]
 		}
-		for i := range ps {
-			if utf8.RuneCountInString(ps[i].base) > 2 && !ligacoes[ps[i].base] && doNome(citado, ps[i].base) &&
-				(i == 0 || !santos[ps[i-1].base] && !normas[ps[i-1].base]) && !publico(ps, i) {
-				ps[i].sai = true
-			}
+		tirarSoltas(ps, func(p palavra) bool { return doNome(citado, p.base) })
+	}
+	tirarSoltas(ps, func(p palavra) bool { // "a Joana ligou": o primeiro nome sozinho
+		return maiuscula(p) && ehPrimeiroNome(p) && !nomeQueEPalavra[p.base] && citadaCom(ditas, p.base, comoNome)
+	})
+}
+
+// tirarSoltas marca a palavra que é de alguém, fora do santo, da norma e do lugar que a têm no nome.
+func tirarSoltas(ps []palavra, deAlguem func(palavra) bool) {
+	for i, p := range ps {
+		if utf8.RuneCountInString(p.base) > 2 && !ligacoes[p.base] && !comum(p.base) && deAlguem(p) &&
+			(i == 0 || !santos[ps[i-1].base] && !normas[ps[i-1].base]) && !publico(ps, i) {
+			ps[i].sai = true
 		}
 	}
+}
+
+// encurtar corta o tema já limpo no teto, sem partir palavra.
+func encurtar(tema string) string {
+	r := []rune(tema)
+	if len(r) <= maxRunasTema {
+		return tema
+	}
+	corte := maxRunasTema
+	for corte > 0 && r[corte] != ' ' {
+		corte--
+	}
+	return strings.TrimRight(string(r[:corte]), " ,;:-/(")
 }
 
 // tirarIgual marca as palavras do trecho onde o tema as repete em sequência.
@@ -180,4 +239,34 @@ func publico(ps []palavra, i int) bool {
 		b.WriteString(ps[j].base + " ")
 	}
 	return slices.ContainsFunc(nomesPublicos.FindAllStringIndex(b.String(), -1), func(l []int) bool { return l[0] <= onde && onde < l[1] })
+}
+
+// assunto conta as palavras diferentes que dizem do que o tema trata.
+func assunto(tema string) int {
+	vistas := map[string]bool{}
+	for _, p := range palavrasDe(tema) {
+		if utf8.RuneCountInString(p.base) > 2 && !ligacoes[p.base] && !titulos[p.base] && p.base != "processo" && p.base != "caso" {
+			vistas[p.base] = true
+		}
+	}
+	return len(vistas)
+}
+
+func semAcento(s string) string {
+	return strings.Map(func(r rune) rune {
+		if unicode.Is(unicode.Mn, r) {
+			return -1
+		}
+		return r
+	}, norm.NFD.String(strings.ToLower(s)))
+}
+
+// citadaCom diz se a palavra aparece no texto do jeito dado.
+func citadaCom(ps []palavra, base string, jeito func([]palavra, int) bool) bool {
+	for i := range ps {
+		if ps[i].base == base && jeito(ps, i) {
+			return true
+		}
+	}
+	return false
 }

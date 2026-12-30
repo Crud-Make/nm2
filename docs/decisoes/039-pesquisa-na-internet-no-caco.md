@@ -12,6 +12,8 @@
 | Limpeza | A tarja de `minutas` mais os nomes cadastrados no escritório; na dúvida, não pesquisa | Confiar no modelo para não citar nomes |
 | Fontes | Só as citações da API viram link | Link escrito pelo modelo |
 | Jurídico | Só sites oficiais (`ia.DominiosOficiais`) | Web aberta para lei e julgado |
+| Registro (muda em 29/12/2026, spec 115) | O tema exatamente como saiu, visto só pela direção; na recusa, só o motivo | Nunca gravar o tema: ninguém auditava o que saiu nem sabia por que não saiu |
+| Palavra comum (spec 115) | Lista fechada (`comuns`, em `minutas/tema_nomes.go`) do que não é nome de gente: a conversa não a tira do tema | Tirar tudo que a conversa escreve com maiúscula: a mesma pergunta pública era barrada |
 
 ## Consequências
 
