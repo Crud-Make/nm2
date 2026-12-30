@@ -8,8 +8,6 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
-
-	"github.com/Crud-Make/nm2/api/internal/conhecimento"
 )
 
 // Situacao é o Drive conectado visto pelo Caco: conta, arquivos sincronizados e indexados, último tratado, erro.
@@ -62,10 +60,14 @@ const MaxArquivos = 30
 // ProcurarArquivos busca pelo nome (pasta ou arquivo, sem acento) os arquivos do Drive do tenant que estão na base; vazio
 // lista os mais recentes. Até 30, só dos que quem pede vê (marcas conhecimento.ComDirecao/ComAreas no ctx).
 func (m *Modulo) ProcurarArquivos(ctx context.Context, tenant pgtype.UUID, nome string) ([]ArquivoDrive, error) {
+	v, err := visaoDasMarcas(ctx, m.pool, tenant)
+	if err != nil {
+		return nil, err
+	}
 	rows, err := m.pool.Query(ctx, `SELECT f.nome, f.estado, a.modificado_em
 		FROM drive_arquivos a JOIN fontes_conhecimento f ON f.tenant_id = a.tenant_id AND f.id = a.fonte_id
 		WHERE a.tenant_id = $1 AND f.estado <> 'arquivada' AND strpos(nome_normalizado(f.nome), nome_normalizado($2)) > 0 AND `+sqlVisivel+`
-		ORDER BY a.modificado_em DESC LIMIT $5`, tenant, nome, conhecimento.DaDirecao(ctx), conhecimento.AreasDe(ctx), MaxArquivos)
+		ORDER BY a.modificado_em DESC LIMIT $6`, tenant, nome, v.direcao, v.areas, v.travados.Clientes, MaxArquivos)
 	if err != nil {
 		return nil, fmt.Errorf("procurar arquivos do drive: %w", err)
 	}

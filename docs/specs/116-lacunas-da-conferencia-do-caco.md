@@ -18,8 +18,9 @@
 1. **Dada** a tarefa de um cliente com processamento travado, **quando** alguém fora da direção a pede pelo ID, **então** recebe só o aviso do
    travado, mesmo sem ver a tarefa no NM (espaço privado), e nunca o texto que a exportação do ClickUp traz dela.
    - **1a.** **Dada** a busca na base feita por alguém fora da direção, por pergunta ou pelo ID, no chat ou na voz, **então** não volta trecho da fonte
-     de um cliente travado, nem da tarefa do ClickUp ligada a ele no NM. Se não der para saber quem está travado, a busca falha e diz, em vez de
-     devolver tudo. Limite: o texto exportado de uma tarefa que no NM não está ligada a cliente nenhum não é reconhecido.
+     de um cliente travado, nem da tarefa do ClickUp ligada a ele no NM. O mesmo vale para ler o documento inteiro, procurar e listar os arquivos do
+     Drive, ler o texto da tarefa pelo ID e procurar no acervo o que vincular a uma pasta; no arquivo que junta tarefas de vários clientes, sai só a
+     tarefa dele, com o aviso. Se não der para saber quem está travado, a busca falha e diz, em vez de devolver tudo. Limite: o texto exportado de uma tarefa que no NM não está ligada a cliente nenhum não é reconhecido.
 
 ### B. Operação
 

@@ -29,15 +29,13 @@ func (a *Agente) ExecutarLeitura(ctx context.Context, quem sessao.Identidade, no
 	return a.verOperacao(ctx, ia.Chamada{Nome: nome, Entrada: entrada}, equipe.Pedido{Quem: quem, Agora: time.Now()}, enxugar), true
 }
 
-// enxugar tira itens de todas as partes por igual até caber na voz e soma os tirados em ForaDaLista. Se nem um item por
+// enxugar tira itens de todas as partes por igual até caber na voz; ContinuaEm passa a ser o primeiro que ela não falou. Se nem um item por
 // parte cabe, sai a contagem por pessoa e a lista volta; se ainda não cabe, sai a por motivo. O total fica sempre.
 func enxugar(o painel.Operacao) painel.Operacao {
 	inteiras := slices.Clone(o.Partes)
 	cortar := func(n int) bool {
 		for i, p := range inteiras {
-			p.Itens = p.Itens[:min(len(p.Itens), n)]
-			p.ForaDaLista = p.Total - len(p.Itens)
-			o.Partes[i] = p
+			o.Partes[i] = p.Cortar(n)
 		}
 		b, err := json.Marshal(o)
 		return err == nil && utf8.RuneCount(b) <= runasNaVoz

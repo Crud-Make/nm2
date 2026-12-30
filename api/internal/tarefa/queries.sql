@@ -3849,6 +3849,16 @@ JOIN tarefas t ON t.tenant_id = m.tenant_id AND t.id = m.id_interno
 LEFT JOIN listas l ON l.tenant_id = t.tenant_id AND l.id = t.lista_id
 WHERE m.tenant_id = @tenant_id AND m.fonte = 'clickup' AND m.tipo = 'tarefa' AND m.id_externo = ANY(@ids::text[]);
 
+-- name: IDsClickUpDosClientes :many
+-- Os IDs do ClickUp das tarefas desses clientes, pelos dois caminhos que as gravam (TarefasImportadasPorID): o mapa da
+-- importação do ClickNM e a chave_origem da importação na pasta do cliente.
+SELECT m.id_externo FROM importacoes_mapa m
+JOIN tarefas t ON t.tenant_id = m.tenant_id AND t.id = m.id_interno
+WHERE m.tenant_id = @tenant_id AND m.fonte = 'clickup' AND m.tipo = 'tarefa' AND t.cliente_id = ANY(@clientes::uuid[])
+UNION
+SELECT regexp_replace(t.chave_origem, '^clickup:', '') FROM tarefas t
+WHERE t.tenant_id = @tenant_id AND t.cliente_id = ANY(@clientes::uuid[]) AND t.origem = 'importacao' AND t.chave_origem LIKE 'clickup:%';
+
 -- name: EspacosVisiveisDoUsuario :many
 -- Os espaços que a pessoa vê agora: não privados, ou de que é membro; ve_privados (admin e gestor, decidido no Go)
 -- recebe todos. Só os da lixeira ficam de fora: o arquivado segue visível para o histórico.
@@ -4171,6 +4181,7 @@ LEFT JOIN LATERAL (SELECT a.arquivo_id, a.caminho FROM drive_arquivos a
 WHERE t.tenant_id = @tenant_id AND t.tarefa_id = @id_externo::text AND f.estado <> 'arquivada'
   AND (@direcao::boolean OR NOT f.restrita_direcao)
   AND (@direcao::boolean OR cardinality(f.areas) = 0 OR f.areas && @areas::text[])
+  AND NOT coalesce(f.cliente_id = ANY(@clientes_travados::uuid[]), false)
 ORDER BY f.nome, f.id, t.posicao;
 
 -- name: TarefaTemTrecho :one

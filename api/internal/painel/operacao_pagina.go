@@ -1,0 +1,140 @@
+package painel
+
+import (
+	"cmp"
+	"context"
+	"slices"
+	"strings"
+
+	"github.com/Crud-Make/nm2/api/internal/plataforma/periodo"
+	"github.com/Crud-Make/nm2/api/internal/tarefa"
+)
+
+// recorte é o pedaço que a pessoa pediu: os dias, a parte e a posição do primeiro item (spec 116).
+type recorte struct {
+	periodo   periodo.Dias
+	parte     string // como chaveDaParte; vazio = todas
+	aPartirDe int
+	partes    []string // as que a leitura tem, também as que não foram pedidas
+}
+
+// lerRecorte recusa, antes de ler, o período e a posição que não dá para atender.
+func lerRecorte(l *leituraDaOperacao, p PedidoDaOperacao) error {
+	dias, recusa := periodo.Ler(p.De, p.Ate)
+	switch {
+	case recusa != "":
+		return RecusaDaOperacao(recusa)
+	case !dias.Vazio() && p.Assunto != OperacaoPrazos && p.Assunto != OperacaoAudiencias:
+		return RecusaDaOperacao("de e ate só valem nos assuntos prazos e audiencias; o que vence num período é o assunto prazos.")
+	case p.APartirDe < 0:
+		return RecusaDaOperacao("aPartirDe é a posição do primeiro item, a partir de 1.")
+	}
+	l.recorte = recorte{periodo: dias, parte: chaveDaParte(p.Parte), aPartirDe: p.APartirDe}
+	return nil
+}
+
+// chaveDaParte compara o nome da parte sem acento, caixa nem pontuação.
+func chaveDaParte(nome string) string { return strings.Join(tarefa.Palavras(nome), " ") }
+
+// limiteDaParte anota o nome da parte e diz se ela sai; pedida sozinha, vai até o limite de uma parte só.
+func limiteDaParte(l *leituraDaOperacao, nome string, limite int) (int, bool) {
+	if !slices.Contains(l.partes, nome) {
+		l.partes = append(l.partes, nome)
+	}
+	if l.parte == "" {
+		return limite, true
+	}
+	return maxItensOperacao, chaveDaParte(nome) == l.parte
+}
+
+// juntar filtra pelo termo e pela pessoa, ordena, conta tudo e só depois corta; fontes são as leituras de que a parte depende.
+func (l *leituraDaOperacao) juntar(nome, regra string, itens []ItemOperacao, limite int, fontes ...string) {
+	limite, sai := limiteDaParte(l, nome, limite)
+	if !sai {
+		return
+	}
+	p := ParteDaOperacao{Nome: nome, Regra: regra, Itens: []ItemOperacao{},
+		Incompleta: slices.ContainsFunc(fontes, func(f string) bool { return slices.Contains(l.out.NaoResponderam, f) })}
+	motivos, pessoas := map[string]int{}, map[string]int{}
+	for _, it := range itens {
+		if !doTermo(l, it) {
+			continue
+		}
+		it.donos = l.ativos(it.donos)
+		if l.pessoa.Valid && !slices.Contains(it.donos, l.pessoa) {
+			if len(it.donos) == 0 && !l.semDonos {
+				p.SemResponsavel++
+			}
+			continue
+		}
+		it.Nome, it.Responsavel = cortarNome(it.Nome), l.nomesDe(it.donos)
+		for _, t := range it.tipos {
+			motivos[t]++
+		}
+		for _, n := range l.nomesOuNinguem(it.donos) {
+			pessoas[n]++
+		}
+		p.Itens = append(p.Itens, it)
+	}
+	slices.SortStableFunc(p.Itens, naOrdem)
+	p.Total, p.PorMotivo = len(p.Itens), totais(motivos)
+	if !l.pessoa.Valid {
+		p.PorPessoa = totais(pessoas)
+	}
+	p.antes = min(max(l.aPartirDe-1, 0), p.Total)
+	p.Itens = p.Itens[p.antes:]
+	l.out.Partes = append(l.out.Partes, p.Cortar(limite))
+}
+
+// naOrdem fecha no link, que é único: sem isso o empate trocaria de lugar entre uma página e outra.
+func naOrdem(a, b ItemOperacao) int {
+	return cmp.Or(cmp.Compare(a.peso, b.peso), a.ordem.Compare(b.ordem), cmp.Compare(a.Nome, b.Nome), cmp.Compare(a.Link, b.Link))
+}
+
+// Cortar fica com os n primeiros itens e acerta quantos faltam e a posição do que vem depois deles.
+func (p ParteDaOperacao) Cortar(n int) ParteDaOperacao {
+	p.Itens = p.Itens[:min(len(p.Itens), n)]
+	ditos := p.antes + len(p.Itens)
+	if p.ForaDaLista, p.ContinuaEm = p.Total-ditos, 0; p.ForaDaLista > 0 {
+		p.ContinuaEm = ditos + 1
+	}
+	return p
+}
+
+func totais(m map[string]int) []TotalPorNome {
+	out := make([]TotalPorNome, 0, len(m))
+	for n, t := range m {
+		out = append(out, TotalPorNome{n, t})
+	}
+	slices.SortFunc(out, func(a, b TotalPorNome) int { return cmp.Or(cmp.Compare(b.Total, a.Total), cmp.Compare(a.Nome, b.Nome)) })
+	return out
+}
+
+// conferirPagina recusa, depois de ler, a parte que não existe e a posição que não diz em qual das partes vale.
+func conferirPagina(l *leituraDaOperacao) error {
+	nomes := strings.Join(l.partes, ", ")
+	switch {
+	case l.parte == "" && l.aPartirDe > 1 && len(l.partes) > 1:
+		return RecusaDaOperacao("aPartirDe vale para uma parte só; mande também parte, que é uma destas: " + nomes + ".")
+	case l.parte != "" && len(l.out.Partes) == 0 && len(l.out.NaoResponderam) == 0:
+		recusa := "Este pedido não tem essa parte; parte é uma destas: " + nomes + "."
+		if deColega(l) {
+			recusa += " As tarefas dos colegas só a administração vê."
+		}
+		return RecusaDaOperacao(recusa)
+	}
+	return nil
+}
+
+// dizerVazio troca o vazio do assunto quando algo apareceu ou não respondeu, e quando só se olhou um termo ou uma parte.
+func dizerVazio(ctx context.Context, l *leituraDaOperacao, termo string) {
+	achou := slices.ContainsFunc(l.out.Partes, func(p ParteDaOperacao) bool { return p.Total+p.SemResponsavel > 0 })
+	switch {
+	case achou || len(l.out.NaoResponderam) > 0:
+		l.out.Vazio = ""
+	case len(l.termo) > 0:
+		l.out.Vazio = nadaDoTermoNoAssunto + nomeParecido(ctx, l, termo)
+	case l.parte != "":
+		l.out.Vazio = "Nada nesta parte; as outras não foram pedidas."
+	}
+}

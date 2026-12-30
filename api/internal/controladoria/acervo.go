@@ -37,13 +37,17 @@ const sqlVisivel = `($3::boolean OR NOT f.restrita_direcao) AND ($3::boolean OR 
 // sqlForaDoCanal tira da pasta do cliente a base do canal do Claude (spec 099: material interno, nunca de cliente).
 const sqlForaDoCanal = `id NOT IN (SELECT bc.fonte_id FROM bases_canal_conhecimento bc WHERE bc.tenant_id = $1)`
 
+// sqlSemTravado tira de quem não é da direção a fonte de cliente com processamento travado (spec 116, item 1a).
+const sqlSemTravado = `($3::boolean OR NOT EXISTS (SELECT 1 FROM clientes ct
+  WHERE ct.tenant_id = f.tenant_id AND ct.id = f.cliente_id AND NOT ct.processamento_autorizado))`
+
 // maxAcervo é quantas fontes a busca devolve; a consulta pede uma a mais para saber se cortou.
 const maxAcervo = 50
 
 // Busca por nome, nome do arquivo, caminho do Drive e texto; $6 são só os dígitos (CNJ, CPF) quando há 7 ou mais.
 const sqlBuscarAcervo = `SELECT id, nome, criada_em, cliente_id, processo_id, left(texto, 240)
 FROM fontes_conhecimento f
-WHERE tenant_id = $1 AND estado <> 'arquivada' AND ` + sqlVisivel + ` AND ` + sqlForaDoCanal + `
+WHERE tenant_id = $1 AND estado <> 'arquivada' AND ` + sqlVisivel + ` AND ` + sqlForaDoCanal + ` AND ` + sqlSemTravado + `
   AND ($2 = '' OR lower(nome || ' ' || coalesce(nome_arquivo, '') || ' ' || texto) LIKE '%' || $2 || '%'
        OR ($6 <> '' AND strpos(regexp_replace(texto, '\D', '', 'g'), $6) > 0))
 ORDER BY (cliente_id = $5) IS TRUE DESC, criada_em DESC LIMIT $7`
