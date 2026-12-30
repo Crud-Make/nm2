@@ -101,6 +101,7 @@ func (a *Avaliacao) aprender(ctx context.Context, tx pgx.Tx, quem sessao.Identid
 	if err != nil {
 		return false, nil, err
 	}
+	sugestao.Disse = m.Texto
 	disse := m.Texto
 	if dono == (donoDaAvaliacao{}) { // a do escritório todos leem
 		disse = sugestao.RespostaDada
@@ -168,6 +169,14 @@ func lembrarAvaliacao(ctx context.Context, q *db.Queries, tenant, mensagem pgtyp
 	if _, err := q.InserirCacoMemoria(ctx, db.InserirCacoMemoriaParams{TenantID: tenant, UsuarioID: dono.usuario, ClienteID: dono.cliente,
 		Tipo: tipo, Texto: texto, OrigemMensagemID: mensagem}); err != nil {
 		return fmt.Errorf("gravar aprendizado da avaliação: %w", err)
+	}
+	return nil
+}
+
+// EsquecerCorrecoes tira da memória do Caco a resposta certa das avaliações destas mensagens, que já não vale na base (spec 116, item 28).
+func EsquecerCorrecoes(ctx context.Context, tx pgx.Tx, tenant pgtype.UUID, mensagens []pgtype.UUID) error {
+	if err := db.New(tx).EsquecerCorrecoes(ctx, db.EsquecerCorrecoesParams{TenantID: tenant, Mensagens: mensagens}); err != nil {
+		return fmt.Errorf("esquecer correções: %w", err)
 	}
 	return nil
 }

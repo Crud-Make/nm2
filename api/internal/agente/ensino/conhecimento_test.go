@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5/pgtype"
 
@@ -14,7 +15,10 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 )
 
-type baseFalsa struct{ sugeridas, anotadas int }
+type baseFalsa struct {
+	sugeridas, anotadas int
+	valem               *[]conhecimento.Parecido // o que Ensinados devolve como de mesma pergunta
+}
 
 func (b *baseFalsa) CitaCaso(_ context.Context, _ pgtype.UUID, textos ...string) (bool, error) {
 	return strings.Contains(strings.Join(textos, " "), "Fulana"), nil
@@ -25,7 +29,14 @@ func (b *baseFalsa) Sugerir(context.Context, sessao.Identidade, conhecimento.Sug
 	return true, nil
 }
 
-func (b *baseFalsa) AnotarCorrecao(context.Context, sessao.Identidade, string, string) error {
+func (b *baseFalsa) Ensinados(context.Context, pgtype.UUID, string, string) (saem, parecidos []conhecimento.Parecido, err error) {
+	if b.valem == nil {
+		return nil, nil, nil
+	}
+	return *b.valem, *b.valem, nil
+}
+
+func (b *baseFalsa) AnotarCorrecao(context.Context, sessao.Identidade, conhecimento.Sugestao) error {
 	b.anotadas++
 	return nil
 }
@@ -59,5 +70,22 @@ func TestProporConhecimento_RecusaCasoEEntradaInvalida(t *testing.T) {
 		equipe.Acao{Tipo: TipoProporConhecimento, Dados: json.RawMessage(`{"pergunta":"Quem paga?","resposta":"A Fulana."}`)})
 	if err != nil || b.anotadas != 0 || msg != fraseDeCaso {
 		t.Fatalf("aceite de caso = %q (%v), base = %+v", msg, err, b)
+	}
+}
+
+// O cartão cabe na coluna (CHECK da 0153) e, cheio, corta a resposta nova, nunca a regra que sai.
+func TestProporConhecimento_CartaoCheioMostraARegraQueSai(t *testing.T) {
+	longa := strings.Repeat("ç", respostaMax)
+	valem := []conhecimento.Parecido{{Pergunta: "Qual o prazo?", Conteudo: "São 48 horas. " + longa}, {Pergunta: "E no sábado?", Conteudo: longa}}
+	c := ia.Chamada{Nome: ProporConhecimento.Nome, Entrada: json.RawMessage(`{"pergunta":"Em quanto tempo?","resposta":"` + longa + `","substitui":"Outro assunto"}`)}
+	ac, r := ProporAprendizado(t.Context(), &baseFalsa{valem: &valem}, sessao.Identidade{Papel: sessao.Admin}, c)
+	if ac == nil {
+		t.Fatalf("sem cartão: %s", r.Conteudo)
+	}
+	if n := utf8.RuneCountInString(ac.Resumo); n > equipe.MaxResumo || !strings.Contains(ac.Resumo, "Sai do ar:\nQual o prazo?\nSão 48 horas.") {
+		t.Errorf("%d caracteres: %.80s", n, ac.Resumo)
+	}
+	if e, ok := lerEnsinamento(ac.Dados); !ok || e.Resposta != longa || e.Substitui != "" {
+		t.Error("o aceite não recebe a resposta inteira")
 	}
 }
