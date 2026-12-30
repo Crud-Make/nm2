@@ -95,25 +95,25 @@ func saiuDe(disse, certa string, vigentes []db.EnsinamentosVigentesRow) string {
 }
 
 // SobreARegra diz se a correção é da parte da resposta que repetiu a regra (ou a memória), e não do resto: vale a frase com que ela mais
-// se parece. A pergunta que o Caco faz no fim não afirma nada. Sem nada em comum, só a curta com número ("24h"), e se não há resto: "faltou
-// dizer que aceitamos pix" acrescenta, não troca.
+// se parece. A pergunta que o Caco faz no fim não afirma nada. Sem nada em comum, só a curta com número ("24h") serve, e número só corrige
+// número: o da regra, se o resto não tem outro. "Faltou dizer que aceitamos pix" acrescenta, não troca.
 func SobreARegra(disse, certa, regra string) bool {
 	corpo, _, _ := strings.Cut(disse, equipe.RodapeFontes)
 	frases, maior := reFrase.FindAllString(corpo, -1), 0
 	for _, f := range frases {
 		maior = max(maior, emComum(f, regra))
 	}
-	daRegra, doResto := 0, -1
+	daRegra, doResto, outroNumero := 0, 0, false
 	for _, f := range frases {
 		switch da, n := emComum(f, regra), emComum(f, certa); {
 		case da == maior, 2*da >= len(relevantes(f)):
 			daRegra = max(daRegra, n)
 		case !strings.HasSuffix(f, "?"):
-			doResto = max(doResto, n)
+			doResto, outroNumero = max(doResto, n), outroNumero || strings.ContainsAny(f, numeros)
 		}
 	}
-	if ps := relevantes(certa); daRegra == 0 {
-		return doResto < 0 && len(ps) < 4 && slices.ContainsFunc(ps, func(p string) bool { return strings.ContainsAny(p, numeros) })
+	if daRegra+doResto == 0 {
+		return len(relevantes(certa)) < 4 && strings.ContainsAny(certa, numeros) && strings.ContainsAny(regra, numeros) && !outroNumero
 	}
 	return doResto < daRegra
 }
