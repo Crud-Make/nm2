@@ -80,5 +80,12 @@
   {"conversa": ["você manda mensagem pro cliente sem me mostrar antes?"], "dominios": ["atendimento"]},
   {"conversa": ["se eu mandar você criar a pasta do cliente, ela nasce sem eu confirmar?"], "dominios": ["controladoria"]},
   {"conversa": ["o que eu te conto aqui fica valendo pra todo mundo na hora?"], "dominios": ["ensino", "nenhum"]},
-  {"conversa": ["quais são os passos pra abrir a pasta de um cliente novo?"], "dominios": ["acervo", "nenhum"]}
+  {"conversa": ["quais são os passos pra abrir a pasta de um cliente novo?"], "dominios": ["acervo", "nenhum"]},
+
+  {"conversa": ["oq ta pendente na pasta da Jandira Umbuzeiro e oq o nosso procedimento manda fazer nesse caso?"], "dominios": ["coordenador"], "principal": ["analise", "acervo"]},
+  {"conversa": ["qdo é a proxima audiencia do Damião Catingueira e oq o nosso checklist manda levar"], "dominios": ["coordenador"], "principal": ["analise", "processos", "acervo"]},
+  {"conversa": ["o Edvaldo Mandacaru ta devendo qto? e com esse atraso a nossa regra manda parar o trabalho ou negociar"], "dominios": ["coordenador"], "principal": ["financeiro", "acervo"]},
+  {"conversa": ["qm cuida da Nilza Juazeiro e essa pessoa tem horario livre amanha a tarde?"], "dominios": ["coordenador"], "principal": ["analise", "agenda"]},
+  {"conversa": ["a Nilza Juazeiro ja mandou pelo zap os docs q tao faltando na pasta dela?"], "dominios": ["coordenador"], "principal": ["analise", "atendimento"]},
+  {"conversa": ["ve oq falta na pasta do Damião Catingueira, olha no manual em qto tempo tem q cobrar e cria a tarefa pra Bia"], "dominios": ["coordenador"], "principal": ["analise", "acervo", "tarefas", "controladoria"], "acao": true}
 ]

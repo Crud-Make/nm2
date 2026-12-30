@@ -124,6 +124,7 @@ func tirarSemCadastro(ps, ditas []palavra) {
 		if citado[0].comeca && !ehPrimeiroNome(citado[0]) { // "Pesquise Maria Souza": o verbo não é da pessoa
 			citado = citado[1:]
 		}
+		citado = semAssunto(ps, citado)
 		tirarSoltas(ps, func(p palavra) bool { return doNome(citado, p.base) })
 	}
 	tirarSoltas(ps, func(p palavra) bool { // "a Joana ligou": o primeiro nome sozinho
