@@ -30,6 +30,8 @@ func TestSaiuDe_SoSemDuvida(t *testing.T) {
 		"a outra frase divide uma palavra com a regra": {"Retornamos em 48 horas. A audiência dura 2 horas." + rodape, "A audiência dura 3 horas.",
 			[]db.EnsinamentosVigentesRow{prazo}, ""},
 		"correção curta":              {"Retornamos em 48 horas. Quer que eu avise a cliente?" + rodape, "24h", []db.EnsinamentosVigentesRow{prazo}, prazo.Pergunta},
+		"só acrescenta":               {"Retornamos em 48 horas." + rodape, "Faltou dizer que aceitamos pix.", []db.EnsinamentosVigentesRow{prazo}, ""},
+		"acrescenta com número":       {"Retornamos em 48 horas." + rodape, "Faltou dizer que parcelamos em 3 vezes.", []db.EnsinamentosVigentesRow{prazo}, ""},
 		"correção curta, com o resto": {"Retornamos em 48 horas. A reunião geral é na sexta." + rodape, "Na segunda.", []db.EnsinamentosVigentesRow{prazo}, ""},
 		"a regra dita com outras palavras em volta": {"Segundo a direção, a cliente recebe nossa resposta em até 48 horas; retornamos sempre. A recepção abre às 8h." + rodape,
 			"São 24 horas.", []db.EnsinamentosVigentesRow{prazo}, prazo.Pergunta},

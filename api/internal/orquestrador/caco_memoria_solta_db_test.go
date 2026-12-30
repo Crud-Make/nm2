@@ -281,6 +281,7 @@ func TestMemoriaSolta_PolegarTrocaAAntiga(t *testing.T) {
 		"trouxe uma das duas":           {"A Jandira só pode às 14h.", "ela só pode às 15h", naQuinta, true},
 		"não a trouxe":                  {"Não encontrei o horário dela.", "às 15h", "", false},
 		"corrige outra parte":           {"A Jandira só pode às 14h e o recurso vence em 8 dias.", "o recurso vence em 10 dias", "", false},
+		"curta, de outra frase":         {"A Jandira só pode às 14h. A audiência dela é em 10/02.", "não, é 12/03", "", false},
 		"uma palavra sozinha não prova": {"A Jandira ficou viúva.", "é casada", "Jandira Umbuzeiro é viúva", false},
 	} {
 		t.Run(nome, func(t *testing.T) {

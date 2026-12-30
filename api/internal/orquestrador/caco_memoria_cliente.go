@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/Crud-Make/nm2/api/internal/agente/equipe"
+	"github.com/Crud-Make/nm2/api/internal/conhecimento"
 	"github.com/Crud-Make/nm2/api/internal/conhecimento/segredo"
 	"github.com/Crud-Make/nm2/api/internal/controladoria"
 	"github.com/Crud-Make/nm2/api/internal/orquestrador/internal/db"
@@ -76,7 +77,7 @@ func antigaDoCliente(ctx context.Context, b db.DBTX, quem sessao.Identidade, cli
 		return id, nil
 	}
 	dela, correcao := queContam(ms[0].Texto, ms[0].Cliente), queContam(certa, ms[0].Cliente)
-	deOutraParte := temAlguma(correcao, queContam(disse, ms[0].Cliente)) && !temAlguma(correcao, dela)
+	deOutraParte := temAlguma(correcao, queContam(disse, ms[0].Cliente)) && !temAlguma(correcao, dela) || !conhecimento.SobreARegra(disse, certa, ms[0].Texto)
 	if deOutraParte || len(dela) == 1 && !reNumeros.MatchString(dela[0]) {
 		return id, nil
 	}

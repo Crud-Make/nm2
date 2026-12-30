@@ -88,15 +88,16 @@ func saiuDe(disse, certa string, vigentes []db.EnsinamentosVigentesRow) string {
 		}
 		pergunta, regra = v.Pergunta, v.Pergunta+" "+v.Resposta
 	}
-	if pergunta == "" || !sobreARegra(disse, certa, regra) {
+	if pergunta == "" || !SobreARegra(disse, certa, regra) {
 		return ""
 	}
 	return pergunta
 }
 
-// sobreARegra diz se a correção é da parte da resposta que repetiu a regra, e não do resto: vale a frase com que ela mais se parece. A
-// pergunta que o Caco faz no fim não afirma nada, e a correção curta ("24h") só serve se não há resto.
-func sobreARegra(disse, certa, regra string) bool {
+// SobreARegra diz se a correção é da parte da resposta que repetiu a regra (ou a memória), e não do resto: vale a frase com que ela mais
+// se parece. A pergunta que o Caco faz no fim não afirma nada. Sem nada em comum, só a curta com número ("24h"), e se não há resto: "faltou
+// dizer que aceitamos pix" acrescenta, não troca.
+func SobreARegra(disse, certa, regra string) bool {
 	corpo, _, _ := strings.Cut(disse, equipe.RodapeFontes)
 	frases, maior := reFrase.FindAllString(corpo, -1), 0
 	for _, f := range frases {
@@ -110,6 +111,9 @@ func sobreARegra(disse, certa, regra string) bool {
 		case !strings.HasSuffix(f, "?"):
 			doResto = max(doResto, n)
 		}
+	}
+	if ps := relevantes(certa); daRegra == 0 {
+		return doResto < 0 && len(ps) < 4 && slices.ContainsFunc(ps, func(p string) bool { return strings.ContainsAny(p, numeros) })
 	}
 	return doResto < daRegra
 }

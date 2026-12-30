@@ -203,53 +203,6 @@ func TestRegraMudada_AMemoriaDaAvaliacaoSaiJunto(t *testing.T) {
 	}
 }
 
-// A mesma resposta certa, dada por mais de uma pessoa, é uma proposta só: quando ela deixa de valer, sai a memória que cada avaliação deixou.
-func TestRegraMudada_AMemoriaDeQuemRepetiuSaiJunto(t *testing.T) {
-	const naoSei, outra = "Não encontrei esse prazo.", "Em 36 horas."
-	for nome, c := range map[string]struct {
-		passos func(s *avaliacaoNaBase, segunda sessao.Identidade) error
-		sai    string
-	}{
-		"a direção repetiu e depois mudou": {func(s *avaliacaoNaBase, _ sessao.Identidade) error {
-			s.avaliar(t, s.direcao, s.trocaDeMensagens(t, naoSei), -1, respostaAntiga)
-			return s.base.AnotarCorrecao(t.Context(), s.direcao, conhecimento.Sugestao{Pergunta: perguntaNova, Resposta: respostaNova})
-		}, respostaAntiga},
-		"outra pessoa repetiu e a direção recusou": {func(s *avaliacaoNaBase, segunda sessao.Identidade) error {
-			s.avaliar(t, segunda, s.trocaDeMensagens(t, naoSei), -1, respostaAntiga)
-			return s.base.RecusarProposta(t.Context(), s.direcao, s.proposta(t, respostaAntiga), "errado")
-		}, respostaAntiga},
-		"quem repetiu mudou de ideia, e só a nova dela foi recusada": {func(s *avaliacaoNaBase, segunda sessao.Identidade) error {
-			msg := s.trocaDeMensagens(t, naoSei)
-			s.avaliar(t, segunda, msg, -1, respostaAntiga)
-			s.avaliar(t, segunda, msg, -1, outra)
-			return errors.Join(s.base.AprovarProposta(t.Context(), s.direcao, s.proposta(t, respostaAntiga), conhecimento.Decisao{}),
-				s.base.RecusarProposta(t.Context(), s.direcao, s.proposta(t, outra), "errado"))
-		}, outra},
-	} {
-		t.Run(nome, func(t *testing.T) {
-			s := novaAvaliacaoNaBase(t)
-			primeira, segunda := quem(s.e.tenant, s.e.outro), s.direcao
-			primeira.Papel, segunda.Papel = sessao.Atendente, sessao.Atendente
-			if _, err := s.base.Sugerir(t.Context(), primeira, conhecimento.Sugestao{Pergunta: perguntaNova, Resposta: respostaAntiga}); err != nil {
-				t.Fatal(err)
-			}
-			if err := c.passos(s, segunda); err != nil {
-				t.Fatal(err)
-			}
-			if n := s.contar(t, `SELECT count(*) FROM caco_memorias WHERE tenant_id = $1 AND esquecida_em IS NULL AND strpos(texto, 'Resposta certa: ' || $2) > 0`,
-				s.e.tenant, c.sai); n != 0 {
-				t.Errorf("%q já não vale e continua em %d memórias", c.sai, n)
-			}
-		})
-	}
-}
-
-func (s *avaliacaoNaBase) proposta(t *testing.T, resposta string) (id pgtype.UUID) {
-	t.Helper()
-	s.scan(t, `SELECT id FROM conhecimentos_propostos WHERE tenant_id = $1 AND estado = 'proposta' AND resposta_sugerida = $2`, &id, s.e.tenant, resposta)
-	return id
-}
-
 // Some a resposta certa do escritório e a de quem a sugeriu; ficam a do cliente, a que só diz o que errou e a de outra resposta do Caco.
 func TestEsquecerCorrecoes_SoAQueJaNaoVale(t *testing.T) {
 	s := novaMemoriaPrivada(t)

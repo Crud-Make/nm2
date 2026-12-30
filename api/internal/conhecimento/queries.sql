@@ -474,14 +474,19 @@ RETURNING id, (xmax = 0)::boolean AS nova;
 
 -- name: RetirarSugestao :exec
 -- Reavaliar a mesma resposta do Caco troca a sugestão anterior da pessoa; a que outra pessoa também fez fica, e a que veio
--- igual de novo (@manter é a chave dela) também, para a direção não receber o mesmo recado. A que fica solta esta mensagem.
+-- igual de novo (@manter é a chave dela) também, para a direção não receber o mesmo recado. A que fica, por outra pessoa ou outra
+-- mensagem, solta esta; a que a direção aprovou para si não, que o 👍 ainda a desfaz (RetirarEnsinamento).
 WITH solta AS (
-    UPDATE conhecimentos_propostos o SET outras_mensagens = array_remove(o.outras_mensagens, @mensagem_id::uuid)
-    WHERE o.tenant_id = @tenant_id AND @mensagem_id::uuid = ANY (o.outras_mensagens) AND o.resposta_chave <> @manter
+    UPDATE conhecimentos_propostos o
+    SET mensagem_id = CASE WHEN o.mensagem_id = @mensagem_id::uuid THEN o.outras_mensagens[1] ELSE o.mensagem_id END,
+        outras_mensagens = CASE WHEN o.mensagem_id = @mensagem_id::uuid THEN o.outras_mensagens[2:] ELSE array_remove(o.outras_mensagens, @mensagem_id::uuid) END
+    WHERE o.tenant_id = @tenant_id AND o.resposta_chave <> @manter
+      AND (@mensagem_id::uuid = ANY (o.outras_mensagens) OR o.mensagem_id = @mensagem_id::uuid AND o.autor_id IS DISTINCT FROM o.decidido_por
+          AND NOT (o.estado = 'proposta' AND o.autor_id = @autor_id AND o.outros_autores = '{}' AND o.outras_mensagens = '{}'))
 )
 DELETE FROM conhecimentos_propostos p
 WHERE p.tenant_id = @tenant_id AND p.autor_id = @autor_id AND p.mensagem_id = @mensagem_id AND p.estado = 'proposta' AND p.outros_autores = '{}'
-  AND p.resposta_chave <> @manter;
+  AND p.outras_mensagens = '{}' AND p.resposta_chave <> @manter;
 
 -- name: EnsinouPelaMensagem :one
 -- Antes da trava das correções: a avaliação comum, sem nada no ar para retirar, não mexe na FAQ.

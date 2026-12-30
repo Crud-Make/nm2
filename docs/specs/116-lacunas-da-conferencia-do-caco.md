@@ -105,7 +105,7 @@
     A memória que uma avaliação deixou ("Resposta certa: 48h") sai junto, do escritório e de quem a sugeriu: quando a direção troca, recusa, ajusta ou apaga
     a regra pela tela. O 👎 que vira 👍 devolve a regra de antes. A mesma resposta certa dada por várias pessoas é uma proposta só, e a memória de cada uma sai com
     ela. O 👎 só tira do ar a regra que ele corrige: se o erro estava em outra frase da resposta, a regra fica. Quem corrigiu recebe o recado do que saiu ou do que
-    continua valendo.
+    continua valendo. Correção que só acrescenta ("faltou dizer que aceitamos pix") não tira nada.
 29. **Dado** um escritório sem tarefa em espaço privado, **quando** a pessoa lê o histórico, a operação ou uma tarefa de um cliente e em seguida manda lembrar
     algo dele, ou corrige o que o Caco lembrava ("não, é às 15h"), **então** a memória é do cliente e a corrigida sai do lugar da antiga. Havendo algo que só
     ela vê, a memória fica com ela, como hoje, e o Caco diz que a antiga continua valendo para os outros. Fonte de uma área ou só da direção conta como algo que só

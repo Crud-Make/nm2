@@ -2171,12 +2171,16 @@ func (q *Queries) RetirarEnsinamento(ctx context.Context, arg RetirarEnsinamento
 
 const retirarSugestao = `-- name: RetirarSugestao :exec
 WITH solta AS (
-    UPDATE conhecimentos_propostos o SET outras_mensagens = array_remove(o.outras_mensagens, $3::uuid)
-    WHERE o.tenant_id = $1 AND $3::uuid = ANY (o.outras_mensagens) AND o.resposta_chave <> $4
+    UPDATE conhecimentos_propostos o
+    SET mensagem_id = CASE WHEN o.mensagem_id = $3::uuid THEN o.outras_mensagens[1] ELSE o.mensagem_id END,
+        outras_mensagens = CASE WHEN o.mensagem_id = $3::uuid THEN o.outras_mensagens[2:] ELSE array_remove(o.outras_mensagens, $3::uuid) END
+    WHERE o.tenant_id = $1 AND o.resposta_chave <> $4
+      AND ($3::uuid = ANY (o.outras_mensagens) OR o.mensagem_id = $3::uuid AND o.autor_id IS DISTINCT FROM o.decidido_por
+          AND NOT (o.estado = 'proposta' AND o.autor_id = $2 AND o.outros_autores = '{}' AND o.outras_mensagens = '{}'))
 )
 DELETE FROM conhecimentos_propostos p
 WHERE p.tenant_id = $1 AND p.autor_id = $2 AND p.mensagem_id = $3 AND p.estado = 'proposta' AND p.outros_autores = '{}'
-  AND p.resposta_chave <> $4
+  AND p.outras_mensagens = '{}' AND p.resposta_chave <> $4
 `
 
 type RetirarSugestaoParams struct {
@@ -2187,7 +2191,8 @@ type RetirarSugestaoParams struct {
 }
 
 // Reavaliar a mesma resposta do Caco troca a sugestão anterior da pessoa; a que outra pessoa também fez fica, e a que veio
-// igual de novo (@manter é a chave dela) também, para a direção não receber o mesmo recado. A que fica solta esta mensagem.
+// igual de novo (@manter é a chave dela) também, para a direção não receber o mesmo recado. A que fica, por outra pessoa ou outra
+// mensagem, solta esta; a que a direção aprovou para si não, que o 👍 ainda a desfaz (RetirarEnsinamento).
 func (q *Queries) RetirarSugestao(ctx context.Context, arg RetirarSugestaoParams) error {
 	_, err := q.db.Exec(ctx, retirarSugestao,
 		arg.TenantID,
