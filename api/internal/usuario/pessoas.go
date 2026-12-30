@@ -4,12 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"slices"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/Crud-Make/nm2/api/internal/plataforma/nome"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 	"github.com/Crud-Make/nm2/api/internal/usuario/internal/db"
 )
@@ -36,18 +36,21 @@ func (m *Modulo) Equipe(ctx context.Context, tenantID pgtype.UUID) ([]Pessoa, er
 	return ps, nil
 }
 
-// PorNome acha na equipe as pessoas ditas pelo nome inteiro ou por um dos nomes; quem chama trata nenhuma e mais de uma.
-func PorNome(equipe []Pessoa, nome string) []Pessoa {
-	nome = strings.ToLower(strings.TrimSpace(nome))
-	if nome == "" {
-		return nil
-	}
-	var achadas []Pessoa
+// PorNome acha na equipe as pessoas ditas pelo nome inteiro ou por parte dos nomes, sem ligar para acento e caixa; quem chama trata nenhuma e mais de uma.
+func PorNome(equipe []Pessoa, dito string) []Pessoa {
+	procurado := nome.Ler(dito)
+	var achadas, inteiras []Pessoa
 	for _, p := range equipe {
-		completo := strings.ToLower(strings.TrimSpace(p.Nome))
-		if completo == nome || slices.Contains(strings.Fields(completo), nome) {
-			achadas = append(achadas, p)
+		if !procurado.Igual(p.Nome) {
+			continue
 		}
+		achadas = append(achadas, p)
+		if len(nome.Ler(p.Nome)) == len(procurado) {
+			inteiras = append(inteiras, p)
+		}
+	}
+	if len(procurado) > 1 && len(inteiras) > 0 { // "Rui Campos" não é o Rui Campos Filho
+		return inteiras
 	}
 	return achadas
 }

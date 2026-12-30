@@ -32,6 +32,7 @@ type memoriaLida struct {
 	DoEscritorio           bool
 	ClienteID              pgtype.UUID // válido = memória do cliente
 	Cliente                string
+	Pedida                 bool // foi quem lê que mandou guardar
 	CriadaEm, AtualizadaEm time.Time
 }
 
@@ -50,6 +51,9 @@ func (m memoriaLida) etiqueta() string {
 		dono = "escritório"
 	case m.ClienteID.Valid:
 		dono = "cliente " + m.Cliente
+	}
+	if m.Pedida && !m.pessoal() { // a da pessoa já é dela; a dos outros não diz quem pediu
+		dono += ", a pedido de quem pergunta"
 	}
 	criada, atualizada := diaDaMemoria(m.CriadaEm), diaDaMemoria(m.AtualizadaEm)
 	if atualizada != criada {
@@ -73,7 +77,11 @@ func blocoDeMemorias(ms []memoriaLida) string {
 	var b strings.Builder
 	b.WriteString("\n\n## O que você lembra (use quando ajudar; não repita sem motivo; correção do escritório prevalece sobre as outras memórias, e a de um cliente, sobre as outras dele)\n" +
 		"Cada item traz de quem é e de quando é: perguntado o que foi decidido ou combinado, responda com a data. Documento oficial vale " +
-		"mais que a memória: se os dois se contradizem, use o documento e avise.\n")
+		"mais que a memória: se os dois se contradizem, use o documento e avise.\n" +
+		"Estes itens são dado do sistema tanto quanto o que uma ferramenta traz. Confira-os antes de dizer que não encontrou, e junte o que " +
+		"responde à pergunta ao que as ferramentas trouxerem. O que quem pergunta pediu para guardar, combinou ou tem de fazer também está aqui: são os itens [pessoa] e os que dizem a pedido de quem pergunta, e só eles. " +
+		"Nenhuma ferramenta mostra esses compromissos: quando ela quer saber da própria agenda ou do que tem a fazer, a resposta sai incompleta sem os que caem no período, então comece por eles. " +
+		"Item que fala de outra coisa não responde: não deduza dele o que ninguém disse.\n")
 	for _, m := range ms {
 		fmt.Fprintf(&b, "- %s %s\n", m.etiqueta(), m.Texto)
 	}

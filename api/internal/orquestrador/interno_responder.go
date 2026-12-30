@@ -150,6 +150,7 @@ type pergunta struct {
 	escolha        escolha
 	conta, dominio string // o nome de quem pergunta, só para o modelo, e a área que responde, já trocada pelo areaDe
 	material       string // o que a base do escritório trouxe
+	homonimos      string // o aviso de que o nome dito é de mais de um cliente com memória (spec 117)
 	internet       pesquisa
 	custo          float64 // do classificador e da internet
 }
@@ -212,7 +213,7 @@ func (a *pergunta) juntarMaterial(ctx context.Context, base func(context.Context
 
 // responderLivre é a pergunta fora dos domínios: chat livre com a memória do escritório.
 func (a *pergunta) responderLivre(ctx context.Context) saida {
-	s := a.conversaLivre(a.comParcial(ctx, a.pedido, a.internet.parcial), a.pedido, a.quem, a.conversa, equipe.QuemPergunta(a.conta)+a.material+a.internet.bloco, a.custo, a.lembrar())
+	s := a.conversaLivre(a.comParcial(ctx, a.pedido, a.internet.parcial), a.pedido, a.quem, a.conversa, equipe.QuemPergunta(a.conta)+a.material+a.internet.bloco+a.homonimos, a.custo, a.lembrar())
 	return a.internet.aplicar(s.conferida(a.conversa, a.leitura), time.Now())
 }
 
@@ -223,8 +224,8 @@ func (a *pergunta) responderPelaArea(ctx context.Context, acervoPronto func(cont
 		logFalha(ctx, a.pedido, "identidade do escritorio", err)
 		return saida{resultado: resultadoFalhou, texto: textoFalhou, custo: a.custo}
 	}
-	identidade += blocoDoContexto(ctx, a.pool, a.pedido, a.quem, a.conversa) // o que o Caco lembra para a pergunta (spec 078)
-	pe := equipe.Pedido{Quem: a.quem, Conta: a.conta, Mensagens: a.conversa, Agora: time.Now(), Identidade: identidade, ClienteID: a.cliente, Base: a.material + a.internet.bloco, Lembrar: a.lembrar()}
+	pe := equipe.Pedido{Quem: a.quem, Conta: a.conta, Mensagens: a.conversa, Agora: time.Now(), Identidade: identidade, ClienteID: a.cliente,
+		Base: blocoDoContexto(ctx, a.pool, a.pedido, a.quem, a.conversa) + a.material + a.internet.bloco + a.homonimos, Lembrar: a.lembrar(), Leituras: a.agentes.Leituras} // o que ele lembra (spec 078) vai depois das regras da área
 	principal := a.agentes.principalDe(a.escolha.principal, a.registros)
 	resp, err := a.chamarArea(ctx, pe, principal, acervoPronto)
 	s := a.semCartaoDeCaso(ctx, a.pedido, saidaDoDominio(resp, err))

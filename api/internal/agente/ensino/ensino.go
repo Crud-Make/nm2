@@ -54,13 +54,13 @@ func (a *Agente) ComBase(b Base) *Agente {
 
 // pedir oferece o ensinamento com a base ligada e a memória quando o pedido a traz: o pedido de lembrar que chegou aqui por
 // engano também é atendido (spec 115, item 2).
-func (a *Agente) pedir(p equipe.Pedido) ia.Pedido {
+func (a *Agente) pedir(ctx context.Context, p equipe.Pedido) ia.Pedido {
 	instrucoes, ferramentas := prompt, []ia.Ferramenta{ProporAjuste}
 	if a.base != nil {
 		ferramentas = append(ferramentas, ProporConhecimento)
 	}
-	if p.Lembrar != nil {
-		instrucoes, ferramentas = instrucoes+InstrucoesDeLembrar, append(ferramentas, Lembrar)
+	if p.OfereceLembrar(ctx) {
+		instrucoes, ferramentas = instrucoes+equipe.InstrucoesDeLembrar, append(ferramentas, equipe.Lembrar)
 	}
 	return equipe.Pedir(instrucoes, ferramentas, p)
 }
@@ -72,12 +72,12 @@ func (a *Agente) ResponderEquipe(ctx context.Context, p equipe.Pedido) (equipe.R
 	if pt := equipe.DoPortao(ctx); pt != nil {
 		pt.Conferir = func(ctx context.Context, c ia.Chamada) (ia.Resultado, bool) { return a.conferirAjuste(ctx, p.Quem, c) }
 	}
-	ped := a.pedir(p)
+	ped := a.pedir(ctx, p)
 	ped.MaxTokens = 4096
 	r, err := equipe.Rodar(ctx, a.modelo, ped, func(ctx context.Context, c ia.Chamada) ia.Resultado {
 		t := p.Quem.TenantID
 		switch {
-		case c.Nome == Lembrar.Nome && p.Lembrar != nil:
+		case c.Nome == equipe.Lembrar.Nome && p.Lembrar != nil:
 			cartao = nil // se a memória não gravar, ele continua no portão
 			return p.Lembrar(ctx, c)
 		case c.Nome == ProporConhecimento.Nome && a.base != nil && cartao == nil && !equipe.JaPropos(ctx):

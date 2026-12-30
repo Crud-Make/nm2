@@ -2,7 +2,10 @@ package main
 
 import (
 	"slices"
+	"strings"
 	"testing"
+
+	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/Crud-Make/nm2/api/internal/conhecimento"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/testebanco"
@@ -29,6 +32,32 @@ func TestMaterialDaRegraMudadaEAFAQDoCodigo(t *testing.T) {
 	}
 	if !slices.Contains(lerBateria(t).Materiais, materialDaBateria{Nome: conhecimento.FonteCorrecoes, Texto: faq}) {
 		t.Errorf("a FAQ do código não é o material da bateria:\n%s", faq)
+	}
+}
+
+// A regra que a direção aprovou é material oficial e chega ao modelo também fora do acervo (spec 117). O documento comum com o mesmo
+// texto, sem a marca da direção, só vale no acervo.
+func TestRegraAprovadaChegaForaDoAcervo(t *testing.T) {
+	pool := testebanco.Pool(t)
+	direcao := escritorioFicticio(t, pool)[quemDirecao]
+	base := materialIndexado(t, pool, embedderIgual{}, direcao, nil)
+	if err := base.AnotarCorrecao(t.Context(), direcao, conhecimento.Sugestao{Pergunta: "Quanto custa o serviço alfa?", Resposta: "R$ 123,00."}); err != nil {
+		t.Fatal(err)
+	}
+	var id pgtype.UUID
+	if err := pool.QueryRow(t.Context(), `SELECT id FROM fontes_conhecimento WHERE tenant_id = $1 AND nome = $2`, direcao.TenantID, conhecimento.FonteCorrecoes).Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	if err := base.Indexar(t.Context(), direcao.TenantID, id); err != nil {
+		t.Fatal(err)
+	}
+	quem := atendente(t, pool, direcao.TenantID)
+	if p := perguntarAoCaco(t, pool, base, quem, "financeiro"); !strings.Contains(p, "R$ 123,00.") {
+		t.Error("a regra aprovada não chegou ao modelo da área")
+	}
+	gravarTeste(t, pool, "UPDATE fontes_conhecimento SET tipo = 'documento' WHERE id = $1", id)
+	if p := perguntarAoCaco(t, pool, base, quem, "financeiro"); strings.Contains(p, "R$ 123,00.") {
+		t.Error("documento sem a marca da direção chegou à área")
 	}
 }
 

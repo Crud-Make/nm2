@@ -18,6 +18,8 @@ const Desconhecida = "desconhecida"
 // ErrSemResposta é o modelo que ainda chamava ferramenta quando os passos acabaram.
 var ErrSemResposta = errors.New("equipe: o modelo não respondeu dentro dos passos")
 
+const semMaisPassos = "\n\nNão dá para consultar mais nada: responda agora com o que já foi lido e diga o que ficou sem ver."
+
 // Laco roda o modelo com as ferramentas dadas até a resposta final ou maxPassos; devolve texto, uso somado e nomes das
 // ferramentas usadas.
 func Laco(ctx context.Context, m ia.Modelo, p ia.Pedido, chamar func(context.Context, ia.Chamada) ia.Resultado, maxPassos int) (string, ia.Uso, []string, error) {
@@ -34,7 +36,10 @@ func LacoAte(ctx context.Context, m ia.Modelo, p ia.Pedido, chamar func(context.
 	if pt := DoPortao(ctx); pt != nil && pt.Modelo != nil {
 		m = pt.Modelo
 	}
-	for range maxPassos {
+	for i := range maxPassos {
+		if fim == "" && i > 0 && i == maxPassos-1 && len(p.Ferramentas) > 0 { // mais uma busca aqui deixaria a pessoa sem resposta
+			p.Ferramentas, p.Volatil = nil, p.Volatil+semMaisPassos
+		}
 		r, err := m.Conversar(ctx, p)
 		somar(&uso, r.Uso)
 		if err != nil {

@@ -29,6 +29,7 @@ func TestInterno_ClassificaEChamaODominioCerto(t *testing.T) {
 	a := novoInterno(t, classificou("financeiro", 0.9))
 	a.financeiro.resposta = equipe.Resposta{Texto: "Entraram R$ 1.000 este mês.", Ferramentas: []string{"consultar_recebimentos"},
 		Uso: ia.Uso{CustoCentavos: 3}}
+	a.n.agentes.Leituras = []equipe.LeituraComum{{Ferramenta: ia.Ferramenta{Nome: "ver_comum"}}}
 	e := a.equipe(t)
 	a.perguntar(t, e)
 	if got := a.respostas(t, e); !slices.Equal(got, []string{"Entraram R$ 1.000 este mês."}) {
@@ -37,7 +38,7 @@ func TestInterno_ClassificaEChamaODominioCerto(t *testing.T) {
 	if a.financeiro.chamadas() != 1 || a.analise.chamadas()+a.tarefas.chamadas() != 0 {
 		t.Fatal("chamou o agente errado")
 	}
-	if p := a.financeiro.pedidos[0]; p.Quem.UsuarioID != e.usuario || p.Quem.Papel != sessao.Atendente || len(p.Mensagens) != 1 {
+	if p := a.financeiro.pedidos[0]; p.Quem.UsuarioID != e.usuario || p.Quem.Papel != sessao.Atendente || len(p.Mensagens) != 1 || len(p.Leituras) != 1 {
 		t.Fatalf("pedido ao domínio = %+v", p)
 	}
 	dominio, resultado := a.pedido(t, e)

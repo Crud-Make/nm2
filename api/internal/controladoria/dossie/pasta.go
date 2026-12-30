@@ -19,8 +19,11 @@ import (
 )
 
 const (
-	linkDaPasta   = "/controladoria/"
-	avisoRestrito = "cliente com processamento travado: o histórico dele é só da direção"
+	linkDaPasta      = "/controladoria/"
+	avisoRestrito    = "cliente com processamento travado: o histórico dele é só da direção"
+	avisoArquivada   = " A pasta deste cliente está arquivada."
+	ateArquivar      = " (até a pasta ser arquivada)"
+	saiuDoEscritorio = " (saiu do escritório)" // a marca de PastaDoDossie
 )
 
 // Candidato é uma das pastas que o termo achou, com o que separa dois nomes iguais; o link volta como termo para abrir a escolhida.
@@ -120,5 +123,19 @@ func (l *leitor) pasta(ctx context.Context) error {
 	l.h.Pasta = &Pasta{Nome: p.Nome, ProcessamentoTravado: !p.ProcessamentoAutorizado, Situacao: legivel(p.Status),
 		Arquivada: p.ArquivadoEm.Valid, Advogado: p.AdvogadoNome, Estagiario: p.EstagiarioNome,
 		ClienteDesde: dia(p.CriadoEm.Time), Link: linkDaPasta + l.cliente.String()}
+	if l.h.Pasta.Arquivada {
+		marcarArquivada(l.h.Pasta)
+		l.h.Aviso = strings.TrimSpace(l.h.Aviso + avisoArquivada)
+	}
 	return nil
+}
+
+// marcarArquivada põe o arquivamento na situação e em quem cuidava: só no campo à parte, a resposta dava o advogado como o de hoje (spec 117).
+func marcarArquivada(p *Pasta) {
+	p.Situacao = strings.TrimSuffix("arquivada; antes, "+p.Situacao, "; antes, ")
+	for _, quem := range []*string{&p.Advogado, &p.Estagiario} {
+		if *quem != "" && !strings.HasSuffix(*quem, saiuDoEscritorio) { // de quem saiu já se sabe que não é o de hoje
+			*quem += ateArquivar
+		}
+	}
 }

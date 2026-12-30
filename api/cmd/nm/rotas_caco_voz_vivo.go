@@ -13,7 +13,6 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/agente"
 	"github.com/Crud-Make/nm2/api/internal/agente/acervo"
 	"github.com/Crud-Make/nm2/api/internal/agente/analise"
-	"github.com/Crud-Make/nm2/api/internal/agente/ensino"
 	"github.com/Crud-Make/nm2/api/internal/agente/equipe"
 	"github.com/Crud-Make/nm2/api/internal/agente/leis"
 	"github.com/Crud-Make/nm2/api/internal/agente/processos"
@@ -110,7 +109,7 @@ func vozAoVivoDoCaco(d dependencias) cacoproativo.VozAoVivo {
 		Estourado: tetoInterno(d.cfg, d.pool).Estourado,
 	}
 	memorias := orquestrador.NovasMemorias(d.pool, d.m.modelo, tetoInterno(d.cfg, d.pool), pessoasDoCaco(d.pool))
-	v.Leituras = append(v.Leituras, v.Lembrar(ensino.Lembrar, memorias.LembrarDaVoz))
+	v.Leituras = append(v.Leituras, v.Lembrar(equipe.Lembrar, memorias.LembrarDaVoz))
 	return v
 }
 

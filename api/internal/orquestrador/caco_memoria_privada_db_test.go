@@ -120,7 +120,7 @@ func TestMemoriaPrivada_ContextoDoCaco(t *testing.T) {
 		s.guardar(t, pgtype.UUID{}, fmt.Sprintf("%s, nota %d", tituloPrivado, i))
 	}
 	s.perguntar(t, s.e)
-	ctxDe := s.tarefas.pedidos[0].Identidade
+	ctxDe := s.tarefas.pedidos[0].Base
 	if strings.Contains(ctxDe, tituloPrivado) || !strings.Contains(ctxDe, comum) {
 		t.Fatalf("contexto de quem não vê = %s", ctxDe)
 	}
@@ -129,7 +129,7 @@ func TestMemoriaPrivada_ContextoDoCaco(t *testing.T) {
 	s.scan(t, `INSERT INTO chat_mensagens (tenant_id, conversa_id, autor_id, texto) VALUES ($1, $2, $3, 'e agora?') RETURNING id`,
 		&s.e.mensagem, s.e.tenant, s.e.conversa, s.e.usuario)
 	s.perguntar(t, s.e)
-	if ctxDe = s.tarefas.pedidos[1].Identidade; !strings.Contains(ctxDe, tituloPrivado) {
+	if ctxDe = s.tarefas.pedidos[1].Base; !strings.Contains(ctxDe, tituloPrivado) {
 		t.Fatalf("contexto do membro = %s", ctxDe)
 	}
 }
@@ -143,10 +143,13 @@ func (s memoriaPrivada) promover(t *testing.T) {
 	s.scan(t, `UPDATE usuarios SET papel = 'admin' WHERE id = $1 RETURNING id`, new(pgtype.UUID), s.e.usuario)
 }
 
-// memorizar roda o job da memória depois de uma resposta que usou as ferramentas dadas (nil = sem pedido, a voz).
+// memorizar roda o job da memória da fala que veio depois de uma resposta que usou as ferramentas dadas (nil = sem pedido, a voz).
 func (s memoriaPrivada) memorizar(t *testing.T, ferramentas []string) {
 	t.Helper()
-	resposta := s.respostaDoCaco(t, s.e, append([]string{}, ferramentas...))
+	s.respostaDoCaco(t, s.e, append([]string{}, ferramentas...))
+	fala := s.falar(t, false, 2, "guarda")
+	s.pedidoCom(t, fala, []string{})
+	resposta := s.falar(t, true, 4, "ok")
 	if ferramentas == nil {
 		s.scan(t, `DELETE FROM pedidos_agente_interno WHERE tenant_id = $1 RETURNING id`, new(pgtype.UUID), s.e.tenant)
 	}
@@ -155,6 +158,13 @@ func (s memoriaPrivada) memorizar(t *testing.T, ferramentas []string) {
 	if err != nil {
 		t.Fatal(err)
 	}
+}
+
+// pedidoCom grava o pedido já respondido da fala, com as ferramentas usadas nela.
+func (s memoriaPrivada) pedidoCom(t *testing.T, fala pgtype.UUID, ferramentas []string) {
+	t.Helper()
+	s.scan(t, `INSERT INTO pedidos_agente_interno (tenant_id, usuario_id, conversa_id, mensagem_id, ferramentas, resultado)
+		VALUES ($1, $2, $3, $4, $5, 'respondeu') RETURNING id`, new(pgtype.UUID), s.e.tenant, s.e.usuario, s.e.conversa, fala, ferramentas)
 }
 
 func lembrarNoEscritorio(texto string) string {

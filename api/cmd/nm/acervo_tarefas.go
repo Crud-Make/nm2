@@ -7,8 +7,11 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Crud-Make/nm2/api/internal/agente/acervo"
+	"github.com/Crud-Make/nm2/api/internal/agente/analise"
+	"github.com/Crud-Make/nm2/api/internal/agente/equipe"
 	"github.com/Crud-Make/nm2/api/internal/conhecimento"
 	"github.com/Crud-Make/nm2/api/internal/controladoria/dossie"
+	"github.com/Crud-Make/nm2/api/internal/painel"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 	"github.com/Crud-Make/nm2/api/internal/tarefa/importada"
 )
@@ -26,6 +29,11 @@ func historicoDoCliente(pool *pgxpool.Pool) acervo.HistoricoDoClienteBase {
 	return func(ctx context.Context, quem sessao.Identidade, p acervo.PedidoDoHistorico) (any, error) {
 		return dossie.Ler(ctx, pool, quem, p)
 	}
+}
+
+// leiturasComuns são as que toda área que atende a equipe oferece (spec 117, item 3), cada uma igual à da área dona.
+func leiturasComuns(pool *pgxpool.Pool, o *painel.Operador) []equipe.LeituraComum {
+	return append([]equipe.LeituraComum{analise.LeituraDaOperacao(o)}, acervo.LeiturasDoNM(historicoDoCliente(pool), verTarefaClickUp(pool))...)
 }
 
 func auditarAcervo(pool *pgxpool.Pool, base *conhecimento.Servico) acervo.AuditarBase {

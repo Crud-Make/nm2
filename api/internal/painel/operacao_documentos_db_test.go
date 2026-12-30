@@ -152,3 +152,40 @@ func TestOperacao_DocumentosDosChecklistsEmPaginas(t *testing.T) {
 		t.Errorf("a mais nova, pelo termo = %+v", p)
 	}
 }
+
+// Spec 117: o vazio de um assunto diz em qual o termo está, também sem a palavra de ligação; sem nada em nenhum, não inventa lugar.
+func TestOperacao_VazioDizOndeOTermoEsta(t *testing.T) {
+	m, _ := montarChecklists(t)
+	for _, assunto := range []string{OperacaoPendencias, OperacaoResponsavel, OperacaoPrazos} {
+		v := m.ver(t, "ana", assunto, "", "laudo ortopedista")
+		if !strings.Contains(v.ForaDaqui, "documentos ("+checklistsPorFazer+": 1)") || !v.Respondeu() {
+			t.Errorf("%s: vazio %q, fora daqui %q", assunto, v.Vazio, v.ForaDaqui)
+		}
+	}
+	if v := m.ver(t, "ana", OperacaoPendencias, "", "alheio"); v.ForaDaqui != "" || v.Vazio == "" || v.Respondeu() { // só existe no outro escritório
+		t.Errorf("sem nada: %+v", v)
+	}
+}
+
+// Spec 117: a carteira do atendente não traz a tarefa do colega, mas diz que ela existe e onde está; a de espaço privado não é contada.
+func TestOperacao_DizATarefaDoColegaComOTermo(t *testing.T) {
+	m := novaMesaOperacao(t)
+	ana, beto := m.sessoes["ana"].UsuarioID, m.sessoes["beto"].UsuarioID
+	pasta := m.pasta(t, m.a, "Jandira Umbuzeiro", ana, nil, false)
+	m.tarefaAberta(t, m.a, "Preparar a réplica", ana, pasta, nil, "pendente")
+	m.tarefaAberta(t, m.a, "Buscar a matrícula", beto, pasta, nil, "pendente")
+	privada := m.tarefaAberta(t, m.a, "Segredo da Jandira", ana, pasta, nil, "pendente")
+	lista := inserir(t, m.pool, `WITH e AS (INSERT INTO espacos (tenant_id, nome, ordem, privado) VALUES ($1, 'Direção', 'zz', true) RETURNING id)
+		INSERT INTO listas (tenant_id, espaco_id, nome, ordem) SELECT $1, id, 'Só da direção', 'a' FROM e RETURNING id`, m.a)
+	m.mudar(t, `WITH s AS (INSERT INTO status_tarefa (tenant_id, espaco_id, nome, grupo, ordem) SELECT tenant_id, espaco_id, 'Aberta', 'nao_iniciado', 0 FROM listas WHERE id = $2 RETURNING id)
+		UPDATE tarefas SET lista_id = $2, status_id = (SELECT id FROM s) WHERE id = $1`, privada, lista)
+	v := m.ver(t, "beto", OperacaoCarteira, "", "Jandira")
+	if v.parte(t, "tarefas abertas").Total != 1 || !strings.Contains(v.ForaDaqui, "há mais 1 em aberto") || strings.Contains(fmt.Sprintf("%+v", v), "Segredo") {
+		t.Errorf("carteira do Beto: %+v", v)
+	}
+	for quem, pessoa := range map[string]string{"beto": "eu", "admin": ""} { // pediu só as suas, ou já vê todas
+		if v := m.ver(t, quem, OperacaoCarteira, pessoa, "Jandira"); v.ForaDaqui != "" {
+			t.Errorf("%s/%q: %q", quem, pessoa, v.ForaDaqui)
+		}
+	}
+}

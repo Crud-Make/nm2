@@ -5,9 +5,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Crud-Make/nm2/api/internal/agente/equipe"
 	"github.com/jackc/pgx/v5/pgtype"
-
-	"github.com/Crud-Make/nm2/api/internal/agente/ensino"
 )
 
 // Spec 116, item 19: a memória do cliente com processamento travado só a direção recebe, nas quatro leituras, e só ela muda.
@@ -48,7 +47,7 @@ func TestMemoriaTravada_AvisaQuemNaoRecebe(t *testing.T) {
 		if c.direcao {
 			s.promover(t)
 		}
-		s.respostaDoCaco(t, s.e, []string{ensino.Lembrar.Nome}) // a conversa não leu dado restrito
+		s.respostaDoCaco(t, s.e, []string{equipe.Lembrar.Nome}) // a conversa não leu dado restrito
 		r := s.pedirDizendo(t, dominioNenhum, "lembra que a Maria Souza prefere falar de manhã", lembrando("Maria Souza prefere falar de manhã", doCliente)...)
 		if r.Erro || !strings.Contains(r.Conteudo, `"cliente`) || strings.Contains(r.Conteudo, avisoDoTravado) != c.avisa {
 			t.Errorf("%+v: a ferramenta devolveu %+v", c, r)

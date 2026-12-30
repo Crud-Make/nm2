@@ -120,18 +120,19 @@ WHERE tenant_id = sqlc.arg(tenant_id) AND id = sqlc.arg(id) AND esquecida_em IS 
 
 -- name: ListarCacoMemoriasContexto :many
 -- As da pessoa, as do escritório, as do cliente da conversa (nulo = nenhuma de cliente) e as que ela mesma mandou lembrar de outro
--- cliente (a origem é um pedido dela, spec 116, item 17); as do cliente da conversa primeiro, depois por recência. A do cliente com
+-- cliente (pedida: a origem é um pedido dela, spec 116, item 17); as do cliente da conversa primeiro, depois por recência. A do cliente com
 -- processamento travado, só a direção (item 19), aqui e nas três leituras de baixo.
 -- Em páginas: o Go tira as que citam tarefa privada que quem lê não vê e segue até encher o limite.
-SELECT sqlc.embed(m), COALESCE(c.nome, '')::text AS cliente_nome
+SELECT sqlc.embed(m), COALESCE(c.nome, '')::text AS cliente_nome, o.pedida::boolean AS pedida
 FROM caco_memorias m
 LEFT JOIN clientes c ON c.tenant_id = m.tenant_id AND c.id = m.cliente_id AND c.arquivado_em IS NULL
      AND (c.processamento_autorizado OR sqlc.arg(direcao)::boolean)
+CROSS JOIN LATERAL (SELECT EXISTS (
+    SELECT 1 FROM pedidos_agente_interno p
+    WHERE p.tenant_id = m.tenant_id AND p.mensagem_id = m.origem_mensagem_id AND p.usuario_id = sqlc.arg(usuario_id)) AS pedida) o
 WHERE m.tenant_id = sqlc.arg(tenant_id) AND m.esquecida_em IS NULL
   AND (m.usuario_id = sqlc.arg(usuario_id)
-       OR m.usuario_id IS NULL AND (m.cliente_id IS NULL OR c.id = sqlc.narg(cliente_id) OR c.id IS NOT NULL AND EXISTS (
-           SELECT 1 FROM pedidos_agente_interno p
-           WHERE p.tenant_id = m.tenant_id AND p.mensagem_id = m.origem_mensagem_id AND p.usuario_id = sqlc.arg(usuario_id))))
+       OR m.usuario_id IS NULL AND (m.cliente_id IS NULL OR c.id = sqlc.narg(cliente_id) OR c.id IS NOT NULL AND o.pedida))
 ORDER BY m.cliente_id IS NOT DISTINCT FROM sqlc.narg(cliente_id) AND m.cliente_id IS NOT NULL DESC, m.atualizada_em DESC, m.id DESC
 LIMIT sqlc.arg(limite) OFFSET sqlc.arg(pular);
 
@@ -143,19 +144,30 @@ WITH consulta AS (
     SELECT NULLIF(replace(plainto_tsquery('portuguese', translate(lower(sqlc.arg(pergunta)::text),
         'áàâãäéèêëíìîïóòôõöúùûüç', 'aaaaaeeeeiiiiooooouuuuc'))::text, '&', '|'), '')::tsquery AS q
 )
-SELECT sqlc.embed(m), COALESCE(c.nome, '')::text AS cliente_nome
+SELECT sqlc.embed(m), COALESCE(c.nome, '')::text AS cliente_nome, o.pedida::boolean AS pedida
 FROM caco_memorias m
 CROSS JOIN consulta k
 LEFT JOIN clientes c ON c.tenant_id = m.tenant_id AND c.id = m.cliente_id AND c.arquivado_em IS NULL
      AND (c.processamento_autorizado OR sqlc.arg(direcao)::boolean)
+CROSS JOIN LATERAL (SELECT EXISTS (
+    SELECT 1 FROM pedidos_agente_interno p
+    WHERE p.tenant_id = m.tenant_id AND p.mensagem_id = m.origem_mensagem_id AND p.usuario_id = sqlc.arg(usuario_id)) AS pedida) o
 WHERE m.tenant_id = sqlc.arg(tenant_id) AND m.esquecida_em IS NULL
   AND (m.usuario_id = sqlc.arg(usuario_id)
-       OR m.usuario_id IS NULL AND (m.cliente_id IS NULL OR c.id = sqlc.narg(cliente_id) OR c.id IS NOT NULL AND EXISTS (
-           SELECT 1 FROM pedidos_agente_interno p
-           WHERE p.tenant_id = m.tenant_id AND p.mensagem_id = m.origem_mensagem_id AND p.usuario_id = sqlc.arg(usuario_id))))
+       OR m.usuario_id IS NULL AND (m.cliente_id IS NULL OR c.id = sqlc.narg(cliente_id) OR c.id IS NOT NULL AND o.pedida))
   AND to_tsvector('portuguese', translate(lower(m.texto), 'áàâãäéèêëíìîïóòôõöúùûüç', 'aaaaaeeeeiiiiooooouuuuc')) @@ k.q
 ORDER BY m.cliente_id IS NOT NULL AND m.cliente_id IS DISTINCT FROM sqlc.narg(cliente_id), ts_rank(to_tsvector('portuguese', translate(lower(m.texto),
     'áàâãäéèêëíìîïóòôõöúùûüç', 'aaaaaeeeeiiiiooooouuuuc')), k.q) DESC, m.atualizada_em DESC, m.id DESC
+LIMIT sqlc.arg(limite) OFFSET sqlc.arg(pular);
+
+-- name: TextosDasMemoriasDeClientes :many
+-- Com o mesmo corte das leituras de cima: cliente arquivado fica fora, e o travado é só da direção. Em páginas, para o Go tirar as que
+-- citam tarefa privada (spec 117).
+SELECT m.texto FROM caco_memorias m
+JOIN clientes c ON c.tenant_id = m.tenant_id AND c.id = m.cliente_id AND c.arquivado_em IS NULL
+     AND (c.processamento_autorizado OR sqlc.arg(direcao)::boolean)
+WHERE m.tenant_id = sqlc.arg(tenant_id) AND m.cliente_id = ANY(sqlc.arg(clientes)::uuid[]) AND m.esquecida_em IS NULL
+ORDER BY m.id
 LIMIT sqlc.arg(limite) OFFSET sqlc.arg(pular);
 
 -- name: ListarCacoMemoriasTela :many
@@ -287,23 +299,30 @@ VALUES (sqlc.arg(tenant_id), sqlc.narg(usuario_id), sqlc.arg(ferramenta), sqlc.a
 
 -- name: PedidosDaTroca :many
 -- As falas de gente nas últimas @limite mensagens da conversa do Caco até @ate (inclusive), com as ferramentas do pedido
--- de cada uma. Sem pedido (a voz ao vivo) não dá para saber o que o Caco leu.
+-- de cada uma. Sem pedido (a voz ao vivo), ou com o de uma fala anterior ainda aberto, não dá para saber o que o Caco leu.
+-- @so_antes_da_fala deixa de fora as ferramentas que responderam a última fala dela: não podem ter ditado o que ela já tinha escrito
+-- (spec 117).
 WITH ultimas AS (
-    SELECT m.id, m.do_agente FROM chat_mensagens m
+    SELECT m.id, m.do_agente, m.criada_em FROM chat_mensagens m
     WHERE m.tenant_id = @tenant_id AND m.conversa_id = @conversa_id
       AND (m.criada_em, m.id) <= (SELECT a.criada_em, a.id FROM chat_mensagens a
                                   WHERE a.tenant_id = @tenant_id AND a.conversa_id = @conversa_id AND a.id = @ate)
     ORDER BY m.criada_em DESC, m.id DESC
     LIMIT @limite
+), fala AS (
+    SELECT u.id FROM ultimas u WHERE NOT u.do_agente ORDER BY u.criada_em DESC, u.id DESC LIMIT 1
 )
-SELECT (p.id IS NOT NULL)::boolean AS tem_pedido, COALESCE(p.ferramentas, '{}')::text[] AS ferramentas
+SELECT (p.id IS NOT NULL AND (p.resultado IS NOT NULL OR u.id = f.id))::boolean AS tem_pedido,
+    (CASE WHEN @so_antes_da_fala::boolean AND u.id = f.id THEN '{}' ELSE COALESCE(p.ferramentas, '{}') END)::text[] AS ferramentas
 FROM ultimas u
+CROSS JOIN fala f
 LEFT JOIN pedidos_agente_interno p ON p.tenant_id = @tenant_id AND p.mensagem_id = u.id
 WHERE NOT u.do_agente;
 
 -- name: FontesLidasNaTroca :many
 -- As fontes da base que a pessoa recebeu desde a primeira das últimas @limite mensagens da conversa até @ate. A consulta não
--- guarda o pedido: outra conversa dela no mesmo intervalo também conta, para o lado seguro.
+-- guarda o pedido: outra conversa dela no mesmo intervalo também conta, para o lado seguro. @so_antes_da_fala deixa de fora o que
+-- foi lido depois da última fala dela: a busca que respondeu a fala não pode ter ditado o que ela já tinha escrito (spec 117).
 SELECT DISTINCT unnest(c.fontes)::text AS fonte
 FROM consultas_agente_interno c
 WHERE c.tenant_id = @tenant_id AND c.usuario_id = @usuario_id AND c.criada_em >= (
@@ -313,7 +332,12 @@ WHERE c.tenant_id = @tenant_id AND c.usuario_id = @usuario_id AND c.criada_em >=
           AND (m.criada_em, m.id) <= (SELECT a.criada_em, a.id FROM chat_mensagens a
                                       WHERE a.tenant_id = @tenant_id AND a.conversa_id = @conversa_id AND a.id = @ate)
         ORDER BY m.criada_em DESC, m.id DESC
-        LIMIT @limite) u);
+        LIMIT @limite) u)
+  AND (NOT @so_antes_da_fala::boolean OR c.criada_em < COALESCE((
+    SELECT max(f.criada_em) FROM chat_mensagens f
+    WHERE f.tenant_id = @tenant_id AND f.conversa_id = @conversa_id AND NOT f.do_agente
+      AND (f.criada_em, f.id) <= (SELECT a.criada_em, a.id FROM chat_mensagens a
+                                  WHERE a.tenant_id = @tenant_id AND a.conversa_id = @conversa_id AND a.id = @ate)), 'infinity'));
 
 -- name: TravarPesquisasWebCaco :exec
 -- Spec 107, item 13. Primeiro comando da transação que reserva: um por vez no tenant, para a conta do dia ver o que o

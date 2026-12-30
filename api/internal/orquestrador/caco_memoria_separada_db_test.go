@@ -49,9 +49,9 @@ func (s *memoriaPrivada) dizer(t *testing.T, dominio, texto, completa string, pa
 		t.Fatal(err)
 	}
 	if dominio == dominioNenhum {
-		return modelo.Pedidos()[1].Estavel
+		return modelo.Pedidos()[1].Estavel + modelo.Pedidos()[1].Volatil
 	}
-	return s.tarefas.pedidos[len(s.tarefas.pedidos)-1].Identidade
+	return s.tarefas.pedidos[len(s.tarefas.pedidos)-1].Base
 }
 
 func TestMemoriaSeparada_ClienteSoNaConversaDele(t *testing.T) {
@@ -108,15 +108,65 @@ func TestMemoriaSeparada_ClienteSoNaConversaDele(t *testing.T) {
 	}
 }
 
+// Spec 117: o nome que serve a mais de um cliente com memória chega a quem responde como dúvida, sem o que a memória diz, e só para
+// quem pode vê-la.
+func TestMemoriaSeparada_AvisaDoNomeDeMaisDeUm(t *testing.T) {
+	const pergunta = "que horas eu ligo pro seu Otávio?"
+	guardar := func(t *testing.T, s memoriaPrivada, texto string) (id pgtype.UUID) {
+		s.cliente(t, s.e.tenant, "Otávio Lima")
+		id = s.cliente(t, s.e.tenant, "Otávio Prado")
+		s.guardarDoCliente(t, s.e.tenant, id, texto)
+		return id
+	}
+	for _, c := range []struct {
+		nome, pergunta, completa string
+		preparar                 func(*testing.T, memoriaPrivada)
+		avisa                    bool
+	}{
+		{"com memória", pergunta, "", func(t *testing.T, s memoriaPrivada) { guardar(t, s, "atende às 19h") }, true},
+		{"nome só na forma completa", "e que horas eu ligo pra ele?", pergunta, func(t *testing.T, s memoriaPrivada) { guardar(t, s, "atende às 19h") }, true},
+		{"nome inteiro", "que horas eu ligo pro Otávio Prado?", "", func(t *testing.T, s memoriaPrivada) { guardar(t, s, "atende às 19h") }, false},
+		{"sem memória", pergunta, "", func(t *testing.T, s memoriaPrivada) {
+			s.cliente(t, s.e.tenant, "Otávio Lima")
+			s.cliente(t, s.e.tenant, "Otávio Prado")
+		}, false},
+		{"esquecida", pergunta, "", func(t *testing.T, s memoriaPrivada) {
+			s.mudar(t, "UPDATE caco_memorias SET esquecida_em = now() WHERE cliente_id = $1", guardar(t, s, "atende às 19h"))
+		}, false},
+		{"cliente travado", pergunta, "", func(t *testing.T, s memoriaPrivada) {
+			s.mudar(t, "UPDATE clientes SET processamento_autorizado = false WHERE id = $1", guardar(t, s, "atende às 19h"))
+		}, false},
+		{"cita tarefa privada", pergunta, "", func(t *testing.T, s memoriaPrivada) { guardar(t, s, "atende às 19h: "+tituloPrivado) }, false},
+	} {
+		t.Run(c.nome, func(t *testing.T) {
+			s := novaMemoriaPrivada(t)
+			c.preparar(t, s)
+			s.dizer(t, dominioTarefas, "bom dia", "", pgtype.UUID{}) // a forma completa só vale com conversa antes
+			instrucoes := s.dizer(t, dominioTarefas, c.pergunta, c.completa, pgtype.UUID{})
+			base := s.tarefas.pedidos[len(s.tarefas.pedidos)-1].Base
+			if strings.Contains(base, nomeDeMaisDeUm) != c.avisa || c.avisa && strings.Contains(instrucoes+base, "19h") {
+				t.Errorf("avisa = %v, quero %v", !c.avisa, c.avisa)
+			}
+			s.dizer(t, dominioNenhum, c.pergunta, c.completa, pgtype.UUID{})
+			if livre := s.n.modelo.(*iateste.Falso).Pedidos()[1]; strings.Contains(livre.Volatil, nomeDeMaisDeUm) != c.avisa {
+				t.Errorf("conversa livre: avisa = %v, quero %v", !c.avisa, c.avisa)
+			}
+		})
+	}
+}
+
 // memorizarCom roda o job depois de uma resposta sobre o cliente dado, com as operações que o modelo devolveu, e diz o que o
 // modelo leu.
 func (s *memoriaPrivada) memorizarCom(t *testing.T, cliente pgtype.UUID, ferramentas []string, operacoes string) string {
 	t.Helper()
 	if s.contar(t, `SELECT count(*) FROM pedidos_agente_interno WHERE mensagem_id = $1`, s.e.mensagem) > 0 { // a fala sem pedido conta como voz
-		s.scan(t, `INSERT INTO chat_mensagens (tenant_id, conversa_id, autor_id, texto) VALUES ($1, $2, $3, 'anote') RETURNING id`,
-			&s.e.mensagem, s.e.tenant, s.e.conversa, s.e.usuario)
+		s.e.mensagem = s.falar(t, false, 0, "e agora?")
 	}
-	resposta := s.respostaDoCaco(t, s.e, ferramentas)
+	if len(ferramentas) > 0 { // são da fala de antes: as da própria não prendem (spec 117)
+		s.pedidoCom(t, s.e.mensagem, ferramentas)
+		s.e.mensagem = s.falar(t, false, 0, "anote")
+	}
+	resposta := s.respostaDoCaco(t, s.e, []string{})
 	var pedido pgtype.UUID
 	s.scan(t, `UPDATE pedidos_agente_interno SET cliente_id = $2 WHERE mensagem_id = $1 RETURNING id`, &pedido, s.e.mensagem, cliente)
 	modelo := iateste.Novo(iateste.Texto(`{"operacoes":[` + operacoes + `]}`))

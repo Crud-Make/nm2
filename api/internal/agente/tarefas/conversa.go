@@ -59,7 +59,8 @@ func (c *Conversa) ResponderEquipe(ctx context.Context, p equipe.Pedido) (equipe
 	if pt := equipe.DoPortao(ctx); pt != nil {
 		pt.Conferir = v.conferirAlvo
 	}
-	r, err := equipe.Rodar(ctx, c.modelo, pedir(p), v.chamar)
+	ped, chamar := p.ComLeituras(pedir(ctx, p), v.chamar)
+	r, err := equipe.Rodar(ctx, c.modelo, ped, chamar)
 	r.Proposta, r.TarefaCriada, r.Acao = v.proposta, v.criada, v.acao
 	return r, err
 }
@@ -67,8 +68,14 @@ func (c *Conversa) ResponderEquipe(ctx context.Context, p equipe.Pedido) (equipe
 // maxTokensDaConversa deixa caber a chamada com 20 ids de tarefa.
 const maxTokensDaConversa = 3000
 
-func pedir(p equipe.Pedido) ia.Pedido {
-	ped := equipe.Pedir(promptConversa+promptPropostas+equipe.Regras, slices.Concat(FerramentasDaConversa, FerramentasDeProposta), p)
+// pedir oferece também a memória quando o pedido a traz, como no ensino: o que ela pediu para lembrar e chegou aqui por engano
+// não vira tarefa (spec 117, item 2).
+func pedir(ctx context.Context, p equipe.Pedido) ia.Pedido {
+	instrucoes, ferramentas := promptConversa+promptPropostas+equipe.Regras, slices.Concat(FerramentasDaConversa, FerramentasDeProposta)
+	if p.OfereceLembrar(ctx) {
+		instrucoes, ferramentas = instrucoes+equipe.InstrucoesDeLembrar, append(ferramentas, equipe.Lembrar)
+	}
+	ped := equipe.Pedir(instrucoes, ferramentas, p)
 	ped.MaxTokens = maxTokensDaConversa
 	return ped
 }
@@ -106,8 +113,22 @@ func (v *vez) chamar(ctx context.Context, ch ia.Chamada) ia.Resultado {
 		return v.proporDistribuicao(ctx, ch)
 	case ProporAcompanhamento.Nome:
 		return v.proporAcompanhamento(ctx, ch)
+	case equipe.Lembrar.Nome:
+		return v.lembrar(ctx, ch)
 	}
 	return equipe.Recusar(ctx, equipe.Desconhecida, v.p.Quem.TenantID, "Ferramenta desconhecida.")
+}
+
+// lembrar grava a memória; gravada, ela é a ação da resposta e o cartão já montado sai.
+func (v *vez) lembrar(ctx context.Context, ch ia.Chamada) ia.Resultado {
+	if v.p.Lembrar == nil {
+		return equipe.Recusar(ctx, equipe.Desconhecida, v.p.Quem.TenantID, "Ferramenta desconhecida.")
+	}
+	r := v.p.Lembrar(ctx, ch)
+	if pt := equipe.DoPortao(ctx); pt != nil && pt.Lembrou {
+		v.proposta, v.acao = nil, nil
+	}
+	return r
 }
 
 // ler decodifica a entrada da ferramenta; entrada fora do esquema é recusada.

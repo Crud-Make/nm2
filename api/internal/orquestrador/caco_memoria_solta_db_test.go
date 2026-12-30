@@ -166,11 +166,13 @@ func TestMemoriaSolta_FalhaAoLerPrende(t *testing.T) {
 	s.semEspacoPrivado(t)
 	s.promover(t)
 	s.respostaDoCaco(t, s.e, []string{"ver_historico_do_cliente"})
+	s.e.mensagem = s.falar(t, false, 2, "guarda")
+	s.pedidoCom(t, s.e.mensagem, []string{})
 	q := quem(s.e.tenant, s.e.usuario)
 	q.Papel = sessao.Admin
 	o := operacaoDeMemoria{Acao: "lembrar", Texto: agoraDaJandira, clienteID: s.cliente(t, s.e.tenant, "Jandira Umbuzeiro")}
 	for _, query := range []string{"", "TitulosDeEspacoPrivado", "ClientesTravados", "TemTarefaRestrita"} {
-		fica, err := ficaComAPessoa(t.Context(), foraDoAr{s.pool, query}, q, s.e.conversa, s.e.mensagem, memoriaLida{}, o)
+		fica, err := ficaComAPessoa(t.Context(), foraDoAr{s.pool, query}, q, s.e.conversa, s.e.mensagem, memoriaLida{}, o, antesDaFala)
 		if err != nil || fica != (query != "") {
 			t.Errorf("com %q fora do ar: fica com a pessoa = %v, %v", query, fica, err)
 		}
@@ -263,6 +265,77 @@ func TestMemoriaSolta_FonteDeAreaPrende(t *testing.T) {
 			s.scan(t, `SELECT texto FROM caco_memorias WHERE tenant_id = $1 AND tipo = 'correcao'`, &correcao, s.e.tenant)
 			if dono := s.dono(t, correcao, donos); dono != c.doPolegar || strings.Contains(correcao, "eu disse") != c.repeteOQueRespondeu {
 				t.Errorf("a correção ficou com %s, quer %s: %q", dono, c.doPolegar, correcao)
+			}
+		})
+	}
+}
+
+// Spec 117, item 1: a direção dita a memória de um cliente e a busca que responde a própria fala traz uma fonte só dela: a memória é do
+// cliente. A fonte lida antes da fala pode ter ditado o que ela disse, e a memória fica com ela.
+func TestMemoriaSolta_BuscaDaPropriaFalaNaoPrende(t *testing.T) {
+	for nome, lidaAntes := range map[string]bool{"na própria fala": false, "antes da fala": true} {
+		t.Run(nome, func(t *testing.T) {
+			s := novaMemoriaPrivada(t)
+			s.semEspacoPrivado(t)
+			s.promover(t)
+			s.mudar(t, `INSERT INTO fontes_conhecimento (tenant_id, nome, tipo, texto, hash_conteudo, criada_por, restrita_direcao)
+				VALUES ($1, 'Ata.md', 'faq', 'x', 'a', $2, true)`, s.e.tenant, s.e.usuario)
+			s.pedidoCom(t, s.e.mensagem, []string{})
+			if lidaAntes {
+				s.mudar(t, `INSERT INTO consultas_agente_interno (tenant_id, usuario_id, ferramenta, resultado, itens, fontes)
+					VALUES ($1, $2, 'consultar_acervo', 'ok', 1, '{Ata.md}')`, s.e.tenant, s.e.usuario)
+			} else {
+				s.n.ComBase(baseCom(acervo.Trecho{Fonte: "Ata.md", Conteudo: "Decisões da direção"}))
+			}
+			jandira := s.cliente(t, s.e.tenant, "Jandira Umbuzeiro")
+			s.pedirDizendoEm(t, 0, dominioNenhum, "lembra que a Jandira Umbuzeiro só pode às 15h", iateste.Chamadas(pedeParaLembrar("x", "")),
+				leuDasFalas("lembrar", agoraDaJandira, `,"cliente":true`))
+			if n := s.contar(t, `SELECT count(*) FROM consultas_agente_interno WHERE tenant_id = $1 AND 'Ata.md' = ANY (fontes)`, s.e.tenant); n != 1 {
+				t.Fatalf("a fonte restrita foi lida %d vezes, quer 1", n)
+			}
+			quero := map[bool]string{false: "cliente", true: "pessoa"}[lidaAntes]
+			if dono := s.dono(t, agoraDaJandira, map[pgtype.UUID]string{jandira: "cliente"}); dono != quero {
+				t.Errorf("ficou com %s, quer %s", dono, quero)
+			}
+			for leitor, pediu := range map[pgtype.UUID]bool{s.e.usuario: true, s.e.outro: false} { // só a de quem pediu diz que foi pedida
+				ms, err := memoriasDoContexto(t.Context(), s.pool, quem(s.e.tenant, leitor), jandira, "", memoriasNoContexto)
+				if veio := err == nil && len(ms) == 1; veio != (pediu || !lidaAntes) || veio && strings.Contains(blocoDeMemorias(ms), "cliente Jandira Umbuzeiro, a pedido de quem pergunta,") != (pediu && !lidaAntes) {
+					t.Errorf("quem pediu = %v recebe %+v, %v", pediu, ms, err)
+				}
+			}
+		})
+	}
+}
+
+// As ferramentas seguem a mesma regra: as que responderam a última fala não a ditaram; as de antes prendem, e o pedido de antes ainda sem
+// resposta também, porque não se sabe o que ele já mostrou. Na proposta e na correção, que saem da resposta, conta tudo.
+func TestMemoriaSolta_FerramentaDaPropriaFalaNaoPrende(t *testing.T) {
+	leu := []string{"consultar_recebimentos"}
+	for nome, c := range map[string]struct {
+		antes, propria  []string
+		aberto          bool
+		conta           ateOnde
+		memoriaNaPessoa bool
+	}{
+		"na própria fala":           {nil, leu, false, antesDaFala, false},
+		"antes da fala":             {leu, nil, false, antesDaFala, true},
+		"antes, ainda sem resposta": {nil, nil, true, antesDaFala, true},
+		"correção da resposta":      {nil, leu, false, comAResposta, true},
+	} {
+		t.Run(nome, func(t *testing.T) {
+			s := novaMemoriaPrivada(t)
+			s.semEspacoPrivado(t)
+			s.pedidoCom(t, s.e.mensagem, append([]string{}, c.antes...))
+			if c.aberto {
+				s.mudar(t, `UPDATE pedidos_agente_interno SET resultado = NULL WHERE mensagem_id = $1`, s.e.mensagem)
+			}
+			fala := s.falar(t, false, 2, "a Jandira Umbuzeiro só pode às 15h")
+			s.pedidoCom(t, fala, append([]string{}, c.propria...))
+			resposta := s.falar(t, true, 3, "ok")
+			q := quem(s.e.tenant, s.e.usuario)
+			q.Papel = sessao.Admin
+			if fica, err := leuSoDaDirecao(t.Context(), s.pool, q, s.e.conversa, resposta, nil, c.conta); err != nil || fica != c.memoriaNaPessoa {
+				t.Errorf("fica com a pessoa = %v, %v; quer %v", fica, err, c.memoriaNaPessoa)
 			}
 		})
 	}

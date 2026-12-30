@@ -123,7 +123,8 @@ func TestLer_AchaAPasta(t *testing.T) {
 		}
 	}
 	c.gravar(t, `UPDATE clientes SET arquivado_em = now() WHERE tenant_id = $1 AND id = $2`, c.maria)
-	if h := c.ler(t, c.admin, "Maria Souza"); !h.Pasta.Arquivada || h.Feito.Total != 6 {
+	if h := c.ler(t, c.admin, "Maria Souza"); !h.Pasta.Arquivada || h.Feito.Total != 6 ||
+		h.Pasta.Situacao != "arquivada; antes, em andamento" || h.Pasta.Advogado != "Ana Souza"+ateArquivar || h.Aviso != strings.TrimSpace(avisoArquivada) {
 		t.Errorf("arquivada: %+v", h.Pasta)
 	}
 }

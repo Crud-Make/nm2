@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/jackc/pgx/v5/pgtype"
@@ -24,7 +25,7 @@ quando a pessoa confirmar, nunca que já fez.
 Vai uma gravação por vez, a que vem primeiro: a pasta antes do documento, da pendência e da correção. Virou proposta, pare:
 diga o que ainda falta do pedido e que, depois de confirmar, é só a pessoa pedir o passo seguinte.
 Para achar o cliente use buscar_pasta com o nome, o CPF ou o número do processo (CNJ) que aparecem no pedido ou no
-documento. Uma pasta achada: use essa. Só arquivada: a pasta já existe, mas não pode ser usada; diga isso e não crie outra,
+documento. Uma pasta achada: use essa. Só arquivada: a pasta já existe, mas não recebe documento, pendência nem correção; diga isso e não crie outra,
 a não ser que a pessoa diga que é outro cliente. Nenhuma: crie com criar_pasta; a pendência "cliente_novo", para conferirem o
 cadastro, é o passo seguinte. Mais de uma (homônimo): não escolha; diga quais são e pergunte qual, pelo CPF ou pelo número
 do processo; se a pessoa não souber, registre a pendência "divergencia". Só em parecidas: ninguém tem o nome escrito assim.
@@ -53,6 +54,8 @@ type Achado struct {
 	TemMais    bool    `json:"temMais,omitempty"`
 	Arquivadas []Pasta `json:"arquivadas,omitempty"`
 	Parecidas  []Pasta `json:"parecidas,omitempty"`
+	// SoAPasta avisa que daqui não sai o que há nela; vazio quando a leitura que diz isso não foi oferecida.
+	SoAPasta string `json:"soAPasta,omitempty"`
 }
 
 // AlvoDaConsulta diz ao registro de qual cliente é a pasta (spec 116, item 13); com homônimo, a consulta não é de um só.
@@ -75,6 +78,12 @@ type Porta interface {
 	LerAnexo(ctx context.Context, tenant pgtype.UUID, fonteID string) ([]byte, error)
 	Acervo
 }
+
+// verHistorico é a leitura comum que diz o que há na pasta; o nome é o de acervo.VerHistoricoDoCliente.
+const verHistorico = "ver_historico_do_cliente"
+
+const soAPasta = "isto só diz que pasta existe, não o que há nela nem o que já foi feito: anexo, tarefa, pendência e andamento, também os da " +
+	"arquivada, estão em " + verHistorico + "; leia-a antes de dizer que não dá para saber"
 
 // Documento é o arquivo anexado na conversa; vazio quando a pergunta veio só em texto.
 type Documento struct {
@@ -155,11 +164,13 @@ func (a *Agente) Lancar(ctx context.Context, p equipe.Pedido, doc Documento) (eq
 // Devolve a pasta onde o documento ficou (inválida se nenhuma).
 func (a *Agente) LancarDocumento(ctx context.Context, p equipe.Pedido, doc Documento) (equipe.Resposta, pgtype.UUID, error) {
 	r := &rodada{Agente: a, quem: p.Quem, doc: doc, vistas: map[pgtype.UUID]bool{}, homonimo: map[pgtype.UUID]bool{}}
+	r.comHistorico = slices.ContainsFunc(p.Leituras, func(l equipe.LeituraComum) bool { return l.Ferramenta.Nome == verHistorico })
 	if p.ClienteID.Valid {
 		r.vistas[p.ClienteID] = true
 		p.Mensagens = append([]ia.Mensagem{{Papel: ia.PapelUsuario, Texto: "Pasta aberta na tela (cliente padrão): " + p.ClienteID.String()}}, p.Mensagens...)
 	}
-	resp, err := equipe.Rodar(ctx, a.modelo, equipe.Pedir(prompt, a.ferramentas(doc), p), r.chamar)
+	ped, chamar := p.ComLeituras(equipe.Pedir(prompt, a.ferramentas(doc), p), r.chamar)
+	resp, err := equipe.Rodar(ctx, a.modelo, ped, chamar)
 	if len(doc.Dados) == 0 || r.guardou {
 		return resp, r.usada, err
 	}

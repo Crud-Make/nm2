@@ -50,11 +50,15 @@ func (v *vez) prazosDoFiltro(ctx context.Context, f filtroDePrazos) (out PrazosL
 			return out, "", err
 		}
 	}
+	depois, _ := doFiltro(slices.Clone(ps), dias.FimDeSemanaDepois(), quem.ID, donos)
 	ps, semDono := doFiltro(ps, dias, quem.ID, donos)
 	hoje := processo.HojeSP(v.p.Agora)
 	out = PrazosLidos{Responsavel: quem.Nome, Total: len(ps), Vencidos: vencidos(ps, hoje), SemResponsavel: semDono, Prazos: []PrazoLido{}}
 	if !dias.Vazio() {
 		out.Periodo = dias.String()
+	}
+	if len(depois) > 0 {
+		out.Periodo += "; " + periodo.AvisoDoFimDeSemana(len(depois))
 	}
 	out.antes = min(max(f.APartirDe-1, 0), out.Total)
 	for _, p := range slices.Concat(ps[out.Vencidos:], ps[:out.Vencidos])[out.antes:] {

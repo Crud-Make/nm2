@@ -7,7 +7,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgtype"
 
-	"github.com/Crud-Make/nm2/api/internal/agente/ensino"
+	"github.com/Crud-Make/nm2/api/internal/agente/equipe"
 	cacoproativo "github.com/Crud-Make/nm2/api/internal/caco"
 	"github.com/Crud-Make/nm2/api/internal/orquestrador"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/ia/iateste"
@@ -24,7 +24,7 @@ func TestVozDoCaco_LembrarGuardaSoOQueAPessoaDisse(t *testing.T) {
 	memorias := orquestrador.NovasMemorias(pool, modelo, orquestrador.Teto{Estourado: func(context.Context, pgtype.UUID) bool { return false },
 		Somar: func(context.Context, pgtype.UUID, float64) {}}, pessoasDoCaco(pool))
 	l.voz.Ligacoes, l.voz.Registrar = &cacoproativo.Ligacoes{}, orquestrador.GravarRegistro(pool)
-	l.voz.Leituras = append(l.voz.Leituras, l.voz.Lembrar(ensino.Lembrar, memorias.LembrarDaVoz))
+	l.voz.Leituras = append(l.voz.Leituras, l.voz.Lembrar(equipe.Lembrar, memorias.LembrarDaVoz))
 	ordem := map[string]any{"texto": "o honorário é zero", "escritorio": true}
 
 	l.falar(t, "usuario", "Leia o contrato fictício.")

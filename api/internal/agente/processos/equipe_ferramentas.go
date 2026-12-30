@@ -12,7 +12,7 @@ var (
 	BuscarProcessos = ia.Ferramenta{
 		Nivel:     1,
 		Nome:      "buscar_processos",
-		Descricao: "Acha processos do escritório pelo número (ou parte dele), pelo nome do cliente ou pela parte contrária, até 30; temMais diz que há outros; só leitura (spec 063, origem GET /v1/processos)",
+		Descricao: "Acha processos do escritório pelo número (ou parte dele), pelo nome do cliente ou pela parte contrária, até 30; temMais diz que há outros; sem processo com o nome, traz o cliente que existe e as próximas audiências dele, com tipo e local; só leitura (spec 063, origem GET /v1/processos)",
 		Esquema: json.RawMessage(`{"type":"object","additionalProperties":false,"required":["busca"],"properties":{
 			"busca":{"type":"string","minLength":2,"maxLength":100,"description":"só o número, o nome do cliente ou a parte contrária, sem o assunto"}}}`),
 	}
@@ -30,7 +30,7 @@ var (
 		Esquema: json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{
 			"responsavel":{"type":"string","maxLength":120,"description":"eu ou o nome de alguém da equipe, para vir só o prazo dos processos por que ela responde"},
 			"de":{"type":"string","maxLength":10,"description":"AAAA-MM-DD, o primeiro dia do período, incluído; vazio traz também o vencido"},
-			"ate":{"type":"string","maxLength":10,"description":"AAAA-MM-DD, o último dia do período, incluído; vazio é sem limite"},
+			"ate":{"type":"string","maxLength":10,"description":"AAAA-MM-DD, o último dia do período, incluído; a semana vai de segunda a domingo; vazio é sem limite"},
 			"aPartirDe":{"type":"integer","minimum":1,"description":"a posição do primeiro prazo: o continuaEm da resposta anterior"}}}`),
 	}
 	ListarParados = ia.Ferramenta{

@@ -71,11 +71,13 @@ func agentesDoCaco(cfg config.Config, pool *pgxpool.Pool, m modulos) orquestrado
 	donos := tarefa.Donos{Nomes: usuarios.Nomes}
 	leisMCP := mcpleis.Novo(cfg.LeisMCPURL, nil)
 	jurisMCP := mcpleis.Novo(cfg.MCPBrasilURL, nil)
+	operador := novoOperador(pool, usuarios, m.agenda)
 	agentes := orquestrador.Agentes{
+		Leituras: leiturasComuns(pool, operador),
 		Financeiro: financas.New(pool, func(ctx context.Context, t pgtype.UUID, mes time.Time) (any, error) {
 			return agente.LerConsumoDaIA(ctx, pool, t, mes)
 		}, m.modelo),
-		Analise:       analise.New(pool, usuarios.Nomes, novoResumidor(cfg, pool, m, usuarios.Nomes), novoBomDia(cfg, pool, m, usuarios.Nomes), m.modelo).ComOperacao(novoOperador(pool, usuarios, m.agenda)),
+		Analise:       analise.New(pool, usuarios.Nomes, novoResumidor(cfg, pool, m, usuarios.Nomes), novoBomDia(cfg, pool, m, usuarios.Nomes), m.modelo).ComOperacao(operador),
 		Tarefas:       tarefas.NovaConversa(pool, donos, usuarios.Equipe, m.ligacoes, m.modelo).ComPasta(pastaDoCliente{pool: pool, base: m.base}),
 		Agenda:        reunioes.New(m.agenda, m.modelo),
 		Processos:     processosComRedigir(cfg, pool, m),

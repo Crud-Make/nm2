@@ -75,6 +75,14 @@ func (t Termo) Em(texto string) (Achado, bool) {
 	return a, len(t) > 0
 }
 
+// Igual diz se todas as palavras do nome estão no texto como foram escritas, sem ligar para acento, caixa e ordem.
+func (t Termo) Igual(texto string) bool {
+	ps := palavras(texto)
+	return len(t) > 0 && !slices.ContainsFunc(t, func(p palavra) bool {
+		return !slices.ContainsFunc(ps, func(q palavra) bool { return p.igual == q.igual })
+	})
+}
+
 // Aviso diz que o nome não existe como foi escrito e qual é o mais parecido; mais de um vira pergunta. Sem saber o nome
 // usado, diz só que o resultado é de nome parecido.
 func Aviso(procurado string, parecidos []string) string {

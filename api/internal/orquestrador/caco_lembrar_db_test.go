@@ -7,7 +7,6 @@ import (
 
 	"github.com/jackc/pgx/v5/pgtype"
 
-	"github.com/Crud-Make/nm2/api/internal/agente/ensino"
 	"github.com/Crud-Make/nm2/api/internal/agente/equipe"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/eventos"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
@@ -21,7 +20,7 @@ const passageiro = "Em 29/12 atende na sala dos fundos"
 
 // pedeParaLembrar é o modelo escrevendo na ferramenta um texto que ela não aceita mais.
 func pedeParaLembrar(texto, resto string) ia.Chamada {
-	return chama(ensino.Lembrar.Nome, `{"tipo":"fato","texto":"`+texto+`"`+resto+`}`)
+	return chama(equipe.Lembrar.Nome, `{"tipo":"fato","texto":"`+texto+`"`+resto+`}`)
 }
 
 // leuDasFalas é o que a leitura das falas da pessoa devolve depois da chamada da ferramenta.
@@ -42,7 +41,13 @@ func (s *memoriaPrivada) pedirParaLembrar(t *testing.T, dominio string, passos .
 
 func (s *memoriaPrivada) pedirDizendo(t *testing.T, dominio, fala string, passos ...iateste.Passo) ia.Resultado {
 	t.Helper()
-	s.e.mensagem = s.falar(t, false, 2, fala)
+	return s.pedirDizendoEm(t, 2, dominio, fala, passos...)
+}
+
+// pedirDizendoEm põe a fala a tantos segundos de agora: 0, e o que o Caco lê para respondê-la vem depois dela, como na produção.
+func (s *memoriaPrivada) pedirDizendoEm(t *testing.T, segundos int, dominio, fala string, passos ...iateste.Passo) ia.Resultado {
+	t.Helper()
+	s.e.mensagem = s.falar(t, false, segundos, fala)
 	s.modelo = iateste.Novo(append([]iateste.Passo{classificou(dominio, 0.9)}, append(passos, iateste.Texto("ok"))...)...)
 	s.n.modelo = s.modelo
 	s.comEnsino(t)
@@ -128,7 +133,7 @@ func TestLembrar_DonoDasSpecs108E113(t *testing.T) {
 		if c.leuTarefa {
 			s.respostaDoCaco(t, s.e, []string{"listar_tarefas_da_lista"})
 		} else {
-			s.respostaDoCaco(t, s.e, []string{ensino.Lembrar.Nome}) // a própria ferramenta não conta como leitura de dado restrito
+			s.respostaDoCaco(t, s.e, []string{equipe.Lembrar.Nome}) // a própria ferramenta não conta como leitura de dado restrito
 		}
 		r := s.pedirParaLembrar(t, dominioNenhum, lembrando(c.texto, c.resto)...)
 		if dono := s.dono(t, c.texto, nomes); dono != c.quero || !strings.Contains(r.Conteudo, `"de":["`+c.quero+`"]`) {
@@ -148,7 +153,7 @@ func TestLembrar_ClienteNaoIdentificadoPedeONome(t *testing.T) {
 			s.promover(t)
 			s.cliente(t, s.e.tenant, "Evaristo Jurema")
 			s.cliente(t, s.e.tenant, "Evaristo Mulungu")
-			s.respostaDoCaco(t, s.e, []string{ensino.Lembrar.Nome})
+			s.respostaDoCaco(t, s.e, []string{equipe.Lembrar.Nome})
 			var de string
 			if porVoz {
 				gs, err := s.porVoz(t, sessao.Admin, "Caco, lembra disso", leuDasFalas("lembrar", c.texto, c.resto))
@@ -171,8 +176,8 @@ func TestLembrar_ClienteNaoIdentificadoPedeONome(t *testing.T) {
 func TestLembrar_ONomeCompletoLevaAoCliente(t *testing.T) {
 	const completa = "Belmiro Juazeiro Tavares prefere ligação à tarde"
 	for _, c := range []struct{ nome, antiga, leu, quero string }{
-		{"agora disse", "Belmiro prefere ligação à tarde", ensino.Lembrar.Nome, "cliente"},
-		{"já dizia", "Belmiro Juazeiro Tavares prefere ligação de manhã", ensino.Lembrar.Nome, "pessoa"},
+		{"agora disse", "Belmiro prefere ligação à tarde", equipe.Lembrar.Nome, "cliente"},
+		{"já dizia", "Belmiro Juazeiro Tavares prefere ligação de manhã", equipe.Lembrar.Nome, "pessoa"},
 		{"leu tarefa", "Belmiro prefere ligação à tarde", "listar_tarefas_da_lista", "pessoa"},
 	} {
 		s := novaMemoriaPrivada(t)
@@ -229,9 +234,10 @@ func TestLembrar_ChegaEmConversaNovaSoAoDono(t *testing.T) {
 			s.scan(t, `INSERT INTO chat_mensagens (tenant_id, conversa_id, autor_id, texto) VALUES ($1, $2, $3, 'em que sala eu atendo?') RETURNING id`,
 				&s.e.mensagem, s.e.tenant, s.e.conversa, pessoa)
 			s.perguntar(t, s.e)
-			recebeu := modelo.Pedidos()[len(modelo.Pedidos())-1].Estavel
+			ultimo := modelo.Pedidos()[len(modelo.Pedidos())-1]
+			recebeu := ultimo.Estavel + ultimo.Volatil
 			if dominio != dominioNenhum {
-				recebeu = f.pedidos[len(f.pedidos)-1].Identidade
+				recebeu = f.pedidos[len(f.pedidos)-1].Base
 			}
 			if strings.Contains(recebeu, passageiro) != (pessoa == dono) {
 				t.Errorf("%s: a memória devia chegar = %v", dominio, pessoa == dono)

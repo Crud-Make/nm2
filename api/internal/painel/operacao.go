@@ -3,6 +3,7 @@ package painel
 import (
 	"context"
 	"log/slog"
+	"slices"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
@@ -79,6 +80,9 @@ type Operacao struct {
 	Visao          string            `json:"visao"`
 	Janela         string            `json:"janela,omitempty"` // até que dia leu prazo e audiência: o vazio não vale para depois
 	Vazio          string            `json:"vazio,omitempty"`
+	PastaArquivada string            `json:"pastaArquivada,omitempty"` // a pasta com o termo que as partes, só de ativas, não mostram
+	TarefasSoltas  []TarefaSolta     `json:"tarefasSemPasta,omitempty"`
+	ForaDaqui      string            `json:"naoEstaAqui,omitempty"` // o que se pode confundir com o que está aqui e está em outro assunto
 	NaoResponderam []string          `json:"naoResponderam,omitempty"`
 	Partes         []ParteDaOperacao `json:"partes"`
 
@@ -87,6 +91,13 @@ type Operacao struct {
 
 // AlvoDaConsulta diz ao registro das consultas de quem foi a leitura (spec 116, item 22).
 func (o Operacao) AlvoDaConsulta() (tipo, id string) { return "cliente", o.cliente.String() }
+
+// Respondeu diz se a leitura serve de resposta: trouxe dado, disse onde ele está ou leu tudo e não há nada pendente. O termo que não está
+// em lugar nenhum e a leitura que falhou não respondem.
+func (o Operacao) Respondeu() bool {
+	return o.PastaArquivada != "" || o.ForaDaqui != "" || len(o.TarefasSoltas) > 0 || slices.ContainsFunc(o.Partes, ParteDaOperacao.temAlgo) ||
+		len(o.NaoResponderam) == 0 && o.Vazio != nadaComOTermo && o.Vazio != nadaDoTermoNoAssunto
+}
 
 // ParteDaOperacao é uma lista com o total inteiro; ForaDaLista é quantos ainda vêm depois dos que saíram, a partir da posição
 // ContinuaEm.
@@ -101,10 +112,16 @@ type ParteDaOperacao struct {
 	PorPessoa   []TotalPorNome `json:"porPessoa,omitempty"`
 	// SemResponsavel conta, na visão de uma pessoa, o que não é de ninguém e por isso não entrou no total dela.
 	SemResponsavel int            `json:"semResponsavelForaDoTotal,omitempty"`
-	Itens          []ItemOperacao `json:"itens"`
+	SemDono        []ItemOperacao `json:"primeirosSemResponsavel,omitempty"`
+	// DeOutros conta, para a direção, o que ficou fora da visão de uma pessoa ou de ninguém: o vazio dela não é o do escritório.
+	DeOutros int            `json:"deOutrasPessoasForaDoTotal,omitempty"`
+	Itens    []ItemOperacao `json:"itens"`
 
 	antes int // quantos saíram nas páginas anteriores
 }
+
+// temAlgo conta também o que ficou fora do total da visão.
+func (p ParteDaOperacao) temAlgo() bool { return p.Total+p.SemResponsavel+p.DeOutros > 0 }
 
 // TotalPorNome é a contagem de um motivo ou de uma pessoa; um item pode contar em mais de um.
 type TotalPorNome struct {
@@ -123,6 +140,7 @@ type ItemOperacao struct {
 	Local       string   `json:"local,omitempty"`
 	Sala        string   `json:"linkDaSala,omitempty"`
 	Responsavel string   `json:"responsavel"`
+	QuemSaiu    []string `json:"respondiaESaiuDoEscritorio,omitempty"`
 	Link        string   `json:"link"`
 
 	donos   []pgtype.UUID
@@ -142,7 +160,7 @@ type Operador struct {
 	Retornos  func(ctx context.Context, tenant pgtype.UUID, ate time.Time) ([]conversa.Espera, error)
 }
 
-// PedidoDaOperacao é o assunto, a pessoa ("", eu, todos ou um nome) e o termo: o cliente, o processo ou o título; só o
+// PedidoDaOperacao é o assunto, a pessoa ("", eu, todos, ninguém ou um nome) e o termo: o cliente, o processo ou o título; só o
 // responsavel exige um. De e Ate são dias AAAA-MM-DD; Parte e APartirDe continuam uma lista cortada (spec 116).
 type PedidoDaOperacao struct {
 	Assunto, Pessoa, Termo string
@@ -162,13 +180,15 @@ type leituraDaOperacao struct {
 	quem        sessao.Identidade
 	agora, hoje time.Time // hoje é a meia-noite de São Paulo
 	equipe      []usuario.Pessoa
-	nomes       map[pgtype.UUID]string // só gente ativa
-	pessoa      pgtype.UUID            // zero = todos
-	termo       []string               // vazio = tudo; no responsavel cada leitura já procura
-	pastas      map[string]string      // do link do processo ao nome da pasta do cliente dele
-	clientes    map[string]pgtype.UUID // do link do processo ao cliente dele
-	achados     []pgtype.UUID          // o cliente de cada item que passou pelo termo e pela pessoa
-	semDonos    bool                   // a leitura dos responsáveis falhou: não dá para dizer que falta um
+	nomes       map[pgtype.UUID]string   // só gente ativa
+	pessoa      pgtype.UUID              // zero = todos
+	soSemDono   bool                     // só o que não é de ninguém
+	sairam      map[string][]pgtype.UUID // do link do item a quem respondia por ele e já saiu do escritório
+	termo       []string                 // vazio = tudo; no responsavel cada leitura já procura
+	pastas      map[string]string        // do link do processo ao nome da pasta do cliente dele
+	clientes    map[string]pgtype.UUID   // do link do processo ao cliente dele
+	achados     []pgtype.UUID            // o cliente de cada item que passou pelo termo e pela pessoa
+	semDonos    bool                     // a leitura dos responsáveis falhou: não dá para dizer que falta um
 	out         Operacao
 }
 
@@ -182,8 +202,8 @@ func (o *Operador) Ver(ctx context.Context, quem sessao.Identidade, agora time.T
 		return Operacao{}, err
 	}
 	l := &leituraDaOperacao{Operador: o, quem: quem, agora: agora, hoje: instanteSP(agora.In(fusoSP)), equipe: equipe,
-		nomes: make(map[pgtype.UUID]string, len(equipe)),
-		out:   Operacao{Assunto: p.Assunto, LidoEm: agora.In(fusoSP).Format(formatoHora), Vazio: "Nada pendente.", Partes: []ParteDaOperacao{}}}
+		nomes: make(map[pgtype.UUID]string, len(equipe)), sairam: map[string][]pgtype.UUID{},
+		out: Operacao{Assunto: p.Assunto, LidoEm: agora.In(fusoSP).Format(formatoHora), Vazio: "Nada pendente.", Partes: []ParteDaOperacao{}}}
 	for _, u := range equipe {
 		l.nomes[u.ID] = u.Nome
 	}
@@ -211,7 +231,7 @@ func (o *Operador) Ver(ctx context.Context, quem sessao.Identidade, agora time.T
 	if err == nil {
 		err = conferirPagina(l)
 	}
-	dizerVazio(ctx, l, p.Termo)
+	dizerVazio(ctx, l, p)
 	l.out.cliente = clienteDeTudo(l)
 	return l.out, err
 }

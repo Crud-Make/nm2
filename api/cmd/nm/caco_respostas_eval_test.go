@@ -201,7 +201,11 @@ func semearHonorarios(t *testing.T, pool *pgxpool.Pool, tenant, cliente pgtype.U
 // indexarMaterial para tudo se a fonte não ficou pronta: medir sem base não vale.
 func indexarMaterial(t *testing.T, pool *pgxpool.Pool, base *conhecimento.Servico, admin sessao.Identidade, m materialDaBateria) {
 	t.Helper()
-	f, err := base.Criar(t.Context(), admin, m.Nome, "documento", m.Texto)
+	tipo := "documento"
+	if m.Nome == conhecimento.FonteCorrecoes {
+		tipo = "faq" // como AnotarCorrecao a cria: é o que a faz oficial fora do acervo
+	}
+	f, err := base.Criar(t.Context(), admin, m.Nome, tipo, m.Texto)
 	if err != nil {
 		t.Fatalf("%s: %v", m.Nome, err)
 	}

@@ -64,7 +64,7 @@ func (n *Memorias) Memorizar(ctx context.Context, r eventos.Recebido) error {
 		slog.WarnContext(ctx, "caco.memoria_falhou", "tenant_id", r.TenantID.String(), "erro", err)
 		return nil
 	}
-	if ops, err = n.conferirOperacoes(ctx, quem, conversa, resposta, cliente, lembradas, ops); err != nil {
+	if ops, err = n.conferirOperacoes(ctx, quem, conversa, resposta, cliente, lembradas, ops, comAResposta); err != nil {
 		return err
 	}
 	for _, o := range ops {
@@ -139,11 +139,13 @@ func (a *pergunta) lembrar() func(context.Context, ia.Chamada) ia.Resultado {
 		c.Entrada = json.RawMessage("{}") // a entrada do modelo não vale: uma leitura das falas por pedido
 		donos, err := equipe.UmaVez(ctx, c, func() ([]string, error) { return n.gravarPedida(ctx, a.pedido, a.quem) })
 		if errors.Is(err, errNadaALembrar) {
-			return equipe.Recusar(ctx, c.Nome, a.pedido.TenantID, "Não guardei: a pessoa não pediu nem contou nada a lembrar nas falas dela; o que está em documento, cadastro, ferramenta ou internet não vira memória. Diga que não guardou.")
+			return equipe.Recusar(ctx, c.Nome, a.pedido.TenantID, "Não guardei: a pessoa não pediu nem contou nada a lembrar nas falas dela; o que está em documento, cadastro, ferramenta ou internet não vira memória. "+
+				"Diga que não guardou; se ela só perguntou o que você já guardou, responda pelo que você lembra.")
 		}
 		dados := map[string]any{"guardado": true, "de": donos}
-		if err == nil && equipe.Lembrou(ctx) {
-			dados["cartao"] = "o cartão montado antes não sai: não fale dele"
+		if err == nil {
+			equipe.Lembrou(ctx)
+			dados["cartao"] = "nenhum cartão sai nesta resposta, nem o já montado; se a pessoa pediu outra coisa além de lembrar, diga que essa parte não foi feita e que ela peça em outra mensagem"
 		}
 		return equipe.Devolver(ctx, c.Nome, a.pedido.TenantID, dados, err, "Não consegui guardar agora; diga que não guardou.")
 	}
@@ -213,7 +215,7 @@ func (n *Memorias) gravarDasFalas(ctx context.Context, quem sessao.Identidade, c
 	if err != nil {
 		return nil, err
 	}
-	if ops, err = n.conferirOperacoes(ctx, quem, conversa, ate, cliente, lembradas, ops); err != nil {
+	if ops, err = n.conferirOperacoes(ctx, quem, conversa, ate, cliente, lembradas, ops, antesDaFala); err != nil {
 		return nil, err
 	}
 	var travados []pgtype.UUID

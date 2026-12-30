@@ -216,3 +216,19 @@ func TestLancar_AnexoNoCartaoEAceiteGuarda(t *testing.T) {
 		t.Errorf("aceite guardou = %v", p.guardou)
 	}
 }
+
+// Spec 117: com a leitura do histórico oferecida, a busca diz que o que há na pasta sai dela; sem a leitura, não cita o que não existe ali.
+func TestLancar_BuscaApontaOHistorico(t *testing.T) {
+	historico := equipe.LeituraComum{Ferramenta: ia.Ferramenta{Nome: verHistorico, Nivel: 1}}
+	for _, leituras := range [][]equipe.LeituraComum{nil, {historico}} {
+		f := iateste.Novo(iateste.Chamadas(chamada("1", BuscarPasta.Nome, `{"termo":"Maria"}`)), iateste.Texto("ok"))
+		p := equipe.Pedido{Agora: time.Now(), Leituras: leituras}
+		if _, err := New(&portaFalsa{arquivadas: []Pasta{{Nome: "Maria"}}}, f).Lancar(t.Context(), p, Documento{}); err != nil {
+			t.Fatal(err)
+		}
+		ms := f.Pedidos()[1].Mensagens
+		if r := ms[len(ms)-1].Resultados[0].Conteudo; strings.Contains(r, "soAPasta") != (len(leituras) > 0) {
+			t.Errorf("com %d leituras: %s", len(leituras), r)
+		}
+	}
+}

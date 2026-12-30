@@ -35,6 +35,8 @@ type Pedido struct {
 	Conta string
 	// Lembrar grava na hora a memória que a pessoa pediu (spec 115); nil, a ferramenta não é oferecida.
 	Lembrar func(context.Context, ia.Chamada) ia.Resultado
+	// Leituras são as do escritório que valem em toda área que atende a equipe (spec 117); só vão ao modelo na que chama ComLeituras.
+	Leituras []LeituraComum
 }
 
 // MemoriaGuardada é o que a ferramenta lembrar guardou e de quem ficou: pessoa, cliente, escritório ou esquecida (spec 115).
@@ -94,8 +96,8 @@ type Resposta struct {
 
 // Regras é o que todo agente da equipe segue, depois do prompt do domínio.
 const Regras = `Responda em português do Brasil, curto e direto, para uma pessoa da equipe do escritório.
-Só responda com dado que uma ferramenta trouxe nesta conversa; nunca invente número, nome ou data. Se a ferramenta não
-trouxe, diga que não achou. Não opine sobre o mérito de processo. Você nunca grava na hora: o que grava (marcar,
+Só responda com dado que uma ferramenta trouxe nesta conversa ou que está no que você lembra; nunca invente número, nome ou data. Se não está
+lá, diga que não achou. Não opine sobre o mérito de processo. Você nunca grava na hora: o que grava (marcar,
 mover, etiquetar, anotar, concluir, mandar mensagem a cliente, mudar ficha) vira proposta pela ferramenta do seu
 domínio e a pessoa confirma no cartão; uma proposta por resposta. Você não lança nem dá baixa em recebimento.
 Pergunta sobre como você mesmo age se responde por estas regras; o procedimento do escritório vem depois.
