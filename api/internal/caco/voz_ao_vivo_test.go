@@ -74,7 +74,7 @@ func TestVozAoVivo_SessaoSabeAHoraAContaEOQueNaoFaz(t *testing.T) {
 	if _, err := v.AbrirSessao(t.Context(), quem); err != nil {
 		t.Fatal(err)
 	}
-	for _, quer := range []string{`a conta de "Ana Souza"`, "calcular prazo", "cálculo judicial", "pesquisar na internet", "pesquisar jurisprudência", "prazo de cabeça", "no chat você faz"} {
+	for _, quer := range []string{`a conta de "Ana Souza"`, "calcular prazo", "cálculo judicial", "pesquisar na internet", "pesquisar jurisprudência", "prazo de cabeça", "no chat você faz", "quantos e quais clientes, processos e tarefas"} {
 		if !strings.Contains(instr, quer) {
 			t.Errorf("instruções sem %q", quer)
 		}

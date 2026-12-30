@@ -3,6 +3,7 @@ package analise
 import (
 	"context"
 	"encoding/json"
+	"slices"
 	"time"
 	"unicode/utf8"
 
@@ -28,21 +29,35 @@ func (a *Agente) ExecutarLeitura(ctx context.Context, quem sessao.Identidade, no
 	return a.verOperacao(ctx, ia.Chamada{Nome: nome, Entrada: entrada}, equipe.Pedido{Quem: quem, Agora: time.Now()}, enxugar), true
 }
 
-// enxugar tira itens de todas as partes por igual até caber na voz e soma os tirados em ForaDaLista; se nem sem item
-// cabe, saem as contagens por pessoa e por motivo. O total de cada parte fica sempre.
+// enxugar tira itens de todas as partes por igual até caber na voz e soma os tirados em ForaDaLista. Se nem um item por
+// parte cabe, sai a contagem por pessoa e a lista volta; se ainda não cabe, sai a por motivo. O total fica sempre.
 func enxugar(o painel.Operacao) painel.Operacao {
-	for n := itensNaVoz; n >= -1; n-- {
-		for i := range o.Partes {
-			p := &o.Partes[i]
-			p.Itens = p.Itens[:min(len(p.Itens), max(n, 0))]
+	inteiras := slices.Clone(o.Partes)
+	cortar := func(n int) bool {
+		for i, p := range inteiras {
+			p.Itens = p.Itens[:min(len(p.Itens), n)]
 			p.ForaDaLista = p.Total - len(p.Itens)
-			if n < 0 {
-				p.PorPessoa, p.PorMotivo = nil, nil
-			}
+			o.Partes[i] = p
 		}
-		if b, err := json.Marshal(o); err == nil && utf8.RuneCount(b) <= runasNaVoz {
-			break
+		b, err := json.Marshal(o)
+		return err == nil && utf8.RuneCount(b) <= runasNaVoz
+	}
+	for n := itensNaVoz; n > 0; n-- {
+		if cortar(n) {
+			return o
 		}
 	}
+	for i := range inteiras {
+		inteiras[i].PorPessoa = nil
+	}
+	for n := itensNaVoz; n >= 0; n-- {
+		if cortar(n) {
+			return o
+		}
+	}
+	for i := range inteiras {
+		inteiras[i].PorMotivo = nil
+	}
+	cortar(0)
 	return o
 }

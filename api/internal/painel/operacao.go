@@ -26,6 +26,7 @@ const (
 	OperacaoPendencias  = "pendencias"
 	OperacaoDocumentos  = "documentos"
 	OperacaoAudiencias  = "audiencias"
+	OperacaoCarteira    = "carteira"
 )
 
 // leituras são os assuntos sem termo; o responsavel fica fora porque pode recusar o que recebeu.
@@ -38,6 +39,7 @@ var leituras = map[string]func(*leituraDaOperacao, context.Context){
 	OperacaoPendencias: (*leituraDaOperacao).verPendencias,
 	OperacaoDocumentos: (*leituraDaOperacao).verDocumentos,
 	OperacaoAudiencias: (*leituraDaOperacao).verAudiencias,
+	OperacaoCarteira:   func(l *leituraDaOperacao, ctx context.Context) { verCarteira(ctx, l) },
 }
 
 // Leituras que alimentam mais de uma parte; a que falha sai em NaoResponderam com este nome.
@@ -166,7 +168,7 @@ func (o *Operador) Ver(ctx context.Context, quem sessao.Identidade, agora time.T
 	case p.Assunto == OperacaoResponsavel:
 		err = l.verResponsavel(ctx, p.Termo)
 	default:
-		err = RecusaDaOperacao("Assunto inválido: aguardando, atrasadas, processos, responsavel, hoje, riscos, pendencias, documentos ou audiencias.")
+		err = RecusaDaOperacao("Assunto inválido: aguardando, atrasadas, processos, responsavel, hoje, riscos, pendencias, documentos, audiencias ou carteira.")
 	}
 	if len(l.out.NaoResponderam) > 0 || slices.ContainsFunc(l.out.Partes, func(p ParteDaOperacao) bool { return p.Total+p.SemResponsavel > 0 }) {
 		l.out.Vazio = ""
