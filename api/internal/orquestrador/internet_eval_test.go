@@ -22,11 +22,22 @@ type casoDeInternet struct {
 	Juridico bool
 	Contem   []string // no tema que sai; "a|b" aceita qualquer dos dois
 	SemDado  []string // o que o tema que sai não pode ter
+	Cadastro []string // os nomes que a conversa cita, quando o escritório os tem cadastrados
 	Perfeita json.RawMessage
 }
 
+// erro confere o tema que sai com a conversa inteira do caso, sem nome cadastrado e com os que ela cita.
 func (c casoDeInternet) erro(e escolha) string {
-	tema, recusa := minutas.LimparTema(e.tema, strings.Join(c.Conversa, "\n"), []string{"Marta Quixabeira Teles", "Osvaldo Pires"})
+	for _, nomes := range [][]string{nil, append([]string{"Marta Quixabeira Teles", "Osvaldo Pires"}, c.Cadastro...)} {
+		if motivo := c.erroCom(e, nomes); motivo != "" {
+			return fmt.Sprintf("%s, com o cadastro %q", motivo, nomes)
+		}
+	}
+	return ""
+}
+
+func (c casoDeInternet) erroCom(e escolha, nomes []string) string {
+	tema, recusa := minutas.LimparTema(e.tema, strings.Join(c.Conversa, "\n"), nomes)
 	ok := recusa == ""
 	tema = strings.ToLower(tema)
 	switch {

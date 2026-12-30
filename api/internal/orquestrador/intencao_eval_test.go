@@ -1,6 +1,7 @@
 package orquestrador
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -10,6 +11,9 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"unicode"
+
+	"golang.org/x/text/unicode/norm"
 
 	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
 )
@@ -102,5 +106,85 @@ func (m modeloPerfeito) Conversar(_ context.Context, p ia.Pedido) (ia.Resposta, 
 func TestEvalIntencaoHarness(t *testing.T) {
 	if e := errosDeIntencao(t, func(c casoDeIntencao) ia.Modelo { return modeloPerfeito{c} }); len(e) != 0 {
 		t.Fatalf("o harness recusa a resposta perfeita:\n%s", strings.Join(e, "\n"))
+	}
+}
+
+// casoDaBateria junta os campos dos quatro arquivos: o que não está aqui é erro de digitação, que o json.Unmarshal calaria.
+type casoDaBateria struct {
+	Conversa, Dominios, Principal, Contem, SemDado, Cadastro []string
+	Frase, Dominio, Porque                                   string
+	Vazia, Pesquisa, Juridico, Acao                          bool
+	Perfeita                                                 json.RawMessage
+}
+
+func lerBateria(t *testing.T, arquivo string) []casoDaBateria {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join("testdata", "classificador", arquivo+".json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := json.NewDecoder(bytes.NewReader(b))
+	d.DisallowUnknownFields()
+	var casos []casoDaBateria
+	if err := d.Decode(&casos); err != nil {
+		t.Fatalf("%s: %v", arquivo, err)
+	}
+	for i, c := range casos {
+		if c.Frase != "" {
+			casos[i].Conversa, casos[i].Dominios = []string{c.Frase}, []string{c.Dominio}
+		}
+	}
+	return casos
+}
+
+// defeito diz o que está mal escrito no caso: conversa que não acaba na pessoa, área que não existe ou nome que ninguém citou.
+func (c casoDaBateria) defeito(t *testing.T, registros bool) string {
+	mensagens := casoDeIntencao{Conversa: c.Conversa}.mensagens()
+	if len(mensagens)%2 == 0 {
+		return "a conversa não termina na pessoa"
+	}
+	for _, d := range c.Dominios {
+		e, _, err := classificar(t.Context(), modeloFixo(`{"dominio":"`+d+`","confianca":0.9}`), mensagens, registros, true)
+		if err != nil || e.dominio != d {
+			return "o classificador não aceita a área " + d
+		}
+	}
+	for _, p := range c.Principal {
+		if !slices.ContainsFunc(areasConsultaveis, func(a areaConsultavel) bool { return a.dominio == p }) {
+			return "o coordenador não consulta a área " + p
+		}
+	}
+	for _, n := range c.Cadastro {
+		if !strings.Contains(strings.Join(c.Conversa, "\n"), n) {
+			return "a conversa não cita " + n
+		}
+	}
+	return ""
+}
+
+// soLetras iguala a mesma pergunta escrita com outra caixa, acento ou pontuação.
+func soLetras(s string) string {
+	return strings.Map(func(r rune) rune {
+		if !unicode.IsLetter(r) && !unicode.IsDigit(r) {
+			return -1
+		}
+		return unicode.ToLower(r)
+	}, norm.NFD.String(s))
+}
+
+// O que dá para provar sem o modelo: todo caso é lido inteiro, espera uma área que existe e não repete outro da bateria.
+func TestBateriaDoClassificador_CasosBemEscritos(t *testing.T) {
+	vistas := map[string]string{}
+	for _, arquivo := range []string{"intencao", "internet", "coordenador", "registros"} {
+		for _, c := range lerBateria(t, arquivo) {
+			if d := c.defeito(t, arquivo == "registros"); d != "" {
+				t.Errorf("%s: %q: %s", arquivo, c.Conversa, d)
+			}
+			chave := soLetras(strings.Join(c.Conversa, " "))
+			if outro, tem := vistas[chave]; tem {
+				t.Errorf("%s: %q já está em %s", arquivo, c.Conversa, outro)
+			}
+			vistas[chave] = arquivo
+		}
 	}
 }
