@@ -132,7 +132,7 @@ func (n *Memorias) conferirOperacoes(ctx context.Context, quem sessao.Identidade
 			return nil, err
 		}
 		if fica {
-			o = operacaoDeMemoria{Acao: "lembrar", Tipo: o.Tipo, Texto: o.Texto}
+			o = operacaoDeMemoria{Acao: "lembrar", Tipo: o.Tipo, Texto: o.Texto, semCliente: o.semCliente}
 		}
 		out = append(out, o)
 	}
@@ -151,15 +151,15 @@ func (n *Memorias) comDono(ctx context.Context, tenant, cliente pgtype.UUID, m m
 			return o, nil
 		}
 	}
-	id, citou, err := clienteDe(ctx, n.pool, tenant, cliente, o.Texto)
+	id, citou, err := clienteDe(ctx, n.pool, tenant, cliente, o.Texto, n.pessoas.Equipe)
 	if err != nil {
 		return o, err
 	}
 	switch {
 	case o.Acao == "atualizar" && citou && id != m.ClienteID:
-		return operacaoDeMemoria{Acao: "lembrar", Tipo: o.Tipo, Texto: o.Texto, clienteID: id}, nil
+		return operacaoDeMemoria{Acao: "lembrar", Tipo: o.Tipo, Texto: o.Texto, clienteID: id, semCliente: !id.Valid}, nil
 	case o.Acao == "lembrar" && (citou || o.Cliente):
-		o.Escritorio, o.clienteID = false, id
+		o.Escritorio, o.clienteID, o.semCliente = false, id, !id.Valid
 	}
 	return o, nil
 }

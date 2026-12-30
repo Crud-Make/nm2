@@ -3,114 +3,80 @@ package controladoria
 import (
 	"context"
 	"fmt"
-	"regexp"
+	"log/slog"
 	"slices"
 	"strings"
-	"unicode"
-	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
-	"golang.org/x/text/unicode/norm"
+
+	"github.com/Crud-Make/nm2/api/internal/controladoria/internal/citado"
 )
 
-// minPalavrasDoNome é quantas palavras do nome identificam o cliente: só "Maria", ou "Clara" numa frase, serve a muita gente.
-const minPalavrasDoNome = 2
-
-var (
-	// palavraOuSinal parte o texto em palavras e sinais: a pontuação encerra o nome.
-	palavraOuSinal = regexp.MustCompile(`[\p{L}\p{M}\p{N}]+|[^\s\p{L}\p{M}\p{N}]`)
-	particula      = map[string]bool{"de": true, "da": true, "do": true, "das": true, "dos": true, "e": true}
-)
-
-type clienteNomeado struct {
-	id       pgtype.UUID
-	palavras []string
+// Citado é um nome dito no texto e os clientes ativos do escritório a que ele serve; mais de um = não identifica ninguém.
+type Citado struct {
+	IDs   []pgtype.UUID
+	Curto bool // só o primeiro nome (spec 116, item 6)
 }
 
-// ClientesCitados devolve, para cada nome citado no texto, os clientes ativos do escritório a que ele serve; mais de um =
-// o nome não identifica ninguém. O nome citado começa pela primeira palavra do nome do cliente, em ordem, sem ligar para
-// acento e maiúscula; o do meio pode faltar.
-func ClientesCitados(ctx context.Context, b Banco, tenant pgtype.UUID, texto string) ([][]pgtype.UUID, error) {
-	ditas := palavraOuSinal.FindAllString(texto, -1)
-	if len(ditas) < minPalavrasDoNome {
+// NomesDaEquipe diz os nomes da equipe que têm alguma das palavras, sem acento e em minúscula. Quem os lê é o módulo usuario.
+type NomesDaEquipe func(ctx context.Context, b Banco, tenant pgtype.UUID, palavras []string) ([]string, error)
+
+// ClientesCitados devolve os nomes de cliente citados no texto. O nome começa pela primeira palavra do nome do cliente, em
+// ordem, sem ligar para acento e maiúscula; o do meio pode faltar. Sem nenhum assim, vale o primeiro nome sozinho (citado.Curtos),
+// menos o que também é da equipe; equipe nil ou fora do ar o desliga.
+func ClientesCitados(ctx context.Context, b Banco, tenant pgtype.UUID, texto string, equipe NomesDaEquipe) ([]Citado, error) {
+	ditas := citado.Palavras(texto)
+	if len(ditas) == 0 {
 		return nil, nil
 	}
-	rows, err := b.Query(ctx, `SELECT id, nome FROM clientes WHERE tenant_id = $1 AND arquivado_em IS NULL
-		AND split_part(`+fmt.Sprintf(nomeNormalizado, "nome")+`, ' ', 1) = ANY($2)`, tenant, simples(ditas))
+	rows, err := b.Query(ctx, `SELECT id, nome, length(regexp_replace(coalesce(cpf_cnpj, ''), '\D', '', 'g')) = 14 FROM clientes
+		WHERE tenant_id = $1 AND arquivado_em IS NULL
+		AND split_part(`+fmt.Sprintf(nomeNormalizado, "nome")+`, ' ', 1) = ANY($2)`, tenant, ditas)
 	if err != nil {
 		return nil, fmt.Errorf("clientes citados: %w", err)
 	}
-	clientes, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (clienteNomeado, error) {
-		var c clienteNomeado
+	clientes, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (citado.Cliente, error) {
+		var id pgtype.UUID
 		var nome string
-		err := r.Scan(&c.id, &nome)
-		c.palavras = simples(palavraOuSinal.FindAllString(nome, -1))
-		return c, err
+		var cnpj bool
+		err := r.Scan(&id, &nome, &cnpj)
+		return citado.NovoCliente(id, nome, cnpj), err
 	})
 	if err != nil {
 		return nil, fmt.Errorf("clientes citados: %w", err)
 	}
-	return citados(ditas, clientes), nil
-}
-
-// citados procura os nomes no texto; no mesmo ponto vale o nome que casa mais palavras.
-func citados(ditas []string, clientes []clienteNomeado) [][]pgtype.UUID {
-	texto := simples(ditas)
-	var out [][]pgtype.UUID
-	for i := 0; i < len(texto); i++ {
-		melhor, fim, ids := minPalavrasDoNome, i, []pgtype.UUID(nil)
-		for _, c := range clientes {
-			n, ate := casar(ditas[i:], texto[i:], c.palavras)
-			if n > melhor {
-				melhor, ids = n, nil
-			}
-			if n == melhor {
-				ids, fim = append(ids, c.id), i+ate-1
-			}
-		}
-		if len(ids) > 0 {
-			out, i = append(out, ids), fim
-		}
+	var out []Citado
+	for _, ids := range citado.Inteiros(texto, clientes) {
+		out = append(out, Citado{IDs: ids})
 	}
-	return out
-}
-
-// casar conta as palavras do nome ditas em seguida no começo do texto e onde elas acabam; 0 quando quem foi citado tem
-// outro sobrenome ("Maria Souza Prado" não é a cliente Maria Souza).
-func casar(ditas, texto, nome []string) (n, ate int) {
-	resto := nome
-	for i, p := range texto {
-		j := slices.Index(resto, p)
-		switch {
-		case i == 0 && j != 0:
-			return 0, 0
-		case j >= 0:
-			resto = resto[j+1:]
-			if !particula[p] {
-				n, ate = n+1, i+1
-			}
-		case particula[p] && p != "e":
-		default:
-			if r, _ := utf8.DecodeRuneInString(ditas[i]); unicode.IsUpper(r) {
-				return 0, 0
-			}
-			return n, ate
-		}
+	if len(out) == 0 && equipe != nil {
+		return foraDaEquipe(ctx, b, tenant, citado.Curtos(texto, clientes), equipe), nil
 	}
-	return n, ate
+	return out, nil
 }
 
-// simples deixa cada palavra minúscula e sem acento.
-func simples(ps []string) []string {
-	out := make([]string, len(ps))
-	for i, p := range ps {
-		out[i] = strings.Map(func(r rune) rune {
-			if unicode.Is(unicode.Mn, r) {
-				return -1
-			}
-			return r
-		}, norm.NFD.String(strings.ToLower(p)))
+// foraDaEquipe tira o nome que também é de alguém da equipe e não veio com tratamento de cliente; sem saber quem é da
+// equipe, nenhum curto vale.
+func foraDaEquipe(ctx context.Context, b Banco, tenant pgtype.UUID, cs []citado.Curto, equipe NomesDaEquipe) []Citado {
+	if len(cs) == 0 {
+		return nil
+	}
+	ditas := make([]string, len(cs))
+	for i, c := range cs {
+		ditas[i] = c.Palavra
+	}
+	nomes, err := equipe(ctx, b, tenant, ditas)
+	if err != nil {
+		slog.WarnContext(ctx, "controladoria.nomes_da_equipe", "tenant_id", tenant.String(), "erro", err)
+		return nil
+	}
+	daEquipe := citado.Palavras(strings.Join(nomes, " "))
+	var out []Citado
+	for _, c := range cs {
+		if c.Tratado || !slices.Contains(daEquipe, c.Palavra) {
+			out = append(out, Citado{IDs: c.IDs, Curto: true})
+		}
 	}
 	return out
 }

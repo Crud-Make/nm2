@@ -28,7 +28,7 @@ func TestMemoriaPessoal_SoDoDono(t *testing.T) {
 		"outro escritório": {TenantID: outro.tenant, UsuarioID: dono.UsuarioID, Papel: sessao.Admin}}
 	for nome, q := range leitores {
 		quer := nome == "dono"
-		ms, err := MemoriasContexto(t.Context(), s.pool, q, pessoal, 40) // a pergunta é a própria memória: nem a busca por palavra a mostra
+		ms, err := MemoriasContexto(t.Context(), s.pool, q, pessoal, 40, nil) // a pergunta é a própria memória: nem a busca por palavra a mostra
 		if err != nil || slices.ContainsFunc(ms, comTexto(pessoal)) != quer ||
 			slices.ContainsFunc(ms, comTexto(comum)) != (q.TenantID == s.e.tenant) {
 			t.Errorf("%s: contexto = %+v, %v", nome, ms, err)

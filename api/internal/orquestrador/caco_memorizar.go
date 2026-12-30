@@ -192,7 +192,7 @@ func (n *Memorias) LembrarDaVoz(ctx context.Context, quem sessao.Identidade, con
 	if err := daConversa.Scan(conversa); err != nil {
 		return nil, fmt.Errorf("id da conversa da voz: %w", err)
 	}
-	cliente, _, err := clienteDe(ctx, n.pool, quem.TenantID, pgtype.UUID{}, texto.String())
+	cliente, _, err := clienteDe(ctx, n.pool, quem.TenantID, pgtype.UUID{}, texto.String(), n.pessoas.Equipe)
 	if err != nil {
 		return nil, err
 	}
@@ -234,11 +234,16 @@ func (n *Memorias) gravarDasFalas(ctx context.Context, quem sessao.Identidade, c
 	return guardadas, nil
 }
 
+// donoSemCliente vai ao modelo no lugar do dono: ele diria que guardou para o cliente (spec 116, item 8).
+const donoSemCliente = "pessoa, porque não deu para saber de que cliente ela fala: diga isso, pergunte o nome completo dele e não diga que guardou para o cliente"
+
 // donoDaOperacao é de quem a memória ficou depois de conferida, para a resposta dizer quem a recebe.
 func donoDaOperacao(o operacaoDeMemoria, lembradas []memoriaLida) string {
 	switch {
 	case o.Acao == "esquecer":
 		return "esquecida"
+	case o.semCliente:
+		return donoSemCliente
 	case o.clienteID.Valid:
 		return "cliente"
 	case o.Escritorio || slices.ContainsFunc(lembradas, func(m memoriaLida) bool { return m.ID == o.ID && m.DoEscritorio }):

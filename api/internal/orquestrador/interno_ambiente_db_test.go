@@ -10,6 +10,7 @@ import (
 
 	"github.com/Crud-Make/nm2/api/internal/agente/equipe"
 	"github.com/Crud-Make/nm2/api/internal/chat"
+	"github.com/Crud-Make/nm2/api/internal/controladoria"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/eventos"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/ia/iateste"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
@@ -88,7 +89,10 @@ func novoInterno(t *testing.T, roteiro ...iateste.Passo) ambienteInterno {
 
 func pessoasDoTeste(pool *pgxpool.Pool) Pessoas {
 	u := usuario.New(pool)
-	return Pessoas{Identidade: u.Identidade, Donos: tarefa.Donos{Nomes: u.Nomes}}
+	return Pessoas{Identidade: u.Identidade, Donos: tarefa.Donos{Nomes: u.Nomes},
+		Equipe: func(ctx context.Context, b controladoria.Banco, tenant pgtype.UUID, palavras []string) ([]string, error) {
+			return usuario.NomesDeUsuariosComPalavra(ctx, b, tenant, palavras)
+		}}
 }
 
 func (a ambienteInterno) equipe(t *testing.T) equipeInterna {

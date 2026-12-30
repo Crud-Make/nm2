@@ -57,7 +57,12 @@ func montarInterno(cfg config.Config, pool *pgxpool.Pool, m modulos) *orquestrad
 
 func pessoasDoCaco(pool *pgxpool.Pool) orquestrador.Pessoas {
 	usuarios := usuario.New(pool)
-	return orquestrador.Pessoas{Identidade: usuarios.Identidade, Donos: tarefa.Donos{Nomes: usuarios.Nomes}}
+	return orquestrador.Pessoas{Identidade: usuarios.Identidade, Donos: tarefa.Donos{Nomes: usuarios.Nomes}, Equipe: nomesDaEquipe}
+}
+
+// nomesDaEquipe é o módulo usuario dizendo quem é da equipe, para o nome dela não passar por cliente (spec 116, item 6).
+func nomesDaEquipe(ctx context.Context, b controladoria.Banco, tenant pgtype.UUID, palavras []string) ([]string, error) {
+	return usuario.NomesDeUsuariosComPalavra(ctx, b, tenant, palavras)
 }
 
 // agentesDoCaco monta os agentes de cada área; os de leis e de jurisprudência só entram com o servidor deles ligado.

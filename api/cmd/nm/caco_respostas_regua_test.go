@@ -42,7 +42,8 @@ type casoDeResposta struct {
 // casosSemProva são os da spec 114, medidos com o modelo real antes de a prova existir; caso novo entra com a dele.
 const casosSemProva = 70
 
-type pedidoDeAntes struct{ Quem, Texto string }
+// pedidoDeAntes sobre um cliente traz o nome dele: a pasta existe só durante o caso, e a memória é dela.
+type pedidoDeAntes struct{ Quem, Texto, Cliente string }
 
 // lerBateria recusa campo desconhecido: "naoContém" escrito errado deixaria o caso sem conferência.
 func lerBateria(t *testing.T) bateriaDeRespostas {
