@@ -179,7 +179,7 @@ func (l *leituraDaOperacao) processosCom(ctx context.Context, ps []string) (iten
 	donos, err := processo.Responsaveis(ctx, l.Banco, l.quem.TenantID)
 	for _, p := range todos {
 		it := itemDoProcesso(p, donos[p.ID], "", "responde pelo processo")
-		if it.tipos = nil; casa(ps, it.Nome, p.NumeroCNJ, it.Cliente, p.ParteContraria) {
+		if it.tipos = nil; casa(ps, it.Nome, p.NumeroCNJ, it.Cliente, p.ParteContraria, l.pastas[it.Link]) {
 			itens = append(itens, it)
 		}
 	}

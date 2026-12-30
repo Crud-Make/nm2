@@ -61,13 +61,14 @@ func TestOperacao_AlvoDoProcessoEDaConcluida(t *testing.T) {
 	}
 }
 
-// Spec 115, item 15: na carteira o termo também acha o processo pelo nome da pasta do cliente, como a tela dos processos.
-func TestOperacao_CarteiraPeloNomeDaPasta(t *testing.T) {
+// Spec 115, item 15: na carteira e no responsável o termo também acha o processo pelo nome da pasta do cliente, como a tela dos processos.
+func TestOperacao_ProcessoPeloNomeDaPasta(t *testing.T) {
 	m := novaMesaOperacao(t)
 	jandira := m.pasta(t, m.a, "Jandira Umbuzeiro", m.sessoes["ana"].UsuarioID, nil, false)
 	m.processo(t, m.a, "50010010120265050001", m.contatoDe(t, "Filha dela", jandira), 2, nil)
 	m.processo(t, m.a, "50010020220265050002", nil, 2, nil)
 	conferirNomes(t, "carteira", m.ver(t, "admin", OperacaoCarteira, "", "jandira").parte(t, leituraAtivos).Itens, "5001001-01.2026.5.05.0001")
+	conferirNomes(t, "responsável", m.ver(t, "admin", OperacaoResponsavel, "", "jandira").parte(t, "processos").Itens, "5001001-01.2026.5.05.0001")
 }
 
 // Spec 116, item 21: a senha escrita no título, na pendência ou no nome do documento não sai em assunto nenhum, nem partida pelo corte do
