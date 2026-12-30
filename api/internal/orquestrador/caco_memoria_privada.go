@@ -122,9 +122,9 @@ func citaPrivada(ctx context.Context, b db.DBTX, tenant pgtype.UUID, textos ...s
 }
 
 // conferirOperacoes tira a operação sobre memória que o modelo não viu, dá o dono a cada uma (spec 108) e troca pela
-// memória pessoal a que não pode ir a outras pessoas (ficaComAPessoa): lembrar fica com a pessoa e atualizar a de todos vira
+// memória pessoal a que não pode ir a outras pessoas (ficaComAPessoa, com o que conta como lido): lembrar fica com a pessoa e atualizar a de todos vira
 // uma nova, da pessoa, sem tocar nela. cliente é o da conversa.
-func (n *Memorias) conferirOperacoes(ctx context.Context, quem sessao.Identidade, conversa, ate, cliente pgtype.UUID, lembradas []memoriaLida, ops []operacaoDeMemoria) ([]operacaoDeMemoria, error) {
+func (n *Memorias) conferirOperacoes(ctx context.Context, quem sessao.Identidade, conversa, ate, cliente pgtype.UUID, lembradas []memoriaLida, ops []operacaoDeMemoria, conta ateOnde) ([]operacaoDeMemoria, error) {
 	vistas := map[string]memoriaLida{}
 	for _, m := range lembradas {
 		vistas[m.ID] = m
@@ -142,7 +142,7 @@ func (n *Memorias) conferirOperacoes(ctx context.Context, quem sessao.Identidade
 		if err != nil {
 			return nil, err
 		}
-		fica, err := ficaComAPessoa(ctx, n.pool, quem, conversa, ate, m, o)
+		fica, err := ficaComAPessoa(ctx, n.pool, quem, conversa, ate, m, o, conta)
 		if err != nil {
 			return nil, err
 		}

@@ -172,7 +172,7 @@ func TestMemoriaSolta_FalhaAoLerPrende(t *testing.T) {
 	q.Papel = sessao.Admin
 	o := operacaoDeMemoria{Acao: "lembrar", Texto: agoraDaJandira, clienteID: s.cliente(t, s.e.tenant, "Jandira Umbuzeiro")}
 	for _, query := range []string{"", "TitulosDeEspacoPrivado", "ClientesTravados", "TemTarefaRestrita"} {
-		fica, err := ficaComAPessoa(t.Context(), foraDoAr{s.pool, query}, q, s.e.conversa, s.e.mensagem, memoriaLida{}, o)
+		fica, err := ficaComAPessoa(t.Context(), foraDoAr{s.pool, query}, q, s.e.conversa, s.e.mensagem, memoriaLida{}, o, antesDaFala)
 		if err != nil || fica != (query != "") {
 			t.Errorf("com %q fora do ar: fica com a pessoa = %v, %v", query, fica, err)
 		}
