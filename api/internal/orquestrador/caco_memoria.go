@@ -71,7 +71,7 @@ func blocoDeMemorias(ms []memoriaLida) string {
 		return ""
 	}
 	var b strings.Builder
-	b.WriteString("\n\n## O que você lembra (use quando ajudar; não repita sem motivo; correção do escritório prevalece sobre as outras memórias)\n" +
+	b.WriteString("\n\n## O que você lembra (use quando ajudar; não repita sem motivo; correção do escritório prevalece sobre as outras memórias, e a de um cliente, sobre as outras dele)\n" +
 		"Cada item traz de quem é e de quando é: perguntado o que foi decidido ou combinado, responda com a data. Documento oficial vale " +
 		"mais que a memória: se os dois se contradizem, use o documento e avise.\n")
 	for _, m := range ms {

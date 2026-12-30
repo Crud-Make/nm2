@@ -232,10 +232,16 @@ RETURNING *;
 
 -- name: EsquecerMemoriasDaAvaliacao :exec
 -- Reavaliar troca o aprendizado: some a correção/acerto anterior da mesma resposta, da pessoa, do escritório ou do cliente
--- (na conversa com o Caco só há uma pessoa).
-UPDATE caco_memorias SET esquecida_em = now()
-WHERE tenant_id = sqlc.arg(tenant_id) AND (usuario_id = sqlc.arg(usuario_id) OR usuario_id IS NULL)
-  AND origem_mensagem_id = sqlc.arg(mensagem_id) AND tipo IN ('correcao', 'acerto') AND esquecida_em IS NULL;
+-- (na conversa com o Caco só há uma pessoa). A memória do cliente que a correção tinha trocado volta (spec 116, item 29).
+WITH anterior AS (
+    UPDATE caco_memorias c SET esquecida_em = now()
+    WHERE c.tenant_id = sqlc.arg(tenant_id) AND (c.usuario_id = sqlc.arg(usuario_id) OR c.usuario_id IS NULL)
+      AND c.origem_mensagem_id = sqlc.arg(mensagem_id) AND c.tipo IN ('correcao', 'acerto') AND c.esquecida_em IS NULL
+    RETURNING c.id
+)
+UPDATE caco_memorias m SET esquecida_em = NULL, substituida_por = NULL
+FROM anterior a
+WHERE m.tenant_id = sqlc.arg(tenant_id) AND m.substituida_por = a.id;
 
 -- name: EsquecerCorrecoes :exec
 -- A resposta certa que já não vale na base some também da memória do escritório e da de quem a sugeriu (spec 116, item 28); ficam a do

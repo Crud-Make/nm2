@@ -113,7 +113,13 @@ func (a *Avaliacao) aprender(ctx context.Context, tx pgx.Tx, quem sessao.Identid
 		}
 	}
 	tipo, texto := aprendizado(nota, motivo, certa, m.Pergunta, disse, m.UsouFerramenta)
-	if err := lembrarAvaliacao(ctx, db.New(tx), quem.TenantID, mensagem, dono, tipo, texto); err != nil || a.ensinar == nil {
+	var antiga pgtype.UUID
+	if nota < 0 && certa != "" && dono.cliente.Valid {
+		if antiga, err = antigaDoCliente(ctx, tx, quem, dono.cliente, m.Texto, certa); err != nil {
+			return false, nil, err
+		}
+	}
+	if err := lembrarAvaliacao(ctx, db.New(tx), quem, mensagem, dono, antiga, tipo, texto); err != nil || a.ensinar == nil {
 		return false, nil, err
 	}
 	if foi, contar, err = a.ensinar(ctx, tx, quem, sugestao); err != nil {
@@ -139,7 +145,7 @@ func (d donoDaAvaliacao) destino(foi bool) string {
 }
 
 // donoDaCorrecao diz de quem é o que se aprende: do cliente de que a pergunta ou a correção fala, menos o que pode ter vindo
-// de tarefa privada; sem cliente, do escritório quando é resposta certa da direção que não cita um caso; no resto, da pessoa.
+// de tarefa privada ou, na equipe, de fonte restrita; sem cliente, do escritório quando é resposta certa da direção que não cita um caso; no resto, da pessoa.
 func donoDaCorrecao(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, mensagem pgtype.UUID, m db.MensagemDoCacoParaAvaliarRow, motivo, certa string) (donoDaAvaliacao, error) {
 	pessoa := donoDaAvaliacao{usuario: quem.UsuarioID}
 	cliente, citou, err := clienteDe(ctx, tx, quem.TenantID, m.ClienteID, m.Pergunta+"\n"+motivo+"\n"+certa, nil) // o nome curto o chat já anotou
@@ -147,7 +153,11 @@ func donoDaCorrecao(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, mens
 		return pessoa, err
 	}
 	if cliente.Valid {
-		if privada, err := origemPrivada(ctx, tx, quem.TenantID, m.ConversaID, mensagem, soltas(ctx, tx, quem), m.Pergunta, m.Texto, motivo, certa); privada || err != nil {
+		privada, err := origemPrivada(ctx, tx, quem.TenantID, m.ConversaID, mensagem, soltas(ctx, tx, quem), m.Pergunta, m.Texto, motivo, certa)
+		if !privada && err == nil && !quem.Papel.Alcanca(sessao.Admin) { // a da direção é dele, sem o que o Caco respondeu (aprender)
+			privada, err = leuFonteRestrita(ctx, tx, quem, m.ConversaID, mensagem)
+		}
+		if privada || err != nil {
 			return pessoa, err
 		}
 		return donoDaAvaliacao{cliente: cliente}, nil
@@ -161,12 +171,22 @@ func donoDaCorrecao(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, mens
 	return donoDaAvaliacao{}, nil
 }
 
-// lembrarAvaliacao grava a memória da avaliação para o dono dela.
-func lembrarAvaliacao(ctx context.Context, q *db.Queries, tenant, mensagem pgtype.UUID, dono donoDaAvaliacao, tipo, texto string) error {
+// lembrarAvaliacao grava a memória da avaliação para o dono dela, no lugar da antiga do cliente quando há uma, como o "atualizar" do chat.
+func lembrarAvaliacao(ctx context.Context, q *db.Queries, quem sessao.Identidade, mensagem pgtype.UUID, dono donoDaAvaliacao, antiga pgtype.UUID, tipo, texto string) error {
 	if tipo == "" {
 		return nil
 	}
-	if _, err := q.InserirCacoMemoria(ctx, db.InserirCacoMemoriaParams{TenantID: tenant, UsuarioID: dono.usuario, ClienteID: dono.cliente,
+	if antiga.Valid {
+		trocou, err := q.SubstituirCacoMemoria(ctx, db.SubstituirCacoMemoriaParams{TenantID: quem.TenantID, ID: antiga, UsuarioID: quem.UsuarioID,
+			ClienteID: dono.cliente, Tipo: tipo, Texto: texto, OrigemMensagemID: mensagem})
+		if err != nil {
+			return fmt.Errorf("trocar a memória do cliente: %w", err)
+		}
+		if trocou > 0 { // apagada nesse meio-tempo, a correção entra como nova
+			return nil
+		}
+	}
+	if _, err := q.InserirCacoMemoria(ctx, db.InserirCacoMemoriaParams{TenantID: quem.TenantID, UsuarioID: dono.usuario, ClienteID: dono.cliente,
 		Tipo: tipo, Texto: texto, OrigemMensagemID: mensagem}); err != nil {
 		return fmt.Errorf("gravar aprendizado da avaliação: %w", err)
 	}

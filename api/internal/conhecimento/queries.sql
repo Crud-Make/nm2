@@ -600,8 +600,9 @@ SELECT id FROM usuarios WHERE tenant_id = @tenant_id AND papel = 'admin' AND ati
 -- name: AdminsAtivos :many
 SELECT id FROM usuarios WHERE tenant_id = @tenant_id AND papel = 'admin' AND ativo ORDER BY criado_em;
 
--- name: TemFonteSoDaDirecao :one
-SELECT EXISTS (SELECT 1 FROM fontes_conhecimento WHERE tenant_id = @tenant_id AND nome = ANY(@nomes::text[]) AND restrita_direcao);
+-- name: TemFonteRestrita :one
+-- Só da direção ou de uma área: o que veio dela nem toda a equipe pode ler.
+SELECT EXISTS (SELECT 1 FROM fontes_conhecimento WHERE tenant_id = @tenant_id AND nome = ANY(@nomes::text[]) AND (restrita_direcao OR cardinality(areas) > 0));
 
 -- name: TemTarefaRestrita :one
 -- Diz se a base tem texto de tarefa do ClickUp numa fonte de área ou só da direção (spec 116, item 29).
