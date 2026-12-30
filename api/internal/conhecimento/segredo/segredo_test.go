@@ -44,11 +44,24 @@ func TestTrocarChaves(t *testing.T) {
 // Sem ":" só sai o que tem cara de senha, e só perto do rótulo; sozinha, só a senha forte.
 func TestTrocarSoltos(t *testing.T) {
 	casos := map[string]string{
-		"a senha é Teste2030 ou Teste2031":                    "a senha é " + Marca + " ou " + Marca,
-		"Senha\nteste2030\nfim":                               "Senha\n" + Marca + "\nfim",
-		"```text\nFicticia@12\n```":                           "```text\n" + Marca + "\n```",
-		"senha antiga ana@123":                                "senha antiga " + Marca,
-		"ana@123":                                             Marca,
+		"a senha é Teste2030 ou Teste2031": "a senha é " + Marca + " ou " + Marca,
+		"Senha\nteste2030\nfim":            "Senha\n" + Marca + "\nfim",
+		"```text\nFicticia@12\n```":        "```text\n" + Marca + "\n```",
+		"senha antiga ana@123":             "senha antiga " + Marca,
+		"ana@123":                          Marca,
+		"| Cliente | Senha GOV |\n|---|---|\n| Ana | 123456 |\n| Bia | ok |\n| Lia | fulana12 (nova) |": "| Cliente | Senha GOV |\n|---|---|\n| Ana | " +
+			Marca + " |\n| Bia | ok |\n| Lia | " + Marca + " (nova) |",
+		"Cliente | Senha | Prazo 2030\nAna | 987654 | 12345678":            "Cliente | Senha | Prazo 2030\nAna | " + Marca + " | 12345678",
+		`{"id":12,"texto":"| Ana | Senha |\n|---|---|\n| Bia | 123456 |"}`: `{"id":12,"texto":"| Ana | Senha |\n|---|---|\n| Bia | ` + Marca + ` |"}`,
+		"Tarefa,Senha GOV (short text),Prazo\n\"Ana, BPC\",FULANO12,12345678\nBia,,12/03\n": "Tarefa,Senha GOV (short text),Prazo\n\"Ana, BPC\"," +
+			Marca + ",12345678\nBia,,12/03\n",
+		"Senha GOV | girassol\nCidade | Salvador1":                    "Senha GOV | girassol\nCidade | Salvador1",
+		`{"campo":"Senha GOV","valor":""}` + "\nsenha do INSS X1y2z3": `{"campo":"Senha GOV","valor":""}` + "\nsenha do INSS " + Marca,
+		`{"texto":"gov.br: 000.000.000-00 / X1y2","autor":"Ana"}`:     `{"texto":"gov.br: 000.000.000-00 / ` + Marca + `","autor":"Ana"}`,
+		"Senha:\n```":                                         "Senha:\n```",
+		"senha\u00a0do\u00a0INSS\u00a0fulano12":               "senha do INSS " + Marca,
+		"prazo\u00a0da senha\u00a0hoje":                       "prazo\u00a0da senha\u00a0hoje",
+		"wifi: senha cafezinho2030":                           "wifi: senha " + Marca,
 		"| Senha GOV | teste2030 | ok |":                      "| Senha GOV | " + Marca + " | ok |",
 		"MEU INSS: Fulano2030@":                               "MEU INSS: " + Marca,
 		"Meu INSS: fulano2030":                                "Meu INSS: " + Marca,
