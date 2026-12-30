@@ -8,6 +8,7 @@ import (
 
 	"github.com/Crud-Make/nm2/api/internal/agente/acervo"
 	"github.com/Crud-Make/nm2/api/internal/conhecimento"
+	"github.com/Crud-Make/nm2/api/internal/controladoria/dossie"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 	"github.com/Crud-Make/nm2/api/internal/tarefa/importada"
 )
@@ -17,6 +18,13 @@ import (
 func verTarefaClickUp(pool *pgxpool.Pool) acervo.TarefaPorIDBase {
 	return func(ctx context.Context, quem sessao.Identidade, id string) (any, error) {
 		return importada.Ler(ctx, pool, quem, id)
+	}
+}
+
+// historicoDoCliente liga ver_historico_do_cliente à leitura que junta pasta, tarefas, processos e audiências (spec 115, item 14b).
+func historicoDoCliente(pool *pgxpool.Pool) acervo.HistoricoDoClienteBase {
+	return func(ctx context.Context, quem sessao.Identidade, cliente string) (any, error) {
+		return dossie.Ler(ctx, pool, quem, cliente)
 	}
 }
 

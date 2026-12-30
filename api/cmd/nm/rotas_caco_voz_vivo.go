@@ -22,6 +22,7 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/orquestrador"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/chaves"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/fala"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
 	mcpleis "github.com/Crud-Make/nm2/api/internal/plataforma/leis"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/rota"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
@@ -135,11 +136,14 @@ func gastoDaVozAoVivo(d dependencias) func(context.Context, sessao.Identidade, [
 	}
 }
 
-// leiturasDaVoz liga à voz as leituras do Caco de texto: Operação e Processos para todos, o Drive só para Gestor (como o acervo).
+// leiturasDaVoz liga à voz as leituras do Caco de texto: Operação, Processos e o histórico do cliente para todos (cada um lê o que
+// vê na tela), o Drive só para Gestor (como o acervo).
 func leiturasDaVoz(d dependencias) []cacoproativo.Leitura {
 	op := analise.New(d.pool, nil, nil, nil, nil).ComOperacao(novoOperador(d.pool, d.usuarios, d.m.agenda))
 	ls := []cacoproativo.Leitura{{Papel: sessao.Atendente, Ferramentas: analise.FerramentasDeLeitura, Executar: op.ExecutarLeitura},
-		{Papel: sessao.Atendente, Ferramentas: processos.FerramentasDeLeitura, Executar: processos.NovaEquipe(d.pool, nil).ComRelatorio(d.usuarios.Nomes).ExecutarLeitura}}
+		{Papel: sessao.Atendente, Ferramentas: processos.FerramentasDeLeitura, Executar: processos.NovaEquipe(d.pool, nil).ComRelatorio(d.usuarios.Nomes).ExecutarLeitura},
+		{Papel: sessao.Atendente, Ferramentas: []ia.Ferramenta{acervo.VerHistoricoDoCliente},
+			Executar: acervo.New(nil, nil).ComHistoricoDoCliente(historicoDoCliente(d.pool)).ExecutarLeitura}}
 	if dr, err := moduloDrive(d.cfg, d.pool, d.m.base); err == nil {
 		ac := acervoDeQuem{acervo.New(nil, nil).ComDrive(dr).ComLeitura(leitorSemCorrecaoPrivada{dr, d.pool})}
 		ls = append(ls, cacoproativo.Leitura{Papel: sessao.Gestor, Ferramentas: acervo.FerramentasDeLeitura, Executar: ac.ExecutarLeitura})

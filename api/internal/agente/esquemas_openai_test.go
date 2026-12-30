@@ -46,7 +46,7 @@ var asDoModelo = slices.Concat(agente.FerramentasConhecidas, caco.Ferramentas,
 		coordenador.FerramentaDeAcao([]coordenador.Area{{Nome: "tarefas"}}),
 		acervo.ConsultarAcervo, acervo.EstadoDrive, acervo.BuscarArquivosDrive, acervo.ImportarPastaDrive,
 		acervo.ListarPastaDrive, acervo.LerDocumento, acervo.AuditarPastaDrive, acervo.AuditarAcervo,
-		acervo.ValidarFragmentos, acervo.VerTarefaClickUp,
+		acervo.ValidarFragmentos, acervo.VerTarefaClickUp, acervo.VerHistoricoDoCliente,
 		controladoria.BuscarPasta, controladoria.CriarPasta, controladoria.GuardarDocumentoNaPasta,
 		controladoria.RegistrarPendencia, controladoria.ConsultarProcessoDatajud, controladoria.AtualizarCadastroCliente,
 		controladoria.AtualizarProcesso, controladoria.BuscarAcervoParaPasta, controladoria.VincularAcervoAPasta})

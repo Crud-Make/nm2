@@ -13,10 +13,11 @@ import (
 )
 
 // previa é o que as buscas trouxeram, a primeira feita antes do modelo; falhou separa a busca que não rodou da que não achou
-// nada, e aviso diz o que ela deixou de consultar.
+// nada, naoLeu é a leitura do cliente ou da tarefa no NM que falhou, e aviso diz o que a busca deixou de consultar.
 type previa struct {
 	trechos []Trecho
 	falhou  bool
+	naoLeu  bool
 	aviso   string
 }
 
@@ -87,12 +88,26 @@ func (a *Agente) buscarMaterial(ctx context.Context, quem sessao.Identidade, pas
 	return preparar(material), aviso, err
 }
 
-// notaDoAviso conta ao modelo o que não foi consultado; na resposta, quem diz é o código (fechar).
+const buscaForaDoAr = "A busca feita no acervo antes desta resposta falhou: sem outra que dê certo, diga que ele não foi consultado, nunca que não tem."
+
+// notaDoAviso conta ao modelo o que não foi consultado; na resposta, quem diz o aviso é o código (fechar). Com a busca fora do
+// ar e o dado vindo de outra ferramenta, o modelo diria que o acervo não tem.
 func (pv previa) notaDoAviso() string {
+	if pv.falhou {
+		return "\n\n" + buscaForaDoAr
+	}
 	if pv.aviso == "" {
 		return ""
 	}
 	return "\n\n" + pv.aviso + " O sistema já diz isso à pessoa: não repita, e não cite julgado que não esteja nos trechos."
+}
+
+// semLeitura diz se, depois da chamada c, a leitura do NM segue sem resposta: sem nada achado, "não encontrei" seria falso.
+func (pv previa) semLeitura(c ia.Chamada, r ia.Resultado) bool {
+	if c.Nome != VerHistoricoDoCliente.Nome && c.Nome != VerTarefaClickUp.Nome {
+		return pv.naoLeu
+	}
+	return r.Conteudo == naoLeuCliente || r.Conteudo == naoLeuTarefa
 }
 
 // fechar é o texto que vai à pessoa: sem material achado, o texto fixo, seja o que for que o modelo escreveu; com ele, as
@@ -100,7 +115,7 @@ func (pv previa) notaDoAviso() string {
 func (pv previa) fechar(texto string, achou bool, conversa []ia.Mensagem) string {
 	comFonte := achou && texto != SemAcervo
 	switch {
-	case !achou && pv.falhou:
+	case !achou && (pv.falhou || pv.naoLeu):
 		texto = SemBusca
 	case !achou:
 		texto = semAcervo(conversa)

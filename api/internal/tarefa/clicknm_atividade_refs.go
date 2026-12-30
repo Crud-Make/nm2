@@ -19,8 +19,9 @@ var semAcesso = json.RawMessage(`{"semAcesso":true}`)
 var camposComRef = map[string]bool{campoEsperaPor: true, campoBloqueia: true, campoRelacionadas: true,
 	"tarefaPaiId": true, "listaId": true}
 
-// mascararRefs troca a tarefa ou lista invisível no histórico da página (também no campo de relação), numa query só.
-func mascararRefs(ctx context.Context, b Banco, quem sessao.Identidade, ls []db.AtividadeDaTarefaRow) error {
+// MascararRefs troca a tarefa ou lista invisível no histórico (também no campo de relação), numa query só: na página da
+// Atividade e na leitura do Caco (tarefa/importada).
+func MascararRefs(ctx context.Context, b Banco, quem sessao.Identidade, ls []db.AtividadeDaTarefaRow) error {
 	if PodeVerPrivado(quem.Papel) {
 		return nil
 	}

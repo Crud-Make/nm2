@@ -7,8 +7,11 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Crud-Make/nm2/api/internal/conhecimento"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
+	"github.com/Crud-Make/nm2/api/internal/tarefa"
 	"github.com/Crud-Make/nm2/api/internal/tarefa/internal/db"
 )
 
@@ -40,7 +43,8 @@ type mudancaNoNM struct {
 }
 
 // lerItens põe na tarefa os comentários, os anexos e o histórico, nessa prioridade na cota.
-func lerItens(ctx context.Context, q *db.Queries, tenant pgtype.UUID, t *tarefaNoNM, cota *cotaDeTexto) error {
+func lerItens(ctx context.Context, pool *pgxpool.Pool, quem sessao.Identidade, t *tarefaNoNM, cota *cotaDeTexto) error {
+	q, tenant := db.New(pool), quem.TenantID
 	cs, err := q.ComentariosRecentes(ctx, db.ComentariosRecentesParams{TenantID: tenant, TarefaID: t.id, Limite: maxItensDaTarefa})
 	if err != nil {
 		return fmt.Errorf("itens da tarefa: %w", err)
@@ -55,7 +59,25 @@ func lerItens(ctx context.Context, q *db.Queries, tenant pgtype.UUID, t *tarefaN
 	if err != nil {
 		return fmt.Errorf("itens da tarefa: %w", err)
 	}
+	if err := mascararHistorico(ctx, pool, quem, hs); err != nil {
+		return fmt.Errorf("itens da tarefa: %w", err)
+	}
 	t.Historico, t.HistoricoAntigoDeFora = maisRecentes(hs, cota, lerMudanca)
+	return nil
+}
+
+// mascararHistorico troca, como a Atividade da tela, a tarefa ou lista de espaço privado que a mudança cita e quem pede não vê.
+func mascararHistorico(ctx context.Context, pool *pgxpool.Pool, quem sessao.Identidade, hs []db.HistoricoRecenteRow) error {
+	ls := make([]db.AtividadeDaTarefaRow, len(hs))
+	for i, h := range hs {
+		ls[i] = db.AtividadeDaTarefaRow{Campo: pgtype.Text{String: h.Campo, Valid: true}, Antes: []byte(h.Antes), Depois: []byte(h.Depois)}
+	}
+	if err := tarefa.MascararRefs(ctx, pool, quem, ls); err != nil {
+		return err
+	}
+	for i, l := range ls {
+		hs[i].Antes, hs[i].Depois = string(l.Antes), string(l.Depois)
+	}
 	return nil
 }
 

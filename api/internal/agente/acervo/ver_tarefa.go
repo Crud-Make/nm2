@@ -13,18 +13,19 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 )
 
-// VerTarefaClickUp lê uma tarefa do ClickUp pelo ID, com filtro exato no banco e sem embedding (spec 091, 3ª rodada,
-// item 3); a busca por significado (consultar_acervo) continua para a pesquisa ampla.
+// VerTarefaClickUp lê uma tarefa pelo ID do ClickUp ou do NM, com filtro exato no banco e sem embedding (spec 091, 3ª
+// rodada, item 3, e spec 115, item 14c); a busca por significado (consultar_acervo) continua para a pesquisa ampla.
 var VerTarefaClickUp = ia.Ferramenta{
 	Nivel: 1,
 	Nome:  "ver_tarefa_clickup",
-	Descricao: "Lê UMA tarefa do ClickUp pelo ID, completa e exata: metadados, todos os comentários, anexos, histórico e " +
-		"o texto do acervo. Use sempre que a pergunta trouxer o ID de uma tarefa.",
+	Descricao: "Lê UMA tarefa pelo ID, completa e exata: metadados, todos os comentários, anexos, histórico e, na que veio do " +
+		"ClickUp, o texto do acervo. Aceita o ID do ClickUp e o da tarefa no NM. Use sempre que a pergunta trouxer o ID de uma " +
+		"tarefa ou pedir o histórico completo dela.",
 	Esquema: json.RawMessage(`{"type":"object","additionalProperties":false,"required":["id"],"properties":{
-		"id":{"type":"string","minLength":1,"maxLength":40,"description":"ID da tarefa no ClickUp, ex. 86adx58y4"}}}`),
+		"id":{"type":"string","minLength":1,"maxLength":40,"description":"ID da tarefa no ClickUp, ex. 86adx58y4, ou no NM, o que vem depois de aberto= no link"}}}`),
 }
 
-// TarefaPorIDBase lê a tarefa pelo ID do ClickUp (a importada no NM, se quem pede a vê, e o texto do acervo), já
+// TarefaPorIDBase lê a tarefa pelo ID do ClickUp ou do NM (a do NM, se quem pede a vê, e o texto do acervo), já
 // mascarada; devolve ErrTarefaNaoEncontrada quando nenhum dos dois a tem.
 type TarefaPorIDBase func(ctx context.Context, quem sessao.Identidade, id string) (any, error)
 
@@ -34,11 +35,15 @@ var ErrTarefaNaoEncontrada = errors.New("acervo: tarefa não encontrada no NM ne
 // ErrTarefaSemAcesso é a tarefa que só está em fonte de área que quem pede não tem (spec 092, regra 1).
 var ErrTarefaSemAcesso = errors.New("acervo: tarefa só em fonte sem acesso")
 
-// idDeTarefa é o ID do ClickUp como o marcador do export o aceita (controladoria/clickup_ler.go:21), até 40 caracteres.
+// idDeTarefa é o ID do ClickUp como o marcador do export o aceita (controladoria/clickup_ler.go:21), até 40 caracteres; o
+// UUID da tarefa do NM também cabe.
 var idDeTarefa = regexp.MustCompile(`^[A-Za-z0-9_-]{1,40}$`)
 
-// limiteVerTarefa cabe no laço do chat (equipe.Timeout): são só leituras no banco.
-const limiteVerTarefa = 20 * time.Second
+const (
+	// limiteVerTarefa cabe no laço do chat (equipe.Timeout): são só leituras no banco.
+	limiteVerTarefa = 20 * time.Second
+	naoLeuTarefa    = "Não consegui ler a tarefa agora; diga isso à pessoa."
+)
 
 // chamarVerTarefa roda ver_tarefa_clickup com a identidade de quem pergunta; ok diz se a tarefa veio (conta como material
 // achado). O ID que não existe volta dito assim, nunca inventado.
@@ -46,11 +51,11 @@ func chamarVerTarefa(ctx context.Context, base TarefaPorIDBase, c ia.Chamada, p 
 	t := p.Quem.TenantID
 	var e struct{ ID string }
 	if json.Unmarshal(c.Entrada, &e) != nil {
-		return equipe.Recusar(ctx, c.Nome, t, "Informe o ID da tarefa do ClickUp."), false
+		return equipe.Recusar(ctx, c.Nome, t, "Informe o ID da tarefa, do ClickUp ou do NM."), false
 	}
 	id := strings.TrimPrefix(strings.TrimSpace(e.ID), "#") // o ClickUp mostra o ID como #86adx58y4
 	if !idDeTarefa.MatchString(id) {
-		return equipe.Recusar(ctx, c.Nome, t, "Informe só o ID da tarefa do ClickUp (letras, dígitos, - ou _, até 40), ex. 86adx58y4."), false
+		return equipe.Recusar(ctx, c.Nome, t, "Informe só o ID da tarefa (letras, dígitos, - ou _, até 40): o do ClickUp, ex. 86adx58y4, ou o do NM, que vem depois de aberto= no link."), false
 	}
 	ctx, cancelar := context.WithTimeout(ctx, limiteVerTarefa)
 	defer cancelar()
@@ -63,7 +68,7 @@ func chamarVerTarefa(ctx context.Context, base TarefaPorIDBase, c ia.Chamada, p 
 		naoAchada := map[string]string{"id": id, "resultado": "tarefa " + id + " não encontrada no NM nem no acervo"}
 		return equipe.Devolver(ctx, c.Nome, t, naoAchada, nil, ""), false
 	}
-	return equipe.DevolverConteudo(ctx, c.Nome, t, "tarefa "+id, r, err, "Não consegui ler a tarefa agora; diga isso à pessoa."), err == nil
+	return equipe.DevolverConteudo(ctx, c.Nome, t, "tarefa "+id, r, err, naoLeuTarefa), err == nil
 }
 
 // ComTarefaPorID liga ver_tarefa_clickup.
