@@ -8,6 +8,7 @@ const ORIGEM: Record<CacoPesquisa["origem"], string> = {
   chat: "Chat",
   producao: "Produção Jurídica",
   minutonm: "MinutoNM",
+  tribunal: "Jurisprudência",
 };
 
 const RESULTADO: Record<CacoPesquisa["resultado"], string> = {
