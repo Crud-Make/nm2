@@ -22,8 +22,13 @@ Crie um espaço público `Teste NM` com texto inventado. Apague a lista que o Cl
 | Doc `Modelo`, com uma página de texto inventado, dentro da lista `Aberta` | entra só depois do passo 10 |
 | Doc `Reservado`, dentro da lista `Fechada` | tem que ficar fora |
 | Doc `Só meu`, privado, dentro da lista `Aberta` | o ClickUp não informa que ele é privado: vai entrar junto com o `Modelo` |
+| Lista `Outra`, sem tarefa própria, com a tarefa do comentário adicionada a ela também | a tarefa tem que entrar uma vez só, na `Aberta` |
+| Doc `Avulso`, com uma página de texto inventado, dentro da lista `Outra` | sem cliente: tem que aparecer no relatório com o link |
+
+Para pôr a tarefa também na `Outra`: ClickApp **Tasks in Multiple Lists** ligado, abra a tarefa e use **Add to another List**.
 
 Dê à tarefa com anexo o nome `Cliente Teste NM`: ela serve para conferir a ligação com a pasta do cliente. Mude o status dela uma vez.
+Anexe também nela um arquivo acima de 100 MB, que não pode sumir do relatório (`truncate -s 101M ~/grande.bin` cria um vazio).
 
 No comentário da outra tarefa, escreva `Acesso do portal, senha: Teste@123`. A senha é inventada: serve para provar que ela não entra no NM.
 
@@ -73,7 +78,7 @@ Em **Controladoria** → **Novo cliente**, cadastre um cliente inventado chamado
 
 | # | Faça | Tem que dar | Ok? |
 |---|---|---|---|
-| 1 | Escolha só `Teste NM` → **Contar antes de importar** | novos: 1 espaço, 1 lista, 3 tarefas, 1 subtarefa, 1 comentário e 1 anexo; bloqueados: a lista e a tarefa privadas; nada em Tarefas ainda | |
+| 1 | Escolha só `Teste NM` → **Contar antes de importar** | novos: 1 espaço, 2 listas, 3 tarefas, 1 subtarefa, 1 comentário e 1 anexo; bloqueados: a lista e a tarefa privadas e o anexo grande; nada em Tarefas ainda | |
 | 2 | **Importar agora** e confirme | total igual ao da contagem | |
 | 3 | Entre como gestor e como membro | os dois veem o espaço e as tarefas | |
 | 4 | Entre como convidado; procure o título de uma tarefa importada na busca do topo e abra o link direto dela | não vê o espaço, a busca não acha, o link não abre | |
@@ -81,13 +86,19 @@ Em **Controladoria** → **Novo cliente**, cadastre um cliente inventado chamado
 | 6 | **Trazer o que mudou** sem mexer em nada | 0 novos e 0 a atualizar | |
 | 7 | Mude o título de uma tarefa no ClickUp **e** no NM → **Trazer o que mudou** → **Importar agora** | aparece o conflito com os dois títulos; o do NM fica | |
 | 8 | Mude outra tarefa só no ClickUp e repita | ela atualiza no NM | |
-| 9 | No relatório, veja **Pastas dos clientes** | a tarefa `Cliente Teste NM` ligada ao cliente; o anexo e os Docs `Modelo` e `Só meu` contados como retidos, porque o espaço nasce fechado; nada na pasta do cliente. Em **O que fica de fora**, o link do `Reservado` abre o Doc no ClickUp | |
-| 10 | Edite o espaço no ClickNM e desmarque **Privado** → **Trazer o que mudou** → **Importar agora** | o anexo e o Doc `Modelo` aparecem na pasta do cliente, uma vez só; `Reservado` continua fora. `Só meu` também aparece: é o limite conhecido, e serve para você decidir se aceita | |
+| 9 | No relatório, veja **Pastas dos clientes** | a tarefa `Cliente Teste NM` ligada ao cliente; o anexo e os Docs `Modelo`, `Só meu` e `Avulso` contados como retidos, porque o espaço nasce fechado; nada na pasta do cliente. Em **O que fica de fora**, o link do `Reservado` abre o Doc no ClickUp | |
+| 10 | Edite o espaço no ClickNM e desmarque **Privado** → **Trazer o que mudou** → **Importar agora** | o anexo e o Doc `Modelo` aparecem na pasta do cliente, uma vez só; `Reservado` continua fora. `Só meu` também aparece: é o limite conhecido, e serve para você decidir se aceita. Em **Docs sem pasta**, o link do `Avulso` abre o Doc no ClickUp | |
 | 11 | Mude o texto do Doc `Modelo` no ClickUp → **Trazer o que mudou** → **Importar agora** | a pasta continua com um arquivo só, com o texto novo | |
 | 12 | Abra a tarefa do comentário com a senha e, no relatório, veja **Senhas retiradas** | no lugar de `Teste@123` aparece `[CREDENCIAL_REMOVIDA]`; o relatório diz em que tarefa havia, sem mostrar a senha | |
 | 13 | Abra a atividade da `Cliente Teste NM` | a troca de status está lá, com a data em que você a fez no ClickUp; com o recurso desligado, o relatório avisa que o histórico não veio | |
+| 14 | Procure a tarefa do comentário nas listas `Aberta` e `Outra` do NM | está só na `Aberta`; em **Não importados**, "Em mais de uma lista" traz o link dela, sem o nome | |
+| 15 | **Trazer o que mudou** → **Importar agora**, sem mexer em nada | o anexo grande continua em **O que fica de fora** e em **Não importados** | |
+| 16 | Em **Cobertura**, compare "Já vieram" com o que há no `Teste NM` | os números batem; "De fora" tem o anexo grande e os privados; a frase diz que nada foi à memória do Caco | |
+| 17 | Abra uma tarefa importada e clique em **Abrir no ClickUp** | abre a mesma tarefa no ClickUp | |
 
 A contagem não inclui os Docs nem as ligações às pastas dos clientes: eles só aparecem no relatório, depois de importar.
+
+A data em que a tarefa foi concluída no ClickUp só aparece no histórico do cliente que o Caco lê; no piloto ela não é conferida, só pelos testes automáticos.
 
 O passo 5 precisa de chave de IA, que o piloto não traz. Sem ela, anote "não testado".
 
@@ -96,7 +107,7 @@ O passo 5 precisa de chave de IA, que o piloto não traz. Sem ela, anote "não t
 1. **Nova importação** → escolha **um** espaço real → **Contar antes de importar**.
 2. Compare com o ClickUp. Abra pelo link cada bloqueado e pendente: o bloqueado tem que ser mesmo privado.
 3. Anote quanto tempo a contagem levou. A estimativa é de 33 minutos por mil tarefas.
-4. Pare aqui se algo não bater. Se bater, importe e repita os passos 3, 4, 6 e 9 da tabela. **Não mude nada nesse espaço no ClickUp.**
+4. Pare aqui se algo não bater. Se bater, importe e repita os passos 3, 4, 6, 9, 14, 16 e 17 da tabela. **Não mude nada nesse espaço no ClickUp.**
 
 ## 7. Reprovar na hora
 
@@ -109,7 +120,7 @@ Sem nome de cliente, título de tarefa, print com dado real nem token:
 
 ```
 Commit testado (git rev-parse --short HEAD):
-Teste NM, passos 1 a 13 (ok / falhou / não testado):
+Teste NM, passos 1 a 17 (ok / falhou / não testado):
 Espaço real: novos ___  bloqueados ___  pendentes ___  importados ___
 Tempo da contagem: ___ min para ___ tarefas
 Convidado sem acesso viu algo? (sim / não)

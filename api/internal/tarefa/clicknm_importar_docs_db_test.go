@@ -94,12 +94,25 @@ func contarMapa(t *testing.T, pool *pgxpool.Pool, tenant pgtype.UUID, tipo strin
 	return n
 }
 
+// conferirDocSemPasta exige só o Doc do espaço na lista, com o link do ClickUp e o nome sem a senha (spec 102, cenário 18).
+func conferirDocSemPasta(t *testing.T, r *relatorioImportacao) {
+	t.Helper()
+	ds := r.Vinculos.DocsSemPasta
+	if len(ds) != 1 || ds[0].URL != "https://app.clickup.com/9001/v/dc/d2-200" || !strings.HasPrefix(ds[0].Nome, "Manual do escritório") ||
+		strings.Contains(ds[0].Nome, senhaFicticia) {
+		t.Errorf("docsSemPasta = %+v, quer só o Doc do espaço, com o link e sem a senha", ds)
+	}
+}
+
 // Página de Doc de lista ligada a um cliente vai à pasta dele; o Doc do espaço conta como sem cliente; rodar de novo
 // não duplica nada (mapa, mídias nem pasta).
 func TestImportarDocsPastaSemClienteERepeticao(t *testing.T) {
 	pool := testebanco.Pool(t)
-	c, e, p := cenarioDocs(t, pool, clickupteste.Novo(t))
+	srv := clickupteste.Novo(t)
+	srv.Trocar("docs_9001_c2.json", `"name": "Manual do escritório"`, `"name": "Manual do escritório senha: `+senhaFicticia+`"`)
+	c, e, p := cenarioDocs(t, pool, srv)
 	rodarFase(t, e, faseDocs, importarDocs)
+	conferirDocSemPasta(t, e.relatorio)
 
 	naPasta := p.anexos[c.cliente]
 	if len(naPasta) != 3 || naPasta[0].Nome != "Petição inicial · Fatos.md" || naPasta[1].Nome != "Petição inicial · Provas.md" {
@@ -132,6 +145,7 @@ func TestImportarDocsPastaSemClienteERepeticao(t *testing.T) {
 	e2 := c.execucao(pool)
 	e2.pasta = p
 	rodarFase(t, e2, faseDocs, importarDocs)
+	conferirDocSemPasta(t, e2.relatorio)
 	if n := contarMapa(t, pool, c.tenant, tipoMapaPaginaDoc); n != 4 {
 		t.Fatalf("páginas no mapa depois de repetir = %d, quer 4", n)
 	}
@@ -140,6 +154,16 @@ func TestImportarDocsPastaSemClienteERepeticao(t *testing.T) {
 	}
 	if len(p.anexos[c.cliente]) != 3 {
 		t.Fatalf("pasta depois de repetir = %d anexos, quer 3", len(p.anexos[c.cliente]))
+	}
+}
+
+func TestDocsSemPastaAlemDoTetoSoContam(t *testing.T) {
+	r := novoRelatorio()
+	for range maxListaRelatorio + 1 {
+		r.docSemPasta("Doc", "https://app.clickup.com/9001/v/dc/d1")
+	}
+	if v := r.Vinculos; len(v.DocsSemPasta) != maxListaRelatorio || v.DocsSemCliente != maxListaRelatorio+1 {
+		t.Fatalf("%d na lista e %d contados, quer %d e mais um", len(v.DocsSemPasta), v.DocsSemCliente, maxListaRelatorio)
 	}
 }
 

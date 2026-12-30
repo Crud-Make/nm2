@@ -2968,6 +2968,78 @@ func (q *Queries) ClientesDoLugarImportado(ctx context.Context, arg ClientesDoLu
 	return items, nil
 }
 
+const coberturaImportacao = `-- name: CoberturaImportacao :many
+WITH fora AS (
+    SELECT b.tipo, b.id_externo FROM importacoes_bloqueios b
+    WHERE b.tenant_id = $1 AND b.importacao_id = $2
+    UNION
+    SELECT f->>'tipo', f->>'idExterno'
+    FROM importacoes i CROSS JOIN jsonb_array_elements(i.relatorio->'falhas') AS f
+    WHERE i.tenant_id = $1 AND i.id = $2
+      AND f->>'tipo' IN ('espaco', 'pasta', 'lista', 'status', 'campo', 'opcao', 'tag', 'tarefa', 'checklist',
+                         'item_checklist', 'comentario', 'anexo', 'tipo_tarefa', 'tempo', 'meta_pasta', 'meta',
+                         'meta_alvo', 'doc', 'pagina_doc')
+      AND f->>'motivo' IS DISTINCT FROM $3::text AND f->>'nome' IS DISTINCT FROM $4::text
+), partes AS (
+    SELECT m.tipo, 1 AS trazidos, 0 AS fora FROM importacoes_mapa m
+    WHERE m.tenant_id = $1 AND m.importacao_id = $2 AND m.tipo <> 'espaco_membro'
+    UNION ALL
+    SELECT fora.tipo, 0, 1 FROM fora
+    UNION ALL
+    SELECT 'tarefa', 0, b.tarefas FROM importacoes_bloqueios b
+    WHERE b.tenant_id = $1 AND b.importacao_id = $2 AND b.tarefas > 0
+    UNION ALL
+    SELECT v.tipo, 0, v.quantos
+    FROM importacoes i CROSS JOIN LATERAL (VALUES ('doc', (i.relatorio->'vinculos'->>'docsRetidos')::integer),
+        ('campo', jsonb_array_length(i.relatorio->'camposSemPar'))) AS v (tipo, quantos)
+    WHERE i.tenant_id = $1 AND i.id = $2 AND v.quantos > 0
+)
+SELECT tipo::text AS tipo, sum(trazidos)::bigint AS trazidos, sum(fora)::bigint AS fora
+FROM partes GROUP BY tipo ORDER BY tipo
+`
+
+type CoberturaImportacaoParams struct {
+	TenantID     pgtype.UUID
+	ImportacaoID pgtype.UUID
+	FormulaTexto string
+	Historico    string
+}
+
+type CoberturaImportacaoRow struct {
+	Tipo     string
+	Trazidos int64
+	Fora     int64
+}
+
+// Por tipo do mapa, só números (spec 102, cenário 19). trazidos: o que já veio em todas as rodadas. fora: na última, o
+// bloqueado, as tarefas que caíram junto dele e a falha de item do mapa, com o mesmo item nos dois contado uma vez, mais o que
+// o relatório conta à parte (Doc retido e campo de tipo sem par). A fórmula que virou texto entrou, e o histórico de status
+// não é item. espaco_membro é gente do NM, não veio do ClickUp.
+func (q *Queries) CoberturaImportacao(ctx context.Context, arg CoberturaImportacaoParams) ([]CoberturaImportacaoRow, error) {
+	rows, err := q.db.Query(ctx, coberturaImportacao,
+		arg.TenantID,
+		arg.ImportacaoID,
+		arg.FormulaTexto,
+		arg.Historico,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CoberturaImportacaoRow
+	for rows.Next() {
+		var i CoberturaImportacaoRow
+		if err := rows.Scan(&i.Tipo, &i.Trazidos, &i.Fora); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const comentarioPainelDoAutor = `-- name: ComentarioPainelDoAutor :one
 SELECT visualizacao_id, mencionados FROM visualizacoes_comentarios
 WHERE tenant_id = $1 AND id = $2 AND autor_id = $3

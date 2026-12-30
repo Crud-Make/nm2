@@ -205,7 +205,7 @@ func (e *execucao) paginasMudadas(ctx context.Context, paginas []clickup.PaginaD
 // que uma queda deixou de fora e as do Doc que só agora ganhou cliente (spec 100, item 8).
 func (e *execucao) levarAPasta(ctx context.Context, d clickup.Doc, paginas []clickup.PaginaDoc, cliente pgtype.UUID) error {
 	if !cliente.Valid {
-		e.relatorio.somarDocSemCliente()
+		e.relatorio.docSemPasta(d.Nome, urlNoClickUp(e.workspaceID, tipoMapaDoc, string(d.ID), ""))
 		return nil
 	}
 	externos := make([]string, len(paginas))

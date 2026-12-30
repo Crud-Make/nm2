@@ -26,6 +26,12 @@ type tarefaSemCliente struct {
 	Candidatos int    `json:"candidatos"`
 }
 
+// docSemPasta é o item de VinculosImportacao.docsSemPasta.
+type docSemPasta struct {
+	Nome string `json:"nome"`
+	URL  string `json:"url"`
+}
+
 // vinculosImportacao é o VinculosImportacao do contrato.
 type vinculosImportacao struct {
 	PorRegra        porRegraVinculos   `json:"porRegra"`
@@ -34,6 +40,7 @@ type vinculosImportacao struct {
 	DocsNaPasta     int                `json:"docsNaPasta"`
 	DocsSemCliente  int                `json:"docsSemCliente"`
 	DocsRetidos     int                `json:"docsRetidos"`
+	DocsSemPasta    []docSemPasta      `json:"docsSemPasta,omitempty"`
 	SemCliente      []tarefaSemCliente `json:"semCliente"`
 	SemClienteTotal int                `json:"semClienteTotal"`
 }
@@ -83,6 +90,14 @@ func (r *relatorioImportacao) somarDocNaPasta() { r.vinculos().DocsNaPasta++ }
 
 // somarDocSemCliente conta uma página de Doc guardada sem pasta (fase docs).
 func (r *relatorioImportacao) somarDocSemCliente() { r.vinculos().DocsSemCliente++ }
+
+// docSemPasta aponta o Doc guardado que não foi para a pasta de cliente nenhum; passa de 500, só conta (spec 102, cenário 18).
+func (r *relatorioImportacao) docSemPasta(nome, url string) {
+	r.somarDocSemCliente()
+	if v := r.vinculos(); len(v.DocsSemPasta) < maxListaRelatorio {
+		v.DocsSemPasta = append(v.DocsSemPasta, docSemPasta{Nome: nome, URL: url})
+	}
+}
 
 // somarDocsRetidos soma os Docs que não foram guardados, porque o espaço deles é fechado no NM.
 func (r *relatorioImportacao) somarDocsRetidos(n int) { r.vinculos().DocsRetidos += n }

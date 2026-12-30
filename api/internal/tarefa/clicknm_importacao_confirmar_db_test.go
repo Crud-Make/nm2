@@ -1,6 +1,7 @@
 package tarefa
 
 import (
+	"encoding/json"
 	"net/http"
 	"strings"
 	"testing"
@@ -139,6 +140,82 @@ func confirmarComOCadastrado(t *testing.T, ri rotasImportacao, e escritorio, id 
 	st, c := ri.pedir(t, "gestor2", http.MethodPost, baseImportacoes+"/"+id+"/confirmar", "")
 	if st != http.StatusAccepted || campoDoCorpo(t, c, "temToken") != true || campoDoCorpo(t, c, "estado") != "na_fila" {
 		t.Fatalf("confirmar com o cadastrado = %d %s", st, c)
+	}
+}
+
+// Spec 102, cenário 19: a cobertura só vai no detalhe da concluída; o anexo grande, que é bloqueio e falha, conta uma vez, e a
+// falha que não é item, ou de item que entrou, não conta. Outro escritório não lê nada.
+func TestRotaCoberturaImportacao(t *testing.T) {
+	pool := testebanco.Pool(t)
+	a, b := novoEscritorio(t, pool), novoEscritorio(t, pool)
+	ri := novasRotasImportacao(t, sessoesFalsas{"gestor": gestorDe(a), "gestorB": gestorDe(b)})
+	id := criarPelaRota(t, ri)
+	r := novoRelatorio()
+	for _, f := range []falhaImportacao{{Tipo: "anexo", IDExterno: "a2"}, {Tipo: "anexo", IDExterno: "a3"}, {Tipo: "doc", IDExterno: "d1"},
+		{Tipo: "campo", IDExterno: "c1", Motivo: motivoFormulaTexto}, {Tipo: "campo", IDExterno: "c2"}, {Tipo: "descricao", IDExterno: "t1"},
+		{Tipo: "status", IDExterno: historicoRecusado, Nome: nomeDoHistorico}, {Tipo: "outra_lista", IDExterno: "t2"},
+		{Tipo: "ligacao", IDExterno: "t1"}, {Tipo: "valor", IDExterno: "t1/c1"}} {
+		r.falhou(f)
+	}
+	r.somarDocsRetidos(3)
+	r.campoSemTipo(campoSemPar{Nome: "Aprovar", Tipo: "button"})
+	relatorio, _ := json.Marshal(r)
+	if _, err := db.New(pool).GravarRelatorioImportacao(t.Context(), db.GravarRelatorioImportacaoParams{TenantID: a.tenant, ID: mustUUID(id),
+		Relatorio: relatorio}); err != nil {
+		t.Fatal(err)
+	}
+	for _, sql := range []string{`INSERT INTO importacoes_mapa (tenant_id, importacao_id, fonte, tipo, id_externo, id_interno)
+		SELECT $1, $2, 'clickup', v.*, uuidv7() FROM (VALUES ('tarefa', 't1'), ('tarefa', 't2'), ('campo', 'c1'), ('anexo', 'a1'),
+		('espaco_membro', '7001:x')) v`, `INSERT INTO importacoes_bloqueios (tenant_id, importacao_id, tipo, id_externo, motivo, espaco_externo, tarefas)
+		SELECT $1, $2, v.* FROM (VALUES ('lista', '9102', 'privado', '7001', 4), ('tarefa', 't9', 'nao_verificado', '7001', 1),
+		('anexo', 'a2', 'anexo_grande', '7001', 0)) v`} {
+		if _, err := pool.Exec(t.Context(), sql, a.tenant, id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if st, c := ri.pedir(t, "gestor", http.MethodGet, baseImportacoes+"/"+id, ""); st != http.StatusOK || strings.Contains(c, "cobertura") {
+		t.Fatalf("na fila = %d %s, quer sem cobertura", st, c)
+	}
+	mudar(t, pool, id, `estado = 'concluida', concluida_em = now()`)
+	quero := `"cobertura":[{"tipo":"anexo","trazidos":1,"fora":2},{"tipo":"campo","trazidos":1,"fora":2},{"tipo":"doc","trazidos":0,"fora":4},` +
+		`{"tipo":"lista","trazidos":0,"fora":1},{"tipo":"tarefa","trazidos":2,"fora":6}]`
+	if st, c := ri.pedir(t, "gestor", http.MethodGet, baseImportacoes+"/"+id, ""); st != http.StatusOK || !strings.Contains(c, quero) {
+		t.Errorf("concluída = %d %s, quer %s", st, c, quero)
+	}
+	if st, _ := ri.pedir(t, "gestorB", http.MethodGet, baseImportacoes+"/"+id, ""); st != http.StatusNotFound {
+		t.Errorf("a do A para o B = %d, quer 404", st)
+	}
+	if cs, err := verCobertura(t.Context(), pool, b.tenant, mustUUID(id)); err != nil || len(cs) != 0 {
+		t.Errorf("o B contou a do A: %+v (%v)", cs, err)
+	}
+}
+
+// Com o job de verdade: o anexo de 101 MB conta uma vez, e a rodada que não relê a tarefa não tira o que a primeira trouxe.
+func TestCoberturaSomaAsRodadas(t *testing.T) {
+	it := novaImportacaoTeste(t)
+	contar := func() map[string]coberturaImportacao {
+		it.rodarAteOFim(t)
+		cs, err := verCobertura(t.Context(), it.pool, it.e.tenant, it.id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		m := map[string]coberturaImportacao{}
+		for _, c := range cs {
+			m[c.Tipo] = c
+		}
+		return m
+	}
+	primeira := contar()
+	if n := len(it.tarefasNoNM(t)); primeira["anexo"].Fora != 1 || primeira["campo"].Fora != 1 || primeira["doc"].Fora != 3 ||
+		primeira["tarefa"] != (coberturaImportacao{"tarefa", int64(n), 0}) {
+		t.Fatalf("primeira rodada = %+v, quer fora 1 anexo, o campo de botão e os 3 Docs retidos, e as %d tarefas", primeira, n)
+	}
+	it.retomar(t)
+	segunda := contar()
+	for tipo, c := range primeira {
+		if segunda[tipo].Trazidos != c.Trazidos {
+			t.Errorf("%s = %+v na segunda rodada, antes %+v", tipo, segunda[tipo], c)
+		}
 	}
 }
 

@@ -35,8 +35,17 @@ type Importacao struct {
 	CriadaEm        time.Time           `json:"criadaEm"`
 	IniciadaEm      *time.Time          `json:"iniciadaEm,omitempty"`
 	ConcluidaEm     *time.Time          `json:"concluidaEm,omitempty"`
+	// Cobertura só vai no detalhe da concluída.
+	Cobertura []coberturaImportacao `json:"cobertura,omitempty"`
 	// confirmada diz que a prévia já foi aceita: a rodada grava.
 	confirmada bool
+}
+
+// coberturaImportacao é o item de Importacao.cobertura: só números, por tipo (spec 102, cenário 19).
+type coberturaImportacao struct {
+	Tipo     string `json:"tipo"`
+	Trazidos int64  `json:"trazidos"`
+	Fora     int64  `json:"fora"`
 }
 
 // importacaoDe monta o schema; o progresso vazio (na fila, ainda sem rodar) começa na prévia ou, confirmada, na estrutura.
@@ -85,6 +94,20 @@ func buscarImportacao(ctx context.Context, b db.DBTX, tenant, id pgtype.UUID) (I
 	return im, nil
 }
 
+// verCobertura conta por tipo o que já veio do ClickUp em todas as rodadas e o que ficou de fora na última.
+func verCobertura(ctx context.Context, b db.DBTX, tenant, id pgtype.UUID) ([]coberturaImportacao, error) {
+	linhas, err := db.New(b).CoberturaImportacao(ctx, db.CoberturaImportacaoParams{TenantID: tenant, ImportacaoID: id,
+		FormulaTexto: motivoFormulaTexto, Historico: nomeDoHistorico})
+	if err != nil {
+		return nil, fmt.Errorf("cobertura da importação: %w", err)
+	}
+	itens := make([]coberturaImportacao, 0, len(linhas))
+	for _, l := range linhas {
+		itens = append(itens, coberturaImportacao(l))
+	}
+	return itens, nil
+}
+
 func (im Importacoes) listarHTTP(w http.ResponseWriter, r *http.Request) {
 	quem, _ := sessao.Ler(r.Context())
 	linhas, err := db.New(im.Banco).ListarImportacoes(r.Context(), quem.TenantID)
@@ -106,6 +129,9 @@ func (im Importacoes) verHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	quem, _ := sessao.Ler(r.Context())
 	imp, err := buscarImportacao(r.Context(), im.Banco, quem.TenantID, id)
+	if err == nil && imp.Estado == "concluida" {
+		imp.Cobertura, err = verCobertura(r.Context(), im.Banco, quem.TenantID, id)
+	}
 	if err != nil {
 		falharImportacao(w, r, "ver importação", err)
 		return

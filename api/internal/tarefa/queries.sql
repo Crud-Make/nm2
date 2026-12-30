@@ -2153,6 +2153,39 @@ WHERE b.tenant_id = @tenant_id AND b.importacao_id = @importacao_id
 ORDER BY b.espaco_externo, b.lista_externa NULLS FIRST, b.tipo, b.id_externo
 LIMIT 500;
 
+-- name: CoberturaImportacao :many
+-- Por tipo do mapa, só números (spec 102, cenário 19). trazidos: o que já veio em todas as rodadas. fora: na última, o
+-- bloqueado, as tarefas que caíram junto dele e a falha de item do mapa, com o mesmo item nos dois contado uma vez, mais o que
+-- o relatório conta à parte (Doc retido e campo de tipo sem par). A fórmula que virou texto entrou, e o histórico de status
+-- não é item. espaco_membro é gente do NM, não veio do ClickUp.
+WITH fora AS (
+    SELECT b.tipo, b.id_externo FROM importacoes_bloqueios b
+    WHERE b.tenant_id = @tenant_id AND b.importacao_id = @importacao_id
+    UNION
+    SELECT f->>'tipo', f->>'idExterno'
+    FROM importacoes i CROSS JOIN jsonb_array_elements(i.relatorio->'falhas') AS f
+    WHERE i.tenant_id = @tenant_id AND i.id = @importacao_id
+      AND f->>'tipo' IN ('espaco', 'pasta', 'lista', 'status', 'campo', 'opcao', 'tag', 'tarefa', 'checklist',
+                         'item_checklist', 'comentario', 'anexo', 'tipo_tarefa', 'tempo', 'meta_pasta', 'meta',
+                         'meta_alvo', 'doc', 'pagina_doc')
+      AND f->>'motivo' IS DISTINCT FROM @formula_texto::text AND f->>'nome' IS DISTINCT FROM @historico::text
+), partes AS (
+    SELECT m.tipo, 1 AS trazidos, 0 AS fora FROM importacoes_mapa m
+    WHERE m.tenant_id = @tenant_id AND m.importacao_id = @importacao_id AND m.tipo <> 'espaco_membro'
+    UNION ALL
+    SELECT fora.tipo, 0, 1 FROM fora
+    UNION ALL
+    SELECT 'tarefa', 0, b.tarefas FROM importacoes_bloqueios b
+    WHERE b.tenant_id = @tenant_id AND b.importacao_id = @importacao_id AND b.tarefas > 0
+    UNION ALL
+    SELECT v.tipo, 0, v.quantos
+    FROM importacoes i CROSS JOIN LATERAL (VALUES ('doc', (i.relatorio->'vinculos'->>'docsRetidos')::integer),
+        ('campo', jsonb_array_length(i.relatorio->'camposSemPar'))) AS v (tipo, quantos)
+    WHERE i.tenant_id = @tenant_id AND i.id = @importacao_id AND v.quantos > 0
+)
+SELECT tipo::text AS tipo, sum(trazidos)::bigint AS trazidos, sum(fora)::bigint AS fora
+FROM partes GROUP BY tipo ORDER BY tipo;
+
 -- name: GestoresAtivos :many
 -- Quem vê todo espaço do NM, membro ou não (podeVerPrivado).
 SELECT id, nome FROM usuarios
