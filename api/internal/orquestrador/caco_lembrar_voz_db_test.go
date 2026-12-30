@@ -78,7 +78,7 @@ func TestLembrarDaVoz_ValeEmConversaNovaSoParaQuemPediu(t *testing.T) {
 		"outro escritório": {quem(outro.tenant, outro.usuario), false},
 		"id dela em outro": {quem(outro.tenant, s.e.usuario), false},
 	} {
-		ms, err := MemoriasContexto(t.Context(), s.pool, c.leitor, "sala dos fundos", memoriasNoContexto)
+		ms, err := MemoriasContexto(t.Context(), s.pool, c.leitor, "sala dos fundos", memoriasNoContexto, nil)
 		if err != nil {
 			t.Fatal(err)
 		}

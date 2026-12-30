@@ -1426,37 +1426,38 @@ func (q *Queries) ReservarPesquisaWebCaco(ctx context.Context, arg ReservarPesqu
 const substituirCacoMemoria = `-- name: SubstituirCacoMemoria :execrows
 WITH nova AS (SELECT uuidv7() AS id), antiga AS (
     UPDATE caco_memorias m SET esquecida_em = now(), substituida_por = nova.id FROM nova
-    WHERE m.tenant_id = $4 AND m.id = $5 AND m.esquecida_em IS NULL
-      AND (m.usuario_id = $6
-           OR m.usuario_id IS NULL AND (m.cliente_id IS NULL OR m.cliente_id = $7))
+    WHERE m.tenant_id = $5 AND m.id = $6 AND m.esquecida_em IS NULL
+      AND (m.usuario_id = $7
+           OR m.usuario_id IS NULL AND (m.cliente_id IS NULL OR m.cliente_id = $1))
     RETURNING m.tenant_id, m.substituida_por, m.usuario_id, m.cliente_id
 )
 INSERT INTO caco_memorias (tenant_id, id, usuario_id, cliente_id, tipo, texto, origem_mensagem_id)
-SELECT a.tenant_id, a.substituida_por, a.usuario_id, a.cliente_id, $1, $2, $3
+SELECT a.tenant_id, a.substituida_por, CASE WHEN $1::uuid IS NULL THEN a.usuario_id END,
+       CASE WHEN a.usuario_id IS NULL THEN a.cliente_id ELSE $1 END, $2, $3, $4
 FROM antiga a
 `
 
 type SubstituirCacoMemoriaParams struct {
+	ClienteID        pgtype.UUID
 	Tipo             string
 	Texto            string
 	OrigemMensagemID pgtype.UUID
 	TenantID         pgtype.UUID
 	ID               pgtype.UUID
 	UsuarioID        pgtype.UUID
-	ClienteID        pgtype.UUID
 }
 
-// A decisão nova (spec 108, item 7): nasce com o mesmo dono e a antiga sai das respostas, ligada a ela. Mesma regra de
-// dono da AtualizarCacoMemoria; 0 linhas = nada mudou.
+// A decisão nova (spec 108, item 7): nasce com o mesmo dono e a antiga sai das respostas, ligada a ela; a da pessoa que agora
+// traz cliente_id nasce dele (spec 116, item 8). Mesma regra de dono da AtualizarCacoMemoria; 0 linhas = nada mudou.
 func (q *Queries) SubstituirCacoMemoria(ctx context.Context, arg SubstituirCacoMemoriaParams) (int64, error) {
 	result, err := q.db.Exec(ctx, substituirCacoMemoria,
+		arg.ClienteID,
 		arg.Tipo,
 		arg.Texto,
 		arg.OrigemMensagemID,
 		arg.TenantID,
 		arg.ID,
 		arg.UsuarioID,
-		arg.ClienteID,
 	)
 	if err != nil {
 		return 0, err

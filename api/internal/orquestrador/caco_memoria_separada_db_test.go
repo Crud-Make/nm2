@@ -58,7 +58,9 @@ func TestMemoriaSeparada_ClienteSoNaConversaDele(t *testing.T) {
 	s := novaMemoriaPrivada(t)
 	fora := s.equipe(t)
 	ids := map[string]pgtype.UUID{"maria": s.cliente(t, s.e.tenant, "Maria Souza"), "joao": s.cliente(t, s.e.tenant, "João Lima"),
-		"otavio1": s.cliente(t, s.e.tenant, "Otávio Prado"), "otavio2": s.cliente(t, s.e.tenant, "Otávio Prado"), "alheio": s.cliente(t, fora.tenant, "Maria Souza")}
+		"otavio1": s.cliente(t, s.e.tenant, "Otávio Prado"), "otavio2": s.cliente(t, s.e.tenant, "Otávio Prado"), "alheio": s.cliente(t, fora.tenant, "Maria Souza"),
+		"bia": s.cliente(t, s.e.tenant, "Bia Aroeira"), "empresa": s.cliente(t, s.e.tenant, "Zênite Prado")} // a equipe do teste também se chama Bia
+	s.scan(t, `UPDATE clientes SET cpf_cnpj = '00.000.000/0001-91' WHERE id = $1 RETURNING id`, new(pgtype.UUID), ids["empresa"])
 	for nome, id := range ids {
 		tenant := s.e.tenant
 		if nome == "alheio" {
@@ -79,10 +81,22 @@ func TestMemoriaSeparada_ClienteSoNaConversaDele(t *testing.T) {
 		{"compare o acordo da Maria Souza com o do João Lima", "", "", ""},
 		{"o que decidimos do acordo?", "", "alheio", ""},
 		{"e o que decidimos com ela?", "o que decidimos do acordo da Maria Souza?", "", "maria"},
+		// spec 116, itens 6 e 7: o primeiro nome sozinho
+		{"o que decidimos do acordo do seu joao?", "", "", "joao"},
+		{"o que decidimos do acordo da Maria?", "", "", "maria"},
+		{"e o que decidimos com ela?", "o que decidimos do acordo da Maria?", "", "maria"},
+		{"o que decidimos do acordo da Maria Silva?", "", "", ""},
+		{"e o acordo da Maria, o que decidimos?", "o que decidimos do acordo da Maria Silva?", "", ""},
+		{"o que decidimos do acordo da Maria?", "", "joao", "joao"},
+		{"o que decidimos do acordo do Otávio?", "", "", ""},
+		{"o que decidimos do acordo do Otávio?", "", "maria", "maria"},
+		{"o que decidimos do acordo da Bia?", "", "", ""},
+		{"o que decidimos do acordo da dona Bia?", "", "", "bia"},
+		{"o que decidimos do acordo da Zênite?", "", "", ""},
 	} {
 		for _, dominio := range []string{dominioTarefas, dominioNenhum} {
 			got := s.dizer(t, dominio, c.texto, c.completa, ids[c.pasta])
-			for _, nome := range append([]string{"colega"}, "maria", "joao", "otavio1", "otavio2", "alheio") {
+			for _, nome := range []string{"colega", "maria", "joao", "otavio1", "otavio2", "alheio", "bia", "empresa"} {
 				if strings.Contains(got, "acordo de "+nome) != (nome == c.quero) {
 					t.Errorf("%s, %q com a pasta %q: memória de %s no contexto = %v", dominio, c.texto, c.pasta, nome, nome != c.quero)
 				}
@@ -145,6 +159,9 @@ func TestMemoriaSeparada_DonoDecididoPeloCodigo(t *testing.T) {
 		{"cita outro cliente", maria, `"cliente":true`, "João Lima paga em 3 vezes", joao, nil},
 		{"o modelo não disse que é do cliente", "", `"escritorio":true`, "João Lima paga em 3 vezes", joao, nil},
 		{"nome que serve a dois", "", `"cliente":true`, "Otávio Prado paga em 3 vezes", "pessoa", nil},
+		{"nome curto", "", `"cliente":true`, "João paga em 3 vezes", joao, nil}, // spec 116, itens 6 e 7
+		{"nome curto de quem o modelo não disse que é cliente", "", `"escritorio":true`, "João do cartório atende até as 15h", "escritório", nil},
+		{"nome curto não troca o cliente da conversa", maria, `"cliente":true`, "João paga em 3 vezes", maria, nil},
 		{"do escritório", maria, `"escritorio":true`, "Fecha às 18h", "escritório", nil},
 		{"da pessoa", maria, `"escritorio":false`, "Prefere tópicos", "pessoa", nil},
 		{"cita tarefa privada", maria, `"cliente":true`, "Resolver " + tituloPrivado, "pessoa", nil},
@@ -241,7 +258,7 @@ func TestMemoriaSeparada_VozERodada(t *testing.T) {
 	s := novaMemoriaPrivada(t)
 	s.guardarDoCliente(t, s.e.tenant, s.cliente(t, s.e.tenant, "Maria Souza"), "Acordo em 3 vezes")
 	for assunto, quer := range map[string]bool{"": false, "acordo em 3 vezes": false, "acordo da Maria Souza": true, "acordo do João Lima": false} {
-		ms, err := MemoriasContexto(t.Context(), s.pool, s.leitores["fora"], assunto, 40)
+		ms, err := MemoriasContexto(t.Context(), s.pool, s.leitores["fora"], assunto, 40, nil)
 		if err != nil || slices.ContainsFunc(ms, func(m Memoria) bool {
 			return strings.HasPrefix(m.Linha, "[combinado, cliente Maria Souza, ") && strings.HasSuffix(m.Linha, "] Acordo em 3 vezes")
 		}) != quer || !quer && len(ms) != 0 {

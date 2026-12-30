@@ -116,7 +116,7 @@ func vozAoVivoDoCaco(d dependencias) cacoproativo.VozAoVivo {
 
 func memoriasDaVoz(d dependencias) func(context.Context, cacoproativo.Alvo, string) ([]string, error) {
 	return func(ctx context.Context, a cacoproativo.Alvo, assunto string) ([]string, error) {
-		ms, err := orquestrador.MemoriasContexto(ctx, d.pool, a.Leitor(), assunto, 40)
+		ms, err := orquestrador.MemoriasContexto(ctx, d.pool, a.Leitor(), assunto, 40, nomesDaEquipe)
 		r := make([]string, len(ms))
 		for i, m := range ms {
 			r[i] = m.Linha

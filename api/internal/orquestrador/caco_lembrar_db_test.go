@@ -12,6 +12,7 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/plataforma/eventos"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/ia/iateste"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 )
 
 // Spec 115, parte A, contra o Postgres com o modelo falso: prova o encanamento, não a escolha do modelo.
@@ -128,6 +129,55 @@ func TestLembrar_DonoDasSpecs108E113(t *testing.T) {
 		r := s.pedirParaLembrar(t, dominioNenhum, lembrando(c.texto, c.resto)...)
 		if dono := s.dono(t, c.texto, nomes); dono != c.quero || !strings.Contains(r.Conteudo, `"de":["`+c.quero+`"]`) {
 			t.Errorf("%s: ficou com %s, resultado = %+v", c.nome, dono, r)
+		}
+	}
+}
+
+// Spec 116, item 8: sobre cliente que não deu para identificar, fica com quem pediu, e a ferramenta manda dizer isso e pedir o nome.
+func TestLembrar_ClienteNaoIdentificadoPedeONome(t *testing.T) {
+	for _, c := range []struct{ nome, texto, resto string }{
+		{"fora do cadastro", "Belmiro prefere ligação à tarde", `,"cliente":true`},
+		{"serve a dois", "Evaristo prefere ligação à tarde", `,"cliente":true,"escritorio":true`},
+	} {
+		for _, porVoz := range []bool{false, true} {
+			s := novaMemoriaPrivada(t)
+			s.promover(t)
+			s.cliente(t, s.e.tenant, "Evaristo Jurema")
+			s.cliente(t, s.e.tenant, "Evaristo Mulungu")
+			s.respostaDoCaco(t, s.e, []string{ensino.Lembrar.Nome})
+			var de string
+			if porVoz {
+				gs, err := s.porVoz(t, sessao.Admin, "Caco, lembra disso", leuDasFalas("lembrar", c.texto, c.resto))
+				if err != nil || len(gs) != 1 {
+					t.Fatalf("%s: %+v, %v", c.nome, gs, err)
+				}
+				de = gs[0].De
+			} else {
+				de = s.pedirParaLembrar(t, dominioNenhum, lembrando(c.texto, c.resto)...).Conteudo
+			}
+			if s.dono(t, c.texto, nil) != "pessoa" || !strings.Contains(de, donoSemCliente) {
+				t.Errorf("%s, por voz = %v: %s", c.nome, porVoz, de)
+			}
+		}
+	}
+}
+
+// Spec 116, item 8: dito o nome completo, a memória que ficou com a pessoa passa ao cliente; a que já dizia o nome ficou com ela por vir de
+// dado privado e não sai, nem a da conversa que leu tarefa.
+func TestLembrar_ONomeCompletoLevaAoCliente(t *testing.T) {
+	const completa = "Belmiro Juazeiro Tavares prefere ligação à tarde"
+	for _, c := range []struct{ nome, antiga, leu, quero string }{
+		{"agora disse", "Belmiro prefere ligação à tarde", ensino.Lembrar.Nome, "cliente"},
+		{"já dizia", "Belmiro Juazeiro Tavares prefere ligação de manhã", ensino.Lembrar.Nome, "pessoa"},
+		{"leu tarefa", "Belmiro prefere ligação à tarde", "listar_tarefas_da_lista", "pessoa"},
+	} {
+		s := novaMemoriaPrivada(t)
+		nomes := map[pgtype.UUID]string{s.cliente(t, s.e.tenant, "Belmiro Juazeiro Tavares"): "cliente"}
+		s.respostaDoCaco(t, s.e, []string{c.leu})
+		antiga := s.guardar(t, s.e.usuario, c.antiga)
+		r := s.pedirParaLembrar(t, dominioNenhum, iateste.Chamadas(pedeParaLembrar("x", "")), leuDasFalas("atualizar", completa, `,"id":"`+antiga.String()+`"`))
+		if dono := s.dono(t, completa, nomes); dono != c.quero || !strings.Contains(r.Conteudo, `"de":["`+c.quero+`"]`) || s.vivas(t) != 1 {
+			t.Errorf("%s: ficou com %s, %d vivas, resultado = %+v", c.nome, dono, s.vivas(t), r)
 		}
 	}
 }

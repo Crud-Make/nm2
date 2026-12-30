@@ -33,6 +33,8 @@ type memoriaLida struct {
 	CriadaEm, AtualizadaEm time.Time
 }
 
+func (m memoriaLida) pessoal() bool { return !m.DoEscritorio && !m.ClienteID.Valid }
+
 // etiqueta diz ao Caco o tipo, de quem é e de quando é a memória.
 func (m memoriaLida) etiqueta() string {
 	dono := "pessoa"
@@ -80,7 +82,8 @@ type operacaoDeMemoria struct {
 	Escritorio bool   `json:"escritorio,omitempty"`
 	Cliente    bool   `json:"cliente,omitempty"` // é sobre um cliente; qual, quem diz é o código (clienteID)
 
-	clienteID pgtype.UUID
+	clienteID  pgtype.UUID
+	semCliente bool // é sobre um cliente que não deu para identificar
 }
 
 // acaoRepetir é a atualização que não mudou nada: só renova a data da memória.

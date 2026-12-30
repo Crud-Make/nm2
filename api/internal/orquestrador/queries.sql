@@ -99,8 +99,8 @@ WHERE tenant_id = sqlc.arg(tenant_id) AND id = sqlc.arg(id) AND esquecida_em IS 
 RETURNING *;
 
 -- name: SubstituirCacoMemoria :execrows
--- A decisão nova (spec 108, item 7): nasce com o mesmo dono e a antiga sai das respostas, ligada a ela. Mesma regra de
--- dono da AtualizarCacoMemoria; 0 linhas = nada mudou.
+-- A decisão nova (spec 108, item 7): nasce com o mesmo dono e a antiga sai das respostas, ligada a ela; a da pessoa que agora
+-- traz cliente_id nasce dele (spec 116, item 8). Mesma regra de dono da AtualizarCacoMemoria; 0 linhas = nada mudou.
 WITH nova AS (SELECT uuidv7() AS id), antiga AS (
     UPDATE caco_memorias m SET esquecida_em = now(), substituida_por = nova.id FROM nova
     WHERE m.tenant_id = sqlc.arg(tenant_id) AND m.id = sqlc.arg(id) AND m.esquecida_em IS NULL
@@ -109,7 +109,8 @@ WITH nova AS (SELECT uuidv7() AS id), antiga AS (
     RETURNING m.tenant_id, m.substituida_por, m.usuario_id, m.cliente_id
 )
 INSERT INTO caco_memorias (tenant_id, id, usuario_id, cliente_id, tipo, texto, origem_mensagem_id)
-SELECT a.tenant_id, a.substituida_por, a.usuario_id, a.cliente_id, sqlc.arg(tipo), sqlc.arg(texto), sqlc.narg(origem_mensagem_id)
+SELECT a.tenant_id, a.substituida_por, CASE WHEN sqlc.narg(cliente_id)::uuid IS NULL THEN a.usuario_id END,
+       CASE WHEN a.usuario_id IS NULL THEN a.cliente_id ELSE sqlc.narg(cliente_id) END, sqlc.arg(tipo), sqlc.arg(texto), sqlc.narg(origem_mensagem_id)
 FROM antiga a;
 
 -- name: EsquecerCacoMemoria :execrows

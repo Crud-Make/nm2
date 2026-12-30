@@ -199,7 +199,7 @@ func (a *pergunta) escolherArea(ctx context.Context, reformularAcervo func(compl
 // juntarMaterial acha o cliente de que se fala e traz a base do escritório e a internet, que correm juntas.
 func (a *pergunta) juntarMaterial(ctx context.Context, base func(context.Context, db.PedidosAgenteInterno, string, []string) string) {
 	// de que cliente é a memória que entra (spec 108)
-	a.pedido.ClienteID = anotarCliente(ctx, a.pool, a.pedido, a.cliente, a.conversa, a.escolha.completa)
+	a.pedido.ClienteID = a.anotarCliente(ctx)
 	esperarInternet := a.navegador().pesquisarInternet(ctx, a.pedido, a.dominio, a.escolha, a.conversa)
 	a.material = base(ctx, a.pedido, a.dominio, a.escolha.buscas)
 	a.internet = esperarInternet().comLinksDe(append(textosDe(a.conversa), a.material)...)
@@ -229,9 +229,8 @@ func (a *pergunta) responderPelaArea(ctx context.Context, acervoPronto func(cont
 	resp, err := a.chamarArea(ctx, pe, principal, acervoPronto)
 	s := a.semCartaoDeCaso(ctx, a.pedido, saidaDoDominio(resp, err))
 	s.dominio, s.ferramentas, s.custo = a.dominio, resp.Ferramentas, a.custo+resp.Uso.CustoCentavos
-	if vazio := acervoVazio(s, a.dominio); vazio != "" && len(a.internet.fontes) > 0 { // o acervo não responde sem trecho seu
-		s = a.conversaLivre(a.comParcial(ctx, a.pedido, a.internet.parcial), a.pedido, a.quem, a.conversa, equipe.QuemPergunta(a.conta)+vazio+a.internet.bloco, s.custo, nil)
-		s.dominio, s.ferramentas, s.texto = a.dominio, resp.Ferramentas, comAviso(resp.Aviso, s.texto)
+	if vazio := acervoVazio(s, a.dominio); vazio != "" {
+		s = a.semTrecho(ctx, s, vazio, resp.Aviso)
 	}
 	s.aviso = resp.Aviso
 	s = s.conferida(a.conversa, a.leitura)
