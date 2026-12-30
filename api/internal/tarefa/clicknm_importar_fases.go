@@ -43,7 +43,7 @@ type faseImportacao struct {
 // o marco do incremental; Inteiras, as listas que esta rodada lê sem filtro; Reler, as que a próxima deve ler assim;
 // Lugares, as listas desta rodada que podem entrar (nulo = não se sabe, vazio = nenhuma); Nomes, os dos espaços que
 // entram; Previa, o andamento da prévia; Credenciais, os itens com senha que passaram do teto do relatório; e Travadas, as
-// tarefas do NM que apontam cliente com o processamento travado, que a fase docs consulta (spec 102, cenário 25).
+// tarefas do NM sem cliente que apontam um com o processamento travado (acharTravadas).
 type cursorImportacao struct {
 	Fase   string `json:"fase"`
 	Lista  string `json:"lista,omitempty"`

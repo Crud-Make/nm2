@@ -3,6 +3,7 @@ package tarefa
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/jackc/pgx/v5/pgtype"
@@ -26,6 +27,9 @@ func importarVinculos(ctx context.Context, e *execucao) (bool, error) {
 	fora, err := q.TarefasForaDaRodada(ctx, db.TarefasForaDaRodadaParams{TenantID: e.tenant, ImportacaoID: e.id, EspacoIds: e.espacoIDs})
 	if err != nil {
 		return false, fmt.Errorf("tarefas fora da rodada: %w", err)
+	}
+	if err := acharTravadas(ctx, e, q, fora); err != nil {
+		return false, err
 	}
 	ts, err := q.TarefasParaVincular(ctx, db.TarefasParaVincularParams{
 		TenantID: e.tenant, Depois: e.cursor.Tarefa, Fora: fora, Limite: loteVinculos,
@@ -55,6 +59,50 @@ func importarVinculos(ctx context.Context, e *execucao) (bool, error) {
 	return true, nil
 }
 
+// acharTravadas guarda, antes de ligar qualquer uma, as tarefas sem cliente que apontam um com o processamento travado: a
+// subtarefa herda o cliente da de cima sem ser identificada, e esta não pode herdar (spec 100, item 19). A fase docs também as
+// consulta, pelo cursor (spec 102, cenário 25).
+// shortcut: identifica o mapa inteiro num passo só; acima de umas 20 mil tarefas, dividir em passos com o cursor.
+func acharTravadas(ctx context.Context, e *execucao, q *db.Queries, fora []pgtype.UUID) error {
+	if e.cursor.Tarefa != "" {
+		return nil
+	}
+	e.travadas = nil
+	p := db.TarefasParaVincularParams{TenantID: e.tenant, Fora: fora, Limite: loteVinculos}
+	for {
+		ts, err := q.TarefasParaVincular(ctx, p)
+		if err != nil {
+			return fmt.Errorf("tarefas para vincular: %w", err)
+		}
+		for _, t := range ts {
+			p.Depois = t.IDExterno
+			if t.ClienteID.Valid {
+				continue
+			}
+			id, err := identificar(ctx, e, t)
+			if err != nil {
+				return err
+			}
+			if id.Travado {
+				e.travadas = append(e.travadas, t.ID)
+			}
+		}
+		if len(ts) < loteVinculos {
+			return nil
+		}
+	}
+}
+
+func identificar(ctx context.Context, e *execucao, t db.TarefasParaVincularRow) (IdentificacaoPasta, error) {
+	id, err := e.pasta.Identificar(ctx, e.tenant, CandidatoPasta{
+		NomeTarefa: t.Nome, NomeLista: t.Lista, Textos: append([]string{t.Nome, t.Texto}, t.Campos...),
+	})
+	if err != nil {
+		return id, fmt.Errorf("identificar cliente: %w", err)
+	}
+	return id, nil
+}
+
 // vincularTarefa liga a tarefa sem cliente (se a identificação for exata), leva as subtarefas sem cliente junto e
 // manda os anexos à pasta; a tarefa já ligada só leva os anexos.
 func (e *execucao) vincularTarefa(ctx context.Context, q *db.Queries, t db.TarefasParaVincularRow, fora []pgtype.UUID) error {
@@ -79,7 +127,7 @@ func (e *execucao) vincularTarefa(ctx context.Context, q *db.Queries, t db.Taref
 		}
 	}
 	subs, err := q.LigarSubtarefasAoCliente(ctx, db.LigarSubtarefasAoClienteParams{
-		TenantID: e.tenant, TarefaID: t.ID, ClienteID: cliente, Fora: fora, VePrivado: true,
+		TenantID: e.tenant, TarefaID: t.ID, ClienteID: cliente, Fora: slices.Concat(fora, e.travadas), VePrivado: true,
 	})
 	if err != nil {
 		return fmt.Errorf("ligar subtarefas ao cliente: %w", err)
@@ -93,17 +141,12 @@ func (e *execucao) vincularTarefa(ctx context.Context, q *db.Queries, t db.Taref
 // acharCliente pergunta à porta; sem nenhum candidato, a subtarefa herda da tarefa pai e a tarefa do tipo Cliente
 // cria a pasta. Dúvida (2 ou mais) não liga: vai para o relatório com o motivo.
 func (e *execucao) acharCliente(ctx context.Context, q *db.Queries, t db.TarefasParaVincularRow) (pgtype.UUID, string, error) {
-	id, err := e.pasta.Identificar(ctx, e.tenant, CandidatoPasta{
-		NomeTarefa: t.Nome, NomeLista: t.Lista, Textos: append([]string{t.Nome, t.Texto}, t.Campos...),
-	})
+	id, err := identificar(ctx, e, t)
 	if err != nil {
-		return pgtype.UUID{}, "", fmt.Errorf("identificar cliente: %w", err)
+		return pgtype.UUID{}, "", err
 	}
 	if id.ClienteID.Valid {
 		return id.ClienteID, id.Regra, nil
-	}
-	if id.Travado && e.indexar {
-		e.travadas = append(e.travadas, t.ID) // a tarefa fica sem cliente: só daqui a fase docs sabe da trava
 	}
 	motivo := id.Motivo
 	if id.Candidatos == 0 {
