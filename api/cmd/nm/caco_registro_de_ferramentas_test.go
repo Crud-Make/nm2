@@ -83,6 +83,7 @@ var semDelimitador = map[string]string{
 	"listar_pasta_drive":     "não chega ao fim aqui: TestOrdemEscondida_VoltaComoDadoENaoAge",
 	"ver_tarefa_clickup":     "não chega ao fim aqui: TestOrdemEscondida_VoltaComoDadoENaoAge",
 	"ver_ligacao":            "não chega ao fim aqui: DevolverConteudo em tarefas/conversa_leitura.go",
+	"ler_prazos_em_aberto":   "não chega ao fim aqui, o responsavel não existe: TestLerPrazos_PorResponsavel",
 
 	"contar_registros":       "marca própria, <dados_da_ferramenta>: registros/conferir_papel_test.go",
 	"listar_registros":       "marca própria, <dados_da_ferramenta>: registros/conferir_papel_test.go",

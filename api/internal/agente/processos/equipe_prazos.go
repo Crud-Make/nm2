@@ -19,14 +19,19 @@ import (
 const prazosPorGrupo = 12
 
 // PrazosLidos são os prazos de processo em aberto como o modelo os recebe; as contagens vêm antes da lista porque a voz
-// corta o fim. LidoAte vazio é sem limite de data.
+// corta o fim. LidoAte vazio é sem limite de data. Responsavel, Periodo e ContinuaEm são só do pedido com filtro.
 type PrazosLidos struct {
-	LidoAte  string      `json:"lidoAte,omitempty"`
-	Total    int         `json:"total"`
-	Vencidos int         `json:"vencidos"`
-	TemMais  bool        `json:"temMais,omitempty"`
-	Proximo  *PrazoLido  `json:"proximoDepoisDeLidoAte,omitempty"`
-	Prazos   []PrazoLido `json:"prazos"`
+	LidoAte     string      `json:"lidoAte,omitempty"`
+	Responsavel string      `json:"responsavel,omitempty"`
+	Periodo     string      `json:"periodo,omitempty"`
+	Total       int         `json:"total"`
+	Vencidos    int         `json:"vencidos"`
+	TemMais     bool        `json:"temMais,omitempty"`
+	ContinuaEm  int         `json:"continuaEm,omitempty"`
+	Proximo     *PrazoLido  `json:"proximoDepoisDeLidoAte,omitempty"`
+	Prazos      []PrazoLido `json:"prazos"`
+
+	antes int // quantos saíram nas páginas anteriores
 }
 
 // PrazoLido é um prazo em aberto; FaltamDias negativo já venceu, e Concedido é o tamanho do prazo.
@@ -48,7 +53,7 @@ type PrazoLido struct {
 func LerPrazos(ctx context.Context, pool *pgxpool.Pool, tenant pgtype.UUID, agora, ate time.Time) (PrazosLidos, error) {
 	out := PrazosLidos{LidoAte: data(ate), Prazos: []PrazoLido{}}
 	if ate.IsZero() {
-		ate = agora.AddDate(10, 0, 0) // nenhum prazo passa de 180 dias (migration 0060)
+		ate = semLimite(agora)
 	}
 	ps, depois, err := processo.PrazosEmAbertoAte(ctx, pool, tenant, ate)
 	if err != nil {
@@ -60,7 +65,7 @@ func LerPrazos(ctx context.Context, pool *pgxpool.Pool, tenant pgtype.UUID, agor
 		out.Proximo = &p
 	}
 	out.Total = len(ps)
-	out.Vencidos, _ = slices.BinarySearchFunc(ps, hoje, func(p processo.PrazoAte, dia time.Time) int { return p.DataLimite.Compare(dia) })
+	out.Vencidos = vencidos(ps, hoje)
 	for _, grupo := range [][]processo.PrazoAte{ps[out.Vencidos:], ps[:out.Vencidos]} {
 		for _, p := range grupo[:min(len(grupo), prazosPorGrupo)] {
 			out.Prazos = append(out.Prazos, novoPrazoLido(p, hoje))
@@ -68,6 +73,15 @@ func LerPrazos(ctx context.Context, pool *pgxpool.Pool, tenant pgtype.UUID, agor
 	}
 	out.TemMais = len(out.Prazos) < out.Total
 	return out, nil
+}
+
+// semLimite passa de qualquer prazo: nenhum tem mais de 180 dias (migration 0060).
+func semLimite(agora time.Time) time.Time { return agora.AddDate(10, 0, 0) }
+
+// vencidos conta os de antes de hoje, que vêm primeiro na consulta.
+func vencidos(ps []processo.PrazoAte, hoje time.Time) int {
+	n, _ := slices.BinarySearchFunc(ps, hoje, func(p processo.PrazoAte, dia time.Time) int { return p.DataLimite.Compare(dia) })
+	return n
 }
 
 func novoPrazoLido(p processo.PrazoAte, hoje time.Time) PrazoLido {
@@ -93,12 +107,30 @@ func vencimento(faltam int) string {
 	return fmt.Sprintf("vence em %d dia(s)", faltam)
 }
 
-func (v *vez) prazos(ctx context.Context) ia.Resultado {
-	ps, err := LerPrazos(ctx, v.e.pool, v.p.Quem.TenantID, v.p.Agora, time.Time{})
+// prazos sem filtro devolve os dois grupos de sempre; com filtro, e na voz, que não fala os dois grupos inteiros, uma página.
+func (v *vez) prazos(ctx context.Context, ch ia.Chamada) ia.Resultado {
+	t := v.p.Quem.TenantID
+	var (
+		f      filtroDePrazos
+		ps     PrazosLidos
+		recusa string
+		err    error
+	)
+	if len(ch.Entrada) > 0 && !ler(ch.Entrada, &f) {
+		return equipe.Recusar(ctx, ch.Nome, t, "Entrada inválida: responsavel, de e ate são textos e aPartirDe é um número.")
+	}
+	if f == (filtroDePrazos{}) && !v.naVoz {
+		ps, err = LerPrazos(ctx, v.e.pool, t, v.p.Agora, time.Time{})
+	} else if ps, recusa, err = v.prazosDoFiltro(ctx, f); recusa != "" {
+		return equipe.Recusar(ctx, ch.Nome, t, recusa)
+	}
 	if err == nil {
 		err = v.porResponsaveis(ctx, ps.Prazos)
 	}
-	return equipe.DevolverConteudo(ctx, LerPrazosEmAberto.Nome, v.p.Quem.TenantID, origemProcessos, ps, err, falhaDeLeitura)
+	if v.naVoz {
+		ps = ps.caber()
+	}
+	return equipe.DevolverConteudo(ctx, ch.Nome, t, origemProcessos, ps, err, falhaDeLeitura)
 }
 
 // porResponsaveis põe em cada prazo quem responde pelo processo, com uma leitura só para todos.
