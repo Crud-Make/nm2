@@ -16,6 +16,7 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/agente"
 	"github.com/Crud-Make/nm2/api/internal/agente/equipe"
 	"github.com/Crud-Make/nm2/api/internal/chat"
+	"github.com/Crud-Make/nm2/api/internal/conhecimento/segredo"
 	"github.com/Crud-Make/nm2/api/internal/orquestrador/internal/db"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/eventos"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/fala"
@@ -221,6 +222,9 @@ func (n *Memorias) gravarDasFalas(ctx context.Context, quem sessao.Identidade, c
 				return err
 			}
 			g := equipe.MemoriaGuardada{Texto: o.Texto, De: donoDaOperacao(o, lembradas)}
+			if strings.Contains(o.Texto, segredo.Marca) {
+				g.De += avisoDaSenha
+			}
 			if i := slices.IndexFunc(lembradas, func(m memoriaLida) bool { return m.ID == o.ID }); g.Texto == "" && i >= 0 {
 				g.Texto = lembradas[i].Texto // esquecer só traz o id
 			}
@@ -236,6 +240,9 @@ func (n *Memorias) gravarDasFalas(ctx context.Context, quem sessao.Identidade, c
 
 // donoSemCliente vai ao modelo no lugar do dono: ele diria que guardou para o cliente (spec 116, item 8).
 const donoSemCliente = "pessoa, porque não deu para saber de que cliente ela fala: diga isso, pergunte o nome completo dele e não diga que guardou para o cliente"
+
+// avisoDaSenha acompanha o dono quando a pessoa disse uma senha (spec 116, item 18).
+const avisoDaSenha = "; a senha dita não foi guardada: diga que senha não fica na sua memória"
 
 // donoDaOperacao é de quem a memória ficou depois de conferida, para a resposta dizer quem a recebe.
 func donoDaOperacao(o operacaoDeMemoria, lembradas []memoriaLida) string {

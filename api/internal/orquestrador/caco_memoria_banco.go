@@ -45,7 +45,7 @@ type CacoMemoria struct {
 }
 
 func cacoMemoriaDe(quem sessao.Identidade, m db.CacoMemoria, nome, cliente string) CacoMemoria {
-	out := CacoMemoria{PodeEditar: podeMudar(quem, doEscritorio(m)), ID: m.ID.String(), UsuarioNome: nome, ClienteNome: cliente, Tipo: m.Tipo, Texto: m.Texto, CriadaEm: m.CriadaEm.Time,
+	out := CacoMemoria{PodeEditar: podeMudar(quem, doEscritorio(m)), ID: m.ID.String(), UsuarioNome: nome, ClienteNome: cliente, Tipo: m.Tipo, Texto: semSegredo(m.Texto), CriadaEm: m.CriadaEm.Time,
 		AtualizadaEm: m.AtualizadaEm.Time}
 	if m.UsuarioID.Valid {
 		out.UsuarioID = m.UsuarioID.String()
@@ -157,7 +157,7 @@ func (n *Memorias) EditarMemoria(ctx context.Context, quem sessao.Identidade, id
 	if err != nil {
 		return CacoMemoria{}, err
 	}
-	texto, tipo = cmp.Or(texto, atual.Texto), cmp.Or(tipo, atual.Tipo) // PATCH parcial: completa com o que era
+	texto, tipo = semSegredo(cmp.Or(texto, atual.Texto)), cmp.Or(tipo, atual.Tipo) // PATCH parcial: completa com o que era
 	if !atual.UsuarioID.Valid && texto != atual.Texto {
 		privada, err := citaPrivada(ctx, n.pool, quem.TenantID, texto)
 		if err != nil {

@@ -8,6 +8,8 @@ import (
 	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/Crud-Make/nm2/api/internal/conhecimento/segredo"
 )
 
 // Memória contínua do Caco (spec 078): o que cada pessoa contou, decidiu ou pediu, entre todas as conversas.
@@ -103,9 +105,20 @@ Devolva SÓ um JSON: {"operacoes":[...]} com no máximo 5 itens, cada um:
   Decisão nova sobre o mesmo assunto de um item é atualizar, não lembrar;
 - {"acao":"esquecer","id":"<id>"} quando a pessoa pede para esquecer ou diz que não é mais assim.
 O que veio da internet não vira memória, nem o que está num documento, e-mail ou mensagem de outra pessoa que ela só colou.
+Senha, chave de acesso e token não ficam na memória: escreva ` + segredo.Marca + ` no lugar.
 Texto curto (até 300 caracteres), em português, que se entenda sozinho em outra conversa, com a data no lugar de hoje ou amanhã, sem dado sensível desnecessário. Nada a guardar: {"operacoes":[]}.`
 
-// lerOperacoes valida a saída do modelo: descarta o que não cabe e corta no teto por troca.
+// semSegredo tira do texto da memória a senha, a chave e o token (spec 116, item 18). A marca pode ser maior que a senha: o que
+// passar do CHECK sai do fim.
+func semSegredo(texto string) string {
+	limpo := segredo.Trocar(texto)
+	if limpo == texto {
+		return texto
+	}
+	return cortar(limpo, textoMaxMemoria-1)
+}
+
+// lerOperacoes valida a saída do modelo: descarta o que não cabe, tira a senha e corta no teto por troca.
 func lerOperacoes(saida string) ([]operacaoDeMemoria, error) {
 	ini, fim := strings.Index(saida, "{"), strings.LastIndex(saida, "}")
 	if ini < 0 || fim < ini {
@@ -132,6 +145,7 @@ func lerOperacoes(saida string) ([]operacaoDeMemoria, error) {
 		if !ok || utf8.RuneCountInString(o.Texto) > textoMaxMemoria {
 			continue
 		}
+		o.Texto = semSegredo(o.Texto)
 		out = append(out, o)
 		if len(out) == memoriasPorTroca {
 			break

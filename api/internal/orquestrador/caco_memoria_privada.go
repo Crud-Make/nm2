@@ -251,7 +251,7 @@ func memoriasDoContexto(ctx context.Context, b db.DBTX, leitor sessao.Identidade
 	for _, r := range append(achadas, recentes...) {
 		if m := r.CacoMemoria; !vistas[m.ID] && len(out) < limite {
 			vistas[m.ID] = true
-			out = append(out, memoriaLida{ID: m.ID.String(), Tipo: m.Tipo, Texto: m.Texto, ClienteID: m.ClienteID, Cliente: r.ClienteNome,
+			out = append(out, memoriaLida{ID: m.ID.String(), Tipo: m.Tipo, Texto: semSegredo(m.Texto), ClienteID: m.ClienteID, Cliente: r.ClienteNome,
 				DoEscritorio: !m.UsuarioID.Valid && !m.ClienteID.Valid, CriadaEm: m.CriadaEm.Time, AtualizadaEm: m.AtualizadaEm.Time})
 		}
 	}
