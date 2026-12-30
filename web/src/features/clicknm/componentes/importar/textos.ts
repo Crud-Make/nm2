@@ -65,6 +65,8 @@ const ROTULO_DO_ITEM: Record<string, string> = {
   tipo_tarefa: "Tipos de tarefa",
   doc: "Docs",
   pagina_doc: "Páginas de Doc",
+  meta: "Metas",
+  tempo: "Tempo lançado",
 };
 
 export function rotuloDoItem(tipo: string): string {
