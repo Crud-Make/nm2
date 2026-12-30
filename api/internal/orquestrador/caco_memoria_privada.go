@@ -161,9 +161,7 @@ func (n *Memorias) comDono(ctx context.Context, tenant, cliente pgtype.UUID, m m
 	}
 	switch {
 	case o.Acao == "atualizar" && m.pessoal():
-		if citou {
-			o.clienteID, err = n.agoraDoCliente(ctx, tenant, id, m)
-		}
+		o.clienteID, err = n.agoraDoCliente(ctx, tenant, id, citou, m)
 		return o, err
 	case o.Acao == "atualizar" && citou && id != m.ClienteID:
 		return operacaoDeMemoria{Acao: "lembrar", Tipo: o.Tipo, Texto: o.Texto, clienteID: id, semCliente: !id.Valid}, nil
@@ -173,9 +171,12 @@ func (n *Memorias) comDono(ctx context.Context, tenant, cliente pgtype.UUID, m m
 	return o, nil
 }
 
-// agoraDoCliente devolve o cliente que a pessoa disse ser o da memória dela; a que já dizia ficou com ela por vir de dado privado e
-// não sai (spec 116, item 8).
-func (n *Memorias) agoraDoCliente(ctx context.Context, tenant, cliente pgtype.UUID, m memoriaLida) (pgtype.UUID, error) {
+// agoraDoCliente devolve o cliente que a pessoa disse ser o da memória dela, pelo nome inteiro; a que já dizia ficou com ela por vir
+// de dado privado e não sai (spec 116, item 8).
+func (n *Memorias) agoraDoCliente(ctx context.Context, tenant, cliente pgtype.UUID, citou bool, m memoriaLida) (pgtype.UUID, error) {
+	if !citou {
+		return pgtype.UUID{}, nil
+	}
 	_, dizia, err := clienteDe(ctx, n.pool, tenant, pgtype.UUID{}, m.Texto, nil)
 	if err != nil || dizia {
 		return pgtype.UUID{}, err
