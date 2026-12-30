@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"regexp"
 	"slices"
 
 	"github.com/jackc/pgx/v5/pgtype"
@@ -62,8 +63,13 @@ func usouForaDe(ctx context.Context, q *db.Queries, tenant, conversa, ate pgtype
 	}), nil
 }
 
-// falasParaMemoria é a troca que a memória lê. Se ela leu a internet, sem as falas do Caco, também a de depois que repete a
-// resposta: o que veio de página não vira memória (spec 107, item 12). O que a pessoa disse continua valendo.
+// reGuardarIsso é a pessoa mandando guardar o que acabou de ser dito ("lembra disso", "anota essa resposta").
+var reGuardarIsso = regexp.MustCompile(`(?i)\b(?:lembr|guard|anot|memoriz|grav|salv|registr|esque[cç])\S*(?:\s+\S+){0,4}?\s+` +
+	`(?:[dn]?is[st]o\b|[dn]?ess[ea]s?\b|resposta|voc[eê]\s+(?:disse|falou|respondeu))`)
+
+// falasParaMemoria é a troca que a memória lê: o que a pessoa disse. Documento, cadastro e resultado de ferramenta só entram na
+// conversa pela resposta do Caco, e ordem escrita neles não vira memória (spec 115, item 16). A resposta só fica quando a fala
+// seguinte da pessoa manda guardar isso; se a troca leu a internet, nem assim (spec 107, item 12).
 func falasParaMemoria(ctx context.Context, b db.DBTX, tenant, conversa, ate pgtype.UUID) ([]chat.Fala, error) {
 	falas, err := chat.Historico(ctx, b, tenant, conversa, ate, falasDaMemoria)
 	if err != nil {
@@ -73,10 +79,13 @@ func falasParaMemoria(ctx context.Context, b db.DBTX, tenant, conversa, ate pgty
 	if err != nil {
 		return nil, err
 	}
-	if daInternet {
-		falas = slices.DeleteFunc(falas, func(f chat.Fala) bool { return f.DoAgente })
+	var out []chat.Fala
+	for i, f := range falas {
+		if !f.DoAgente || !daInternet && i+1 < len(falas) && !falas[i+1].DoAgente && reGuardarIsso.MatchString(falas[i+1].Texto) {
+			out = append(out, f)
+		}
 	}
-	return falas, nil
+	return out, nil
 }
 
 // origemPrivada diz se o texto não pode virar memória do escritório: cita título de tarefa privada ou sai de troca que
@@ -107,6 +116,9 @@ func (n *Memorias) conferirOperacoes(ctx context.Context, quem sessao.Identidade
 	}
 	var out []operacaoDeMemoria
 	for _, o := range ops {
+		if i := slices.IndexFunc(lembradas, func(m memoriaLida) bool { return m.Texto == o.Texto }); i >= 0 && o.Acao == "lembrar" {
+			o.Acao, o.ID = "atualizar", lembradas[i].ID // o mesmo texto não duplica
+		}
 		m, viu := vistas[o.ID]
 		if o.Acao != "lembrar" && !viu || o.Acao == "esquecer" && !podeMudar(quem, m.DoEscritorio) {
 			continue

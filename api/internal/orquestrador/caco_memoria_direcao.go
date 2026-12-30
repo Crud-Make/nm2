@@ -38,7 +38,7 @@ var ferramentasParaTodos = map[string]bool{
 }
 
 // ficaComAPessoa diz se a operação que iria ao escritório ou a um cliente tem de ficar com quem falou: a do escritório dita
-// por quem não é da direção ou depois de ler dado só dela, e a que veio de tarefa privada.
+// por quem não é da direção, a da direção depois de ler dado só dela e a que veio de tarefa privada.
 func ficaComAPessoa(ctx context.Context, b db.DBTX, quem sessao.Identidade, conversa, ate pgtype.UUID, m memoriaLida, o operacaoDeMemoria) (bool, error) {
 	doEscritorio := o.Escritorio || o.Acao == "atualizar" && m.DoEscritorio
 	deCliente := o.clienteID.Valid && (o.Acao == "lembrar" || o.Acao == "atualizar")
@@ -49,7 +49,7 @@ func ficaComAPessoa(ctx context.Context, b db.DBTX, quem sessao.Identidade, conv
 		return true, nil
 	}
 	privada, err := origemPrivada(ctx, b, quem.TenantID, conversa, ate, o.Texto)
-	if privada || err != nil || deCliente {
+	if privada || err != nil || !quem.Papel.Alcanca(sessao.Admin) { // só a direção lê dado só dela
 		return privada, err
 	}
 	return leuSoDaDirecao(ctx, b, quem, conversa, ate)
