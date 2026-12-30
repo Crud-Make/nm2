@@ -37,7 +37,7 @@ func trocarCampos(texto string) string {
 			g = v[4:6]
 		}
 		de, fim := m[1]+g[0], m[1]+g[1]
-		if ps := strings.Fields(texto[de:fim]); len(ps) == 0 || vazio.MatchString(ps[0]) || strings.Contains(ps[0], Marca) {
+		if DizQueFalta(texto[de:fim]) || strings.HasPrefix(strings.TrimSpace(texto[de:fim]), Marca) {
 			continue
 		}
 		b.WriteString(texto[copiado:de])
