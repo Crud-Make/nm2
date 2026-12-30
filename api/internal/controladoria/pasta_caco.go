@@ -28,9 +28,11 @@ type Autor struct {
 
 // PastaAchada é a pasta que a busca do Caco devolve; mais de uma = homônimo, o Caco não escolhe.
 type PastaAchada struct {
-	ID   pgtype.UUID
-	Nome string
-	CPF  string
+	ID         pgtype.UUID
+	Nome       string
+	CPF        string
+	Advogado   string
+	Estagiario string
 }
 
 // registrarHistorico grava a escrita na pasta; antes e depois podem ser nil.
@@ -58,7 +60,10 @@ var escaparLike = strings.NewReplacer(`\`, `\\`, "%", `\%`, "_", `\_`)
 const MaxPastas = 20
 
 // O CNJ leva à pasta pelo contato do cliente (o mesmo elo de ProcessoDoCliente) ou pelo anexo já ligado ao processo.
-const sqlBuscarPasta = `SELECT id, nome, coalesce(cpf_cnpj, '') FROM clientes
+const sqlBuscarPasta = `SELECT id, nome, coalesce(cpf_cnpj, ''),
+	       coalesce((SELECT u.nome FROM usuarios u WHERE u.tenant_id = $1 AND u.id = advogado_id), ''),
+	       coalesce((SELECT u.nome FROM usuarios u WHERE u.tenant_id = $1 AND u.id = estagiario_id), '')
+	FROM clientes
 	WHERE tenant_id = $1 AND (arquivado_em IS NOT NULL) = $4
 	  AND (nome_normalizado(nome) LIKE '%' || nome_normalizado($2) || '%'
 	       OR ($3 <> '' AND regexp_replace(coalesce(cpf_cnpj, ''), '\D', '', 'g') = $3)
@@ -70,7 +75,8 @@ const sqlBuscarPasta = `SELECT id, nome, coalesce(cpf_cnpj, '') FROM clientes
 	            WHERE cc.tenant_id = $1 AND p.numero_cnj = $3)))
 	ORDER BY nome LIMIT $5`
 
-// BuscarPasta acha as pastas ativas por nome (parte, sem acento), CPF/CNPJ (só dígitos) ou CNJ de processo do cliente.
+// BuscarPasta acha as pastas ativas por nome (parte, sem acento e sem o tratamento da frente), CPF/CNPJ (só dígitos) ou CNJ de processo
+// do cliente.
 func BuscarPasta(ctx context.Context, b Transacional, tenant pgtype.UUID, termo string) ([]PastaAchada, error) {
 	return buscarPastas(ctx, b, tenant, termo, false)
 }
@@ -81,8 +87,7 @@ func BuscarPastaArquivada(ctx context.Context, b Transacional, tenant pgtype.UUI
 }
 
 func buscarPastas(ctx context.Context, b Transacional, tenant pgtype.UUID, termo string, arquivadas bool) ([]PastaAchada, error) {
-	termo = strings.TrimSpace(termo)
-	if termo == "" {
+	if termo = nome.SemTratamento(termo); termo == "" {
 		return nil, nil
 	}
 	rows, err := b.Query(ctx, sqlBuscarPasta, tenant, escaparLike.Replace(termo), soDigitos(termo), arquivadas, MaxPastas+1)
@@ -91,7 +96,7 @@ func buscarPastas(ctx context.Context, b Transacional, tenant pgtype.UUID, termo
 	}
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (PastaAchada, error) {
 		var p PastaAchada
-		return p, r.Scan(&p.ID, &p.Nome, &p.CPF)
+		return p, r.Scan(&p.ID, &p.Nome, &p.CPF, &p.Advogado, &p.Estagiario)
 	})
 }
 
