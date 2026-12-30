@@ -42,7 +42,7 @@ func novaMesaOperacao(t *testing.T) *mesaOperacao {
 
 func (m *mesaOperacao) ver(t *testing.T, quem, assunto, pessoa, termo string) Operacao {
 	t.Helper()
-	v, err := m.op.Ver(t.Context(), m.sessoes[quem], m.agora, PedidoDaOperacao{assunto, pessoa, termo})
+	v, err := m.op.Ver(t.Context(), m.sessoes[quem], m.agora, PedidoDaOperacao{Assunto: assunto, Pessoa: pessoa, Termo: termo})
 	if err != nil {
 		t.Fatalf("%s/%s: %v", quem, assunto, err)
 	}
@@ -145,7 +145,7 @@ func TestOperacao_Atrasadas(t *testing.T) {
 		t.Errorf("primeiro = %+v, visão = %q", p.Itens[0], v.Visao)
 	}
 	var recusa RecusaDaOperacao
-	if _, err := m.op.Ver(t.Context(), ana, m.agora, PedidoDaOperacao{OperacaoAtrasadas, "beto", ""}); !errors.As(err, &recusa) {
+	if _, err := m.op.Ver(t.Context(), ana, m.agora, PedidoDaOperacao{Assunto: OperacaoAtrasadas, Pessoa: "beto"}); !errors.As(err, &recusa) {
 		t.Errorf("colega: err = %v", err)
 	}
 	p = m.ver(t, "admin", OperacaoAtrasadas, "", "").parte(t, "tarefas atrasadas")
@@ -205,7 +205,7 @@ func TestOperacao_Prioritarias(t *testing.T) {
 		t.Errorf("admin: total = %d, itens = %d, fora = %d, por motivo = %+v", p.Total, len(p.Itens), p.ForaDaLista, p.PorMotivo)
 	}
 	var recusa RecusaDaOperacao
-	if _, err := m.op.Ver(t.Context(), m.sessoes["ana"], m.agora, PedidoDaOperacao{OperacaoPrioritarias, "beto", ""}); !errors.As(err, &recusa) {
+	if _, err := m.op.Ver(t.Context(), m.sessoes["ana"], m.agora, PedidoDaOperacao{Assunto: OperacaoPrioritarias, Pessoa: "beto"}); !errors.As(err, &recusa) {
 		t.Errorf("colega: err = %v", err)
 	}
 	if p = m.ver(t, "outro", OperacaoPrioritarias, "", "").parte(t, "tarefas prioritárias"); p.Total != 1 || p.Itens[0].Nome != "Outro escritório" {
@@ -254,7 +254,7 @@ func TestOperacao_Paradas(t *testing.T) {
 		t.Errorf("admin = %+v", p)
 	}
 	var recusa RecusaDaOperacao
-	if _, err := m.op.Ver(t.Context(), m.sessoes["ana"], m.agora, PedidoDaOperacao{OperacaoParadas, "beto", ""}); !errors.As(err, &recusa) {
+	if _, err := m.op.Ver(t.Context(), m.sessoes["ana"], m.agora, PedidoDaOperacao{Assunto: OperacaoParadas, Pessoa: "beto"}); !errors.As(err, &recusa) {
 		t.Errorf("colega: err = %v", err)
 	}
 	if p = m.ver(t, "outro", OperacaoParadas, "", "").parte(t, "tarefas paradas"); p.Total != 1 || p.Itens[0].Nome != "Outro escritório" {
@@ -266,7 +266,7 @@ func TestOperacao_PessoaAmbigua(t *testing.T) {
 	m := novaMesaOperacao(t)
 	inserir(t, m.pool, `INSERT INTO usuarios (tenant_id, email, nome, papel, senha_hash) VALUES ($1, uuidv7()::text || '@teste.local', 'Ana Souza', 'atendente', 'x') RETURNING id`, m.a)
 	for nome, esperado := range map[string]string{"ana": "Ana, Ana Souza", "zeca": "A equipe é: Ana, Ana Souza, Beto, Rita Admin"} {
-		_, err := m.op.Ver(t.Context(), m.sessoes["admin"], m.agora, PedidoDaOperacao{OperacaoHoje, nome, ""})
+		_, err := m.op.Ver(t.Context(), m.sessoes["admin"], m.agora, PedidoDaOperacao{Assunto: OperacaoHoje, Pessoa: nome})
 		if err == nil || !strings.Contains(err.Error(), esperado) {
 			t.Errorf("%s: err = %v", nome, err)
 		}
@@ -324,7 +324,7 @@ func TestOperacao_Responsavel(t *testing.T) {
 	if v = m.ver(t, "beto", OperacaoResponsavel, "", "inexistente"); v.Vazio != nadaComOTermo {
 		t.Errorf("sem achado = %+v", v)
 	}
-	if _, err := m.op.Ver(t.Context(), m.sessoes["beto"], m.agora, PedidoDaOperacao{OperacaoResponsavel, "", " de "}); err == nil {
+	if _, err := m.op.Ver(t.Context(), m.sessoes["beto"], m.agora, PedidoDaOperacao{Assunto: OperacaoResponsavel, Termo: " de "}); err == nil {
 		t.Error("termo sem palavra passou")
 	}
 }

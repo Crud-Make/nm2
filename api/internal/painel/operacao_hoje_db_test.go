@@ -112,7 +112,7 @@ func TestOperacao_EspacoPrivado(t *testing.T) {
 		if r := m.ver(t, quem, OperacaoResponsavel, "", "sigilo titulo").parte(t, "tarefas concluídas"); r.Total != 0 {
 			t.Errorf("%s achou a concluída de espaço privado: %+v", quem, r)
 		}
-		for _, pedido := range []PedidoDaOperacao{{OperacaoAtrasadas, "", ""}, {OperacaoPrioritarias, "", ""}, {OperacaoParadas, "", ""}, {OperacaoHoje, "", ""}, {OperacaoRiscos, "", ""}, {OperacaoResponsavel, "", "sigilo titulo"}} {
+		for _, pedido := range []PedidoDaOperacao{{Assunto: OperacaoAtrasadas}, {Assunto: OperacaoPrioritarias}, {Assunto: OperacaoParadas}, {Assunto: OperacaoHoje}, {Assunto: OperacaoRiscos}, {Assunto: OperacaoPrazos}, {Assunto: OperacaoResponsavel, Termo: "sigilo titulo"}} {
 			v := m.ver(t, quem, pedido.Assunto, pedido.Pessoa, pedido.Termo)
 			for _, parte := range v.Partes {
 				for _, it := range parte.Itens {

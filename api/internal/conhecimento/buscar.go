@@ -71,6 +71,9 @@ func (s *Servico) buscar(ctx context.Context, tenant, cliente pgtype.UUID, papel
 	if agenteID.Valid { // o atendimento externo nunca recebe fonte com área, mesmo com a marca
 		b.areas = []string{}
 	}
+	if b.travados, err = LerTravados(ctx, s.pool, tenant, b.direcao); err != nil {
+		return Resultado{}, nil, err
+	}
 	res, err := s.buscarPorID(ctx, &b)
 	if err == nil && len(res.Itens) == 0 { // sem ID, ou o termo não é ID de tarefa ("covid19"): busca híbrida
 		res, err = s.buscarHibrido(ctx, &b)
@@ -113,6 +116,7 @@ type busca struct {
 	limite                  int
 	direcao                 bool          // inclui fonte restrita à direção e de qualquer área (ComDirecao)
 	areas                   []string      // inclui fonte dessas áreas (ComAreas)
+	travados                Travados      // tira o cliente com processamento travado (LerTravados)
 	soCanal                 bool          // só as fontes do canal do Claude (spec 099)
 	fontes                  []pgtype.UUID // só essas fontes (spec 103); nil, todas
 	porSentido, porPalavra  []Trecho
@@ -163,7 +167,8 @@ func (b *busca) trechosPorSentido(ctx context.Context, q *db.Queries, k int32, p
 		return nil, fmt.Errorf("escolher plano da busca: %w", err)
 	}
 	linhas, err := q.BuscarTrechos(ctx, db.BuscarTrechosParams{TenantID: b.tenant, Embedding: b.vetor,
-		ModeloEmbedding: embedding.Modelo, AgenteID: b.agente, ClienteID: b.cliente, Direcao: b.direcao, Areas: b.areas, K: k, SoCanal: b.soCanal, Fontes: b.fontes})
+		ModeloEmbedding: embedding.Modelo, AgenteID: b.agente, ClienteID: b.cliente, Direcao: b.direcao, Areas: b.areas, K: k, SoCanal: b.soCanal, Fontes: b.fontes,
+		ClientesTravados: b.travados.Clientes, TarefasTravadas: b.travados.Tarefas})
 	if err != nil {
 		return nil, fmt.Errorf("buscar trechos: %w", err)
 	}
@@ -173,7 +178,8 @@ func (b *busca) trechosPorSentido(ctx context.Context, q *db.Queries, k int32, p
 // buscarPalavras acha os trechos com algum termo da pergunta; sem vetor (provedor fora), a nota vem 0.
 func (b *busca) buscarPalavras(ctx context.Context, q *db.Queries, k int32) error {
 	ls, err := q.BuscarTrechosPorPalavra(ctx, db.BuscarTrechosPorPalavraParams{TenantID: b.tenant, Embedding: pgtype.Text{String: b.vetor, Valid: b.vetor != ""},
-		ModeloEmbedding: embedding.Modelo, AgenteID: b.agente, K: k, Pergunta: b.pergunta, ClienteID: b.cliente, Direcao: b.direcao, Areas: b.areas, SoCanal: b.soCanal, Fontes: b.fontes})
+		ModeloEmbedding: embedding.Modelo, AgenteID: b.agente, K: k, Pergunta: b.pergunta, ClienteID: b.cliente, Direcao: b.direcao, Areas: b.areas, SoCanal: b.soCanal, Fontes: b.fontes,
+		ClientesTravados: b.travados.Clientes, TarefasTravadas: b.travados.Tarefas})
 	if err != nil {
 		return fmt.Errorf("buscar trechos por palavra: %w", err)
 	}
