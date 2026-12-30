@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Crud-Make/nm2/api/internal/agente/acervo"
+	"github.com/Crud-Make/nm2/api/internal/agente/equipe"
 	"github.com/Crud-Make/nm2/api/internal/agente/financas"
 	"github.com/Crud-Make/nm2/api/internal/chat"
 	"github.com/Crud-Make/nm2/api/internal/conhecimento"
@@ -195,7 +196,7 @@ func TestBuscaHibrida_JurisprudenciaComAPerguntaCompleta(t *testing.T) {
 }
 
 // Spec 113, item 1: a busca do acervo, a mesma no chat e na voz, manda aos tribunais só o tema, sem a cliente cadastrada; sem tema que
-// sobre, não consulta e volta o aviso.
+// sobre, não consulta e volta o aviso. Spec 115, item 12a: o tema que saiu fica no banco, e a recusa, sem texto.
 func TestBuscaHibrida_JurisprudenciaSoComOTema(t *testing.T) {
 	pool := testebanco.Pool(t)
 	var tenant pgtype.UUID
@@ -205,12 +206,22 @@ func TestBuscaHibrida_JurisprudenciaSoComOTema(t *testing.T) {
 	}
 	var consultas []string
 	buscar := buscaHibrida(pool, modulos{}, nil, tribunaisFalsos(t, &consultas), semBase)
-	ts, err := buscar(t.Context(), tenant, pgtype.UUID{}, "", "jurisprudência sobre atraso de voo da conceicao quixabeira")
+	gravar := orquestrador.GravarRegistro(pool)
+	ctx := equipe.ComRegistro(t.Context(), func(ctx context.Context, r equipe.Registro) { gravar(ctx, sessao.Identidade{TenantID: tenant}, r) })
+	ts, err := buscar(ctx, tenant, pgtype.UUID{}, "", "jurisprudência sobre atraso de voo da conceicao quixabeira")
 	if err != nil || len(ts) != 1 || ts[0].Aviso || len(consultas) != 1 || consultas[0] != "atraso voo" {
 		t.Fatalf("trechos = %+v (%v), consultas = %q", ts, err, consultas)
 	}
-	ts, err = buscar(t.Context(), tenant, pgtype.UUID{}, "", "julgado da conceicao quixabeira")
+	ts, err = buscar(ctx, tenant, pgtype.UUID{}, "", "julgado da conceicao quixabeira")
 	if err != nil || len(ts) != 1 || !ts[0].Aviso || ts[0].Conteudo != avisoSemTema || len(consultas) != 1 {
 		t.Fatalf("trechos = %+v (%v), consultas = %q", ts, err, consultas)
+	}
+	var gravado string
+	if err := pool.QueryRow(t.Context(), `SELECT string_agg(ferramenta || ' ' || resultado || ' ' || coalesce(parametros #>> '{argumentos,query}', parametros::text, 'nada'), '; '
+		ORDER BY criada_em, id) FROM consultas_agente_interno WHERE tenant_id = $1`, tenant).Scan(&gravado); err != nil {
+		t.Fatal(err)
+	}
+	if quer := "buscar_jurisprudencia ok " + consultas[0] + "; buscar_jurisprudencia recusada nada"; gravado != quer {
+		t.Errorf("registro = %q, quer %q", gravado, quer)
 	}
 }

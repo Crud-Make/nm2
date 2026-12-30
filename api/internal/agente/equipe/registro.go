@@ -26,7 +26,7 @@ type Registro struct {
 	// Rastreio da consulta estruturada (spec 094, cenário 29); vazio em quem não preenche.
 	Origem       string          // "caco" ou "http"; vazio grava "caco"
 	FotografiaID pgtype.UUID     // fotografia consultada
-	Parametros   json.RawMessage // filtros normalizados, só ids e valores do arquivo
+	Parametros   json.RawMessage // filtros normalizados, só ids e valores do arquivo; na jurisprudência, o que saiu (spec 115, item 12a)
 	Base         string          // historico ou atual
 	Total        *int            // total devolvido pela ferramenta
 	Assinatura   string          // sha256 hex da resposta
