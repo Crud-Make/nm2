@@ -10,9 +10,10 @@ import (
 // (spec 091, item 9). 1 = só parágrafos; 2 = por tarefa do ClickUp e credenciais mascaradas; 3 = limites de subtarefa
 // corrigidos (subtarefa com o ID rotulado abaixo do título não fica mais dentro da tarefa anterior); 4 = arquivo com o
 // marcador registro-clickup cortado pelo marcador (spec 091, 3ª rodada); 5 = tabela com nome, valor, título e cabeçalho
-// juntos (spec 105); 6 = máscara de senha que não apaga palavra comum (spec 115, item 18). A versão lida em parte grava
-// o número negativo: a refeita automática não insiste nela, mas o Reindexar (rota reindexar) lê de novo.
-const fragmentadorAtual = 6
+// juntos (spec 105); 6 = máscara de senha que não apaga palavra comum; 7 = máscara que acha a senha sem "senha:" e a
+// chave de serviço (spec 115, item 18). A versão lida em parte grava o número negativo: a refeita automática não insiste
+// nela, mas o Reindexar (rota reindexar) lê de novo.
+const fragmentadorAtual = 7
 
 // Detector de tarefa do Markdown do ClickUp (spec 091, item 3): início de tarefa é um título (# a ####) cujo texto, ou
 // uma das linhas curtas logo abaixo, traz o ID da tarefa. O ID tem de 7 a 12 letras minúsculas e dígitos, com ao menos

@@ -90,6 +90,11 @@ tudo na mesma lista do item 11, com a origem. Falha ao registrar não derruba a 
     No 👎 da direção sobre um cliente, a correção dela vale para ele, sem repetir o que o Caco respondeu.
 18. A máscara de senha da base não apaga palavra comum ("polo passivo:", "Pinheiro -") e pega a senha em negrito. A fonte que perdeu palavra com a
     máscara antiga é refeita do arquivo original quando a versão sobe, sem ninguém pedir; a que não mudou não é relida.
+    - **18a.** Pega também a senha anotada sem "senha:" ("a senha do INSS é X", "SENHA; X", "senha do gov para o login: X", "Meu INSS: X", a que vem
+      logo depois do CPF e a sozinha num comentário do ClickUp) e a chave de serviço em qualquer lugar (OpenAI, Google, Meta, ClickUp, GitHub).
+      Data, processo, protocolo, telefone, chave Pix, link e ID de tarefa ficam.
+    - **18b.** A mesma regra (`conhecimento/segredo`) serve a base, o histórico e a importação do ClickUp, e a auditoria do acervo conta por ela.
+    - **18c.** Limite conhecido: senha só de letras longe de "senha:" e número sem rótulo não se separam de uma palavra comum e ficam.
 
 ## Fora do escopo
 
@@ -101,6 +106,7 @@ Migration `0256` (dono `orquestrador`): `pesquisas_web_caco` ganha `tema` (até 
 Migration `0257` (dono `orquestrador`): `pesquisas_web_documentos` guarda as do item 12b, uma linha por chamada: tenant, pessoa, origem (`producao` ou `minutonm`),
 onde, termos (até 10, de até 200), endereços (até 20), resultado, tempo, custo, data e `buscas`, que é quantas pesquisas o provedor cobrou na chamada.
 Migration `0258` (dono `conhecimento`): sem coluna nova; marca quais fontes voltam a ser cortadas (item 18).
+Migration `0259` (dono `conhecimento`): sem coluna nova; poupa de refazer a fonte sem sinal de senha (item 18a).
 
 ## Contrato
 

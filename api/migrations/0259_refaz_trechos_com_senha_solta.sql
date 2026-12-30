@@ -14,8 +14,12 @@ WHERE abs(v.fragmentador) = 6
             '\[(CREDENCIAL_REMOVIDA|protegida)\]',
             -- rótulo de credencial com número logo adiante, na mesma linha ou na de baixo
             '(?i)\y(senhas?|password|passwd|pwd|pass|passcode|passkey|passphrase|pin|token|chave|2fa|otp|c[oó]digo de (acesso|verifica\w*|seguran\w*))\y.{0,80}[0-9]',
-            -- palavra com símbolo de senha no meio
-            '(^|[^A-Za-z0-9_@./:=?&%-])[A-Za-z0-9]+[@#$!][A-Za-z0-9@#$!]*[0-9]',
+            -- palavra com símbolo de senha no meio ou no fim
+            '(^|[^A-Za-z0-9_@./:=?&%-])[A-Za-z0-9]+[@#$!][A-Za-z0-9@#$!]*[0-9]|[A-Za-z]{2}[0-9]+[@#$]',
+            -- sem rótulo, ao lado do login: "Meu INSS: X" e CPF seguido de X
+            '(?i)\y(meu\s+inss|gov\.?br)\s*[:=–-]\s*\S*[0-9]|[0-9]{3}\.[0-9]{3}\.[0-9]{3}-[0-9]{2}\s*[/|–-]?\s*[a-z]+[0-9]',
+            -- sozinha na linha, como num comentário do ClickUp
+            '\n[ \t>*_-]*[A-Za-z]+[0-9]{3,}\.?\s*(\n|$)',
             -- chave de serviço ou senha dentro de um endereço
             'sk-[A-Za-z0-9_-]{16}|AIza[0-9A-Za-z_-]{20}|EAA[A-Za-z0-9]{40}|gh[pousr]_|github_pat_|(AKIA|ASIA)[0-9A-Z]{16}|pk_[0-9]+_|[spr]k_(live|test)_',
             'glpat-|xox[abprs]-|eyJ[A-Za-z0-9_-]+\.|PRIVATE KEY|[Bb]earer |://[^ /:@]+:[^ /@]+@'
