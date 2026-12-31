@@ -8,6 +8,7 @@ git fetch -q origin main
 sha="$(git rev-parse HEAD)"
 [ "$sha" = "$(git rev-parse origin/main)" ] || { echo "HEAD não é a origin/main"; exit 1; }
 [ -z "$(git status --porcelain)" ] || { echo "há mudança não commitada"; exit 1; }
+bash scripts/caco-medido.sh conferir # recusa antes de montar; a VPS confere de novo (decisão 042)
 
 inicio=$SECONDS
 saida="$(mktemp -d)"

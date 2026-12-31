@@ -21,6 +21,8 @@ trap 'registra "falhou (no ar continua ${no_ar:0:7})"' ERR
 
 echo "atualizando ${no_ar:0:7} -> ${alvo:0:7}"
 git checkout -q --detach "$alvo"
+# a trava vale também aqui porque o timer publica a main sozinho; usa o script da versão nova (decisão 042)
+bash scripts/caco-medido.sh conferir "$alvo" || { registra "recusado: Caco sem medição (no ar continua ${no_ar:0:7})"; exit 1; }
 set -a; . "$raiz/.env"; set +a
 
 # a cor no ar é a porta gravada; a primeira vez (serviço antigo sem cor) conta como 8080
