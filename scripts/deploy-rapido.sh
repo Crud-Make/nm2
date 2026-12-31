@@ -24,5 +24,10 @@ mv "$saida/nm" "$saida/pacote/.local/releases/$sha/"
 mv "$saida/dist" "$saida/pacote/web/dist-${sha:0:7}"
 tar -C "$saida/pacote" -cz . | ssh vps "runuser -u nm -- tar -xz -C $vps"
 echo "enviado em $((SECONDS - inicio))s"
-ssh vps "systemctl --machine=nm@.host --user start nm-atualiza.service; tail -1 $vps/.local/deploys.log"
-echo "no ar em $((SECONDS - inicio))s"
+# a prova é a versão gravada na VPS, que só muda no fim da troca (atualiza-vps.sh); o serviço pode falhar ou já estar rodando outra
+no_ar="$(ssh vps "systemctl --machine=nm@.host --user start nm-atualiza.service; tail -1 $vps/.local/deploys.log >&2; cat $vps/.local/versao-no-ar")"
+if [ "$no_ar" != "$sha" ]; then
+  echo "NÃO PUBLICOU: no ar está ${no_ar:0:7}, devia ser ${sha:0:7}. A VPS tenta de novo sozinha a cada 2 min; o motivo está no journalctl do nm-atualiza" >&2
+  exit 1
+fi
+echo "no ar em $((SECONDS - inicio))s: ${sha:0:7}"

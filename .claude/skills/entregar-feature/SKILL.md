@@ -22,6 +22,6 @@ escreve sozinha. O hook `consulta-e-padrao.sh` lembra disso a cada pedido e no c
    Depois, o **`supervisor`** confere o conjunto; reprovou, volta ao agente da parte, e na segunda reprovação para e mostra ao Thiago.
 6. **PR**, só com o "aprovado", citando a spec, com duas linhas: **Consultado** (ferramenta do MCP ou `arquivo:linha`, e o que isso decidiu) e **Medidor**
    (`ok` ou o que piorou e por quê), e como voltar atrás. Merge na hora (`gh pr merge <n> --merge`).
-7. **Publicar e olhar no ar:** `git pull` na `main` e `bash scripts/deploy-rapido.sh`. O "no ar" que ele imprime não prova nada:
-   confira que `ssh vps cat /home/nm/nm2/.local/versao-no-ar` é o commit da `main`. Use o que mudou no sistema publicado e olhe os erros da API
+7. **Publicar e olhar no ar:** `git pull` na `main` e `bash scripts/deploy-rapido.sh`. Ele só diz "no ar" com a versão conferida na VPS;
+   disse "NÃO PUBLICOU", pare e ache a causa. Use o que mudou no sistema publicado e olhe os erros da API
    (`ssh vps "runuser -u nm -- journalctl --user -u 'nm-api@*' --since -15min -o cat | grep ERROR"`). Só então diga "pronto" e mande o link com um roteiro de 3 a 5 passos. Quebrou: volte atrás como o PR diz (à mão: `docs/decisoes/030-deploy-sem-queda.md`, Riscos), e depois ache a causa.
