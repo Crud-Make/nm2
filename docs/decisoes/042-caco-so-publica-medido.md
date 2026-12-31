@@ -20,10 +20,15 @@ já era regra escrita e não foi seguida. A VPS publica a `main` sozinha a cada 
 
 ## Consequências
 
-- **Caco sem medição na `main` para a publicação de tudo**, não só do Caco. Sai medindo ou revertendo o merge; reverter não pede medição.
+- **Caco sem medição na `main` para a publicação de tudo**, não só do Caco. Sai medindo ou revertendo o merge. Reverter o
+  último merge não pede medição; reverter um com outro do Caco por cima pede, porque essa combinação nunca foi medida.
 - Sem a chave de teste, nada do Caco é publicado, nem comentário.
 - Total que cai não é recusado: aparece no diff do `caco.txt`, e o `supervisor` repete os casos que falharam (skill `caco-7`).
-- A lista do que é Caco está em `caco-medido.sh`. Módulo que ele só consulta (tarefa, processo, cálculo) e a configuração da VPS ficam de fora.
+- A lista do que é Caco está em `caco-medido.sh`: as pastas dele, o que só ele usa (calculado pelos imports) e arquivo com "caco" no nome.
+  Módulo que ele só consulta (as queries de tarefa, processo e controladoria, cálculo), migration e a configuração da VPS ficam de fora: mudança
+  ali que mexe em resposta do Caco ainda depende da regra escrita.
+- Mudar a lista muda a impressão e pede medição nova, ou a impressão recalculada quando o Caco é o mesmo desde o medido.
+- A trava vale a partir da publicação seguinte à dela: não mesclar mudança do Caco junto.
 - Evita esquecimento, não má-fé: quem escrever o arquivo à mão passa. O `supervisor` confere pelo relatório.
 - A primeira linha foi escrita à mão: 227 de 236, da medição do #814; o código do Caco é o mesmo desde aquele merge (`528fd339`).
 

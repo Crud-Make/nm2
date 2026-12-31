@@ -5,10 +5,15 @@
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 registro=docs/medicoes/caco.txt
-# shortcut: não cobre os módulos que o Caco só consulta (tarefa, processo, calculo...); acrescentar aqui o que mudar resposta
-caminhos='api/internal/(agente|orquestrador|caco|conhecimento|controladoria/dossie|plataforma/(ia|embedding))/|api/internal/(painel/operacao|minutas/tema_)|api/cmd/nm/[^/]*(caco|agente|acervo|conhecimento|base_institucional|explicar_documento)'
+# O que é do Caco: as pastas dele, o que só ele usa (pelos imports) e todo arquivo com "caco" no nome.
+# shortcut: fora ficam os módulos que ele só consulta (queries de tarefa, processo...); acrescentar aqui o que mudar resposta. Mudar a
+# lista muda a impressão: sem o Caco ter mudado desde o medido, recalcule com "impressao" e troque a linha do registro; senão, meça.
+caminhos='api/internal/(agente|orquestrador|caco|conhecimento|controladoria/dossie|processo/andamentos|tarefa/(importada|docliente)|plataforma/(ia|embedding|leis|datajud|periodo|nome))/'
+caminhos+='|api/internal/(painel/operacao|processo/operacao|controladoria/acervo|tarefa/(pendentes_por_pessoa|titulos_privados)|minutas/(tema_|[a-z]+_da_lei\.txt))|api/nicho/'
+caminhos+='|api/internal/[^ ]*caco[^/ ]*$|api/cmd/nm/[^/]*(caco|agente|acervo|conhecimento|legislacao|base_institucional|explicar_documento|pasta_do_cliente)|api/cmd/nm/operacao\.go'
 
-do_caco() { grep -E "$1($caminhos)" | grep -vE '_test\.go$|/testdata/' || true; }
+# models.go é só o tipo das tabelas, que o sqlc refaz em todo módulo a cada migration
+do_caco() { grep -E "$1($caminhos)" | grep -vE '_test\.go$|/testdata/|/internal/db/models\.go$' || true; }
 impressao() { git ls-tree -r --full-tree "$1^{commit}" | do_caco $'\t' | git hash-object --stdin; }
 
 case "${1:-}" in

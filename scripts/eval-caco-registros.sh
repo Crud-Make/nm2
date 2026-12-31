@@ -76,6 +76,7 @@ if [[ "${NM_EVAL_RESPOSTAS:-}" != "1" && "${NM_EVAL_CLASSIFICADOR:-}" != "1" ]];
 fi
 if [[ "${NM_EVAL_RESPOSTAS:-}" = "1" ]]; then
 	export NM_EVAL_RELATORIO="${NM_EVAL_RELATORIO:-$(mktemp --suffix=-caco.md)}"
+	[[ "$NM_EVAL_RELATORIO" = /* ]] || { echo "recusado: NM_EVAL_RELATORIO tem de ser caminho absoluto" >&2; exit 2; }
 	: > "$NM_EVAL_RELATORIO" # relatório de outra rodada não vale para esta
 	antes="$(bash "$raiz/scripts/caco-medido.sh" impressao)"
 	set +e

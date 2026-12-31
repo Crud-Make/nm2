@@ -8,7 +8,7 @@ trap 'rm -rf "$t"' EXIT
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
 git init -q -b main "$t/origem"
 cd "$t/origem"
-mkdir -p scripts docs/medicoes api/internal/orquestrador api/internal/tarefa api/cmd/nm/testdata
+mkdir -p scripts docs/medicoes api/internal/orquestrador api/internal/tarefa/importada api/internal/minutas api/internal/agente/internal/db api/cmd/nm/testdata
 cp "$aqui/caco-medido.sh" "$aqui/atualiza-vps.sh" scripts/
 echo a > api/internal/orquestrador/a.go
 echo a > api/internal/tarefa/a.go
@@ -32,7 +32,11 @@ recusa "Caco que mudou durante a bateria não grava" trava gravar "$t/r.md" outr
 echo b > api/internal/orquestrador/novo.go; recusa "arquivo do Caco sem commit não grava" grava; rm api/internal/orquestrador/novo.go
 passa "bateria inteira grava" grava
 salva medido; passa "versão medida" trava conferir
-echo b > api/internal/tarefa/a.go; echo b > api/internal/orquestrador/a_test.go; salva fora; passa "mudança fora do Caco e teste não pedem medição" trava conferir
+echo b > api/internal/tarefa/a.go; echo b > api/internal/orquestrador/a_test.go; echo b > api/internal/agente/internal/db/models.go; salva fora
+passa "mudança fora do Caco, teste e tipo gerado não pedem medição" trava conferir
+for a in api/internal/tarefa/importada/ler.go api/internal/minutas/nomes_da_lei.txt api/internal/tarefa/avisos_caco.go api/cmd/nm/operacao.go; do
+  echo b > "$a"; salva "$a"; recusa "pede medição: $a" trava conferir; git reset -q --hard HEAD~1
+done
 
 # a VPS: o docker falso é o primeiro passo depois da trava; chegou nele, a trava deixou passar
 git clone -q "$t/origem" "$t/vps"
