@@ -24,7 +24,8 @@ prova: confira no código e rodando. Leia `AGENTS.md` e as regras de `.claude/ru
   que falha reprova.
 - Compare pergunta por pergunta com `scripts/compara-caco.sh`: **todo** caso que falhou agora ou na medição anterior (linha `falharam` do
   `docs/medicoes/caco.txt`), inclusive o que já falhava, e os que passam pelo que mudou. Caso que só a nova erra, ou que passou a errar de outro
-  jeito, reprova: leia as respostas, não só a contagem.
+  jeito, reprova: leia as respostas, não só a contagem. Diferença de um ou dois em 12 pode ser oscilação: repita mais antes de concluir. "Sem
+  resposta" não é acerto nem erro: leia o motivo que o comando mostra.
 - Escreva pelo menos 10 perguntas novas, fora da bateria, como o pessoal do escritório fala: outro jeito de dizer, continuação, conversa nova,
   outra pessoa perguntando, dado que não existe. Rode com o modelo real e leia cada resposta contra o dado.
 - Sem chave de teste não há medição: responda **falta medir**, nunca aprovado.
