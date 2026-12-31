@@ -6,7 +6,7 @@ export const meta = {
     { title: 'Dividir', detail: 'partes com arquivos separados e interface fixada' },
     { title: 'Construir', detail: 'agente-banco, agente-back ou agente-front por parte, cada um no próprio worktree' },
     { title: 'Juntar', detail: 'merge no branch da feature, tipos, testes, build, medidores' },
-    { title: 'Conferir', detail: 'agente-qa lê o resultado do Juntar; QA visual só com servidor logado' },
+    { title: 'Conferir', detail: 'supervisor lê o resultado do Juntar; QA visual só com servidor logado' },
     { title: 'Corrigir', detail: 'uma volta de correção; a reconferência olha só o corrigido' },
   ],
 }
@@ -31,7 +31,7 @@ const PARTES = {
     interface: { type: 'string', description: 'contratos fixados entre as partes (assinaturas, props, tokens)' },
     partes: {
       type: 'array',
-      maxItems: 4,
+      maxItems: 2,
       items: {
         type: 'object',
         properties: {
@@ -64,7 +64,7 @@ const VEREDITO = {
 phase('Dividir')
 const plano = await agent(
   `Você é o coordenador técnico do NM 2.0. Pedido do Thiago: "${A.pedido}". Spec: ${A.spec} (no worktree ${A.integrado}).
-Leia a spec, o código afetado e o .interface-design/system.md em ${A.integrado}. Divida em 1 a 4 partes que possam rodar EM PARALELO
+Leia a spec, o código afetado e o .interface-design/system.md em ${A.integrado}. Divida em 1 ou 2 partes que possam rodar EM PARALELO
 sem tocar no mesmo arquivo (contrato/openapi.yaml e estilos.css ficam com UMA parte só). Rota nova vai num api/cmd/nm/rotas_<modulo>.go
 (e o teste num rotas_<modulo>_test.go do pacote servidor), nunca no main.go, contrato_test.go ou sqlc.yaml (decisão 020).
 Fixe antes, em "interface", tudo que uma parte usa da outra (assinatura, props, nomes de token), para ninguém esperar ninguém.
@@ -114,7 +114,7 @@ const conferir = (soEstas) => parallel([
 critérios de aceitação, segurança, isolamento de tenant e regressão; texto "IA" visível, dado inventado, contraste e .interface-design/system.md na tela.
 NÃO rode de novo tipos, testes nem build: a integração já rodou e o resultado é este: ${juntou?.validacao ?? 'sem registro (então rode só o go test e o pnpm test do que mudou)'}.
 ${soEstas ? `Reconferência: olhe só se estas falhas foram corrigidas, nada além: ${JSON.stringify(soEstas)}` : ''}`,
-    { phase: 'Conferir', label: 'qa:codigo', schema: VEREDITO, agentType: 'agente-qa' },
+    { phase: 'Conferir', label: 'qa:codigo', schema: VEREDITO, agentType: 'supervisor' },
   ),
   () => {
     if (!A.servidor) {

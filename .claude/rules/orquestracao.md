@@ -1,36 +1,44 @@
 # Orquestração multiagente
 
-O roteiro da entrega é a skill `entregar-feature`. Sem gates (Thiago, 09/12/2026).
+O roteiro da entrega é a skill `entregar-feature`. O único gate é o supervisor (Thiago, 30/12/2026).
 
-**Sempre vários agentes** (Thiago, 16/12/2026: "só 1 não está dando certo", "eu quero vários agentes"): todo pedido de
-código é dividido por fronteira (banco, back, front, cada integração) e cada parte vai para um agente próprio, todos
-lançados na mesma mensagem; a sessão principal não escreve a feature sozinha, só orquestra, integra e responde.
-Exceção: ajuste de poucas linhas. O hook `varios-agentes.sh` lembra disso a cada pedido.
+**Dois agentes e um supervisor** (Thiago, 30/12/2026: "vamos focar em 2 agents então e um supervisor porque tá tendo muita falha";
+substitui o "sempre vários agentes" de 16/12): todo pedido de código segue esta ordem.
+
+1. A sessão principal acha a causa, fecha a lista do que entra e divide em **no máximo duas partes**, sem arquivo em comum. O que
+   aparecer no caminho vai para a próxima lista.
+2. **Dois agentes** no máximo constroem ao mesmo tempo: em geral um no servidor (banco e back) e um na tela. Se as duas partes mexem no
+   mesmo mecanismo, vai um agente só.
+3. A sessão principal junta os branches, e o **`supervisor`**, que não escreveu nada, confere o conjunto.
+4. Só com o "aprovado" dele há merge e publicação. Reprovou, volta ao agente da parte. **Reprovou duas vezes, para** e mostra ao Thiago.
+
+Consultor só de leitura não conta como um dos dois. Exceção: ajuste de poucas linhas fora do Caco, que a sessão principal faz direto.
+O hook `varios-agentes.sh` lembra disso a cada pedido.
 
 Spec aprovada, a sessão principal vira **orquestradora**: analisa o que existe, fixa o **contrato** (`contrato/openapi.yaml`,
-dela) e as **tabelas** (seção "Dados" da spec), e lança na mesma mensagem, cada agente no próprio worktree e branch:
+dela) e as **tabelas** (seção "Dados" da spec), e lança até dois destes na mesma mensagem, cada um no próprio worktree e branch:
 
 | Agente | Responde por | Consulta antes de escrever |
 |---|---|---|
 | `agente-banco` | schema, migration, queries do sqlc, integridade e isolamento de tenant | `rules/banco.md`, `consultor-banco`, decisão 003 |
 | `agente-back` | regra de negócio, rotas do contrato, jobs, testes do servidor | `rules/go.md`, `rules/api.md`, gopls, `consultor-go`, decisão 006 |
 | `agente-front` | telas, estados, integração pelo cliente gerado do contrato | `rules/front.md`, `consultor-front`, decisão 005 |
-| `agente-qa` | valida a feature integrada: aceitação, testes, lint, segurança, regressão | todas as regras |
+| `supervisor` | confere o conjunto antes do merge; no Caco, mede e tenta derrubar com o modelo real | todas as regras, `caco-7` |
 
 - Cada tarefa leva escopo, entregáveis e critério de conclusão explícitos no brief.
 - Contrato compartilhado antes de um agente depender do outro; falso (mock) só na fronteira, sem mudar o contrato.
 - Dois agentes nunca no mesmo arquivo; `contrato/openapi.yaml` e o CI ficam com um só. Rota nova vai num
   `api/cmd/nm/rotas_<modulo>.go` próprio; `main.go`, `sqlc.yaml` e o `contrato_test.go` do servidor só em `chore/nucleo-*` (decisão 020).
-- Parte que passa de ~10 min vira duas, por fronteira (medido em 22/10: o back levou 13 min).
-- **Feature pequena** (Thiago, 27/11/2026: "a demora pra ver pronto"): até ~300 linhas e uma tabela, um só `agente-back` faz banco e back, e o front vai junto só se a tela for pequena; três agentes só quando as partes passam de ~10 min.
+- Parte que passa de ~10 min vira duas, uma depois da outra se já houver dois agentes rodando.
+- **Feature pequena** (Thiago, 27/11/2026: "a demora pra ver pronto"): até ~300 linhas e uma tabela, um só `agente-back` faz banco e back, e o front vai junto só se a tela for pequena.
 - Feature que não toca uma camada não lança o agente dela. Meta em qualquer camada: `consultor-meta`. O que o nm-connect já
   resolvia: `consultor-nm-connect` (regra, não código). Onde mexer num domínio, de quem é a tabela e o que pode quebrar:
   `consultor-<domínio>` (atendimento, comercial, agentes, juridico, operacao, escritorio, plataforma; mapa em `docs/esqueleto/`).
 - **Agentes se falam direto** (Thiago, 23/10: "nada de agente enfileirado"): logo depois de lançar, a orquestradora manda
   a cada um o id dos colegas (o nome não resolve no SendMessage) e quem avisa quem (banco → back com as queries; back → front com as rotas).
-- A orquestradora integra; `agente-qa` e `revisor-brigador` só se o Thiago pedir.
+- A orquestradora integra e o `supervisor` confere; `agente-qa` e `revisor-brigador` só se o Thiago pedir.
 - **Modelo por papel** (Thiago, 24/10: "usar o sonnet pra ler e opus pra codar"): consultores e `revisor-brigador`
-  em `model: sonnet`; `agente-banco`, `agente-back` e `agente-front` em `model: opus` (frontmatter de `.claude/agents/`).
+  em `model: sonnet`; `agente-banco`, `agente-back`, `agente-front` e `supervisor` em `model: opus` (frontmatter de `.claude/agents/`).
 - **Velocidade:** a orquestradora nunca fica parada; enquanto os agentes rodam, integra, revisa e lança a próxima parte.
   Verificação local só a do que mudou; a suíte do Go roda local (`scripts/testa-go.sh`, decisão 029). Nada de pesquisa que não muda a decisão.
 - **Limite de 20 min** (Thiago, 01/11: "passou de 20 minutos pode cancelar"): agente, QA ou comando em segundo plano
