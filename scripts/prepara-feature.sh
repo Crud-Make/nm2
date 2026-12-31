@@ -18,8 +18,8 @@ integrado="$raiz/nm2-$nome"
 git -C "$principal" fetch -q origin main
 if [ ! -d "$integrado" ]; then
   git -C "$principal" worktree add -q -b "$base" "$integrado" origin/main
-  git -C "$integrado" push -q -u origin "$base" 2>/dev/null
 fi
+git -C "$principal" show-ref -q "refs/remotes/origin/$base" || git -C "$integrado" push -q -u origin "$base"
 echo "ok integração: $integrado ($base)"
 
 for parte in "$@"; do

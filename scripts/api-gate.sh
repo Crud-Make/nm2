@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # API Quality Gate: um PR que mexe na API só passa com os 4 níveis marcados e com evidência.
 # Uso: api-gate.sh <ref-base> < corpo-do-pr
-# Usado pelo hook do Claude Code (.claude/hooks/api-gate.sh) e pelo CI (.github/workflows/ci.yml).
+# Roda à mão, antes do PR que mexe em api/ ou contrato/ (.claude/rules/api.md).
 set -euo pipefail
 
 base="${1:?uso: api-gate.sh <ref-base> < corpo-do-pr}"
