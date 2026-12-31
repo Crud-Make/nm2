@@ -32,7 +32,7 @@ Ajuste de poucas linhas fora do Caco vai direto, sem os passos 3 e 4.
 - **Backend:** Go, biblioteca padrão primeiro. `net/http` + oapi-codegen, `pgx` + `sqlc` (sem ORM), River, `goose`, `slog` + OpenTelemetry ([006](docs/decisoes/006-backend.md)).
 - **Front:** React + TypeScript (`strict`) + Vite, TanStack Router e Query, openapi-fetch, zod na borda, shadcn/ui ([005](docs/decisoes/005-frontend.md)).
 - **Banco:** PostgreSQL (fonte da verdade) + pgvector quando houver busca semântica. Sem Supabase/BaaS.
-- **Redis:** só o efêmero. **Infra:** Docker, GitHub Actions; `/healthz`, `/readyz`, SIGTERM gracioso, config por env.
+- **Redis:** só o efêmero. **Infra:** Docker, CI na máquina ([041](docs/decisoes/041-ci-na-maquina.md)); `/healthz`, `/readyz`, SIGTERM gracioso, config por env.
 
 Pastas: `api/internal/<módulo>/` (Go; queries do sqlc em `<módulo>/internal/db/`, só o dono importa; rotas registradas em
 `api/cmd/nm/rotas_<modulo>.go`, nunca no `main.go`, [020](docs/decisoes/020-registro-de-rotas-por-arquivo.md)),
@@ -50,7 +50,7 @@ um arquivo por caso de uso ([004](docs/decisoes/004-padroes-de-escrita.md)).
 | [`.claude/rules/orquestracao.md`](.claude/rules/orquestracao.md) | Dois agentes e um supervisor, papéis, coordenação | sempre |
 | [`.claude/rules/qualidade.md`](.claude/rules/qualidade.md) | Verificação antes da entrega, definição de pronto (relatório e teste: skill `entregar-feature`) | sempre |
 | [`.claude/rules/seguranca.md`](.claude/rules/seguranca.md) | Segredos, autenticação, dado pessoal | sempre |
-| [`.claude/rules/travas.md`](.claude/rules/travas.md) | Fluxo de PR, hooks e CI | sempre |
+| [`.claude/rules/travas.md`](.claude/rules/travas.md) | Fluxo de PR, hooks e CI na máquina | sempre |
 | [`.claude/rules/go.md`](.claude/rules/go.md) | Go idiomático, tamanho, erro, contexto, lint | `api/**/*.go` |
 | [`.claude/rules/banco.md`](.claude/rules/banco.md) | Tenant, migration, consistência | `api/migrations/**`, `api/**/queries.sql` |
 | [`.claude/rules/api.md`](.claude/rules/api.md) | API Quality Gate, inventário, Security Gate, webhook | `api/**`, `contrato/**` |

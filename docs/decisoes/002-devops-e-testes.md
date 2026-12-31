@@ -1,6 +1,6 @@
 # 002 — DevOps e testes
 
-- **Status:** aprovada em 21/10/2026
+- **Status:** aprovada em 21/10/2026; o que diz do GitHub Actions foi substituído pela [041](041-ci-na-maquina.md)
 - **Princípio:** "subiu, testou, passou, mesclou, próxima". A máquina local é modesta: o CI no GitHub
   Actions é quem testa. O que deixou o projeto anterior lento foi o tamanho (471 mil linhas de teste,
   `test:db` com 17 dos 18 minutos do CI), não a existência de testes.

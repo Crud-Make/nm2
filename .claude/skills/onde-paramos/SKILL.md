@@ -24,7 +24,7 @@ sem o "sim" do Thiago (ele pediu calma antes de lançar, 25/10).
    texto da spec e da memória. `docs/produto/features.md` mostra a ordem do produto; a coluna "Estado" de lá costuma
    estar atrasada, então não é fonte de "feito".
 4. **Escolher a próxima**, nesta ordem:
-   1. PR aberto com CI vermelho ou parado (terminar antes de começar outra coisa);
+   1. PR aberto ou parado (terminar antes de começar outra coisa);
    2. correção que o Thiago achou ao testar a última feature (`rules/qualidade.md`: vem antes da próxima);
    3. a ordem combinada com o Thiago na memória, se o git não mostrou que já foi feita;
    4. spec aprovada e não feita, pela ordem do `features.md`;
@@ -36,7 +36,7 @@ sem o "sim" do Thiago (ele pediu calma antes de lançar, 25/10).
    Onde paramos (memória de DD/MM, conferida com a main em DD/MM)
 
    Feito desde a última sessão: <PR #N — o quê>, ...
-   No meio: <PR aberto / branch sem PR — estado do CI, o que falta>
+   No meio: <PR aberto / branch sem PR — o que falta>
    Espera o Thiago: <item — o que ele faz>
    Memória desatualizada: <o que a memória dizia e o git desmentiu>  (só se houver)
 

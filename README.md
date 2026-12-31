@@ -16,7 +16,7 @@ Os agentes de IA trabalham com as mesmas ferramentas e as mesmas travas do atend
 | Tempo real | SSE + LISTEN/NOTIFY |
 | Frontend | SPA React + TypeScript + Vite, TanStack Router e Query, shadcn/ui |
 | Contrato | OpenAPI em `contrato/`, de onde saem os tipos do Go e do front |
-| Infra | Docker Compose + Caddy numa VPS; GitHub Actions |
+| Infra | Docker Compose + Caddy numa VPS; CI na máquina |
 
 O porquê de cada escolha, e o que foi descartado, está nas decisões.
 
@@ -30,7 +30,7 @@ O porquê de cada escolha, e o que foi descartado, está nas decisões.
 | [`docs/specs/`](docs/specs/) | Specs das features; o modelo é [`_modelo.md`](docs/specs/_modelo.md) |
 | [`docs/referencia/`](docs/referencia/) | Documentação oficial copiada para consulta: Meta (WhatsApp, Instagram) e Go |
 | [`docs/pesquisa/`](docs/pesquisa/) | Pesquisas de mercado e da Meta que embasam as decisões |
-| `scripts/` | As travas que o hook e o CI rodam |
+| `scripts/` | CI na máquina, deploy, medidores e testes |
 | `.claude/` | Hooks e o agente `revisor-brigador` do Claude Code |
 | `api/` | Backend Go: `cmd/nm` (binário), `internal/<módulo>`, `migrations/` |
 | `contrato/` | OpenAPI: o contrato da API e o Endpoint Inventory |
@@ -42,7 +42,7 @@ O porquê de cada escolha, e o que foi descartado, está nas decisões.
 |---|---|
 | [000](docs/decisoes/000-stack.md) | Stack |
 | [001](docs/decisoes/001-comunicacao.md) | Comunicação: outbox no Postgres, contrato de eventos, SSE |
-| [002](docs/decisoes/002-devops-e-testes.md) | DevOps e testes: CI no GitHub Actions, auto-merge, deploy |
+| [002](docs/decisoes/002-devops-e-testes.md) | DevOps e testes: CI e deploy (o CI mudou na [041](docs/decisoes/041-ci-na-maquina.md)) |
 | [003](docs/decisoes/003-dados-e-consistencia.md) | Dados e consistência: idempotência, corridas, transação, migrations |
 | [004](docs/decisoes/004-padroes-de-escrita.md) | Padrões de escrita: nomes e textos |
 | [005](docs/decisoes/005-frontend.md) | Arquitetura do frontend |
@@ -56,17 +56,10 @@ Peça nova (fila, cache, WebSocket, dependência, padrão) só entra com decisã
 1. Feature nova começa pela spec em `docs/specs/`; cada cenário vira um teste.
 2. Branch `tipo/assunto` (`feat/`, `fix/`, `docs/`, `ci/`, `chore/`). Push direto na `main` é barrado.
 3. PR pelo modelo: riscos e impactos sempre; integração agêntica e API Quality Gate quando mexe na API.
-4. Os testes rodam no CI. CI verde mescla sozinho, exceto PR que mexe nas regras do projeto (CI, hooks,
-   scripts, `AGENTS.md`): esse ganha a etiqueta `precisa-ok` e espera aprovação.
+4. Todo `git push` roda o CI na máquina (`scripts/ci-local.sh`, [041](docs/decisoes/041-ci-na-maquina.md)); o `supervisor` aprova antes do merge.
+   Clone novo liga uma vez: `git config core.hooksPath .githooks`.
 
-| Trava | Barra |
-|---|---|
-| Trava do PR | PR sem riscos e impactos; PR na API sem integração agêntica ou sem os 4 níveis do gate |
-| Trava da main | `git push` para a `main` |
-| Trava de segredo | Token, chave ou certificado gravado em arquivo (hook + gitleaks no CI) |
-| Trava de migration | Editar, apagar ou renomear migration que já está na `main` |
-| Lint e vulnerabilidade | Go fora do padrão (golangci-lint) ou dependência vulnerável (govulncheck) |
-| Inventário e Security Gate | Rota fora do contrato, inventário incompleto, falha de segurança básica |
+As travas que valem hoje estão em [`.claude/rules/travas.md`](.claude/rules/travas.md).
 
 ## Rodar localmente
 
@@ -78,7 +71,7 @@ go run ./cmd/nm migrar
 go run ./cmd/nm servidor        # http://localhost:8080/healthz
 ```
 
-Os testes rodam no CI (decisão 002). Localmente, `go test ./...` pula os testes que precisam de banco.
+Os testes do Go rodam com `scripts/testa-go.sh` (decisão 029); sozinho, `go test ./...` pula os testes que precisam de banco.
 
 ### Front (`web/`)
 
@@ -93,5 +86,5 @@ pnpm gerar:api                  # src/api/esquema.d.ts a partir de ../contrato/o
 pnpm dev                        # http://localhost:5173
 ```
 
-Contrato mudou: rode `pnpm gerar:api` de novo. Checagens do CI: `pnpm lint`, `pnpm tipos`, `pnpm test`, `pnpm build`.
+Contrato mudou: rode `pnpm gerar:api` de novo. O push confere `pnpm tipos`, `pnpm build` e `pnpm arquitetura`.
 O pnpm só instala versão publicada há 14 dias ou mais (`minimumReleaseAge` em `web/pnpm-workspace.yaml`).

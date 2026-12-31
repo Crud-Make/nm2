@@ -1,11 +1,12 @@
 # Fluxo e travas
 
-Thiago (09/12/2026): "remova todas as travas [...] vamos produzir". Sobraram só duas:
+Thiago (09/12/2026): "remova todas as travas [...] vamos produzir". Sobraram estas:
 
 | Trava | Onde | Barra |
 |---|---|---|
 | Trava da main | GitHub (proteção de branch, vale até para administrador) | `git push` para a `main`: tudo entra por PR, que eu mesmo mesclo |
-| Trava de segredo | hook (`trava-segredo.sh`) + gitleaks no CI | Token, chave ou certificado gravado em arquivo |
+| Trava de segredo | hook (`trava-segredo.sh`) + gitleaks no push | Token, chave ou certificado gravado em arquivo |
+| CI na máquina | `.githooks/pre-push` (`scripts/ci-local.sh`, decisão 041) | `git push` com segredo no commit, ou com `api/` ou `web/` que não compila |
 
 Sem trava de PR, de migration, de núcleo, de tamanho de arquivo, de lint, de testes, de cara de IA, de QA ou de revisor.
 
