@@ -89,7 +89,7 @@ Pedido do Thiago: "${A.pedido}". Sua parte: ${p.brief}
 Seus arquivos (só estes): ${p.arquivos.join(', ')}.
 Interface fixada com as outras partes: ${plano.interface}
 As partes rodam ao mesmo tempo e não se falam: não espere aviso de outro agente; a interface acima é o combinado.
-Pronto quando: ${p.pronto}, com teste que falha antes e passa depois e o caso errado. Valide: ${VALIDAR_PARTE}
+Pronto quando: ${p.pronto}, com teste que falha antes e passa depois e o caso errado (só aparência: a tela aberta). Valide: ${VALIDAR_PARTE}
 ${REGRAS}`,
   { phase: 'Construir', label: `construir:${p.nome}`, schema: ENTREGA, agentType: `agente-${p.papel}` },
 )))

@@ -15,7 +15,7 @@ escreve sozinha. O hook `consulta-e-padrao.sh` lembra disso a cada pedido e no c
 2. **Escolher o lugar:** skill `arquitetura` (Go e banco) e `arquitetura-front` (web). Meça o pacote e a feature que vão mudar. O
    resultado dos dois passos vai na seção "Onde mora" da spec, com a fonte.
 3. **Preparar:** `bash scripts/prepara-feature.sh <feature> <parte>...` cria o branch de integração e um worktree por parte.
-4. **Lançar o agente,** ou dois se a feature tem servidor e tela, numa mensagem só, cada um no seu worktree, sem tocar os mesmos arquivos; mande a cada um o id dos colegas. Relatório sem a linha
+4. **Lançar o agente,** ou dois se a feature tem servidor e tela, numa mensagem só, cada um no seu worktree, sem tocar os mesmos arquivos; mande a cada um o id dos colegas. O brief leva o "como voltar atrás" do passo 2 do `AGENTS.md`, também para o supervisor. Relatório sem a linha
    "Consultado" volta para o agente completar.
 5. **Integrar** os branches em `feat/<feature>` com a `main` mesclada. Precisa compilar: `go build ./...` e `pnpm tipos && pnpm build`.
    Medidores no conjunto: `go run scripts/arquitetura.go` e `pnpm arquitetura`. `PIOROU` se conserta ou se explica no PR.

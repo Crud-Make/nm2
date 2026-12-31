@@ -44,7 +44,7 @@ regras() {
 pronto() {
   case "$1" in
     banco | back) echo "go build ./... em api/ e go run scripts/arquitetura.go na raiz, sem PIOROU; teste da mudança e do caso errado passando" ;;
-    front) echo "pnpm tipos, pnpm build e pnpm arquitetura em web/, sem PIOROU; teste da mudança e do caso errado passando" ;;
+    front) echo "pnpm tipos, pnpm build e pnpm arquitetura em web/, sem PIOROU; teste da mudança e do caso errado passando (só aparência: a tela aberta)" ;;
   esac
 }
 
