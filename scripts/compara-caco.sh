@@ -19,8 +19,8 @@ porta="$(docker port "$pg" 5432 | cut -d: -f2)"
 until docker exec "$pg" pg_isready -q -h 127.0.0.1; do sleep 1; done
 rodar() { # versão, rodada; a chave só no ambiente do teste, nunca na tela nem no registro
   (cd "$t/$1-pasta/api/cmd/nm" && TEST_DATABASE_URL="postgres://postgres:teste@127.0.0.1:$porta/eval_$1?sslmode=disable" NM_EVAL_RELATORIO="$t/$1-$2.md" \
-    NM_EVAL_RESPOSTAS_CHAVE="$(tr -d '\r\n' < "$chave")" "$t/$1.test" -test.run "TestEvalCacoRespostasComProvedor/^($regex)\$" -test.timeout 5m 2>&1 \
-    | sed -E 's/sk-[A-Za-z0-9_-]+/[chave]/g' > "$t/$1-$2.log") || true
+    NM_EVAL_RESPOSTAS_CHAVE="$(tr -d '\r\n' < "$chave")" "$t/$1.test" -test.run "TestEvalCacoRespostasComProvedor/^($regex)\$" -test.parallel 3 -test.timeout 8m 2>&1 \
+    | sed -E 's/sk-[A-Za-z0-9_-]+/[chave]/g; s/org-[A-Za-z0-9]+/[conta]/g' > "$t/$1-$2.log") || true
 }
 ln -s "$t/antes" "$t/antes-pasta"; ln -s "$agora" "$t/agora-pasta"
 for v in antes agora; do

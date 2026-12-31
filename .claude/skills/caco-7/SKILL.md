@@ -136,7 +136,7 @@ Vale para o Caco mesmo com a suíte inteira opcional no resto do projeto: "Cada 
 - **A trava (decisão 042):** a bateria inteira grava `docs/medicoes/caco.txt`; faça commit dele no mesmo PR, sem escrever à mão. Mesclar sem ele
   para a publicação de tudo, não só do Caco.
 - **Quem confere não escreveu:** toda mudança no Caco passa pelo agente `supervisor` antes do merge (`rules/orquestracao.md`): ele mede a
-  bateria e faz perguntas novas, como o auditor do escritório. Sempre no esforço máximo, gravado no arquivo dele.
+  bateria e faz perguntas novas, como o auditor do escritório. Sempre no esforço máximo (`orquestracao.md`).
 - **Uma parte por vez:** partes que mexem no mesmo mecanismo (memória, cartão, leituras) são medidas e publicadas uma depois da outra.
 
 ## Limites que só o Thiago muda
