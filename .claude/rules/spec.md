@@ -15,4 +15,5 @@ dado inválido ou incompleto; falha parcial e recuperação.
 - Antes de lançar os agentes, a orquestradora deixa prontos contrato, tabelas, decisão nova e worktrees.
 - **Nada pedido pelo Thiago espera o "aprovado"** (`AGENTS.md`, princípio 2). O status sai `migração do NM ONE` ou
   `aprovada pelo Thiago (ordem de 02/12/2026)`; a decisão que muda o comportamento vai dita no relatório, não como pergunta.
-- Spec escrita: enviar o branch com o PR dela aberto e lançar os agentes na hora; o PR da spec mescla em paralelo.
+- Spec escrita: enviar o branch com o PR dela aberto e lançar os agentes na hora; o PR da spec mescla em paralelo (é a única
+  parte da mudança que vai em PR separado).

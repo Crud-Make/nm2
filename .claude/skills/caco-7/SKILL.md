@@ -117,7 +117,7 @@ inventa link, julgado ou fonte. 15. Diz quando a pesquisa falhou ou não bastou.
 
 ## Bateria permanente
 
-Vale para o Caco mesmo com teste opcional no resto do projeto: "Cada alteração técnica deverá ser acompanhada de testes de regressão".
+Vale para o Caco mesmo com a suíte inteira opcional no resto do projeto: "Cada alteração técnica deverá ser acompanhada de testes de regressão".
 
 - **Onde:** casos em `testdata/` do módulo, no molde de `orquestrador/classificar_eval_test.go`; com o modelo real, pelo
   padrão de `scripts/eval-caco-registros.sh` (banco local, chave de teste fora do repositório): `NM_EVAL_RESPOSTAS=1` mede a
