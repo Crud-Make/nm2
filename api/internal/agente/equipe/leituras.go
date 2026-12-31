@@ -7,8 +7,6 @@ import (
 	"slices"
 	"strings"
 	"sync"
-	"unicode"
-	"unicode/utf8"
 
 	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/nome"
@@ -47,10 +45,11 @@ não está ali: não o procure pela metade, que traz outra pessoa. Já com a res
 
 // avisoMaisLarga vai depois do <conteudo>, onde ordem não vale, e diz só as palavras que o modelo tirou da própria busca: sem elas ele
 // não sabe se cortou o nome ou o assunto. Nada do que a busca trouxe entra aqui.
-const avisoMaisLarga = "\n\nAtenção: esta busca é outra que você já fez nesta pergunta, sem: %s. Se isso é parte do nome da pessoa procurada e a busca " +
-	"com o nome inteiro não a achou, o que veio aqui é de OUTRA pessoa: comece dizendo que não achou o nome pedido e, no máximo, pergunte se é a " +
-	"pessoa parecida, só com o nome dela: quem cuida, situação, datas e tudo o mais que veio dela ficam fora da resposta. Se isso é do assunto, e " +
-	"não do nome, o nome continua inteiro: o resultado vale, responda com ele sem perguntar se é a pessoa."
+const avisoMaisLarga = "\n\nAtenção: esta busca é outra que você já fez nesta pergunta, sem: %s. Veja o que isso era na pergunta. Se dizia QUEM se procura " +
+	"(parte do nome, apelido, tipo de empresa ou de lugar) e a busca com tudo não achou, o que veio aqui é de OUTRA pessoa: comece dizendo que não " +
+	"achou o nome pedido e, no máximo, pergunte se é a pessoa parecida, só com o nome dela: quem cuida, situação, datas e tudo o mais que veio " +
+	"dela ficam fora da resposta. Se dizia O QUE se quer dela (documento, tarefa, assunto), o nome continua inteiro: o resultado vale, responda " +
+	"com ele sem perguntar se é a pessoa."
 
 // campoDoNome é onde vai o nome procurado em cada leitura do escritório inteiro.
 var campoDoNome = map[string]string{"ver_operacao": "termo", "ver_historico_do_cliente": "cliente"}
@@ -61,8 +60,8 @@ type procurados struct {
 	nomes []string
 }
 
-// tiradas guarda o nome que a chamada procura e diz que palavras faltam nele quando é só parte de outro já procurado. Se só saiu o assunto
-// ("laudo Ana Lima" e depois "Ana Lima"), o nome está inteiro e nada falta: com o aviso, o modelo estranhava o próprio nome pedido.
+// tiradas guarda o nome que a chamada procura e diz que palavras faltam nele quando é só parte de outro já procurado. Se a palavra era do
+// nome ou do assunto, quem julga é o modelo: pela escrita, "escola Aroeira" e "laudo Aroeira" são iguais.
 func (ps *procurados) tiradas(c ia.Chamada) (fora []string) {
 	var entrada map[string]any
 	_ = json.Unmarshal(c.Entrada, &entrada) // entrada inválida é a leitura que recusa
@@ -70,25 +69,13 @@ func (ps *procurados) tiradas(c ia.Chamada) (fora []string) {
 	ps.mu.Lock()
 	defer ps.mu.Unlock()
 	for _, antes := range ps.nomes {
-		if saiu := nome.Ler(antes).Fora(novo); nome.Ler(novo).Igual(antes) && !soAssunto(antes, saiu) {
-			fora = append(fora, saiu...)
+		if nome.Ler(novo).Igual(antes) {
+			fora = append(fora, nome.Ler(antes).Fora(novo)...)
 		}
 	}
 	ps.nomes = append(ps.nomes, novo)
 	slices.Sort(fora)
 	return slices.Compact(fora)
-}
-
-// soAssunto diz se, no termo como o modelo o escreveu, saíram só as palavras em minúscula da frente e ficou só nome próprio. Na dúvida (tudo
-// em minúscula, "Ana lima" e depois "Ana") é não: o aviso a mais só pergunta, o que falta deixa passar outra pessoa.
-func soAssunto(termo string, saiu []string) bool {
-	ps, maiuscula := nome.Ler(termo).Fora(""), func(p string) bool {
-		inicial, _ := utf8.DecodeRuneInString(p)
-		return unicode.IsUpper(inicial)
-	}
-	ficou := ps[len(saiu):]
-	return slices.Equal(ps[:len(saiu)], saiu) && !slices.ContainsFunc(saiu, maiuscula) &&
-		!slices.ContainsFunc(ficou, func(p string) bool { return !maiuscula(p) })
 }
 
 // LeiturasAlem são as leituras comuns que não estão entre as ferramentas dadas: nenhuma vai repetida à área que já a tem.
