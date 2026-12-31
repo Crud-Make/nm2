@@ -10,15 +10,15 @@ Cada passo só termina com a prova na mão (Thiago, 30/12/2026: "vamos organizar
 | Passo | O que se faz | Só avança com |
 |---|---|---|
 | **1. Entender** | Achar a causa ou a ideia, abrir a skill do assunto (seção 5) | Falha repetida aqui, causa em uma frase e lista fechada; o que aparecer depois vai para a próxima |
-| **2. Planejar** | Consultar o MCP da camada, a regra e a referência, nunca a memória | Quais arquivos mudam, quem usa e o que pode quebrar |
-| **3. Construir** | Um agente por mudança, do começo ao fim; dois só para servidor e tela da mesma mudança (`orquestracao.md`) | Prova que falha antes e passa depois, e o caso errado: sem dado, sem permissão, serviço fora do ar |
+| **2. Planejar** | Consultar o MCP da camada, a regra e a referência, nunca a memória | Quais arquivos mudam, quem usa, o que pode quebrar e como voltar atrás |
+| **3. Construir** | Um agente por mudança, do começo ao fim; dois só para servidor e tela da mesma mudança (`orquestracao.md`) | Teste que falha antes e passa depois, e o caso errado: sem dado, sem permissão, serviço fora do ar |
 | **4. Conferir** | O `supervisor`, que não escreveu nada, tenta derrubar | "Aprovado" dele, com a prova |
-| **5. Publicar** | Uma mudança, uma branch, um PR, uma publicação; a próxima parte da `main` já atualizada | Como voltar atrás, escrito no PR |
+| **5. Publicar** | Uma mudança, uma branch, um PR, uma publicação; a próxima parte da `main` já atualizada | "Aprovado" do passo 4 e o "como voltar atrás" copiado para o PR |
 | **6. Olhar no ar** | Usar o que mudou no sistema publicado e olhar os erros no log | Funcionou lá |
 
 - **"Pronto" é depois do passo 6.** Antes disso, diga em que passo está. Todo relatório diz o que não foi testado.
 - **Erro que escapou vira teste,** para não voltar.
-- **A prova segue o risco:** ajuste de poucas linhas fora do Caco vai direto, sem os passos 3 e 4. Caco, permissão e dado de cliente passam por
+- **A prova segue o risco:** ajuste de poucas linhas que não toca Caco, permissão nem dado de cliente vai direto, sem os passos 3 e 4. Caco, permissão e dado de cliente passam por
   todos, sempre. Mudança só de regra ou documento não tem passo 6.
 
 **Mexeu no Caco, abra a skill `caco-7` antes.** Sem medição com o modelo real, o Caco não está pronto: diga "falta medir" e não publique.

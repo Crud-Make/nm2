@@ -15,7 +15,7 @@ Os seis passos e a prova de cada um estão no `AGENTS.md`, seção 1. Aqui, quem
 4. **Publicar:** uma mudança por PR. Branch que junta assuntos diferentes não existe mais: em 30/12, o #801 levou 46 commits e 210 arquivos,
    e não dava para saber o que quebrou nem voltar só uma parte.
 
-Exceção: ajuste de poucas linhas fora do Caco, que a sessão principal faz direto. Por que não mais agentes: em código as partes dependem
+Exceção: ajuste de poucas linhas que não toca Caco, permissão nem dado de cliente, que a sessão principal faz direto. Por que não mais agentes: em código as partes dependem
 umas das outras (https://www.anthropic.com/engineering/multi-agent-research-system).
 O hook `varios-agentes.sh` lembra disso a cada pedido.
 

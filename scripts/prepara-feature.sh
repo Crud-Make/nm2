@@ -37,14 +37,14 @@ echo "ok worktrees e front com dependências e tipos do contrato"
 regras() {
   case "$1" in
     banco) echo ".claude/rules/banco.md, decisão 003; dúvida de SQL: consultor-banco" ;;
-    back) echo ".claude/rules/go.md, api.md e seguranca.md, decisões 006 e 007; dúvida: consultor-go, Meta: consultor-meta" ;;
+    back) echo ".claude/rules/go.md, api.md, banco.md e seguranca.md, decisões 003, 006 e 007; dúvida: consultor-go, consultor-banco, Meta: consultor-meta" ;;
     front) echo ".claude/rules/front.md, decisão 005, .interface-design/system.md; dúvida: consultor-front" ;;
   esac
 }
 pronto() {
   case "$1" in
-    banco | back) echo "go build ./... em api/ e go run scripts/arquitetura.go na raiz, sem PIOROU" ;;
-    front) echo "pnpm tipos, pnpm build e pnpm arquitetura em web/, sem PIOROU" ;;
+    banco | back) echo "go build ./... em api/ e go run scripts/arquitetura.go na raiz, sem PIOROU; teste da mudança e do caso errado passando" ;;
+    front) echo "pnpm tipos, pnpm build e pnpm arquitetura em web/, sem PIOROU; teste da mudança e do caso errado passando" ;;
   esac
 }
 

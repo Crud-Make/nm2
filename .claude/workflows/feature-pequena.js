@@ -6,7 +6,7 @@ export const meta = {
     { title: 'Dividir', detail: 'partes com arquivos separados e interface fixada' },
     { title: 'Construir', detail: 'agente-banco, agente-back ou agente-front por parte, cada um no próprio worktree' },
     { title: 'Juntar', detail: 'merge no branch da feature, tipos, testes, build, medidores' },
-    { title: 'Conferir', detail: 'supervisor lê o resultado do Juntar; QA visual só com servidor logado' },
+    { title: 'Conferir', detail: 'supervisor roda e confere; QA visual só com servidor logado' },
     { title: 'Corrigir', detail: 'uma volta de correção; a reconferência olha só o corrigido' },
   ],
 }
@@ -89,7 +89,7 @@ Pedido do Thiago: "${A.pedido}". Sua parte: ${p.brief}
 Seus arquivos (só estes): ${p.arquivos.join(', ')}.
 Interface fixada com as outras partes: ${plano.interface}
 As partes rodam ao mesmo tempo e não se falam: não espere aviso de outro agente; a interface acima é o combinado.
-Pronto quando: ${p.pronto}. Valide: ${VALIDAR_PARTE}
+Pronto quando: ${p.pronto}, com teste que falha antes e passa depois e o caso errado. Valide: ${VALIDAR_PARTE}
 ${REGRAS}`,
   { phase: 'Construir', label: `construir:${p.nome}`, schema: ENTREGA, agentType: `agente-${p.papel}` },
 )))
@@ -103,7 +103,7 @@ const juntou = await agent(
 Conflito: resolva respeitando a interface fixada (${plano.interface}); se não der, pare e explique.
 Ligue o que ficou provisório entre as partes. Rode o que mudou: ${VALIDAR}
 (banco de teste: TEST_DATABASE_URL=postgres://nm:nm-local@localhost:5432/nm_teste_wf?sslmode=disable, crie com docker exec nm2-postgres-1 psql -U nm -d nm -c "CREATE DATABASE nm_teste_wf" se faltar).
-Em "validacao", liste cada comando e o resultado: o QA usa isso no lugar de rodar de novo.
+Em "validacao", liste cada comando e o resultado: o supervisor compara com o que ele rodar.
 Commit da integração e git push. Depois remova os worktrees ../nm2-wf-*. ${REGRAS.replace('Sem push, sem PR.', 'Push só do branch da feature; sem PR.')}`,
   { phase: 'Juntar', schema: ENTREGA },
 )
@@ -112,7 +112,7 @@ const conferir = (soEstas) => parallel([
   () => agent(
     `No worktree ${A.integrado} (branch ${A.base}), confira o diff dos últimos commits contra o pedido "${A.pedido}" e a spec ${A.spec}:
 critérios de aceitação, segurança, isolamento de tenant e regressão; texto "IA" visível, dado inventado, contraste e .interface-design/system.md na tela.
-NÃO rode de novo tipos, testes nem build: a integração já rodou e o resultado é este: ${juntou?.validacao ?? 'sem registro (então rode só o go test e o pnpm test do que mudou)'}.
+Rode você mesmo o build e os testes do que mudou; o relato da integração não é prova: ${juntou?.validacao ?? 'sem registro'}.
 ${soEstas ? `Reconferência: olhe só se estas falhas foram corrigidas, nada além: ${JSON.stringify(soEstas)}` : ''}`,
     { phase: 'Conferir', label: 'qa:codigo', schema: VEREDITO, agentType: 'supervisor' },
   ),
@@ -147,7 +147,7 @@ Valide o que mudou, commit e push. ${REGRAS.replace('Sem push, sem PR.', 'Push s
   falhas = vereditos.flatMap((v) => v.falhas)
 }
 
-log('Depois: PR e sobe-local para o Thiago testar (skill entregar-feature, passos 6 e 7).')
+log('Depois: PR, publicar e olhar no ar (skill entregar-feature, passos 6 e 7).')
 return {
   partes: partes.map((p) => p.nome),
   partesSemVerde: falharam,

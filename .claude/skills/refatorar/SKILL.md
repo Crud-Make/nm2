@@ -1,6 +1,6 @@
 ---
 name: refatorar
-description: Use para dividir ou reorganizar código Go do NM 2.0 sem mudar o que ele faz, como função grande demais, pacote com arquivos demais, tipo com métodos demais ou regra no módulo errado. Dá a ordem (medir, provar, mover, provar de novo) e como vários agentes fazem isso sem conflito. Acione com "refatora", "divide o pacote", "função complexa", "arquivo muito grande", "análise ciclomática".
+description: Use para dividir ou reorganizar código Go do NM 2.0 sem mudar o que ele faz, como função grande demais, pacote com arquivos demais, tipo com métodos demais ou regra no módulo errado. Dá a ordem (medir, provar, mover, provar de novo) e como mover um assunto por vez sem conflito. Acione com "refatora", "divide o pacote", "função complexa", "arquivo muito grande", "análise ciclomática".
 ---
 
 # Refatorar sem mudar o comportamento
@@ -38,9 +38,8 @@ Os limites e o lugar de cada coisa estão na skill `arquitetura`. O método abai
 1. Escolha um **assunto** que quase não é usado pelo resto do pacote. O novo pacote importa o antigo, nunca o contrário.
 2. **Branch de base, um só agente:** exporte no pacote antigo os nomes que o novo vai usar, com
    `gopls -remote=auto rename -w <arquivo>:<linha>:<coluna> <Nome>`. Nada muda de lugar ainda.
-3. **Um agente por assunto**, cada um no seu worktree saído da base, só movendo os arquivos dele (`git mv`) com os testes junto.
-   Até 4 ao mesmo tempo, e cada um testa com a própria `TESTE_PORTA`.
-4. **Junte** os branches na base e registre as rotas novas em `cmd/nm/rotas_<modulo>.go`.
+3. **Um assunto por vez**, um agente só, movendo os arquivos dele (`git mv`) com os testes junto. O assunto seguinte é outra mudança.
+4. Registre as rotas novas em `cmd/nm/rotas_<modulo>.go`.
 5. **Prove que só mudou de lugar:** no diff, fora o nome do pacote e os nomes exportados, não sobra diferença.
 
 ## Tipo com métodos demais
