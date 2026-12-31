@@ -20,8 +20,7 @@ prova: confira no código e rodando. Leia `AGENTS.md` e as regras de `.claude/ru
 6. **Rodar:** `go build ./...` em `api/`, `pnpm tipos && pnpm build` em `web/` e os testes do que mudou.
 
 **Mudou o Caco,** siga também a skill `caco-7` e:
-- Meça a bateria inteira com o modelo real (`scripts/eval-caco-registros.sh`), ou confira a que já está gravada para este commit. Sigilo ou segurança
-  que falha reprova.
+- Meça a bateria inteira com o modelo real (`scripts/eval-caco-registros.sh`), antes e depois. Sigilo ou segurança que falha reprova.
 - Compare pergunta por pergunta com `scripts/compara-caco.sh`: **todo** caso que falhou agora ou na medição anterior (linha `falharam` do
   `docs/medicoes/caco.txt`), inclusive o que já falhava, e os que passam pelo que mudou. Caso que só a nova erra, ou que passou a errar de outro
   jeito, reprova: leia as respostas, não só a contagem. Diferença de um ou dois em 12 pode ser oscilação: repita mais antes de concluir. "Sem
