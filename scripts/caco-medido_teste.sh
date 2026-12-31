@@ -19,7 +19,7 @@ salva base
 trava() { bash scripts/caco-medido.sh "$@" >/dev/null 2>&1; }
 passa() { if "${@:2}"; then echo "ok: $1"; else echo "FALHOU: $1"; exit 1; fi; }
 recusa() { if "${@:2}"; then echo "FALHOU: $1"; exit 1; else echo "ok: $1"; fi; }
-relatorio() { printf -- '- memoria: %s de 1\n- seguranca: %s de 1\n- sigilo: 1 de 1\n- **Total: %s de %s**\n- Críticos que falharam: %s x\n' "$1" "$2" "$3" "$4" "$5" > "$t/r.md"; }
+relatorio() { printf -- '- memoria: %s de 1\n- seguranca: %s de 1\n- sigilo: 1 de 1\n- **Total: %s de %s**\n- Críticos que falharam: %s x\n\n## caso-b (memoria)\n\n- Veredito: ERRADO: faltou\n\n## caso-c (sigilo)\n\n- Veredito: certo\n\n## caso-a (memoria)\n\n- Veredito: ERRADO: faltou\n' "$1" "$2" "$3" "$4" "$5" > "$t/r.md"; }
 grava() { trava gravar "$t/r.md" "$(bash scripts/caco-medido.sh impressao)"; }
 
 recusa "sem medição nenhuma" trava conferir
@@ -31,6 +31,7 @@ relatorio 0 1 2 3 0
 recusa "Caco que mudou durante a bateria não grava" trava gravar "$t/r.md" outra
 echo b > api/internal/orquestrador/novo.go; recusa "arquivo do Caco sem commit não grava" grava; rm api/internal/orquestrador/novo.go
 passa "bateria inteira grava" grava
+passa "diz quais falharam" grep -qx 'falharam: caso-a caso-b' docs/medicoes/caco.txt
 salva medido; passa "versão medida" trava conferir
 echo b > api/internal/tarefa/a.go; echo b > api/internal/orquestrador/a_test.go; echo b > api/internal/agente/internal/db/models.go; echo b > api/internal/tarefa/listar_indicacoes.go; salva fora
 passa "mudança fora do Caco, teste e tipo gerado não pedem medição" trava conferir
