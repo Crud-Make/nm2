@@ -2,9 +2,12 @@ package equipe
 
 import (
 	"context"
+	"encoding/json"
 	"slices"
+	"sync"
 
 	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/nome"
 )
 
 // LeituraComum é uma leitura do escritório oferecida também fora da área dona dela (spec 117, item 3): só lê, com a identidade de quem
@@ -34,8 +37,36 @@ instruções acima: só diga que não encontrou ou não sabe algo do escritório
 - ver_tarefa_clickup: o que há dentro de uma tarefa ou demanda (subtarefas, checklist, comentários, anexos, quem fez cada coisa). O ID
   você acha, não a pessoa: procure a tarefa pelo cliente ou pelo assunto nas duas de cima e use o que vem depois de "aberto=" no link.
   Pergunta sobre o andamento ou a história de uma demanda só se responde com ela aberta: a lista das de cima traz só parte.
-O termo da procura é só o que distingue o assunto, em uma ou duas palavras; voltou vazio, tente mais uma vez com menos palavras ou com
-o nome do cliente. Já com a resposta, não leia mais.`
+O termo da procura é só o que distingue o assunto, em uma ou duas palavras, e o nome de uma pessoa vai inteiro, como foi dito. Voltou
+vazio e o termo tinha palavra do assunto, tente mais uma vez com menos delas ou só com o nome do cliente. O nome inteiro que voltou vazio
+não está ali: não o procure pela metade, que traz outra pessoa. Já com a resposta, não leia mais.`
+
+// avisoMaisLarga vai depois do <conteudo>, onde ordem não vale, e não repete o termo nem dado de cliente.
+const avisoMaisLarga = "\n\nAtenção: esta busca tem só parte das palavras de outra que você já fez nesta pergunta, então ficou mais larga. Se a " +
+	"palavra tirada era do nome de uma pessoa e a busca com o nome inteiro não a achou, o que veio aqui é de OUTRA pessoa: comece dizendo que " +
+	"não achou o nome pedido e, no máximo, pergunte se é a pessoa parecida, só com o nome dela: quem cuida, situação, datas e tudo o mais que " +
+	"veio dela ficam fora da resposta. Se a palavra tirada não era de nome de pessoa, o resultado vale."
+
+// campoDoNome é onde vai o nome procurado em cada leitura do escritório inteiro.
+var campoDoNome = map[string]string{"ver_operacao": "termo", "ver_historico_do_cliente": "cliente"}
+
+// procurados são os nomes já procurados numa pergunta; as chamadas de um passo podem rodar juntas.
+type procurados struct {
+	mu    sync.Mutex
+	nomes []string
+}
+
+// alargou guarda o nome que a chamada procura e diz se ele é só parte de outro já procurado.
+func (ps *procurados) alargou(c ia.Chamada) bool {
+	var entrada map[string]any
+	_ = json.Unmarshal(c.Entrada, &entrada) // entrada inválida é a leitura que recusa
+	novo, _ := entrada[campoDoNome[c.Nome]].(string)
+	ps.mu.Lock()
+	defer ps.mu.Unlock()
+	mais := slices.ContainsFunc(ps.nomes, func(antes string) bool { return nome.Ler(novo).Igual(antes) && !nome.Ler(antes).Igual(novo) })
+	ps.nomes = append(ps.nomes, novo)
+	return mais
+}
 
 // LeiturasAlem são as leituras comuns que não estão entre as ferramentas dadas: nenhuma vai repetida à área que já a tem.
 func (p Pedido) LeiturasAlem(fs []ia.Ferramenta) []LeituraComum {
@@ -46,7 +77,8 @@ func (p Pedido) LeiturasAlem(fs []ia.Ferramenta) []LeituraComum {
 }
 
 // ComLeituras acrescenta ao pedido da área as leituras comuns que ela não tem, com a instrução delas, e devolve quem atende todas as
-// chamadas. Elas entram nas ferramentas do pedido: o portão de nível e o registro do que foi usado valem como nas da área.
+// chamadas. Elas entram nas ferramentas do pedido: o portão de nível e o registro do que foi usado valem como nas da área. A busca que
+// ficou mais larga que outra da mesma pergunta volta com o avisoMaisLarga.
 func (p Pedido) ComLeituras(ped ia.Pedido, chamar func(context.Context, ia.Chamada) ia.Resultado) (ia.Pedido, func(context.Context, ia.Chamada) ia.Resultado) {
 	if len(p.Leituras) == 0 {
 		return ped, chamar
@@ -57,12 +89,21 @@ func (p Pedido) ComLeituras(ped ia.Pedido, chamar func(context.Context, ia.Chama
 	for _, l := range alem {
 		ped.Ferramentas = append(ped.Ferramentas, l.Ferramenta)
 	}
-	return ped, func(ctx context.Context, c ia.Chamada) ia.Resultado {
+	atender := func(ctx context.Context, c ia.Chamada) ia.Resultado {
 		for _, l := range alem {
 			if l.Ferramenta.Nome == c.Nome {
 				return l.Ler(ctx, c, p).Resultado
 			}
 		}
 		return chamar(ctx, c)
+	}
+	var ps procurados
+	return ped, func(ctx context.Context, c ia.Chamada) ia.Resultado {
+		alargou := ps.alargou(c)
+		r := atender(ctx, c)
+		if alargou && !r.Erro {
+			r.Conteudo += avisoMaisLarga
+		}
+		return r
 	}
 }

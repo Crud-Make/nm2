@@ -2,8 +2,10 @@ package equipe
 
 import (
 	"context"
+	"encoding/json"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
@@ -68,4 +70,76 @@ func TestLaco_UltimoPassoSoResponde(t *testing.T) {
 	if err != nil || texto != "com o que li" || len(ps[1].Ferramentas) != 1 || len(ps[2].Ferramentas) != 0 || !strings.Contains(ps[2].Volatil, semMaisPassos) {
 		t.Errorf("texto = %q, %v; pedidos = %+v", texto, err, ps)
 	}
+}
+
+// buscaDeTeste é a pergunta com ver_operacao na área e ver_historico_do_cliente nas comuns; "falha" no termo volta com erro.
+func buscaDeTeste() func(nome, entrada string) ia.Resultado {
+	ler := func(c ia.Chamada) ia.Resultado {
+		return ia.Resultado{Conteudo: "<conteudo>lido</conteudo>", Erro: strings.Contains(string(c.Entrada), "falha")}
+	}
+	p := Pedido{Leituras: []LeituraComum{{Ferramenta: ia.Ferramenta{Nome: "ver_historico_do_cliente", Nivel: 1},
+		Ler: func(_ context.Context, c ia.Chamada, _ Pedido) Lida { return Lida{Resultado: ler(c)} }}}}
+	_, chamar := p.ComLeituras(ia.Pedido{Ferramentas: []ia.Ferramenta{{Nome: "ver_operacao", Nivel: 1}}}, func(_ context.Context, c ia.Chamada) ia.Resultado { return ler(c) })
+	return func(nome, entrada string) ia.Resultado {
+		return chamar(context.Background(), ia.Chamada{Nome: nome, Entrada: json.RawMessage(entrada)})
+	}
+}
+
+// A busca com só parte das palavras de outra da mesma pergunta avisa que ficou mais larga: o que ela traz pode ser de outra pessoa.
+func TestComLeituras_BuscaMaisLargaAvisa(t *testing.T) {
+	op := func(termo string) [2]string {
+		return [2]string{"ver_operacao", `{"assunto":"responsavel","termo":"` + termo + `"}`}
+	}
+	hist := func(cliente string) [2]string {
+		return [2]string{"ver_historico_do_cliente", `{"cliente":"` + cliente + `"}`}
+	}
+	for nome, x := range map[string]struct {
+		buscas [][2]string // só a última é conferida
+		avisa  bool
+	}{
+		"encurtou":                   {[][2]string{op("Nilo Aroeira"), op("Nilo")}, true},
+		"encurtou, acento e ordem":   {[][2]string{op("Nilo da Aroeira Sá"), op("sa NILO")}, true},
+		"encurtou, não a anterior":   {[][2]string{op("Nilo Aroeira"), op("contrato"), op("Nilo")}, true},
+		"da operação ao histórico":   {[][2]string{op("Nilo Aroeira"), hist("Nilo")}, true},
+		"do histórico à operação":    {[][2]string{hist("Nilo Aroeira"), op("Nilo")}, true},
+		"primeira":                   {[][2]string{op("Nilo")}, false},
+		"igual":                      {[][2]string{op("Nilo Aroeira"), op("nilo aroeira")}, false},
+		"igual, só sem a partícula":  {[][2]string{op("dona Nila de Aroeira"), op("Nila Aroeira")}, false},
+		"maior":                      {[][2]string{op("Nilo"), op("Nilo Aroeira")}, false},
+		"diferente":                  {[][2]string{op("Nilo Aroeira"), op("Nilo Angico")}, false},
+		"sem termo":                  {[][2]string{op("Nilo Aroeira"), {"ver_operacao", `{"assunto":"hoje"}`}}, false},
+		"termo vazio":                {[][2]string{op("Nilo Aroeira"), op(" ")}, false},
+		"entrada inválida":           {[][2]string{op("Nilo Aroeira"), {"ver_operacao", `{`}}, false},
+		"termo que não é texto":      {[][2]string{op("Nilo Aroeira"), {"ver_operacao", `{"termo":7}`}}, false},
+		"depois de entrada inválida": {[][2]string{{"ver_operacao", `[]`}, {"ver_operacao", ``}, op("Nilo")}, false},
+		"outra ferramenta":           {[][2]string{op("Nilo Aroeira"), {"da_area", `{"termo":"Nilo"}`}}, false},
+		"erro fica como está":        {[][2]string{op("Nilo falha"), op("falha")}, false},
+	} {
+		buscar, r := buscaDeTeste(), ia.Resultado{}
+		for _, b := range x.buscas {
+			r = buscar(b[0], b[1])
+		}
+		aviso, inteiro := strings.CutPrefix(r.Conteudo, "<conteudo>lido</conteudo>")
+		if !inteiro || (aviso != "") != x.avisa || strings.Contains(strings.ToLower(aviso), "nilo") {
+			t.Errorf("%s: %q", nome, r.Conteudo)
+		}
+	}
+}
+
+// Cada pergunta só conhece as buscas dela, e as de um passo rodam juntas (com -race).
+func TestComLeituras_BuscasDeCadaPergunta(t *testing.T) {
+	uma, outra := buscaDeTeste(), buscaDeTeste()
+	uma("ver_operacao", `{"termo":"Nilo Aroeira"}`)
+	if r := outra("ver_operacao", `{"termo":"Nilo"}`); r.Conteudo != "<conteudo>lido</conteudo>" {
+		t.Errorf("a outra pergunta recebeu o aviso: %q", r.Conteudo)
+	}
+	var wg sync.WaitGroup
+	for range 20 {
+		wg.Go(func() {
+			if r := uma("ver_historico_do_cliente", `{"cliente":"Nilo"}`); r.Conteudo == "<conteudo>lido</conteudo>" {
+				t.Error("a busca em paralelo ficou sem o aviso")
+			}
+		})
+	}
+	wg.Wait()
 }
