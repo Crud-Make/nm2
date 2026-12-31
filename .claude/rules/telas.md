@@ -67,7 +67,7 @@ Onde: fonte externa oficial (link de planalto, tribunal), atalho, sugestão. No 
 
 ## Trava automática (scanner `unslop-ui`)
 
-- `python3 -I scripts/unslop-scan.py web/src` roda no CI (job `web`): achado **alto** reprova o build (roxo de IA,
+- `python3 -I scripts/unslop-scan.py web/src` antes de entregar tela: achado **alto** se corrige (roxo de IA,
   texto em degradê, degradê roxo-azul, cartão padrão do shadcn, creme com serif); **médio** só avisa (cantos muito
   redondos, emoji como ícone, fonte padrão, animação de enfeite) e se resolve olhando a tela.
 - Rode antes do PR que mexe em tela. Escolha deliberada que o scanner acusa leva `unslop-ignore: <motivo>` na mesma

@@ -1,8 +1,8 @@
 name: ci
 
-# Thiago, 09/12/2026: "remova todas as travas". Só sobra a busca de segredo.
+# O CI roda na máquina, no git push (decisão 041). Este só roda disparado à mão.
 on:
-  pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -17,10 +17,10 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - name: Segredos (gitleaks, só os commits do PR)
+      - name: Segredos (gitleaks, só os commits fora da main)
         run: |
           arq="gitleaks_${GITLEAKS}_linux_x64.tar.gz"
           curl -sSfL -o "$arq" "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS}/${arq}"
           echo "${GITLEAKS_SHA256}  ${arq}" | sha256sum -c -
           tar -xzf "$arq" gitleaks
-          ./gitleaks git --redact --no-banner --log-opts="origin/${{ github.base_ref }}..HEAD" .
+          ./gitleaks git --redact --no-banner --log-opts="origin/main..HEAD" .

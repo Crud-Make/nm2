@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # PreToolUse/Write|Edit: nega gravar arquivo com cara de segredo. Segredo só em env, fora do repositório.
-# Rede de segurança no CI: gitleaks.
+# Rede de segurança no git push: gitleaks (decisão 041).
 set -uo pipefail
 
 in="$(cat)"

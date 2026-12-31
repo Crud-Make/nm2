@@ -24,7 +24,7 @@ Nenhuma API é aprovada sem os quatro níveis, marcados `[x]` com evidência na 
 | **Confiabilidade** | Timeouts, duplicações (idempotência) e falhas tratados |
 | **Operação** | Testes automatizados, logs, métricas e limites (rate limit, tamanho de payload) |
 
-Cobrada por `scripts/api-gate.sh` no hook do `gh pr create` e no CI. PR em `api/` ou `contrato/` também leva
+Conferida com `scripts/api-gate.sh`, à mão. PR em `api/` ou `contrato/` também leva
 `## Integração agêntica` (decisão 007).
 
 ## Endpoint Inventory

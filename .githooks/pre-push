@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+# Confere cada branch antes de enviar (decisão 041). Apagar branch remota não confere nada.
+set -euo pipefail
+while read -r _ sha _ _; do
+  [[ "$sha" =~ ^0+$ ]] || "$(git rev-parse --show-toplevel)/scripts/ci-local.sh" "$sha" </dev/null
+done
