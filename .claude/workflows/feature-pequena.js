@@ -1,6 +1,6 @@
 export const meta = {
   name: 'feature-pequena',
-  description: 'Pedido pequeno do Thiago: divide por arquivo, agentes em paralelo, junta, QA de código e visual',
+  description: 'Pedido pequeno do Thiago: um agente, ou servidor e tela em paralelo, junta, supervisor e QA visual',
   whenToUse: 'Ajuste ou feature pequena de tela/back do NM 2.0 já registrada na spec com as palavras do Thiago',
   phases: [
     { title: 'Dividir', detail: 'partes com arquivos separados e interface fixada' },
@@ -64,7 +64,7 @@ const VEREDITO = {
 phase('Dividir')
 const plano = await agent(
   `Você é o coordenador técnico do NM 2.0. Pedido do Thiago: "${A.pedido}". Spec: ${A.spec} (no worktree ${A.integrado}).
-Leia a spec, o código afetado e o .interface-design/system.md em ${A.integrado}. Divida em 1 ou 2 partes que possam rodar EM PARALELO
+Leia a spec, o código afetado e o .interface-design/system.md em ${A.integrado}. Uma parte só; duas apenas quando é o servidor e a tela da mesma mudança, que possam rodar EM PARALELO
 sem tocar no mesmo arquivo (contrato/openapi.yaml e estilos.css ficam com UMA parte só). Rota nova vai num api/cmd/nm/rotas_<modulo>.go
 (e o teste num rotas_<modulo>_test.go do pacote servidor), nunca no main.go, contrato_test.go ou sqlc.yaml (decisão 020).
 Fixe antes, em "interface", tudo que uma parte usa da outra (assinatura, props, nomes de token), para ninguém esperar ninguém.

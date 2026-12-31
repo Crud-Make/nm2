@@ -2,26 +2,31 @@
 
 O roteiro da entrega é a skill `entregar-feature`. O único gate é o supervisor (Thiago, 30/12/2026).
 
-**Dois agentes e um supervisor** (Thiago, 30/12/2026: "vamos focar em 2 agents então e um supervisor porque tá tendo muita falha";
-substitui o "sempre vários agentes" de 16/12): todo pedido de código segue esta ordem.
+**Um agente por mudança, dois no máximo, e um supervisor** (Thiago, 30/12/2026: "vamos focar em 2 agents então e um supervisor porque tá
+tendo muita falha"; substitui o "sempre vários agentes" de 16/12).
 
-1. A sessão principal acha a causa, fecha a lista do que entra e divide em **no máximo duas partes**, sem arquivo em comum. O que
-   aparecer no caminho vai para a próxima lista.
-2. **Dois agentes** no máximo constroem ao mesmo tempo: em geral um no servidor (banco e back) e um na tela. Se as duas partes mexem no
-   mesmo mecanismo, vai um agente só.
-3. A sessão principal junta os branches, e o **`supervisor`**, que não escreveu nada, confere o conjunto.
-4. Só com o "aprovado" dele há merge e publicação. Reprovou, volta ao agente da parte. **Reprovou duas vezes, para** e mostra ao Thiago.
+Os seis passos e a prova de cada um estão no `AGENTS.md`, seção 1. Aqui, quem faz o quê:
 
-Consultor só de leitura não conta como um dos dois. Exceção: ajuste de poucas linhas fora do Caco, que a sessão principal faz direto.
+1. **Procurar causa e pesquisar:** aqui sim, até quatro agentes ao mesmo tempo, porque só leem.
+2. **Construir:** um agente por mudança, do começo ao fim. **Dois só quando é o servidor (banco e back) e a tela da mesma mudança,** sem
+   arquivo em comum. Assunto diferente é outra mudança: espera a vez, em outra branch.
+3. **Conferir:** o **`supervisor`**, que não escreveu nada. Só com o "aprovado" dele há merge e publicação. Reprovou, volta a quem
+   construiu. **Reprovou duas vezes, para** e mostra ao Thiago.
+4. **Publicar:** uma mudança por PR. Branch que junta assuntos diferentes não existe mais: em 30/12, o #801 levou 46 commits e 210 arquivos,
+   e não dava para saber o que quebrou nem voltar só uma parte.
+
+Exceção: ajuste de poucas linhas fora do Caco, que a sessão principal faz direto. Por que não mais agentes: em código as partes dependem
+umas das outras (https://www.anthropic.com/engineering/multi-agent-research-system).
 O hook `varios-agentes.sh` lembra disso a cada pedido.
 
 Spec aprovada, a sessão principal vira **orquestradora**: analisa o que existe, fixa o **contrato** (`contrato/openapi.yaml`,
-dela) e as **tabelas** (seção "Dados" da spec), e lança até dois destes na mesma mensagem, cada um no próprio worktree e branch:
+dela) e as **tabelas** (seção "Dados" da spec), e lança um destes, ou o `agente-back` e o `agente-front` juntos,
+cada um no próprio worktree e branch:
 
 | Agente | Responde por | Consulta antes de escrever |
 |---|---|---|
-| `agente-banco` | schema, migration, queries do sqlc, integridade e isolamento de tenant | `rules/banco.md`, `consultor-banco`, decisão 003 |
-| `agente-back` | regra de negócio, rotas do contrato, jobs, testes do servidor | `rules/go.md`, `rules/api.md`, gopls, `consultor-go`, decisão 006 |
+| `agente-banco` | mudança só de banco: schema, migration, queries do sqlc, integridade e isolamento de tenant | `rules/banco.md`, `consultor-banco`, decisão 003 |
+| `agente-back` | o servidor inteiro: banco, regra de negócio, rotas do contrato, jobs e testes | `rules/go.md`, `rules/api.md`, `rules/banco.md`, gopls, `consultor-go`, decisão 006 |
 | `agente-front` | telas, estados, integração pelo cliente gerado do contrato | `rules/front.md`, `consultor-front`, decisão 005 |
 | `supervisor` | confere o conjunto antes do merge; no Caco, mede e tenta derrubar com o modelo real | todas as regras, `caco-7` |
 
@@ -29,13 +34,12 @@ dela) e as **tabelas** (seção "Dados" da spec), e lança até dois destes na m
 - Contrato compartilhado antes de um agente depender do outro; falso (mock) só na fronteira, sem mudar o contrato.
 - Dois agentes nunca no mesmo arquivo; `contrato/openapi.yaml` e o CI ficam com um só. Rota nova vai num
   `api/cmd/nm/rotas_<modulo>.go` próprio; `main.go`, `sqlc.yaml` e o `contrato_test.go` do servidor só em `chore/nucleo-*` (decisão 020).
-- Parte que passa de ~10 min vira duas, uma depois da outra se já houver dois agentes rodando.
-- **Feature pequena** (Thiago, 27/11/2026: "a demora pra ver pronto"): até ~300 linhas e uma tabela, um só `agente-back` faz banco e back, e o front vai junto só se a tela for pequena.
+- Mudança que passa de ~10 min de agente vira duas menores, uma depois da outra.
 - Feature que não toca uma camada não lança o agente dela. Meta em qualquer camada: `consultor-meta`. O que o nm-connect já
   resolvia: `consultor-nm-connect` (regra, não código). Onde mexer num domínio, de quem é a tabela e o que pode quebrar:
   `consultor-<domínio>` (atendimento, comercial, agentes, juridico, operacao, escritorio, plataforma; mapa em `docs/esqueleto/`).
 - **Agentes se falam direto** (Thiago, 23/10: "nada de agente enfileirado"): logo depois de lançar, a orquestradora manda
-  a cada um o id dos colegas (o nome não resolve no SendMessage) e quem avisa quem (banco → back com as queries; back → front com as rotas).
+  a cada um o id dos colegas (o nome não resolve no SendMessage) e o back avisa o front quando as rotas estiverem prontas.
 - A orquestradora integra e o `supervisor` confere; `agente-qa` e `revisor-brigador` só se o Thiago pedir.
 - **Modelo por papel** (Thiago, 24/10: "usar o sonnet pra ler e opus pra codar"): consultores e `revisor-brigador`
   em `model: sonnet`; `agente-banco`, `agente-back`, `agente-front` e `supervisor` em `model: opus` (frontmatter de `.claude/agents/`).

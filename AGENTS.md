@@ -5,13 +5,21 @@ um núcleo igual para todos, uma camada fina por nicho, integração com os sist
 
 ## 1. Ordem de trabalho
 
-1. **Entender:** achar a causa ou a ideia, abrir a skill do assunto (seção 5) e fechar a lista do que entra.
-2. **Consultar:** o MCP da camada, a regra e a referência, nunca a memória (`documentacao-e-mcps.md`).
-3. **Construir:** no máximo dois agentes, cada um no próprio worktree (`orquestracao.md`).
-4. **Conferir:** o `supervisor`, que não escreveu nada, aprova ou reprova o conjunto.
-5. **Publicar:** PR, merge e sistema no ar, só depois do "aprovado" dele.
+Cada passo só termina com a prova na mão (Thiago, 30/12/2026: "vamos organizar o fluxo do desenvolvimento, muitos erros de jr").
 
-Ajuste de poucas linhas fora do Caco vai direto, sem os passos 3 e 4.
+| Passo | O que se faz | Só avança com |
+|---|---|---|
+| **1. Entender** | Achar a causa ou a ideia, abrir a skill do assunto (seção 5) | Falha repetida aqui, causa em uma frase e lista fechada; o que aparecer depois vai para a próxima |
+| **2. Planejar** | Consultar o MCP da camada, a regra e a referência, nunca a memória | Quais arquivos mudam, quem usa e o que pode quebrar |
+| **3. Construir** | Um agente por mudança, do começo ao fim; dois só para servidor e tela da mesma mudança (`orquestracao.md`) | Prova que falha antes e passa depois, e o caso errado: sem dado, sem permissão, serviço fora do ar |
+| **4. Conferir** | O `supervisor`, que não escreveu nada, tenta derrubar | "Aprovado" dele, com a prova |
+| **5. Publicar** | Uma mudança, uma branch, um PR, uma publicação; a próxima parte da `main` já atualizada | Como voltar atrás, escrito no PR |
+| **6. Olhar no ar** | Usar o que mudou no sistema publicado e olhar os erros no log | Funcionou lá |
+
+- **"Pronto" é depois do passo 6.** Antes disso, diga em que passo está. Todo relatório diz o que não foi testado.
+- **Erro que escapou vira teste,** para não voltar.
+- **A prova segue o risco:** ajuste de poucas linhas fora do Caco vai direto, sem os passos 3 e 4. Caco, permissão e dado de cliente passam por
+  todos, sempre. Mudança só de regra ou documento não tem passo 6.
 
 **Mexeu no Caco, abra a skill `caco-7` antes.** Sem medição com o modelo real, o Caco não está pronto: diga "falta medir" e não publique.
 
@@ -47,7 +55,7 @@ um arquivo por caso de uso ([004](docs/decisoes/004-padroes-de-escrita.md)).
 | [`.claude/rules/produto.md`](.claude/rules/produto.md) | Zero trabalho manual: a IA atende, a tela supervisiona | sempre |
 | [`.claude/rules/documentacao-e-mcps.md`](.claude/rules/documentacao-e-mcps.md) | Documentação, referência local e MCPs: consultar antes, nunca de memória | sempre |
 | [`.claude/rules/spec.md`](.claude/rules/spec.md) | Spec, critérios de aceitação e cenários de falha | sempre |
-| [`.claude/rules/orquestracao.md`](.claude/rules/orquestracao.md) | Dois agentes e um supervisor, papéis, coordenação | sempre |
+| [`.claude/rules/orquestracao.md`](.claude/rules/orquestracao.md) | Quem constrói, quem confere, papéis, coordenação | sempre |
 | [`.claude/rules/qualidade.md`](.claude/rules/qualidade.md) | Verificação antes da entrega, definição de pronto (relatório e teste: skill `entregar-feature`) | sempre |
 | [`.claude/rules/seguranca.md`](.claude/rules/seguranca.md) | Segredos, autenticação, dado pessoal | sempre |
 | [`.claude/rules/travas.md`](.claude/rules/travas.md) | Fluxo de PR, hooks e CI na máquina | sempre |
