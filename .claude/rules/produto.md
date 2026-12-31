@@ -26,5 +26,5 @@ com o tipo e o que o agente faz nela, e a entrega só fecha com o agente ligado 
 | **Embedded AI Agent** | um agente embutido na tela da feature, que a pessoa aciona ali |
 
 - A seção diz: o tipo, as ferramentas (`x-agente`) que o agente ganha, o que ele **não** pode fazer e o teste que prova.
-- Feature sem agente (ex.: login, tela de configuração) só com o motivo escrito na seção e o "aprovado" do Thiago na spec.
+- Feature sem agente (ex.: login, tela de configuração) só com o motivo escrito na seção e dito no relatório.
 - Migração do NM ONE: a tela vem igual, mas a spec da parte diz qual agente entra junto ou em qual parte seguinte.

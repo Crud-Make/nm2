@@ -5,7 +5,7 @@ description: Use quando o Thiago perguntar o que falta para melhorar uma feature
 
 # O que falta para melhorar uma feature
 
-Esta skill só diagnostica: não escreve spec nem código. As escolhidas seguem pelo fluxo normal (spec → "aprovado" →
+Esta skill só diagnostica: não escreve spec nem código. As escolhidas seguem pelo fluxo normal (spec →
 `entregar-feature`, ou `feature-pequena` se couber).
 
 ## Passos
