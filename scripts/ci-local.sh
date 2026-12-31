@@ -20,6 +20,9 @@ if [ "$achou" = 1 ] || grep -qE 'ERR|FTL|fatal:' <<<"$saida"; then
   exit 1
 fi
 
+# só avisa: o branch pode subir antes da medição, mas mesclado assim a VPS para de publicar tudo (decisão 042)
+bash scripts/caco-medido.sh conferir "$commit" || echo "ci-local: NÃO MESCLE antes de medir o Caco (não barra o push)"
+
 mudou() { ! git diff --quiet "$base" "$commit" -- "$@"; }
 # compila a pasta, não o commit: os dois têm de ser iguais
 if mudou api web contrato; then

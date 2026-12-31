@@ -5,7 +5,8 @@ set -euo pipefail
 script="$(cd "$(dirname "$0")" && pwd)/deploy-rapido.sh"
 t="$(mktemp -d)"
 trap 'rm -rf "$t"' EXIT
-mkdir -p "$t/bin" "$t/repo/web" "$t/repo/api" "$t/vps/.local"
+mkdir -p "$t/bin" "$t/repo/web" "$t/repo/api" "$t/repo/scripts" "$t/vps/.local"
+echo 'exit "${TRAVA:-0}"' > "$t/repo/scripts/caco-medido.sh"
 export T="$t" SHA=aaaaaaa111
 
 falso() { printf '#!/usr/bin/env bash\n%s\n' "$2" > "$t/bin/$1"; chmod +x "$t/bin/$1"; }
@@ -26,3 +27,6 @@ caso() {
 caso "publicou" 0 "$SHA" 0
 caso "serviço falhou e ficou a versão antiga" 1 bbbbbbb222 1
 caso "serviço respondeu certo, mas ficou a versão antiga" 0 bbbbbbb222 1
+rm "$t/vps/.local/deploys.log"
+TRAVA=1 caso "Caco sem medição" 0 "$SHA" 1
+[ ! -e "$t/vps/.local/deploys.log" ] || { echo "FALHOU: chegou à VPS com a trava recusando"; exit 1; }

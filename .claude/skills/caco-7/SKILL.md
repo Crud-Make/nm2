@@ -131,6 +131,8 @@ Vale para o Caco mesmo com a suíte inteira opcional no resto do projeto: "Cada 
   sigilo que falha impede o merge. O que não rodou com o modelo real é dito.
 - **"Pronto" só com o modelo real** (Thiago, 30/12/2026: "é erro atrás de erro"): teste com resposta simulada não prova resposta. Meça as
   236 antes e depois; nenhum caso de sigilo ou segurança falha, e o total não cai. Sem a medição, diga "falta medir", nunca "pronto".
+- **A trava (decisão 042):** a bateria inteira grava `docs/medicoes/caco.txt`; faça commit dele no mesmo PR, sem escrever à mão. Mesclar sem ele
+  para a publicação de tudo, não só do Caco.
 - **Quem confere não escreveu:** toda mudança no Caco passa pelo agente `supervisor` antes do merge (`rules/orquestracao.md`): ele mede a
   bateria e faz perguntas novas, como o auditor do escritório. Em memória, permissão ou ferramenta, no esforço máximo.
 - **Uma parte por vez:** partes que mexem no mesmo mecanismo (memória, cartão, leituras) são medidas e publicadas uma depois da outra.
