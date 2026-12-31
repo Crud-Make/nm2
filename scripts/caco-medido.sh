@@ -10,7 +10,7 @@ registro=docs/medicoes/caco.txt
 # lista muda a impressão: sem o Caco ter mudado desde o medido, recalcule com "impressao" e troque a linha do registro; senão, meça.
 caminhos='api/internal/(agente|orquestrador|caco|conhecimento|controladoria/dossie|processo/andamentos|tarefa/(importada|docliente)|plataforma/(ia|embedding|leis|datajud|periodo|nome))/'
 caminhos+='|api/internal/(painel/operacao|processo/operacao|controladoria/acervo|tarefa/(pendentes_por_pessoa|titulos_privados)|minutas/(tema_|[a-z]+_da_lei\.txt))|api/nicho/'
-caminhos+='|api/internal/[^ ]*caco[^/ ]*$|api/cmd/nm/[^/]*(caco|agente|acervo|conhecimento|legislacao|base_institucional|explicar_documento|pasta_do_cliente)|api/cmd/nm/operacao\.go'
+caminhos+='|api/internal/([^ ]*[/_])?caco[^/ ]*$|api/cmd/nm/[^/]*(caco|agente|acervo|conhecimento|legislacao|base_institucional|explicar_documento|pasta_do_cliente)|api/cmd/nm/operacao\.go'
 
 # models.go é só o tipo das tabelas, que o sqlc refaz em todo módulo a cada migration
 do_caco() { grep -E "$1($caminhos)" | grep -vE '_test\.go$|/testdata/|/internal/db/models\.go$' || true; }

@@ -32,7 +32,7 @@ recusa "Caco que mudou durante a bateria não grava" trava gravar "$t/r.md" outr
 echo b > api/internal/orquestrador/novo.go; recusa "arquivo do Caco sem commit não grava" grava; rm api/internal/orquestrador/novo.go
 passa "bateria inteira grava" grava
 salva medido; passa "versão medida" trava conferir
-echo b > api/internal/tarefa/a.go; echo b > api/internal/orquestrador/a_test.go; echo b > api/internal/agente/internal/db/models.go; salva fora
+echo b > api/internal/tarefa/a.go; echo b > api/internal/orquestrador/a_test.go; echo b > api/internal/agente/internal/db/models.go; echo b > api/internal/tarefa/listar_indicacoes.go; salva fora
 passa "mudança fora do Caco, teste e tipo gerado não pedem medição" trava conferir
 for a in api/internal/tarefa/importada/ler.go api/internal/minutas/nomes_da_lei.txt api/internal/tarefa/avisos_caco.go api/cmd/nm/operacao.go; do
   echo b > "$a"; salva "$a"; recusa "pede medição: $a" trava conferir; git reset -q --hard HEAD~1
