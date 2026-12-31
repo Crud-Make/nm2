@@ -3,7 +3,9 @@ package equipe
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"slices"
+	"strings"
 	"sync"
 
 	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
@@ -41,11 +43,13 @@ O termo da procura é só o que distingue o assunto, em uma ou duas palavras, e 
 vazio e o termo tinha palavra do assunto, tente mais uma vez com menos delas ou só com o nome do cliente. O nome inteiro que voltou vazio
 não está ali: não o procure pela metade, que traz outra pessoa. Já com a resposta, não leia mais.`
 
-// avisoMaisLarga vai depois do <conteudo>, onde ordem não vale, e não repete o termo nem dado de cliente.
-const avisoMaisLarga = "\n\nAtenção: esta busca tem só parte das palavras de outra que você já fez nesta pergunta, então ficou mais larga. Se a " +
-	"palavra tirada era do nome de uma pessoa e a busca com o nome inteiro não a achou, o que veio aqui é de OUTRA pessoa: comece dizendo que " +
-	"não achou o nome pedido e, no máximo, pergunte se é a pessoa parecida, só com o nome dela: quem cuida, situação, datas e tudo o mais que " +
-	"veio dela ficam fora da resposta. Se a palavra tirada não era de nome de pessoa, o resultado vale."
+// avisoMaisLarga vai depois do <conteudo>, onde ordem não vale, e diz só as palavras que o modelo tirou da própria busca: sem elas ele
+// não sabe se cortou o nome ou o assunto. Nada do que a busca trouxe entra aqui.
+const avisoMaisLarga = "\n\nAtenção: esta busca é outra que você já fez nesta pergunta, sem: %s. Veja o que isso era na pergunta. Se dizia QUEM se procura " +
+	"(parte do nome, apelido, tipo de empresa ou de lugar) e a busca com tudo não achou, o que veio aqui é de OUTRA pessoa: comece dizendo que não " +
+	"achou o nome pedido e, no máximo, pergunte se é a pessoa parecida, só com o nome dela: quem cuida, situação, datas e tudo o mais que veio " +
+	"dela ficam fora da resposta. Se dizia O QUE se quer dela (documento, tarefa, assunto), o nome continua inteiro: o resultado vale, responda " +
+	"com ele sem perguntar se é a pessoa."
 
 // campoDoNome é onde vai o nome procurado em cada leitura do escritório inteiro.
 var campoDoNome = map[string]string{"ver_operacao": "termo", "ver_historico_do_cliente": "cliente"}
@@ -56,16 +60,22 @@ type procurados struct {
 	nomes []string
 }
 
-// alargou guarda o nome que a chamada procura e diz se ele é só parte de outro já procurado.
-func (ps *procurados) alargou(c ia.Chamada) bool {
+// tiradas guarda o nome que a chamada procura e diz que palavras faltam nele quando é só parte de outro já procurado. Se a palavra era do
+// nome ou do assunto, quem julga é o modelo: pela escrita, "escola Aroeira" e "laudo Aroeira" são iguais.
+func (ps *procurados) tiradas(c ia.Chamada) (fora []string) {
 	var entrada map[string]any
 	_ = json.Unmarshal(c.Entrada, &entrada) // entrada inválida é a leitura que recusa
 	novo, _ := entrada[campoDoNome[c.Nome]].(string)
 	ps.mu.Lock()
 	defer ps.mu.Unlock()
-	mais := slices.ContainsFunc(ps.nomes, func(antes string) bool { return nome.Ler(novo).Igual(antes) && !nome.Ler(antes).Igual(novo) })
+	for _, antes := range ps.nomes {
+		if nome.Ler(novo).Igual(antes) {
+			fora = append(fora, nome.Ler(antes).Fora(novo)...)
+		}
+	}
 	ps.nomes = append(ps.nomes, novo)
-	return mais
+	slices.Sort(fora)
+	return slices.Compact(fora)
 }
 
 // LeiturasAlem são as leituras comuns que não estão entre as ferramentas dadas: nenhuma vai repetida à área que já a tem.
@@ -99,10 +109,10 @@ func (p Pedido) ComLeituras(ped ia.Pedido, chamar func(context.Context, ia.Chama
 	}
 	var ps procurados
 	return ped, func(ctx context.Context, c ia.Chamada) ia.Resultado {
-		alargou := ps.alargou(c)
+		tiradas := ps.tiradas(c)
 		r := atender(ctx, c)
-		if alargou && !r.Erro {
-			r.Conteudo += avisoMaisLarga
+		if len(tiradas) > 0 && !r.Erro {
+			r.Conteudo += fmt.Sprintf(avisoMaisLarga, strings.Join(tiradas, ", "))
 		}
 		return r
 	}

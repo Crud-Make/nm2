@@ -3,6 +3,7 @@ package equipe
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"slices"
 	"strings"
 	"sync"
@@ -95,32 +96,46 @@ func TestComLeituras_BuscaMaisLargaAvisa(t *testing.T) {
 	}
 	for nome, x := range map[string]struct {
 		buscas [][2]string // só a última é conferida
-		avisa  bool
+		sem    string      // as palavras que o aviso diz; vazio é não avisar
 	}{
-		"encurtou":                   {[][2]string{op("Nilo Aroeira"), op("Nilo")}, true},
-		"encurtou, acento e ordem":   {[][2]string{op("Nilo da Aroeira Sá"), op("sa NILO")}, true},
-		"encurtou, não a anterior":   {[][2]string{op("Nilo Aroeira"), op("contrato"), op("Nilo")}, true},
-		"da operação ao histórico":   {[][2]string{op("Nilo Aroeira"), hist("Nilo")}, true},
-		"do histórico à operação":    {[][2]string{hist("Nilo Aroeira"), op("Nilo")}, true},
-		"primeira":                   {[][2]string{op("Nilo")}, false},
-		"igual":                      {[][2]string{op("Nilo Aroeira"), op("nilo aroeira")}, false},
-		"igual, só sem a partícula":  {[][2]string{op("dona Nila de Aroeira"), op("Nila Aroeira")}, false},
-		"maior":                      {[][2]string{op("Nilo"), op("Nilo Aroeira")}, false},
-		"diferente":                  {[][2]string{op("Nilo Aroeira"), op("Nilo Angico")}, false},
-		"sem termo":                  {[][2]string{op("Nilo Aroeira"), {"ver_operacao", `{"assunto":"hoje"}`}}, false},
-		"termo vazio":                {[][2]string{op("Nilo Aroeira"), op(" ")}, false},
-		"entrada inválida":           {[][2]string{op("Nilo Aroeira"), {"ver_operacao", `{`}}, false},
-		"termo que não é texto":      {[][2]string{op("Nilo Aroeira"), {"ver_operacao", `{"termo":7}`}}, false},
-		"depois de entrada inválida": {[][2]string{{"ver_operacao", `[]`}, {"ver_operacao", ``}, op("Nilo")}, false},
-		"outra ferramenta":           {[][2]string{op("Nilo Aroeira"), {"da_area", `{"termo":"Nilo"}`}}, false},
-		"erro fica como está":        {[][2]string{op("Nilo falha"), op("falha")}, false},
+		"encurtou":                   {[][2]string{op("Nilo Aroeira"), op("Nilo")}, "Aroeira"},
+		"encurtou, acento e ordem":   {[][2]string{op("Nilo da Aroeira Sá"), op("sa NILO")}, "Aroeira"},
+		"encurtou, não a anterior":   {[][2]string{op("Nilo Aroeira"), op("contrato"), op("Nilo")}, "Aroeira"},
+		"da operação ao histórico":   {[][2]string{op("Nilo Aroeira"), hist("Nilo")}, "Aroeira"},
+		"do histórico à operação":    {[][2]string{hist("Nilo Aroeira"), op("Nilo")}, "Aroeira"},
+		"primeira":                   {[][2]string{op("Nilo")}, ""},
+		"igual":                      {[][2]string{op("Nilo Aroeira"), op("nilo aroeira")}, ""},
+		"igual, só sem a partícula":  {[][2]string{op("dona Nila de Aroeira"), op("Nila Aroeira")}, ""},
+		"maior":                      {[][2]string{op("Nilo"), op("Nilo Aroeira")}, ""},
+		"diferente":                  {[][2]string{op("Nilo Aroeira"), op("Nilo Angico")}, ""},
+		"sem termo":                  {[][2]string{op("Nilo Aroeira"), {"ver_operacao", `{"assunto":"hoje"}`}}, ""},
+		"termo vazio":                {[][2]string{op("Nilo Aroeira"), op(" ")}, ""},
+		"entrada inválida":           {[][2]string{op("Nilo Aroeira"), {"ver_operacao", `{`}}, ""},
+		"termo que não é texto":      {[][2]string{op("Nilo Aroeira"), {"ver_operacao", `{"termo":7}`}}, ""},
+		"depois de entrada inválida": {[][2]string{{"ver_operacao", `[]`}, {"ver_operacao", ``}, op("Nilo")}, ""},
+		"outra ferramenta":           {[][2]string{op("Nilo Aroeira"), {"da_area", `{"termo":"Nilo"}`}}, ""},
+		"erro fica como está":        {[][2]string{op("Nilo falha"), op("falha")}, ""},
+		"tirou só o assunto":         {[][2]string{op("recibo do Nilo Aroeira"), hist("Nilo Aroeira")}, "recibo"},
+		"assunto de duas palavras":   {[][2]string{op("recibo de aluguel da Nilo Aroeira"), op("Nilo Aroeira")}, "aluguel, recibo"},
+		"assunto e meio nome":        {[][2]string{op("recibo Nilo aroeira"), op("Nilo")}, "aroeira, recibo"},
+		"empresa em minúscula":       {[][2]string{op("escola Aroeira"), op("Aroeira")}, "escola"},
+		"tirou assunto e nome":       {[][2]string{op("recibo do Nilo Aroeira"), op("Nilo")}, "Aroeira, recibo"},
+		"tirou assunto, depois nome": {[][2]string{op("recibo Nilo Aroeira"), op("Nilo Aroeira"), op("Nilo")}, "Aroeira, recibo"},
+		"tirou o primeiro nome":      {[][2]string{op("Nilo Aroeira Sá"), op("Aroeira Sá")}, "Nilo"},
+		"tudo em maiúscula":          {[][2]string{op("RECIBO NILO AROEIRA"), op("NILO AROEIRA")}, "RECIBO"},
+		"sobrenome em minúscula":     {[][2]string{op("nilo aroeira"), op("nilo")}, "aroeira"},
+		"acento na inicial":          {[][2]string{op("Ícaro Ávila"), op("Ícaro")}, "Ávila"},
 	} {
 		buscar, r := buscaDeTeste(), ia.Resultado{}
 		for _, b := range x.buscas {
 			r = buscar(b[0], b[1])
 		}
 		aviso, inteiro := strings.CutPrefix(r.Conteudo, "<conteudo>lido</conteudo>")
-		if !inteiro || (aviso != "") != x.avisa || strings.Contains(strings.ToLower(aviso), "nilo") {
+		quer := ""
+		if x.sem != "" {
+			quer = fmt.Sprintf(avisoMaisLarga, x.sem)
+		}
+		if !inteiro || aviso != quer {
 			t.Errorf("%s: %q", nome, r.Conteudo)
 		}
 	}

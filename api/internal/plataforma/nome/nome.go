@@ -76,11 +76,18 @@ func (t Termo) Em(texto string) (Achado, bool) {
 }
 
 // Igual diz se todas as palavras do nome estão no texto como foram escritas, sem ligar para acento, caixa e ordem.
-func (t Termo) Igual(texto string) bool {
+func (t Termo) Igual(texto string) bool { return len(t) > 0 && len(t.Fora(texto)) == 0 }
+
+// Fora são as palavras do nome que não estão no texto, como foram escritas, com a mesma comparação do Igual.
+func (t Termo) Fora(texto string) []string {
 	ps := palavras(texto)
-	return len(t) > 0 && !slices.ContainsFunc(t, func(p palavra) bool {
-		return !slices.ContainsFunc(ps, func(q palavra) bool { return p.igual == q.igual })
-	})
+	var fora []string
+	for _, p := range t {
+		if !slices.ContainsFunc(ps, func(q palavra) bool { return p.igual == q.igual }) {
+			fora = append(fora, p.escrita)
+		}
+	}
+	return fora
 }
 
 // Aviso diz que o nome não existe como foi escrito e qual é o mais parecido; mais de um vira pergunta. Sem saber o nome
