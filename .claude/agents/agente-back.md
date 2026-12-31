@@ -4,6 +4,7 @@ description: Camada de backend em Go de uma feature do NM 2.0 já com spec aprov
 model: opus
 skills:
   - arquitetura
+  - caco-7
 memory: project
 ---
 

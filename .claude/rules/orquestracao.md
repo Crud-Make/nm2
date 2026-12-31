@@ -39,8 +39,8 @@ dela) e as **tabelas** (seção "Dados" da spec), e lança até dois destes na m
 - A orquestradora integra e o `supervisor` confere; `agente-qa` e `revisor-brigador` só se o Thiago pedir.
 - **Modelo por papel** (Thiago, 24/10: "usar o sonnet pra ler e opus pra codar"): consultores e `revisor-brigador`
   em `model: sonnet`; `agente-banco`, `agente-back`, `agente-front` e `supervisor` em `model: opus` (frontmatter de `.claude/agents/`).
-- **Velocidade:** a orquestradora nunca fica parada; enquanto os agentes rodam, integra, revisa e lança a próxima parte.
-  Verificação local só a do que mudou; a suíte do Go roda local (`scripts/testa-go.sh`, decisão 029). Nada de pesquisa que não muda a decisão.
+- **Uma lista por vez:** a próxima só começa com a atual conferida e publicada. Verificação local só a do que mudou; a suíte do Go roda
+  local (`scripts/testa-go.sh`, decisão 029).
 - **Limite de 20 min** (Thiago, 01/11: "passou de 20 minutos pode cancelar"): agente, QA ou comando em segundo plano
   acima de 20 min é cancelado sem pedir ok; a orquestradora vê o porquê e relança menor.
 - **Cada sessão isolada** (Thiago, 25/10: "toda sessão diferente tem que criar branch separada pra nenhuma conflitar"):

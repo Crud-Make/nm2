@@ -29,7 +29,7 @@
     ],
     "SubagentStart": [
       {
-        "matcher": "agente-back|agente-banco|agente-front|general-purpose|claude",
+        "matcher": "agente-back|agente-banco|agente-front|supervisor|general-purpose|claude",
         "hooks": [
           {
             "type": "command",

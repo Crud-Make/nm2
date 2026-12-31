@@ -3,29 +3,31 @@
 CRM agêntico de atendimento pelo WhatsApp e Instagram (API oficial da Meta), multi-tenant e multi-nicho:
 um núcleo igual para todos, uma camada fina por nicho, integração com os sistemas que o cliente já usa.
 
-## Princípio central
+## 1. Ordem de trabalho
 
-A documentação orienta. A spec define o comportamento. Os testes verificam. Os hooks fiscalizam ações.
-O CI valida o resultado integrado. **Nenhum agente declara sucesso só porque gerou código ou porque se avaliou.**
+1. **Entender:** achar a causa ou a ideia, abrir a skill do assunto (seção 5) e fechar a lista do que entra.
+2. **Consultar:** o MCP da camada, a regra e a referência, nunca a memória (`documentacao-e-mcps.md`).
+3. **Construir:** no máximo dois agentes, cada um no próprio worktree (`orquestracao.md`).
+4. **Conferir:** o `supervisor`, que não escreveu nada, aprova ou reprova o conjunto.
+5. **Publicar:** PR, merge e sistema no ar, só depois do "aprovado" dele.
 
-## Princípios obrigatórios
+Ajuste de poucas linhas fora do Caco vai direto, sem os passos 3 e 4.
+
+**Mexeu no Caco, abra a skill `caco-7` antes.** Sem medição com o modelo real, o Caco não está pronto: diga "falta medir" e não publique.
+
+## 2. Princípios
 
 1. Respeitar a arquitetura (`docs/decisoes/`), as specs (`docs/specs/`) e os contratos (`contrato/openapi.yaml`).
-2. **Nada de dedução:** não inventar requisito, rota, tabela ou comportamento. Feature começa pela ideia do
-   Thiago escrita na spec; a spec orienta, sem esperar "aprovado" (Thiago, 09/12/2026: "remova todas as travas"). Exceção (Thiago, 01/11/2026):
-   spec de **migração do NM ONE** (`- **Status:** migração do NM ONE`) não espera o "aprovado": copia o que o NM ONE já faz,
-   os A DEFINIR seguem a proposta padrão.
-   **Feature nova pedida pelo Thiago também não espera o "aprovado"** (Thiago, 02/12/2026: "corte esse negócio aí de aprova";
-   "tudo tem que ser rápido"): a orquestradora escreve a spec, os A DEFINIR seguem a proposta padrão, o status sai
-   `aprovada pelo Thiago (ordem de 02/12/2026)` e os agentes são lançados na hora. Ele lê quando quiser; o que mudar vira correção.
-3. Consultar o MCP da camada, a regra e a referência antes de escrever, nunca de memória (tabela abaixo). O lugar e o tamanho do
-   código seguem a skill `arquitetura` (Go e banco) ou `arquitetura-front` (web), e o PR diz o que foi consultado.
+2. **Nada de dedução:** não inventar requisito, rota, tabela ou comportamento. Feature começa pela ideia do Thiago escrita na spec.
+   **O que ele pediu não espera "aprovado"** (ordens de 01/11, 02/12 e 09/12/2026), migração do NM ONE inclusive: os A DEFINIR seguem a
+   proposta padrão, os agentes são lançados na hora e o que ele mudar depois vira correção.
+3. O lugar e o tamanho do código seguem a skill `arquitetura` (Go e banco) ou `arquitetura-front` (web), e o PR diz o que foi consultado.
 4. Solução simples, consistente, testável e segura; cada linha se justifica, nada "para o futuro".
 5. Não mexer fora do escopo da tarefa sem dizer por quê.
-6. Não declarar comando, teste ou verificação que não rodou; o que não rodou é dito.
+6. **Ninguém declara sucesso só porque gerou código ou porque se avaliou.** O que não rodou é dito.
 7. Peça nova (fila, cache, WebSocket, dependência, padrão) exige decisão nova escrita.
 
-## Stack
+## 3. Stack e pastas
 
 - **Backend:** Go, biblioteca padrão primeiro. `net/http` + oapi-codegen, `pgx` + `sqlc` (sem ORM), River, `goose`, `slog` + OpenTelemetry ([006](docs/decisoes/006-backend.md)).
 - **Front:** React + TypeScript (`strict`) + Vite, TanStack Router e Query, openapi-fetch, zod na borda, shadcn/ui ([005](docs/decisoes/005-frontend.md)).
@@ -38,14 +40,14 @@ Pastas: `api/internal/<módulo>/` (Go; queries do sqlc em `<módulo>/internal/db
 Nomes: domínio em pt-BR sem acento, tabela no plural em `snake_case`, JSON em `camelCase`, evento `entidade.fato.vN`,
 um arquivo por caso de uso ([004](docs/decisoes/004-padroes-de-escrita.md)).
 
-## Onde está cada regra
+## 4. Onde está cada regra
 
 | Arquivo | Assunto | Carrega |
 |---|---|---|
 | [`.claude/rules/produto.md`](.claude/rules/produto.md) | Zero trabalho manual: a IA atende, a tela supervisiona | sempre |
 | [`.claude/rules/documentacao-e-mcps.md`](.claude/rules/documentacao-e-mcps.md) | Documentação, referência local e MCPs: consultar antes, nunca de memória | sempre |
 | [`.claude/rules/spec.md`](.claude/rules/spec.md) | Spec, critérios de aceitação e cenários de falha | sempre |
-| [`.claude/rules/orquestracao.md`](.claude/rules/orquestracao.md) | Agentes em paralelo, papéis, coordenação, velocidade | sempre |
+| [`.claude/rules/orquestracao.md`](.claude/rules/orquestracao.md) | Dois agentes e um supervisor, papéis, coordenação | sempre |
 | [`.claude/rules/qualidade.md`](.claude/rules/qualidade.md) | Verificação antes da entrega, definição de pronto (relatório e teste: skill `entregar-feature`) | sempre |
 | [`.claude/rules/seguranca.md`](.claude/rules/seguranca.md) | Segredos, autenticação, dado pessoal | sempre |
 | [`.claude/rules/travas.md`](.claude/rules/travas.md) | Fluxo de PR, hooks e CI | sempre |
@@ -57,3 +59,16 @@ um arquivo por caso de uso ([004](docs/decisoes/004-padroes-de-escrita.md)).
 | [`docs/produto/raspagem/REGRAS-GROK.md`](docs/produto/raspagem/REGRAS-GROK.md) | Migração do NM ONE para `web/src/features/`: o que fica igual, comunicação entre pastas, fora de escopo | ao migrar o NM ONE |
 
 Agente que não abre a sessão dentro do repo (worktree irmão, subagente) lê os arquivos que o seu papel usa.
+
+## 5. Qual skill abrir
+
+| Situação | Skill |
+|---|---|
+| Começo de sessão, "onde paramos" | `onde-paramos` |
+| Qualquer trabalho no Caco | `caco-7` |
+| Escrever ou mudar Go ou banco | `arquitetura` |
+| Escrever ou mudar tela | `arquitetura-front` |
+| Entregar feature | `entregar-feature` |
+| "O que falta em X?" | `melhorar-feature` |
+| Dividir código que passou do limite | `refatorar` |
+| Desenhar tela ou fluxo de uso | `engenharia-de-engajamento` |
