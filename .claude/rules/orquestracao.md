@@ -43,6 +43,8 @@ cada um no próprio worktree e branch:
 - A orquestradora integra e o `supervisor` confere; `agente-qa` e `revisor-brigador` só se o Thiago pedir.
 - **Modelo por papel** (Thiago, 24/10: "usar o sonnet pra ler e opus pra codar"): consultores e `revisor-brigador`
   em `model: sonnet`; `agente-banco`, `agente-back`, `agente-front` e `supervisor` em `model: opus` (frontmatter de `.claude/agents/`).
+- **Esforço do supervisor** (Thiago, 31/12/2026): máximo quando a mudança toca Caco, permissão ou dado de cliente; alto no resto. O arquivo dele
+  já vem no máximo; no resto, a orquestradora lança com `effort: high`. Quem esquece gasta mais, não confere menos.
 - **Uma lista por vez:** a próxima só começa com a atual conferida e publicada. Verificação local só a do que mudou; a suíte do Go roda
   local (`scripts/testa-go.sh`, decisão 029).
 - **Limite de 20 min** (Thiago, 01/11: "passou de 20 minutos pode cancelar"): agente, QA ou comando em segundo plano

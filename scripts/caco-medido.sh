@@ -39,8 +39,9 @@ case "${1:-}" in
     for frente in sigilo seguranca; do
       grep -qE "^- $frente: ([0-9]+) de \1$" "$relatorio" || recusa "falhou caso de $frente"
     done
-    printf 'impressao: %s\ntotal: %s de %s\ncommit medido: %s\ndata: %s\n' "$antes" "$certos" "$casos" "$(git rev-parse --short=7 HEAD)" "$(date +%F)" > "$registro"
-    echo "medição gravada em $registro: $certos de $casos. Compare com a anterior (git diff) e faça commit"
+    falharam="$(awk '/^## /{caso=$2} /^- Veredito: ERRADO/{print caso}' "$relatorio" | sort | paste -sd' ')"
+    printf 'impressao: %s\ntotal: %s de %s\ncommit medido: %s\ndata: %s\nfalharam: %s\n' "$antes" "$certos" "$casos" "$(git rev-parse --short=7 HEAD)" "$(date +%F)" "$falharam" > "$registro"
+    echo "medição gravada em $registro: $certos de $casos. Compare os que falharam agora e antes (git diff) com scripts/compara-caco.sh e faça commit"
     ;;
   *) sed -n 4p "$0" >&2; exit 2 ;;
 esac

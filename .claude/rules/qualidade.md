@@ -8,5 +8,5 @@ Thiago (09/12/2026): "remova todas as travas [...] vamos produzir".
 - Pronto é o passo 6 do `AGENTS.md`: publicado, conferido no ar e funcionando ligado de verdade (front, back e banco), sem botão sem função nem dado fictício.
 - **No Caco, pronto é medido:** bateria inteira com o modelo real, antes e depois (skill `caco-7`). Sem isso, "falta medir", e não publica.
 - O CI roda na máquina, em todo `git push` (`scripts/ci-local.sh`, decisão 041): segredo e compilar barram, o medidor só avisa. Nunca `--no-verify`.
-- Diga o que rodou e o que não rodou.
+- Diga o que rodou e o que não rodou. **"Não testado" que é da própria mudança barra o merge** (Thiago, 31/12/2026): testa antes, ou para e conta a ele.
 - Depois do merge, publica (`scripts/deploy-rapido.sh`), confere no ar e manda o link para o Thiago testar.

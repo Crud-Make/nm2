@@ -32,4 +32,6 @@ já era regra escrita e não foi seguida. A VPS publica a `main` sozinha a cada 
 - Evita esquecimento, não má-fé: quem escrever o arquivo à mão passa. O `supervisor` confere pelo relatório.
 - A primeira linha foi escrita à mão: 227 de 236, da medição do #814; o código do Caco é o mesmo desde aquele merge (`528fd339`).
 
+- Desde 31/12/2026 a linha `falharam` diz quais casos erraram, e o `scripts/compara-caco.sh` os repete nas duas versões.
+
 **Voltar atrás:** reverter o merge desta decisão.
