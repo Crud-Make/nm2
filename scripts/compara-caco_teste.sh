@@ -12,9 +12,10 @@ echo sk-proj-FALSA_0123456789-Zz > "$t/chave"
 cat > "$t/bin/docker" <<'D'
 #!/usr/bin/env bash
 case "$1" in
-  run) touch "$ESTADO/conteiner" ;;
+  # quem cria é o serviço do Docker, fora do grupo de quem chamou: cria mesmo com o cliente morto
+  run) touch "$ESTADO/subindo"; setsid -w bash -c 'sleep 0.5; touch "$ESTADO/conteiner"' ;;
   port) echo 127.0.0.1:59999 ;;
-  stop) sleep 0.5; rm -f "$ESTADO/conteiner" ;;
+  stop | rm) [ -e "$ESTADO/conteiner" ] || exit 1; sleep 0.5; rm -f "$ESTADO/conteiner" ;;
 esac
 D
 cat > "$t/bin/go" <<'G'
@@ -62,6 +63,8 @@ passa "mesma resposta, outro motivo" compara motivo caso-a
 passa "mostra o motivo" diz "[agora] ERRADO: gravou memória que a pessoa não pediu"
 recusa "nome errado não passa calado" compara ok 'caso-a|caso-digitado-errado'
 passa "diz qual nome" diz "nenhum caso se chama caso-digitado-errado"
+recusa "parênteses não passam" compara ok '(caso-a|caso-digitado-errado)'
+passa "diz que é por causa deles" diz "sem parênteses"
 recusa "sem resposta não é medição" compara mudo caso-a
 passa "sem resposta não vira erro" diz "agora 0/0; 2 sem resposta em agora"
 recusa "rodada que morre não passa" compara morre caso-a
@@ -75,3 +78,8 @@ until [ -e "$ESTADO/conteiner" ] && ls "$HOME"/.cache/nm2-gotmp/compara-*/tmp/so
 kill -TERM "$p"; sleep 0.2; kill -TERM "$p" 2>/dev/null || true; wait "$p" || true
 passa "interrompido duas vezes, limpa tudo" limpo
 recusa "interrompido, não deixa teste rodando" pgrep -f "$HOME/.cache/nm2-gotmp/compara-"
+rm -f "$ESTADO/subindo"
+CENARIO=lento setsid bash scripts/compara-caco.sh caso-a 2 HEAD~1 > "$t/saida" 2>&1 & p=$!
+until [ -e "$ESTADO/subindo" ]; do sleep 0.02; done
+kill -TERM -- "-$p"; wait "$p" || true; sleep 1 # ao grupo, como o Ctrl+C; o contêiner que ficasse para trás já teria aparecido
+passa "interrompido com o contêiner subindo, limpa tudo" limpo

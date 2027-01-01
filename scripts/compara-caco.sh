@@ -5,17 +5,21 @@
 # A chave de teste vem do arquivo NM_EVAL_CHAVE_ARQUIVO (padrão ~/.config/nm2/chave-eval). Não grava medição: isso é da bateria inteira.
 set -euo pipefail
 regex="${1:?diga os casos}" vezes="${2:-12}" base="${3:-origin/main}"
+case "$regex" in *[\(\)]*) echo "escreva os casos sem parênteses, separados por |: com eles não dá para conferir nome por nome" >&2; exit 2 ;; esac
 cd "$(git rev-parse --show-toplevel)"
 agora="$PWD" chave="${NM_EVAL_CHAVE_ARQUIVO:-$HOME/.config/nm2/chave-eval}"
 [ -r "$chave" ] || { echo "falta medir: sem a chave de teste em $chave" >&2; exit 2; }
 mkdir -p "$HOME/.cache/nm2-gotmp"
 t="$(mktemp -d "$HOME/.cache/nm2-gotmp/compara-XXXX")"; pg="nm2-compara-$$"
 mkdir "$t/tmp"; export GOTMPDIR="$t/tmp" # rodada morta deixa pasta: que fique dentro da que será apagada
-trap 'trap "" INT TERM HUP; pkill -f "$t/" || true; docker stop "$pg" >/dev/null 2>&1 || true; git worktree remove --force "$t/antes" 2>/dev/null || true; rm -rf "$t"' EXIT
+trap 'trap "" INT TERM HUP; pkill -f "$t/" || true; docker rm -f "$pg" >/dev/null 2>&1 || true; git worktree remove --force "$t/antes" 2>/dev/null || true; rm -rf "$t"' EXIT
 git worktree add -q --detach "$t/antes" "$base"
 # as mesmas perguntas e o mesmo material nas duas versões
 rm -rf "$t/antes/api/cmd/nm/testdata" "$t"/antes/api/cmd/nm/*_test.go; cp -r api/cmd/nm/testdata "$t/antes/api/cmd/nm/"; cp api/cmd/nm/*_test.go "$t/antes/api/cmd/nm/"
-docker run -d --rm --name "$pg" -e POSTGRES_PASSWORD=teste -p 127.0.0.1::5432 pgvector/pgvector:0.8.1-pg18 -c fsync=off -c synchronous_commit=off >/dev/null
+# interrompido no meio do docker run, o contêiner nasceria depois da limpeza: espera ele nascer e só então sai
+trap 'exit 130' INT TERM HUP
+setsid -w docker run -d --rm --name "$pg" -e POSTGRES_PASSWORD=teste -p 127.0.0.1::5432 pgvector/pgvector:0.8.1-pg18 -c fsync=off -c synchronous_commit=off >/dev/null
+trap - INT TERM HUP
 porta="$(docker port "$pg" 5432 | cut -d: -f2)"
 until docker exec "$pg" pg_isready -q -h 127.0.0.1; do sleep 1; done
 rodar() { # versão, rodada; a chave só no ambiente do teste, nunca na tela nem no registro
@@ -65,7 +69,7 @@ for v in versoes:
         for l in log:
             if "agente_interno.falhou" in l:
                 motivos[v, re.sub(r"^\S+ \S+ |\w+_id=\S+ ?", "", l.strip())[:200]] += 1
-for parte in [regex] if "(" in regex else regex.split("|"):
+for parte in regex.split("|"):
     if not any(re.fullmatch(parte, c) for c in casos):
         falta.append(f"nenhum caso se chama {parte}")
 for caso in sorted(casos):
